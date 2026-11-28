@@ -372,6 +372,16 @@ export function latestPumpLot(lots: PumpLot[]): PumpLot | undefined {
 /** The URL params the Pump view's Base plate and Wooden box filters live under. */
 export const BASE_PLATE_KEY = "bp";
 export const WOODEN_BOX_KEY = "wb";
+
+/**
+ * The filters one page has and the other has not (Assembly: assembly status,
+ * base plate, drawings; Packing: packing status, wooden box). A page drops the
+ * other's from its URL, so one it does not show never narrows its list.
+ * `drawingKeys`: the drawing filters' params (lib/drawing-filter), Assembly's.
+ */
+export function otherStageKeys(stage: "assembly" | "packing", drawingKeys: string[]): string[] {
+  return stage === "assembly" ? [PACKING_STATUS_KEY, WOODEN_BOX_KEY] : [ASSEMBLY_STATUS_KEY, BASE_PLATE_KEY, ...drawingKeys];
+}
 export const ALIGNMENT_NOT_REQUIRED = "Not required";
 /** What each filter offers: not needed on the SO, else where it stands. */
 export const BASE_PLATE_FILTER = [ALIGNMENT_NOT_REQUIRED, ...BASE_PLATE_STATUSES];

@@ -22,13 +22,14 @@ import { listRemindersForDepartment } from "@/lib/reminders";
 import { ASSEMBLY_CONTEXT_FIELDS, SECTION_BY_TABLE } from "@/lib/order-schema";
 import {
   alignmentRestrict,
+  otherStageKeys,
   pickAlignment,
   pickStageStatuses,
   pumpViewRestrict,
 } from "@/lib/assembly";
 import { unreadByOrder } from "@/lib/order-messages";
 import { DepartmentWorkspace } from "@/components/risansi/department-workspace";
-import { ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
+import { DRAWING_FILTER_KEYS, ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
 import { RemindersPanel } from "@/components/risansi/reminders-panel";
 import { ReportDialogButton } from "@/components/risansi/report-dialog";
 import { deptKpiCards } from "@/lib/orders";
@@ -63,7 +64,9 @@ export async function AssemblyPackingPage({
   // 360° View: only the pages picked for them.
   if (!mayOpenPage(user, STAGE_HREF[stage])) redirect(homeFor(user));
 
-  const params = await searchParams;
+  // The other page's filters dropped: one not shown here never narrows the list.
+  const drop = otherStageKeys(stage, [DRAWING_FILTER_KEYS.gad, DRAWING_FILTER_KEYS.part]);
+  const params = Object.fromEntries(Object.entries(await searchParams).filter(([k]) => !drop.includes(k)));
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned.
   // A Rep sees only their own SOs.

@@ -6,8 +6,8 @@ import { listItemsForSectionPage, parseQueueSort } from "@/lib/orders";
 import { parseQuery } from "@/lib/pagination";
 import { describeOrderListFilter, parseDeptFilter, scopeToRep } from "@/lib/order-list-filter";
 import { ASSEMBLY_CONTEXT_FIELDS } from "@/lib/order-schema";
-import { alignmentLine, alignmentRestrict, pickAlignment, pickStageStatuses, pumpViewRestrict } from "@/lib/assembly";
-import { ecDrawingLine, ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
+import { alignmentLine, alignmentRestrict, otherStageKeys, pickAlignment, pickStageStatuses, pumpViewRestrict } from "@/lib/assembly";
+import { DRAWING_FILTER_KEYS, ecDrawingLine, ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
 import { buildAssemblyReportPdf } from "@/lib/dept-report-pdf";
 import { buildPlanningReportXlsx } from "@/lib/planning-report-xlsx";
 import { assemblyPumpSheet, assemblySpareSheet } from "@/lib/assembly-report-sheet";
@@ -27,9 +27,10 @@ export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new NextResponse("Not authorized", { status: 401 });
   const url = new URL(request.url);
-  const get = (key: string) => url.searchParams.get(key) ?? undefined;
-  // Assembly's report or Packing's (the page it is opened from).
-  const stage: "assembly" | "packing" = get("stage") === "assembly" ? "assembly" : "packing";
+  // Assembly's report or Packing's (the page it is opened from), the other page's filters dropped as on it.
+  const stage: "assembly" | "packing" = url.searchParams.get("stage") === "assembly" ? "assembly" : "packing";
+  const drop = otherStageKeys(stage, [DRAWING_FILTER_KEYS.gad, DRAWING_FILTER_KEYS.part]);
+  const get = (key: string) => (drop.includes(key) ? undefined : (url.searchParams.get(key) ?? undefined));
   if (!canViewDepartment(user.role, TABLE) || !mayOpenPage(user, `/risansi/departments/${stage}`)) {
     return new NextResponse("Forbidden", { status: 403 });
   }
