@@ -663,6 +663,7 @@ export function AssemblyPumpTable({
             lots={pumpLotsFromEcs(so.ecs)}
             canEdit={canEdit}
             onClose={() => setLotsFor(null)}
+            stage={stage}
           />
         );
       })()}
@@ -699,6 +700,7 @@ function LotStagesModal({
   lots: initialLots,
   canEdit,
   onClose,
+  stage,
 }: {
   orderId: string;
   soLabel: string;
@@ -706,6 +708,8 @@ function LotStagesModal({
   lots: PumpLot[];
   canEdit: boolean;
   onClose: () => void;
+  /** Assembly's half of each lot (its ECs assembled) or Packing's (plan, PDI, status); both when not given. */
+  stage?: "assembly" | "packing";
 }) {
   const router = useRouter();
   const [lots, setLots] = useState<PumpLot[]>(initialLots);
@@ -798,14 +802,16 @@ function LotStagesModal({
       <div onClick={(e) => e.stopPropagation()} className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-t-2xl bg-surface p-5 shadow-xl sm:rounded-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg font-semibold text-foreground">Assembly &amp; packing · {soLabel}</h2>
+            <h2 className="font-display text-lg font-semibold text-foreground">
+              {stage === "assembly" ? "Assembly" : stage === "packing" ? "Packing" : "Assembly & packing"} · {soLabel}
+            </h2>
             <p className="text-xs text-muted">
               Lot by lot, as Planning readied them: pick the ECs of a lot and how many to assemble, then pack the lot once all of it is assembled.
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Chip label={so.assembly} />
-            <Chip label={so.packing} />
+            {stage !== "packing" && <Chip label={so.assembly} />}
+            {stage !== "assembly" && <Chip label={so.packing} />}
             <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground">
               <X className="h-4 w-4" />
             </button>
@@ -842,7 +848,8 @@ function LotStagesModal({
                       </p>
                     </div>
                     <span className="flex items-center gap-2">
-                      {!ro && l.packed_date && !editing.includes(l.n) && (
+                      {/* Edit lot opens a packed lot's assembly again: Assembly's. */}
+                      {!ro && stage !== "packing" && l.packed_date && !editing.includes(l.n) && (
                         <button
                           type="button"
                           onClick={() => setEditing((xs) => [...xs, l.n])}
@@ -861,7 +868,8 @@ function LotStagesModal({
                       {editing.includes(l.n) || ro ? "Mark the rest assembled, or clear the packing status." : "Edit lot to mark the rest assembled, or clear the packing status."}
                     </p>
                   )}
-                  <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
+                  <div className={`grid gap-3 ${stage ? "" : "lg:grid-cols-[3fr_2fr]"}`}>
+                    {stage !== "packing" && (
                     <div className="rounded-lg border border-card-border p-3">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
@@ -996,6 +1004,8 @@ function LotStagesModal({
                         </Field>
                       </div>
                     </div>
+                    )}
+                    {stage !== "assembly" && (
                     <div className={`rounded-lg border border-card-border p-3 ${assembled ? "" : "opacity-60"}`}>
                       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
                         <Package className="h-3.5 w-3.5" /> Packing
@@ -1090,6 +1100,7 @@ function LotStagesModal({
                         </div>
                       </div>
                     </div>
+                    )}
                   </div>
                 </section>
               );
