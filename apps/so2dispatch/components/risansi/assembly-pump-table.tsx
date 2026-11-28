@@ -203,6 +203,14 @@ export function AssemblyPumpTable({
       so: soStatuses(ecList, lots),
     };
     g.rows = ecs.map((r, k) => ({ r, e: ecList[k], d: ecDone(lots, ecList[k].id), g }));
+    // Packing: only its ECs with something assembled (all, should none be).
+    if (stage === "packing") {
+      const assembled = g.rows.filter((x) => x.d.assembled > 0);
+      if (assembled.length) {
+        g.rows = assembled;
+        g.span = assembled.length;
+      }
+    }
     return g;
   });
   const focusGroup = split

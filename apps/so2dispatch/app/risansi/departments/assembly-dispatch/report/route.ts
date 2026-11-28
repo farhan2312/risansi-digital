@@ -53,7 +53,7 @@ export async function GET(request: Request) {
       // The Pump view's SOs, at the assembly and packing statuses picked.
       extraRestrict:
         kind === "pump"
-          ? `${pumpViewRestrict(pickStageStatuses(get, "assembly"), pickStageStatuses(get, "packing"))} AND ${alignmentRestrict(pickAlignment(get))} AND ${ecDrawingRestrict(parseDrawingFilter(get))}`
+          ? `${pumpViewRestrict(pickStageStatuses(get, "assembly"), pickStageStatuses(get, "packing"), stage)} AND ${alignmentRestrict(pickAlignment(get))} AND ${ecDrawingRestrict(parseDrawingFilter(get))}`
           : undefined,
     }
   );

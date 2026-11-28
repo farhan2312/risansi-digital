@@ -63,7 +63,8 @@ function deptSpec(dept: BoardDeptKey | "assembly_packing", kind: "spare" | "pump
       return pump
         ? {
             cards: assemblyPumpCards(dept === "assembly_packing" ? undefined : dept),
-            restrict: `${deptQueueSql("assembly")} AND ${pumpViewRestrict([], [])} AND ${sectionItemsSql("assembly")}`,
+            // Packing: only the SOs with something assembled.
+            restrict: `${deptQueueSql("assembly")} AND ${pumpViewRestrict([], [], dept === "packing" ? "packing" : undefined)} AND ${sectionItemsSql("assembly")}`,
           }
         : { cards: deptKpiCards("assembly", ["Spare"]), restrict: `${deptQueueSql("assembly")} AND ${sectionItemsSql("assembly")}` };
     case "dispatch":

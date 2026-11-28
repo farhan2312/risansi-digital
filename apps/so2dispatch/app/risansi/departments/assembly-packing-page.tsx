@@ -97,7 +97,7 @@ export async function AssemblyPackingPage({
   // …and the base plate and wooden box asked for (cards too: the filter bar's, not a card's).
   // …and the drawings asked for: one pump EC both (GAD, Part drawing), as on Planning.
   const alignment = `${alignmentRestrict(pickAlignment((key) => params[key]))} AND ${ecDrawingRestrict(parseDrawingFilter((key) => params[key]))}`;
-  const pumpRestrict = ecKind === "pump" ? `${pumpViewRestrict(assemblyStatuses, packingStatuses)} AND ${alignment}` : undefined;
+  const pumpRestrict = ecKind === "pump" ? `${pumpViewRestrict(assemblyStatuses, packingStatuses, stage)} AND ${alignment}` : undefined;
   // A notification links to an EC (item id) or an SO; either way the queue
   // must open on the page that holds it.
   // Which SO a notification link should open on. Without a link this is
@@ -117,7 +117,7 @@ export async function AssemblyPackingPage({
     ,
       {
         kpis: ecKind === "pump" ? assemblyPumpCards() : deptKpiCards("assembly", ["Spare"]),
-        kpiRestrict: ecKind === "pump" ? `${pumpViewRestrict(cardAssembly, cardPacking)} AND ${alignment}` : undefined,
+        kpiRestrict: ecKind === "pump" ? `${pumpViewRestrict(cardAssembly, cardPacking, stage)} AND ${alignment}` : undefined,
         page: parsePage(page),
         search: parseQuery(q),
         noClientSearch: !canSeeClient(user.role),
