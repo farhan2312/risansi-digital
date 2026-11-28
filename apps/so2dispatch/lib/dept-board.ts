@@ -41,7 +41,7 @@ const ORDER_VALUE_INR = `COALESCE(o.order_value_inr, CASE WHEN upper(COALESCE(o.
 const kindOf = (filter: OrderListFilter): "spare" | "pump" => ordersKind(filter.types.join(","));
 
 /** A department's cards and the SOs its page lists (its queue), as its page has them. */
-function deptSpec(dept: BoardDeptKey, kind: "spare" | "pump"): { cards: KpiCardDef[]; restrict: string } {
+function deptSpec(dept: BoardDeptKey | "assembly_packing", kind: "spare" | "pump"): { cards: KpiCardDef[]; restrict: string } {
   const pump = kind === "pump";
   switch (dept) {
     case "drawing":
@@ -56,9 +56,15 @@ function deptSpec(dept: BoardDeptKey, kind: "spare" | "pump"): { cards: KpiCardD
       return { cards: deptKpiCards("planning", pump ? ["Pump"] : ["Spare"]), restrict: `${deptQueueSql("planning")} AND ${sectionItemsSql("planning")}` };
     case "quality":
       return { cards: qcCards(), restrict: `${deptQueueSql("quality")} AND ${sectionItemsSql("quality")}` };
+    // Assembly (Pump only) and Packing: the one queue, each its own cards; both for the Dashboard's pies.
     case "assembly":
+    case "packing":
+    case "assembly_packing":
       return pump
-        ? { cards: assemblyPumpCards(), restrict: `${deptQueueSql("assembly")} AND ${pumpViewRestrict([], [])} AND ${sectionItemsSql("assembly")}` }
+        ? {
+            cards: assemblyPumpCards(dept === "assembly_packing" ? undefined : dept),
+            restrict: `${deptQueueSql("assembly")} AND ${pumpViewRestrict([], [])} AND ${sectionItemsSql("assembly")}`,
+          }
         : { cards: deptKpiCards("assembly", ["Spare"]), restrict: `${deptQueueSql("assembly")} AND ${sectionItemsSql("assembly")}` };
     case "dispatch":
       return { cards: deptKpiCards("dispatch", [], false), restrict: dispatchQueueSql() };
@@ -199,7 +205,7 @@ export async function loadDeptPage(
       else if (dept === "purchase") perEc((e) => e.purchase, t.purchase);
       else if (dept === "planning") perEc((e) => e.planning, null);
       else if (dept === "quality") perEc((e) => e.quality, t.quality);
-      else if (dept === "assembly") perEc((e) => e.assembly, t.assembly);
+      else if (dept === "assembly" || dept === "packing") perEc((e) => e.assembly, t.assembly);
       else if (dept === "dispatch" && st.dispatch.label !== "Hold") setTarget(t.dispatchRevised ?? t.dispatch, st.dispatch.state === "pending");
     }
     // Late only as the department's own Overdue card has it.
@@ -216,7 +222,7 @@ export async function loadDeptPage(
 export async function dashboardDeptCards(orderIds: string[], kind: "spare" | "pump"): Promise<{ planning: KpiCard[]; assembly: KpiCard[] }> {
   if (!orderIds.length) return { planning: [], assembly: [] };
   const [planning, assembly] = await Promise.all(
-    (["planning", "assembly"] as const).map((d) => {
+    (["planning", "assembly_packing"] as const).map((d) => {
       const spec = deptSpec(d, kind);
       return countKpiCardsOver(orderIds, spec.restrict, spec.cards);
     })

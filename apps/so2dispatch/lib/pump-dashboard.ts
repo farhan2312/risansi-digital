@@ -171,8 +171,8 @@ const DEPTS: { key: string; label: string; href: string }[] = [
   { key: "purchase", label: "Purchase (BOI)", href: "/risansi/departments/purchase" },
   { key: "quality", label: "Quality", href: "/risansi/departments/qc" },
   { key: "planning", label: "Planning", href: "/risansi/departments/planning?type=pump" },
-  { key: "assembly", label: "Assembly", href: "/risansi/departments/assembly-dispatch?type=pump" },
-  { key: "packing", label: "Packing", href: "/risansi/departments/assembly-dispatch?type=pump" },
+  { key: "assembly", label: "Assembly", href: "/risansi/departments/assembly" },
+  { key: "packing", label: "Packing", href: "/risansi/departments/packing?type=pump" },
   { key: "dispatch", label: "Dispatch", href: "/risansi/departments/dispatch" },
 ];
 

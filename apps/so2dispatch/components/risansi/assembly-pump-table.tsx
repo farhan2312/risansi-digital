@@ -155,7 +155,10 @@ export function AssemblyPumpTable({
   split = false,
   focusOrderId,
   focusClass,
+  stage,
 }: {
+  /** Assembly (assembly, base plate, drawings) or Packing (packing, wooden box, slips, dispatch); both when not given. */
+  stage?: "assembly" | "packing";
   rows: Row[];
   unreadThreads: Record<string, number>;
   canEdit: boolean;
@@ -399,7 +402,14 @@ export function AssemblyPumpTable({
         ),
     },
   ];
-  const soCols = [...soIdCols, ...lotsCols, ...alignCols, ...asmCols, ...packCols, ...slipCols, ...dispatchCols];
+  // The Lots button (both stages' dates per lot): on Assembly, after its own columns.
+  const lotsButton = packCols.filter((c) => c.key === "lots");
+  const asmShown = stage === "packing" ? [] : stage === "assembly" ? [...asmCols, ...lotsButton] : asmCols;
+  const packShown = stage === "assembly" ? [] : packCols;
+  const alignShown = alignCols.filter((c) => (stage === "assembly" ? c.key === "base_plate" : stage === "packing" ? c.key === "wooden_box" : true));
+  const slipShown = stage === "assembly" ? [] : slipCols;
+  const dispatchShown = stage === "assembly" ? [] : dispatchCols;
+  const soCols = [...soIdCols, ...lotsCols, ...alignShown, ...asmShown, ...packShown, ...slipShown, ...dispatchShown];
 
   // Each EC's columns, a row each.
   const ecMainCols: SplitCol<EcRow>[] = [
@@ -472,20 +482,26 @@ export function AssemblyPumpTable({
         ),
     },
   ];
-  const ecCols = [...ecMainCols, ...drawingCols];
+  // Each EC: Assembly's counts (and its drawings), or Packing's.
+  const ASM_EC = ["readiness", "ready", "assembly", "base_plate"];
+  const PACK_EC = ["packed", "packing"];
+  const ecMainShown = ecMainCols.filter((c) => (stage === "assembly" ? !PACK_EC.includes(c.key) : stage === "packing" ? !ASM_EC.includes(c.key) : true));
+  const drawingShown = stage === "packing" ? [] : drawingCols;
+  const ecCols = [...ecMainShown, ...drawingShown];
+  const emptyText = stage === "packing" ? "No pump SO to pack." : "No pump SO is ready to assemble.";
   const listCols = soCols.filter((c) => c.list);
   // The table's top heading row, a title over each run of columns.
   const heads: { title: string; span: number; className: string }[] = [
     { title: "SO", span: soIdCols.length, className: "px-3 pt-2.5 pb-1" },
     { title: "Lots", span: lotsCols.length, className: group },
-    { title: "Alignment", span: alignCols.length, className: group },
-    { title: "Assembly", span: asmCols.length, className: group },
-    { title: "Packing", span: packCols.length, className: group },
-    { title: "", span: slipCols.length, className: group },
-    { title: "Dispatch", span: dispatchCols.length, className: group },
-    { title: "EC", span: ecMainCols.length, className: group },
-    { title: "Drawing", span: drawingCols.length, className: group },
-  ];
+    { title: "Alignment", span: alignShown.length, className: group },
+    { title: "Assembly", span: asmShown.length, className: group },
+    { title: "Packing", span: packShown.length, className: group },
+    { title: "", span: slipShown.length, className: group },
+    { title: "Dispatch", span: dispatchShown.length, className: group },
+    { title: "EC", span: ecMainShown.length, className: group },
+    { title: "Drawing", span: drawingShown.length, className: group },
+  ].filter((h) => h.span > 0);
 
   const table = split ? (
     // Split view: the SO's identity and state; the rest is the panel's.
@@ -503,7 +519,7 @@ export function AssemblyPumpTable({
         {groups.length === 0 && (
           <tr>
             <td colSpan={listCols.length + 1} className="px-4 py-10 text-center text-sm text-muted">
-              No pump SO is ready to assemble.
+              {emptyText}
             </td>
           </tr>
         )}
@@ -549,7 +565,7 @@ export function AssemblyPumpTable({
         {groups.length === 0 && (
           <tr>
             <td colSpan={soCols.length + ecCols.length} className="px-4 py-10 text-center text-sm text-muted">
-              No pump SO is ready to assemble.
+              {emptyText}
             </td>
           </tr>
         )}

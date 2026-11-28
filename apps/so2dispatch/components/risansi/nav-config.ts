@@ -1,4 +1,5 @@
 import {
+  Boxes,
   Bug,
   FilePlus2,
   CalendarClock,
@@ -78,14 +79,21 @@ export const DEPARTMENT_NAV: DeptNavItem[] = [
     icon: ClipboardCheck,
     table: "order_qc",
   },
+  // Assembly & Packing, as two pages (the same Assembly accounts): Assembly (Pump only), then Packing.
   {
-    label: "Assembly & Packing",
-    href: "/risansi/departments/assembly-dispatch",
+    label: "Assembly",
+    href: "/risansi/departments/assembly",
+    icon: Boxes,
+    table: "order_assembly_dispatch",
+  },
+  {
+    label: "Packing",
+    href: "/risansi/departments/packing",
     icon: Truck,
     table: "order_assembly_dispatch",
   },
   {
-    // Last in the flow: what Assembly & Packing has packed goes out here.
+    // Last in the flow: what Packing has packed goes out here.
     label: "Dispatch",
     href: "/risansi/departments/dispatch",
     icon: PackageCheck,
