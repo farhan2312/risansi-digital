@@ -6,6 +6,15 @@
 //   node scripts/embed-dictionary.mjs --dry-run    → show what would be sent
 //   node scripts/embed-dictionary.mjs --force      → re-embed everything
 //   node scripts/embed-dictionary.mjs --provider openai --model text-embedding-3-small
+//   node scripts/embed-dictionary.mjs --rpm 3 --batch-tokens 3000
+//                                                  → crawl, for an account on
+//                                                    free-tier rate limits
+//
+// Rate limits are handled rather than avoided. A 429 is retried with backoff,
+// honouring Retry-After where the provider sends one, and --rpm/--batch-tokens
+// pace the run so it does not hit the limit in the first place. Voyage's
+// free tier is 3 requests and 10,000 tokens a minute until a payment method is
+// added, which is enough to embed this dictionary in a few minutes.
 //
 // Run it after scripts/build-dictionary.mjs. It is incremental: the text to be
 // embedded is rebuilt for every row, compared with the embed_text already
@@ -34,6 +43,16 @@ const FORCE = flag('force');
 
 const DIMENSIONS = 1024;   // must match the column width in migration 0135
 
+// Pacing. 0 means "no deliberate throttle" — go at full speed and let the
+// retry logic deal with a limit if one is hit.
+const RPM = Number(opt('rpm') ?? 0);
+const BATCH_TOKENS = Number(opt('batch-tokens') ?? 0);
+const MAX_RETRIES = 6;
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+/** Tokens are billed, not characters; ~4 chars per token is close enough to pace by. */
+const tokensOf = (text) => Math.ceil(text.length / 4);
+
 const env = {};
 for (const line of readFileSync(path.join(ROOT, '.env.local'), 'utf8').replace(/^﻿/, '').split(/\r?\n/)) {
   const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
@@ -52,6 +71,15 @@ if (!provider) {
   process.exit(1);
 }
 
+/** An API failure that carries enough to decide whether to wait and retry. */
+function httpError(name, response, body) {
+  const e = new Error(`${name} ${response.status}: ${body.slice(0, 300)}`);
+  e.status = response.status;
+  const ra = Number(response.headers.get('retry-after'));
+  if (Number.isFinite(ra) && ra > 0) e.retryAfterMs = ra * 1000;
+  return e;
+}
+
 const PROVIDERS = {
   voyage: {
     defaultModel: 'voyage-3.5',
@@ -66,7 +94,7 @@ const PROVIDERS = {
         // question with input_type 'query'. Mixing them up costs recall.
         body: JSON.stringify({ model, input: texts, input_type: 'document', output_dimension: DIMENSIONS }),
       });
-      if (!r.ok) throw new Error(`voyage ${r.status}: ${(await r.text()).slice(0, 300)}`);
+      if (!r.ok) throw httpError('voyage', r, await r.text());
       const j = await r.json();
       return j.data.sort((a, b) => a.index - b.index).map(d => d.embedding);
     },
@@ -81,7 +109,7 @@ const PROVIDERS = {
         headers: { 'content-type': 'application/json', authorization: `Bearer ${env.OPENAI_API_KEY}` },
         body: JSON.stringify({ model, input: texts, dimensions: DIMENSIONS }),
       });
-      if (!r.ok) throw new Error(`openai ${r.status}: ${(await r.text()).slice(0, 300)}`);
+      if (!r.ok) throw httpError('openai', r, await r.text());
       const j = await r.json();
       return j.data.sort((a, b) => a.index - b.index).map(d => d.embedding);
     },
@@ -196,6 +224,12 @@ console.log(`dictionary ${tables.length} tables, ${columns.length} columns`);
 console.log(`to embed  ${todoTables.length} tables, ${todoColumns.length} columns`
   + `${FORCE ? ' (--force)' : ''}`);
 console.log(`          ~${Math.round(chars / 4).toLocaleString()} tokens, ${(chars / 1024).toFixed(0)} KB of text`);
+if (RPM > 0 || BATCH_TOKENS > 0) {
+  const nb = batches([...todoTables, ...todoColumns]).length;
+  console.log(`pacing    ${nb} request${nb === 1 ? '' : 's'}`
+    + `${BATCH_TOKENS > 0 ? ` of up to ${BATCH_TOKENS} tokens` : ''}`
+    + `${RPM > 0 ? ` at ${RPM}/min — about ${Math.ceil(nb / RPM)} min` : ''}`);
+}
 
 if (!total) { console.log('\nNothing has changed. Everything is already embedded with this model.'); await client.end(); process.exit(0); }
 
@@ -210,7 +244,7 @@ if (DRY) {
 }
 
 /** Send one batch, and refuse anything that is not the width of the column. */
-async function embedBatch(texts) {
+async function embedOnce(texts) {
   const vecs = await P.embed(texts, model);
   if (vecs.length !== texts.length) throw new Error(`asked for ${texts.length} embeddings, got ${vecs.length}`);
   for (const v of vecs) {
@@ -222,6 +256,61 @@ async function embedBatch(texts) {
     }
   }
   return vecs;
+}
+
+let lastRequestAt = 0;
+
+/**
+ * Send one batch, waiting out a rate limit rather than giving up on it.
+ *
+ * Two mechanisms, because they solve different halves of the problem. --rpm
+ * spaces requests so the limit is not reached; the retry recovers when it is
+ * reached anyway, which happens whenever the token budget binds before the
+ * request budget. Only 429 and 5xx are retried — a 401 or a 400 will not fix
+ * itself, and sleeping on one just wastes the operator's time.
+ */
+async function embedBatch(texts) {
+  for (let attempt = 1; ; attempt++) {
+    if (RPM > 0) {
+      const gap = 60_000 / RPM;
+      const wait = Math.max(0, lastRequestAt + gap - Date.now());
+      if (wait > 0) await sleep(wait);
+    }
+    lastRequestAt = Date.now();
+    try {
+      return await embedOnce(texts);
+    } catch (e) {
+      const retryable = e.status === 429 || (e.status >= 500 && e.status < 600);
+      if (!retryable || attempt > MAX_RETRIES) throw e;
+      // A token-per-minute limit clears on a rolling minute, so the first wait
+      // is deliberately most of one.
+      const wait = e.retryAfterMs ?? Math.min(90_000, 20_000 * attempt);
+      console.log(`    ${e.status} — waiting ${Math.round(wait / 1000)}s (attempt ${attempt}/${MAX_RETRIES})`);
+      await sleep(wait);
+    }
+  }
+}
+
+/**
+ * Split work into requests that respect both the provider's item limit and, if
+ * one was given, a token ceiling per request. The ceiling is what keeps a run
+ * inside a tokens-per-minute budget: with --rpm 3 --batch-tokens 3000 no minute
+ * can carry more than 9,000 tokens.
+ */
+function batches(todo) {
+  const out = [];
+  let cur = [];
+  let curTokens = 0;
+  for (const item of todo) {
+    const t = tokensOf(item.text);
+    const fullByCount = cur.length >= P.batch;
+    const fullByTokens = BATCH_TOKENS > 0 && cur.length > 0 && curTokens + t > BATCH_TOKENS;
+    if (fullByCount || fullByTokens) { out.push(cur); cur = []; curTokens = 0; }
+    cur.push(item);
+    curTokens += t;
+  }
+  if (cur.length) out.push(cur);
+  return out;
 }
 
 let done = 0;
@@ -236,8 +325,7 @@ try {
           SET embed_text = $2, embedding = $3::vector, embedding_model = $5, embedded_at = now()
         WHERE table_name = $1 AND column_name = $4`],
   ]) {
-    for (let i = 0; i < todo.length; i += P.batch) {
-      const slice = todo.slice(i, i + P.batch);
+    for (const slice of batches(todo)) {
       const vecs = await embedBatch(slice.map(s => s.text));
 
       // One transaction per batch: a key that expires or a rate limit halfway

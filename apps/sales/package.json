@@ -12,6 +12,7 @@
     "migrate:status": "node scripts/migrate.mjs --status",
     "dictionary": "node scripts/build-dictionary.mjs",
     "dictionary:embed": "node scripts/embed-dictionary.mjs",
+    "dictionary:ask": "node scripts/dictionary-ask.mjs",
     "check:sql": "node scripts/sql-placeholder-audit.mjs",
     "check:actions": "node scripts/action-result-check.mjs",
     "check:sort": "node scripts/table-sort-check.mjs",
