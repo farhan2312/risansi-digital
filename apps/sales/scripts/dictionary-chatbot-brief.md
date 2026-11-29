@@ -364,9 +364,16 @@ rows and carries no information.
   `users`, and where they do, this table is the stale one. Check `synced_at`
   and say how fresh it is. Filter live orders on `is_open`, not by inferring
   from `dispatch_status`.
-- **`equipment` is versioned.** A later visit supersedes an earlier row via
-  `superseded_by`. For the current installed base, filter
-  `superseded_by IS NULL`, or you will count the same pump twice.
+- **`equipment` is versioned in principle only.** A later visit is meant to
+  supersede an earlier row via `superseded_by`, but that has never happened:
+  `superseded_by` is empty on all 446 rows, `assessment_version` is 1
+  throughout, and no client-and-serial pair appears twice. **Nothing is being
+  double-counted today.** Filter `superseded_by IS NULL` anyway — it costs
+  nothing now and is correct the day somebody reassesses a site — but do not
+  tell anyone the column means something yet. (This is the one place rules 6
+  and 8 appear to disagree: the column is 0% filled, and filtering on it is
+  still right. The resolution is that an `IS NULL` filter on an empty column is
+  a no-op, whereas *reporting* a value from one is a false measurement.)
 - **`competitor_installed_base` is an imported spreadsheet**: about 50 columns
   named `<competitor>_pcp` / `<competitor>_mmp`, each a count defaulting to 0 —
   so zero means both "none" and "nobody checked". Use the pre-computed

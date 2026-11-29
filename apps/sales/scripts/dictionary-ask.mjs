@@ -5,6 +5,14 @@
 //   node scripts/dictionary-ask.mjs "what do we call money owed to us"
 //   node scripts/dictionary-ask.mjs --limit 5 "which table holds visit reports"
 //   node scripts/dictionary-ask.mjs --full "how is pipeline value calculated"
+//   node scripts/dictionary-ask.mjs --as-chatbot "..."
+//
+// --as-chatbot connects as the read-only chatbot_ro role instead of the
+// application's own login, reading .env.chatbot.local. Use it to prove the bot
+// can actually do retrieval with the privileges it has been given — a grant
+// missing from that role is a failure the bot's author would otherwise meet
+// first, in production. The password is read from the file, never passed on a
+// command line, and never printed.
 //
 // This is the debugging tool for the retrieval half of the chatbot. When the
 // bot answers a question with the wrong column, the question to ask first is
@@ -38,10 +46,35 @@ for (const line of readFileSync(path.join(ROOT, '.env.local'), 'utf8').replace(/
   if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
 }
 
-const client = new pg.Client({
+// Which login to use. The API key still comes from .env.local — the read-only
+// role is about database privilege, and has nothing to do with embedding.
+const AS_CHATBOT = argv.includes('--as-chatbot');
+let conn = {
   host: env.DB_HOST, port: Number(env.DB_PORT) || 5432, database: env.RISANSI_DB_NAME,
-  user: env.DB_USER, password: env.DB_PASSWORD, ssl: { rejectUnauthorized: false },
-});
+  user: env.DB_USER, password: env.DB_PASSWORD,
+};
+if (AS_CHATBOT) {
+  const file = path.join(ROOT, '.env.chatbot.local');
+  let bot;
+  try {
+    bot = {};
+    for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+      if (m) bot[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    }
+  } catch {
+    console.error(`--as-chatbot needs ${file}, which is missing.`);
+    console.error('Create the role first: node --env-file=.env.local scripts/create-chatbot-role.cjs');
+    process.exit(1);
+  }
+  conn = {
+    host: bot.CHATBOT_DB_HOST, port: Number(bot.CHATBOT_DB_PORT) || 5432,
+    database: bot.CHATBOT_DB_NAME, user: bot.CHATBOT_DB_USER,
+    password: bot.CHATBOT_DB_PASSWORD,
+  };
+}
+
+const client = new pg.Client({ ...conn, ssl: { rejectUnauthorized: false } });
 await client.connect();
 
 // Which model embedded these rows, and how much of the dictionary is covered.
@@ -116,8 +149,12 @@ const { rows } = await client.query(`
    ORDER BY embedding <=> $1::vector
    LIMIT $2`, [vector, LIMIT]);
 
+const who = await client.query(
+  `SELECT current_user AS u, current_setting('default_transaction_read_only') AS ro`);
+
 console.log(`"${question}"`);
-console.log(`${model}, searching ${cov.embedded} of ${cov.all_rows} entries`
+console.log(`as ${who.rows[0].u}${who.rows[0].ro === 'on' ? ' (read-only)' : ''}`
+  + ` · ${model}, searching ${cov.embedded} of ${cov.all_rows} entries`
   + `${cov.embedded < cov.all_rows ? '  ← INCOMPLETE, some entries cannot be found' : ''}\n`);
 
 for (const [i, r] of rows.entries()) {

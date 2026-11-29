@@ -917,9 +917,12 @@ export const TABLES = {
     joinHints: 'equipment.client_id → clients.id and equipment.visit_id → visits.id (the visit it was assessed on).',
     gotchas:
       'is_ril is the whole point of the table: true for our pumps, false for a competitor\'s. '
-      + 'Assessments are versioned — a later visit supersedes an earlier row via superseded_by, so '
-      + 'counting every row double-counts the same pump assessed twice. Count rows where '
-      + 'superseded_by IS NULL for the current picture.',
+      + 'Assessments are meant to be versioned — a later visit would supersede an earlier row via '
+      + 'superseded_by — but that has never happened: superseded_by is empty on all 446 rows, '
+      + 'assessment_version is 1 on every row, and no client-and-serial pair appears twice. So '
+      + 'nothing is being double-counted today. Filtering superseded_by IS NULL is still the '
+      + 'right habit, because it costs nothing now and is correct the day somebody reassesses a '
+      + 'site; just do not read the empty column as evidence of anything.',
     questions: ['How many competitor pumps are installed at our clients?', 'Which installed pumps are due for replacement?'],
     columns: {
       is_ril: 'True for a Risansi pump, false for a competitor\'s.',
@@ -938,8 +941,14 @@ export const TABLES = {
       condition_remark: 'More on the condition, in the rep\'s words.',
       reason_for_competitor: 'Why the customer bought somebody else\'s pump. Worth reading.',
       is_opportunity: 'True where the rep judged this pump a sales opportunity.',
-      assessment_version: 'Which round of assessment this row belongs to.',
-      superseded_by: 'The later equipment row that replaces this one. Null means this is the current assessment.',
+      superseded_by: {
+        description: 'The later equipment row that replaces this one. Null means this is the current assessment.',
+        notes: 'Empty on every row — no site has been reassessed yet, so every row is current. The mechanism works; it has simply never fired.',
+      },
+      assessment_version: {
+        description: 'Which round of assessment this row belongs to.',
+        notes: '1 on every row. Nothing has reached a second round.',
+      },
       drive_system: 'How the pump is driven.',
       supplied_through: 'The channel the pump came through, where it was not sold direct.',
       other_spec: 'Anything else off the nameplate or worth recording.',
