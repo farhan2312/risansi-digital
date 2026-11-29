@@ -28,29 +28,37 @@ portal does the job.
 PostgreSQL 18.6 on Azure Database for PostgreSQL Flexible Server.
 66 business tables, 1,020 documented columns.
 
-Credentials come from environment variables — `DB_HOST`, `DB_PORT`,
-`RISANSI_DB_NAME`, `DB_USER`, `DB_PASSWORD`, with TLS required. Never log them,
-never put them in an answer, never echo a connection string.
+**A read-only role already exists. Connect as it, and nothing else.** Do not
+use the sales application's own credentials (`DB_USER` / `DB_PASSWORD`); those
+can write.
 
-**Ask to be given a read-only role.** You should not rely on your own
-discipline for this. The owner can create one:
-
-```sql
-CREATE ROLE chatbot_ro LOGIN PASSWORD '<generated>';
-GRANT CONNECT ON DATABASE "Risansi_Market_Intell" TO chatbot_ro;
-GRANT USAGE ON SCHEMA public TO chatbot_ro;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO chatbot_ro;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO chatbot_ro;
-REVOKE SELECT ON users FROM chatbot_ro;   -- then re-grant only what you need
-GRANT SELECT (id, name, email, role, is_active, status, rep_code, initials,
-              zone, route, identity_user_id) ON users TO chatbot_ro;
+```
+CHATBOT_DB_HOST      CHATBOT_DB_PORT    CHATBOT_DB_NAME
+CHATBOT_DB_USER      CHATBOT_DB_PASSWORD    CHATBOT_DB_SSL=require
 ```
 
-That last pair matters: `users.password_hash` is a bcrypt hash, and the cleanest
-way never to read it is not to be allowed to.
+Those live in a gitignored env file that whoever set this up will hand you.
+Never log them, never put them in an answer, never echo a connection string.
 
-Also set a statement timeout so a bad query cannot sit on the production
-database: `SET statement_timeout = '15s'` at the start of every session.
+The role is `chatbot_ro`, and its limits are enforced by the database, not by
+your good behaviour. Verified by connecting as it and trying:
+
+| | |
+|---|---|
+| `SELECT` on the 66 dictionary tables | allowed |
+| `INSERT` / `UPDATE` / `DELETE` / `CREATE` | **denied by privilege** — not merely by a session setting, so turning off `default_transaction_read_only` does not help |
+| `users.password_hash` | **denied.** `users` is granted column by column, so the bcrypt hash is unreadable rather than merely unread. Note `has_table_privilege('chatbot_ro','users','SELECT')` is therefore `false` even though you can read its other 15 columns |
+| `page_activity`, the frozen archives, `schema_migrations`, the upload logs | **denied.** The dictionary is the allowlist: a table it does not document, you cannot read |
+| a table added by a future migration | **denied** until somebody re-runs the grant script. Deliberate — the bot cannot read a table nobody has reviewed |
+
+The role also carries `default_transaction_read_only = on`,
+`statement_timeout = 15s`, `idle_in_transaction_session_timeout = 60s`,
+`lock_timeout = 5s` and a connection limit of 10, so one runaway question
+cannot sit on the production database. Do not raise them.
+
+If you get `permission denied for table X` and X is a real business table, that
+is the allowlist working as designed, not a bug to route around. Say what you
+could not read and why.
 
 ---
 
@@ -563,6 +571,16 @@ npm run dictionary:embed    # re-embed only what changed
 
 The refresh reports anything that has drifted — a table in no domain, prose for
 a column that no longer exists, a reference into an excluded table.
+
+A migration that adds a table also needs the grant re-applied, or you will get
+`permission denied` on it:
+
+```
+node --env-file=.env.local scripts/create-chatbot-role.cjs
+```
+
+That script is idempotent, re-grants from the dictionary, and takes `--rotate`
+to issue a new password.
 
 **Check `refreshed_at` on the dictionary rows against the newest row in
 `schema_migrations`.** If a migration is newer than the dictionary, the
