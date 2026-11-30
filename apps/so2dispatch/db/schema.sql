@@ -3035,6 +3035,8 @@ ALTER TABLE order_pendency ADD COLUMN IF NOT EXISTS cleared_by TEXT;
 -- 0040  SO Category: a project or a regular order, with the Purchase Order
 -- details on the Order Making form. Idempotent and additive.
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS so_category TEXT;
+-- A Project SO's details, typed beside its SO Category.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS project_details TEXT;
 
 -- 0041  360° View: the pages each such account sees, one row per page (its
 -- href), ticked by Admin on Users & Access. Idempotent and additive.

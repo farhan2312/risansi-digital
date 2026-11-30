@@ -518,6 +518,8 @@ export const ORDER_SECTIONS: OrderSection[] = [
       { column: "customer_po_date", label: "Purchase Order Date", type: "date", dependsOn: [{ column: "bill_mode", value: ["FR", ONLY_BILLING], not: true }], group: "Purchase Order" },
       // A project or a regular order: how the SO is classed.
       { column: "so_category", label: "SO Category", type: "select", options: SO_CATEGORY_OPTIONS, dependsOn: [{ column: "bill_mode", value: ["FR", ONLY_BILLING], not: true }], group: "Purchase Order" },
+      // A Project SO says which project.
+      { column: "project_details", label: "Project Details", type: "text", multiline: true, dependsOn: [{ column: "bill_mode", value: ["FR", ONLY_BILLING], not: true }, { column: "so_category", value: "Project" }], group: "Purchase Order" },
       {
         column: "order_value",
         label: "Purchase/Sales Order Value (without GST)",
