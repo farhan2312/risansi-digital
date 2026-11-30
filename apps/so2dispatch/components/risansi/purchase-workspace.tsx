@@ -568,7 +568,7 @@ export function PurchaseWorkspace({
       </div>
       {showVendors && <VendorsModal vendors={vendorList} canEdit={canEdit} onClose={() => setShowVendors(false)} />}
 
-      {!embedded && <KpiStrip cards={kpis} />}
+      {!embedded && <KpiStrip cards={kpis} stack={["SO", "EC"]} />}
 
       <SplitShell
         split={split}

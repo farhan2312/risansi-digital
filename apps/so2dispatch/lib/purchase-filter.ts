@@ -169,11 +169,12 @@ export function ecCountSql(o: string, state?: string): string {
 }
 
 /** How many of the SO's (alias o) bought-out items are at this status (of these kinds, with these vendors) — a card's figure. */
-export function boiCountSql(o: string, status: string | null, vendors: string[] = [], items: string[] = []): string {
+export function boiCountSql(o: string, status: string | null, vendors: string[] = [], items: string[] = [], qty = false): string {
   const c: string[] = [];
   if (items.length) c.push(inList("TRIM(COALESCE(cb.boi_item, ''))", items));
   if (status) c.push(`${boiStatusSql("cb")} = ${lit(status)}`);
   if (vendors.length) c.push(`cb.vendor_order = 'Yes' AND ${inList("TRIM(COALESCE(cb.vendor_name, ''))", vendors)}`);
-  return `(SELECT count(*) FROM order_boi_items cb JOIN order_items s ON s.id = cb.item_id
+  // qty: their BOI qty added up, instead of how many items.
+  return `(SELECT ${qty ? "COALESCE(sum(cb.boi_qty), 0)" : "count(*)"} FROM order_boi_items cb JOIN order_items s ON s.id = cb.item_id
             WHERE s.order_id = ${o}.id AND NOT (${spareEcSql("s", o)})${c.length ? ` AND ${c.join(" AND ")}` : ""})`;
 }

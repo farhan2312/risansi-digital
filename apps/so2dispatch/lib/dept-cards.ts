@@ -122,7 +122,17 @@ export function purchaseCards(purchaseFilter: { vendor: string[]; item: string[]
       tone: tone(st),
       measure: ecCountSql("o", st),
     })),
-    { key: "boi", label: "BOI items", group: "BOI", sql: null, params: {}, tone: "neutral", measure: boiCountSql("o", null, purchaseFilter.vendor, purchaseFilter.item) },
+    {
+      key: "boi",
+      label: "BOI items",
+      group: "BOI",
+      sql: null,
+      params: {},
+      tone: "neutral",
+      measure: boiCountSql("o", null, purchaseFilter.vendor, purchaseFilter.item),
+      // Their BOI qty added up, under the count.
+      also: { label: "Qty", measure: boiCountSql("o", null, purchaseFilter.vendor, purchaseFilter.item, true), under: true },
+    },
     ...BOI_STATUSES.map((st) => ({
       key: `boi:${st}`,
       label: st,
@@ -133,6 +143,7 @@ export function purchaseCards(purchaseFilter: { vendor: string[]; item: string[]
       held: CV_HELD,
       tone: toneFor(st),
       measure: boiCountSql("o", st, purchaseFilter.vendor, purchaseFilter.item),
+      also: { label: "Qty", measure: boiCountSql("o", st, purchaseFilter.vendor, purchaseFilter.item, true), under: true },
     })),
   ];
 }

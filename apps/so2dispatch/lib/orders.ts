@@ -4866,7 +4866,7 @@ async function countKpis(
       measure: c.measure ? "sum" : undefined,
       ...(c.money ? { money: true } : {}),
       count: Number(row[`k${i}`] ?? 0),
-      ...(c.also ? { also: { label: c.also.label, count: Number(row[`a${i}`] ?? 0) } } : {}),
+      ...(c.also ? { also: { label: c.also.label, count: Number(row[`a${i}`] ?? 0), ...(c.also.under ? { under: true } : {}) } } : {}),
       ...(c.held ? { heldCount: Number(row[`h${i}`] ?? 0) } : {}),
     }));
   } catch (error) {

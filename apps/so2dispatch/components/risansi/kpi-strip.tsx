@@ -42,6 +42,17 @@ function inr(n: number): string {
 function CountFigures({ c, className }: { c: KpiCard; className: string }) {
   if (c.money) return <span className={className} title={`₹${c.count.toLocaleString("en-IN")}`}>{inr(c.count)}</span>;
   if (!c.also) return <span className={className}>{c.count}</span>;
+  // A second figure under the count (Purchase's BOI cards: their qty).
+  if (c.also.under) {
+    return (
+      <span className="flex flex-col items-start">
+        <span className={className}>{c.count}</span>
+        <span className="mt-1 text-[11px] font-medium leading-none text-muted">
+          {c.also.label} <span className="font-semibold tabular-nums text-foreground">{c.also.count.toLocaleString("en-IN")}</span>
+        </span>
+      </span>
+    );
+  }
   return (
     <span className={`${className} flex flex-wrap items-baseline gap-x-1.5`}>
       <span>
@@ -65,7 +76,18 @@ const readOnly = (c: KpiCard) => !!c.measure && Object.keys(c.params).length ===
  * its own (and clears the rest of the strip's). `panels` (the dashboard):
  * each group in its own titled panel, its cards as even cells.
  */
-export function KpiStrip({ cards, panels = false, merged = false }: { cards: KpiCard[]; panels?: boolean; merged?: boolean }) {
+export function KpiStrip({
+  cards,
+  panels = false,
+  merged = false,
+  stack = [],
+}: {
+  cards: KpiCard[];
+  panels?: boolean;
+  merged?: boolean;
+  /** Groups shown one above the other in one column (Purchase: SO over EC), not side by side. */
+  stack?: string[];
+}) {
   const { get, setParams } = useUrlTable();
   // The card just clicked shows on at once; the page follows when it loads.
   const [asked, setAsked] = useState<string | null>(null);
@@ -106,14 +128,24 @@ export function KpiStrip({ cards, panels = false, merged = false }: { cards: Kpi
       done: "text-emerald-700 dark:text-emerald-400",
       danger: "text-rose-600 dark:text-rose-400",
     };
+    // Columns of groups: a stacked group joins the column of the stacked one before it.
+    const columns: { name: string | undefined; cards: KpiCard[] }[][] = [];
+    for (const g of groups) {
+      const last = columns[columns.length - 1];
+      const prev = last?.[last.length - 1];
+      if (prev && g.name && prev.name && stack.includes(g.name) && stack.includes(prev.name)) last.push(g);
+      else columns.push([g]);
+    }
     return (
       <div data-url-dim className="mb-4 overflow-hidden rounded-2xl border border-card-border bg-surface shadow-sm">
         <div className="flex flex-wrap items-stretch">
-          {groups.map((g, gi) => (
-            <div key={g.name ?? gi} className="flex items-stretch">
+          {columns.map((col, ci) => (
+            <div key={col[0].name ?? ci} className="flex items-stretch">
               {/* A clear gap, and a hairline, between one department and the next. */}
-              {gi > 0 && <span className="mx-3 my-3 w-px bg-card-border" aria-hidden />}
-              <section className="flex flex-col py-2.5 pr-1">
+              {ci > 0 && <span className="mx-3 my-3 w-px bg-card-border" aria-hidden />}
+              <div className="flex flex-col divide-y divide-card-border">
+              {col.map((g, gi) => (
+              <section key={g.name ?? gi} className="flex flex-col py-2.5 pr-1">
                 {g.name && <h3 className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#2F5496]/80 dark:text-sky-300">{g.name}</h3>}
                 <div className="flex flex-1 items-stretch divide-x divide-card-border">
                   {g.cards.map((c) => {
@@ -146,6 +178,8 @@ export function KpiStrip({ cards, panels = false, merged = false }: { cards: Kpi
                   })}
                 </div>
               </section>
+              ))}
+              </div>
             </div>
           ))}
         </div>

@@ -21,7 +21,7 @@ export type KpiCardDef = {
   /** A heading the card sits under (the Orders page groups its cards by department). */
   group?: string;
   /** A second figure over the card's SOs, beside the count (Planning's Pump view: the pumps they hold). */
-  also?: { label: string; measure: string };
+  also?: { label: string; measure: string; under?: boolean };
   /** SQL over o: how many of the card's SOs are on Central Visibility's hold, shown small under its count. */
   held?: string;
 };
@@ -60,7 +60,7 @@ export function cardBaseGet(get: (key: string) => string | undefined): (key: str
 }
 
 /** A card as shown: its count (and its second figure, when it has one). */
-export type KpiCard = Omit<KpiCardDef, "sql" | "also" | "held"> & { count: number; also?: { label: string; count: number }; heldCount?: number };
+export type KpiCard = Omit<KpiCardDef, "sql" | "also" | "held"> & { count: number; also?: { label: string; count: number; under?: boolean }; heldCount?: number };
 
 /** What counts the cards: the queue's own condition, and the cards. */
 export type KpiRequest = { restrict: string; cards: KpiCardDef[] };
