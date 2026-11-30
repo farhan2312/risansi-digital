@@ -60,7 +60,7 @@ export const SPARE_CHECKLIST: ChecklistPoint[] = [
   PO("ref_last_invoice", "Ref. last invoice no."),
   SO("item_qty", "Item wise quantity checked (during SO checking)"),
   PO("pending_order", "Are there any pending order"),
-  PO("warranty", "Warranty"),
+  PO("warranty", "Warranty", ["Stand.", "Non Stand."]),
   SO("repeat_order", "Any repeat order"),
   SO("fr_ec", "Any FR EC issued (EC No. & Dt.)"),
   SO("amend_order", "Any amend order (reason and mailed dt.)"),

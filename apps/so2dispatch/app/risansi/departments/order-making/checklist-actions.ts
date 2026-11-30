@@ -190,7 +190,8 @@ export async function saveChecklistAction(
     }
     if (ver && !can.verify) return { ok: false, error: "Only Order Making PO verifies the checklist." };
     const answer = prep ? (p.auto ? "" : String(e.answer ?? old?.answer ?? "").trim()) || null : (old?.answer ?? null);
-    if (answer && !(p.options ?? []).includes(answer)) return { ok: false, error: `Pick an answer for "${p.label}".` };
+    // An answer from before its options changed (Warranty: Yes) stands until changed.
+    if (answer && answer !== (old?.answer ?? null) && !(p.options ?? []).includes(answer)) return { ok: false, error: `Pick an answer for "${p.label}".` };
     const remarks = prep
       ? (e.remarks !== undefined ? String(e.remarks ?? "").trim().slice(0, 1000) : (old?.remarks ?? "")) || null
       : (old?.remarks ?? null);
