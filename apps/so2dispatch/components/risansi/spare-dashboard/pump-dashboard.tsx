@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AlertTriangle, CalendarClock, Gauge, IndianRupee, PackageOpen, PauseCircle } from "lucide-react";
 import type { DeptRow, PumpDashboard, PumpStage, PumpTypeRow } from "@/lib/pump-dashboard";
 import { ChartCard, Donut, DonutTiles, HBars, DeptStatusPies, StackBar, VizStyles, type Datum } from "./charts";
+import { FlowSankey, MoneyLanes, ParallelLanes, PUMP_FLOW } from "./flow-sankey";
 import { IntakeCard, Metric, RepCard, WatchHoldCards, ZoneClientCards, dispatchData, money, type RepGroup } from "./shared";
 
 /** The pipeline as one blue ramp, earliest lightest; a hold in orange, lot out in violet. */
@@ -215,6 +216,13 @@ export function PumpDashboardView({ data }: { data: PumpDashboard }) {
         <Metric icon={<PauseCircle className="h-5 w-5" />} label="On hold" value={String(m.holds)} sub="Order Making, CV, Accounts or Dispatch" tone={m.holds ? "warn" : "good"} />
         <Metric icon={<IndianRupee className="h-5 w-5" />} label="Order value" value={money(m.value)} sub="all SOs, cancelled included, in INR" />
       </div>
+
+      {/* How the SOs travel: through each department to where each is now. */}
+      <ChartCard title="How the SOs flow" sub="Every pump SO in view, from all of them through Planning, Assembly, Packing and Dispatch to where each one is now">
+        <FlowSankey stages={data.stages} spec={PUMP_FLOW} colors={STAGE_COLOR} kind="pump" />
+        <ParallelLanes depts={data.depts} />
+        <MoneyLanes lanes={data.money} total={m.sos} />
+      </ChartCard>
 
       {/* Every department on all SOs but the cancelled and diverted. */}
       <ChartCard title="Department progress" sub="Where each department stands on all pump SOs">

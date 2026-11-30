@@ -16,7 +16,7 @@ import {
   type DeptCell,
   type EcDeptStatus,
 } from "@/lib/orders";
-import { DEPT_VIEWS, deptQueueSql } from "@/lib/dept-view";
+import { DEPT_VIEWS, deptQueueSql, orderOpenSql } from "@/lib/dept-view";
 import { pumpViewRestrict } from "@/lib/assembly";
 import { assemblyPumpCards, drawingCards, purchaseCards, qcCards } from "@/lib/dept-cards";
 import { orderTypeText, PUMP_TYPE_OPTIONS } from "@/lib/order-schema";
@@ -229,4 +229,79 @@ export async function dashboardDeptCards(orderIds: string[], kind: "spare" | "pu
     })
   );
   return { planning, assembly };
+}
+
+/** Proforma Invoice or Accounts beside the flow: the SOs it has work on, at each of its statuses, and why the rest are not its. */
+export type MoneyLane = {
+  key: "billing" | "accounts";
+  label: string;
+  href: string;
+  /** The SOs on its page (its queue), and their order value. */
+  work: number;
+  workValue: number;
+  statuses: { label: string; count: number; value: number; tone: string }[];
+  /** The SOs in view that are not its, by why (first reason that applies). */
+  notIts: { reason: string; count: number }[];
+};
+
+/** Why an SO is on neither Proforma Invoice's nor Accounts' page: the first that applies, in this order. */
+const NOT_MONEY_REASONS: { reason: string; sql: string }[] = [
+  { reason: "Cancelled or diverted", sql: `NOT (${orderOpenSql("o")})` },
+  { reason: "Only Billing: billed from Order Making, no department", sql: `COALESCE(o.only_billing, '') = 'Yes'` },
+  { reason: "Not released yet (no SO No., or Order Making hold)", sql: `NOT (NULLIF(btrim(o.so_no), '') IS NOT NULL AND COALESCE(NULLIF(o.om_status, ''), 'Clear') <> 'Hold')` },
+  { reason: "Challan: no PI to raise, no payment to record", sql: `lower(COALESCE(o.bill_type, '')) = 'challan'` },
+  { reason: "No EC yet", sql: `NOT EXISTS (SELECT 1 FROM order_items nmi WHERE nmi.order_id = o.id)` },
+  { reason: "No payment terms yet", sql: `NOT EXISTS (SELECT 1 FROM order_payment_terms nmt WHERE nmt.order_id = o.id)` },
+];
+
+/**
+ * Proforma Invoice and Accounts over the given SOs, as their own pages count
+ * them (the department board's cards), each status's order value, and — for
+ * the SOs that are not theirs — why: the money side works alongside the
+ * whole flow, not as a step in it, and only on the SOs that need it.
+ */
+export async function dashboardMoneyLanes(orderIds: string[], kind: "spare" | "pump"): Promise<MoneyLane[]> {
+  if (!orderIds.length) return [];
+  const reasonCase = `CASE ${NOT_MONEY_REASONS.map((r, i) => `WHEN ${r.sql} THEN ${i}`).join(" ")} END`;
+  const [reasons, ...lanes] = await Promise.all([
+    query<{ i: number | null; n: number }>(
+      `SELECT ${reasonCase} AS i, count(*)::int AS n FROM orders o
+        WHERE o.id = ANY($1::uuid[]) AND NOT ${TEST_SO_SQL("o")} GROUP BY 1`,
+      [orderIds]
+    ),
+    ...(["billing", "accounts"] as const).map(async (key) => {
+      const spec = deptSpec(key, kind);
+      const picking = spec.cards.filter((c) => !c.measure);
+      const valueCards: KpiCardDef[] = picking.map((c) => ({
+        key: c.key,
+        label: c.label,
+        sql: null,
+        params: {},
+        money: true,
+        measure: c.sql ? `CASE WHEN (${c.sql}) THEN ${ORDER_VALUE_INR} ELSE 0 END` : ORDER_VALUE_INR,
+      }));
+      const [cards, values] = await Promise.all([
+        countKpiCardsOver(orderIds, spec.restrict, spec.cards),
+        countKpiCardsOver(orderIds, spec.restrict, valueCards),
+      ]);
+      const val = new Map(values.map((v) => [v.key, v.count]));
+      const all = cards.find((c) => c.key === "all");
+      return {
+        key,
+        label: key === "billing" ? "Proforma Invoice" : "Accounts",
+        href: key === "billing" ? "/risansi/departments/billing" : "/risansi/departments/accounts",
+        work: all?.count ?? 0,
+        workValue: val.get("all") ?? 0,
+        statuses: cards
+          .filter((c) => cardRole(c) === "status" && c.count > 0)
+          .map((c) => ({ label: c.label, count: c.count, value: val.get(c.key) ?? 0, tone: c.tone ?? "neutral" })),
+        notIts: [] as MoneyLane["notIts"],
+      } satisfies MoneyLane;
+    }),
+  ]);
+  const notIts = reasons.rows
+    .filter((r) => r.i !== null)
+    .sort((a, b) => Number(a.i) - Number(b.i))
+    .map((r) => ({ reason: NOT_MONEY_REASONS[Number(r.i)].reason, count: Number(r.n) }));
+  return lanes.map((l) => ({ ...l, notIts }));
 }

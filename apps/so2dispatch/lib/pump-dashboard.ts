@@ -21,7 +21,7 @@ import type { KpiCard } from "@/lib/kpis";
 import type { OrderListFilter } from "@/lib/order-list-filter";
 import { CLOSED } from "@/lib/order-row-view";
 import { stageByCards } from "@/lib/dashboard-stages";
-import { dashboardDeptCards } from "@/lib/dept-board";
+import { dashboardDeptCards, dashboardMoneyLanes, type MoneyLane } from "@/lib/dept-board";
 import type { Bucket, RepRow } from "@/lib/spare-dashboard";
 import { PUMP_TYPE_OPTIONS } from "@/lib/order-schema";
 
@@ -88,6 +88,8 @@ export type PumpDashboard = {
   stages: Bucket[];
   /** Planning's and Assembly & Packing's own cards, as the department board counts them: the status pies. */
   deptCards: { planning: KpiCard[]; assembly: KpiCard[] };
+  /** Proforma Invoice and Accounts beside the flow: their SOs, statuses, and why the rest are not theirs. */
+  money: MoneyLane[];
   dispatchMix: Bucket[];
   intake: Bucket[];
   zones: Bucket[];
@@ -456,8 +458,10 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
     options: result.options,
     kpis: result.kpis ?? [],
     asOf: new Date().toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }),
-    stages: PUMP_STAGES.map((st) => ({ label: st, count: count(sos, st) })),
+    // Each stage's SOs and their order value (the flow's tooltips).
+    stages: PUMP_STAGES.map((st) => ({ label: st, count: count(sos, st), value: sos.filter((s) => s.stage === st).reduce((a, s) => a + s.value_inr, 0) })),
     deptCards: await dashboardDeptCards(ids, "pump"),
+    money: await dashboardMoneyLanes(ids, "pump"),
     dispatchMix,
     intake: months,
     zones: group((s) => s.zone, sos).sort((a, b) => b.count - a.count),
