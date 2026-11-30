@@ -248,8 +248,6 @@ export const FR_REASON_OPTIONS = opts([
 export const BOI_ITEM_OPTIONS = opts([
   "Gear Box",
   "Motor",
-  "VFD",
-  "Panel",
   "Strainers",
   "Mechanical seal",
   "PRV",
