@@ -85,6 +85,7 @@ import {
   type OrderTable,
   PUMP_TYPE_OPTIONS,
   OM_TAT_DAYS,
+  FINAL_LOT_PENDING,
 } from "@/lib/order-schema";
 
 const UUID_RE =
@@ -5084,7 +5085,11 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
   }
   // Hold is no status card: the SO hold card counts it (Dispatch keeps its own).
   // Not at Dispatch yet is the Orders list's filter, never a Dispatch card.
-  const statuses = statusesFor(dept, types).filter((st) => (st !== HOLD || dept === "dispatch") && st !== NOT_AT_DISPATCH);
+  const own = statusesFor(dept, types).filter((st) => (st !== HOLD || dept === "dispatch") && st !== NOT_AT_DISPATCH);
+  // Dispatch: in the order an SO goes — Pending, LOT dispatch, Final lot pending, Fully dispatch — then its own Hold.
+  const DISPATCH_ORDER = [PENDING, "LOT dispatch", FINAL_LOT_PENDING, "Fully dispatch", HOLD];
+  const statuses =
+    dept === "dispatch" ? [...DISPATCH_ORDER.filter((st) => own.includes(st)), ...own.filter((st) => !DISPATCH_ORDER.includes(st))] : own;
   const planning = dept === "planning";
   const clear = {
     dstatus: null,
@@ -5125,6 +5130,10 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
       : []),
     // Every department: its SOs on any hold, and on each kind.
     ...totalHoldCard(dept, clear),
+    // Dispatch: Accounts' hold too, after CV's (it is what keeps an SO from going out).
+    ...(dept === "dispatch"
+      ? [{ key: "hold:accounts", label: HOLD_BY_LABEL.accounts, sql: `${holdBySql("accounts")} AND ${orderOpenSql("o")}`, params: { ...clear, hold: "accounts" }, tone: "danger" as const }]
+      : []),
     // Planning: of its Fully ready SOs, what still waits on Assembly & Packing —
     // after the holds, a group of their own (the page sets them a little apart).
     ...(planning && statuses.includes("Fully ready")
