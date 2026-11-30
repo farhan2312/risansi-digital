@@ -48,6 +48,7 @@ const BOI_PURCHASE_COLS = [
   "rate_per_unit",
   "received_qty",
   "receipt_date",
+  "receipts",
   "remarks",
 ];
 

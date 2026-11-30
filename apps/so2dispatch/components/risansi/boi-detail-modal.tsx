@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { CheckCircle2, Package, X } from "lucide-react";
 import { boiStatus } from "@/lib/dept-view";
+import { receiptsOf } from "@/lib/boi-receipts";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
@@ -135,7 +136,17 @@ export function BoiDetailModal({ item, ecLabel, onClose }: { item: Row; ecLabel?
               <Field label="Rate" value={money(item.rate_per_unit)} />
               <Field label="Total" value={money(item.total_value)} />
               <Field label="Received Qty" value={str(item.received_qty)} />
-              <Field label="Received Date" value={day(item.receipt_date)} />
+              <Field label="Last Received" value={day(item.receipt_date)} />
+              {receiptsOf(item).length > 1 && (
+                <div className="col-span-2 sm:col-span-4">
+                  <Field
+                    label="Receipts"
+                    value={receiptsOf(item)
+                      .map((r) => `${r.qty} on ${r.date || "—"}`)
+                      .join(" · ")}
+                  />
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-sm text-muted">No vendor order placed{qty ? " — supplied from RIL stock" : ""}.</p>

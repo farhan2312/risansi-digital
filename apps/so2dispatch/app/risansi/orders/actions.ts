@@ -155,6 +155,7 @@ import {
 import { getUsdInrRate } from "@/lib/settings";
 import { lockReason } from "@/lib/order-lock";
 import { normaliseDocLink } from "@/lib/drawing-docs";
+import { BOI_RECEIPTS_FIELD, parseReceipts, receiptTotals, type BoiReceipt } from "@/lib/boi-receipts";
 
 /**
  * The EC attachments as saved: web links, one per line (each once), or blank;
@@ -1604,6 +1605,22 @@ export async function updateOrderChildAction(
       return { ok: false, error: "Tick the lot(s) this packing slip carries." };
     }
   }
+  // A vendor order's receipts (date and qty each): received_qty becomes their
+  // total and receipt_date the latest, so status and reports read as before.
+  let boiReceipts: BoiReceipt[] | null = null;
+  if (tbl === "order_boi_items" && BOI_RECEIPTS_FIELD in values) {
+    const oq = String("order_qty" in clean ? clean.order_qty : (rowBefore?.order_qty ?? "")).trim();
+    const parsed = parseReceipts(values[BOI_RECEIPTS_FIELD], oq === "" ? null : Number(oq));
+    if ("error" in parsed) return { ok: false, error: parsed.error };
+    boiReceipts = parsed.receipts;
+    const t = receiptTotals(boiReceipts);
+    clean.received_qty = boiReceipts.length ? String(t.qty) : "";
+    clean.receipt_date = t.date;
+  } else if (tbl === "order_boi_items") {
+    // Only the receipts set these: a save without them leaves them as they are.
+    delete clean.received_qty;
+    delete clean.receipt_date;
+  }
   // The audit line, once the row is saved — kept outside the try so a failure
   // later in the save still waits for it before answering.
   let audited: Promise<void> | null = null;
@@ -1616,6 +1633,12 @@ export async function updateOrderChildAction(
     }
 
     await updateChildRow(tbl, id, clean);
+    if (boiReceipts) {
+      await query(`UPDATE order_boi_items SET receipts = $2::jsonb WHERE id = $1`, [
+        id,
+        boiReceipts.length ? JSON.stringify(boiReceipts) : null,
+      ]);
+    }
     if (slipLots) {
       await query(`UPDATE order_packing_slips SET lot_nos = $2 WHERE id = $1`, [id, slipLots.length ? slipLots : null]);
       // Which lots have gone out decides whether the SO is Fully dispatched.

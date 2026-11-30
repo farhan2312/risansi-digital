@@ -3764,3 +3764,13 @@ CREATE INDEX IF NOT EXISTS order_chat_guests_user_idx ON order_chat_guests (user
 -- Idempotent and additive.
 
 ALTER TABLE order_part_shortages ADD COLUMN IF NOT EXISTS moc TEXT;
+
+-- A vendor order can come in over several deliveries: each receipt's date and
+-- qty, [{date, qty}] oldest first. received_qty stays their total and
+-- receipt_date the latest, kept by the app on every save, so status and every
+-- report read as before. Backfilled from the one receipt kept until now.
+ALTER TABLE order_boi_items ADD COLUMN IF NOT EXISTS receipts JSONB;
+UPDATE order_boi_items
+   SET receipts = jsonb_build_array(jsonb_build_object(
+         'date', to_char(receipt_date, 'YYYY-MM-DD'), 'qty', received_qty))
+ WHERE receipts IS NULL AND (COALESCE(received_qty, 0) > 0 OR receipt_date IS NOT NULL);

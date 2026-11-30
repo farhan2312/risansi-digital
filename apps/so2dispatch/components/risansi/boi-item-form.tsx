@@ -2,12 +2,13 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Boxes, CheckCircle2, Loader2, Plus, Truck, Warehouse } from "lucide-react";
+import { Boxes, CheckCircle2, Loader2, Plus, Trash2, Truck, Warehouse } from "lucide-react";
 import { BOI_ITEM_OPTIONS } from "@/lib/order-schema";
 import { boiStatus } from "@/lib/dept-view";
 import { updateOrderChildAction } from "@/app/risansi/orders/actions";
 import type { BoiVendor } from "@/lib/orders";
 import { VendorsModal } from "./vendors-modal";
+import { BOI_RECEIPTS_FIELD, receiptsOf } from "@/lib/boi-receipts";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
@@ -26,10 +27,10 @@ const PURCHASE_FIELDS = [
   "order_qty",
   "expected_receipt_date",
   "rate_per_unit",
-  "received_qty",
-  "receipt_date",
   "remarks",
 ] as const;
+/** A receipt as typed: its date and qty. */
+type ReceiptLine = { date: string; qty: string };
 const ITEM_FIELDS = ["boi_item", "boi_item_other", "boi_make", "boi_qty", "boi_description"] as const;
 
 const input =
@@ -119,6 +120,21 @@ export function BoiItemForm({
       [...ITEM_FIELDS, ...PURCHASE_FIELDS].map((k) => [k, k.endsWith("_date") ? day(item[k]) : str(item[k])])
     ) as Record<string, string>;
   const [v, setV] = useState<Record<string, string>>(initial);
+  // Each delivery from the vendor: 1 on one date, 2 on another, and so on.
+  const initialReceipts = (): ReceiptLine[] => receiptsOf(item).map((r) => ({ date: r.date, qty: r.qty ? String(r.qty) : "" }));
+  const [receipts, setReceipts] = useState<ReceiptLine[]>(initialReceipts);
+  const setReceipt = (i: number, k: keyof ReceiptLine, value: string) => {
+    setReceipts((p) => p.map((r, j) => (j === i ? { ...r, [k]: value } : r)));
+    setSaved(false);
+  };
+  const addReceipt = () => {
+    setReceipts((p) => [...p, { date: "", qty: "" }]);
+    setSaved(false);
+  };
+  const removeReceipt = (i: number) => {
+    setReceipts((p) => p.filter((_, j) => j !== i));
+    setSaved(false);
+  };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -130,9 +146,13 @@ export function BoiItemForm({
     setV((p) => ({ ...p, [k]: value }));
     setSaved(false);
   };
-  const dirty = JSON.stringify(v) !== JSON.stringify(initial());
+  const dirty =
+    JSON.stringify(v) !== JSON.stringify(initial()) || JSON.stringify(receipts) !== JSON.stringify(initialReceipts());
 
   const num = (k: string) => (v[k].trim() === "" ? null : Number(v[k]));
+  // What has come in, all receipts together.
+  const receivedTotal = receipts.reduce((s, r) => s + (Number(r.qty) || 0), 0);
+  const orderQty = num("order_qty");
   const vendor = v.vendor_order === "Yes";
   const total = num("rate_per_unit") != null && num("order_qty") != null ? num("rate_per_unit")! * num("order_qty")! : null;
   // Worked out as boiStatus does on the server's values.
@@ -141,12 +161,13 @@ export function BoiItemForm({
     boi_qty: num("boi_qty"),
     stock_allocated_qty: num("stock_allocated_qty"),
     order_qty: num("order_qty"),
-    received_qty: num("received_qty"),
+    received_qty: receivedTotal,
+    receipt_date: receipts.reduce((d, r) => (r.date > d ? r.date : d), ""),
     vendor_status: !vendor
       ? null
-      : (num("order_qty") ?? 0) > 0 && (num("received_qty") ?? 0) >= (num("order_qty") ?? 0)
+      : (orderQty ?? 0) > 0 && receivedTotal >= (orderQty ?? 0)
         ? "Fully received"
-        : (num("received_qty") ?? 0) > 0
+        : receivedTotal > 0
           ? "Partially received"
           : "Pending",
   });
@@ -161,6 +182,17 @@ export function BoiItemForm({
       setError("Order placed to vendor: RIL PO No. is required.");
       return;
     }
+    // Each receipt needs its date and a qty; together not more than ordered.
+    for (const [i, r] of receipts.entries()) {
+      if (!r.date && !r.qty.trim()) continue;
+      if (!r.date) return setError(`Receipt ${i + 1}: enter the received date.`);
+      const q = Number(r.qty);
+      if (!Number.isInteger(q) || q <= 0) return setError(`Receipt ${i + 1}: received qty must be a whole number above 0.`);
+    }
+    if (vendor && orderQty && receivedTotal > orderQty) {
+      setError(`Received ${receivedTotal} is more than the ${orderQty} ordered.`);
+      return;
+    }
     setSaving(true);
     setError(null);
     // Purchase sends its own, and the item's Make and Description it may correct.
@@ -168,7 +200,7 @@ export function BoiItemForm({
     const res = await updateOrderChildAction(
       str(item.id),
       "order_boi_items",
-      Object.fromEntries(keys.map((k) => [k, v[k]])),
+      { ...Object.fromEntries(keys.map((k) => [k, v[k]])), [BOI_RECEIPTS_FIELD]: JSON.stringify(receipts) },
       ecId
     );
     setSaving(false);
@@ -420,12 +452,71 @@ export function BoiItemForm({
                       className={input}
                     />
                   </Field>
-                  <Field label="Received Qty" hint={num("order_qty") ? `of ${num("order_qty")} ordered` : undefined}>
-                    <input type="number" min={0} step={1} disabled={ro} value={v.received_qty} onChange={(e) => set("received_qty", e.target.value)} className={input} />
-                  </Field>
-                  <Field label="Received Date">
-                    <input type="date" disabled={ro} value={v.receipt_date} onChange={(e) => set("receipt_date", e.target.value)} className={input} />
-                  </Field>
+                </div>
+                {/* What has come in: one line per delivery, until it matches the order qty. */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-muted-foreground">Received</span>
+                    <span
+                      className={`text-xs font-semibold tabular-nums ${
+                        orderQty && receivedTotal > orderQty ? "text-danger" : orderQty && receivedTotal >= orderQty ? "text-emerald-700" : "text-muted"
+                      }`}
+                    >
+                      {receivedTotal}
+                      {orderQty ? ` of ${orderQty} ordered` : " received"}
+                      {orderQty && receivedTotal < orderQty ? ` · ${orderQty - receivedTotal} to come` : ""}
+                    </span>
+                  </div>
+                  {receipts.length === 0 ? (
+                    <p className="text-sm text-muted">Nothing received yet.</p>
+                  ) : (
+                    receipts.map((r, i) => (
+                      <div key={i} className="grid grid-cols-[auto_1fr_1fr_auto] items-center gap-2">
+                        <span className="w-6 text-xs font-semibold text-muted">{i + 1}.</span>
+                        <input
+                          type="date"
+                          aria-label={`Receipt ${i + 1} date`}
+                          disabled={ro}
+                          value={r.date}
+                          onChange={(e) => setReceipt(i, "date", e.target.value)}
+                          className={input}
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          placeholder="Qty"
+                          aria-label={`Receipt ${i + 1} qty`}
+                          disabled={ro}
+                          value={r.qty}
+                          onChange={(e) => setReceipt(i, "qty", e.target.value)}
+                          className={input}
+                        />
+                        {!ro ? (
+                          <button
+                            type="button"
+                            onClick={() => removeReceipt(i)}
+                            title="Remove this receipt"
+                            aria-label={`Remove receipt ${i + 1}`}
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-input-border text-muted hover:border-danger-border hover:text-danger"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                      </div>
+                    ))
+                  )}
+                  {!ro && (!orderQty || receivedTotal < orderQty) && (
+                    <button
+                      type="button"
+                      onClick={addReceipt}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-primary/40 px-3 text-xs font-semibold text-primary hover:bg-primary/5"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add receipt
+                    </button>
+                  )}
                 </div>
               </div>
             )}
