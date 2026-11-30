@@ -456,7 +456,8 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
     options: result.options,
     kpis: result.kpis ?? [],
     asOf: new Date().toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }),
-    stages: PUMP_STAGES.map((st) => ({ label: st, count: count(sos, st) })),
+    // Each stage's SOs and their order value (the flow's tooltips).
+    stages: PUMP_STAGES.map((st) => ({ label: st, count: count(sos, st), value: sos.filter((s) => s.stage === st).reduce((a, s) => a + s.value_inr, 0) })),
     deptCards: await dashboardDeptCards(ids, "pump"),
     dispatchMix,
     intake: months,

@@ -3,6 +3,7 @@
 import { AlertTriangle, CalendarClock, Gauge, IndianRupee, PackageOpen, PauseCircle } from "lucide-react";
 import type { SpareDashboard, Stage } from "@/lib/spare-dashboard";
 import { ChartCard, DonutTiles, DeptStatusPies, VizStyles } from "./charts";
+import { FlowSankey, SPARE_FLOW } from "./flow-sankey";
 import { IntakeCard, Metric, RepCard, WatchHoldCards, ZoneClientCards, dispatchData, money, type RepGroup } from "./shared";
 
 /** Each open stage's colour: the pipeline as one blue ramp, earliest lightest; a hold in orange. */
@@ -71,6 +72,14 @@ export function SpareDashboardView({ data }: { data: SpareDashboard }) {
         <Metric icon={<PauseCircle className="h-5 w-5" />} label="On hold" value={String(m.holds)} sub="Order Making, CV, Accounts or Dispatch" tone={m.holds ? "warn" : "good"} />
         <Metric icon={<IndianRupee className="h-5 w-5" />} label="Order value" value={money(m.value)} sub="all SOs, cancelled included, in INR" />
       </div>
+
+      {/* How the SOs travel: through each department to where each is now. */}
+      <ChartCard
+        title="How the SOs flow"
+        sub="Every Spare SO in view, from all of them through Planning, Packing and Dispatch to where each one is now (a Spare has no Drawing, Purchase, Quality or Assembly)"
+      >
+        <FlowSankey stages={data.stages} spec={SPARE_FLOW} colors={STAGE_COLOR} kind="spare" />
+      </ChartCard>
 
       {/* Where the open SOs stand, and how dispatch has gone. */}
       <div className="grid gap-5 lg:grid-cols-2">
