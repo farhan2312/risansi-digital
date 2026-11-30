@@ -390,14 +390,6 @@ export function drawingVersions(rows: Record<string, unknown>[], docType: string
 
 export type DrawingStatusTone = "done" | "part" | "pending" | "rework" | "awaited";
 
-/** Drawing cannot start an EC with nothing attached to it (its EC from Order Making): EC awaited, not Pending. */
-export const EC_AWAITED = "EC awaited";
-
-/** The EC has an attachment. Unknown (the row does not carry ec_link): taken as attached. */
-export function ecAttached(ecLink: unknown): boolean {
-  return ecLink === undefined || String(ecLink ?? "").trim() !== "";
-}
-
 /**
  * Where a drawing document stands, from its latest version: pending until a
  * version goes to the client; then awaiting approval; sent back to resubmit;
@@ -408,8 +400,8 @@ export function drawingDocStatus(
   docType: string,
   /** The EC's gad_required: 'No' — Drawing says it needs no GAD. */
   gadRequired?: unknown,
-  /** The EC's ec_link: none attached, nothing sent yet reads EC awaited. */
-  ecLink?: unknown
+  /** The EC's ec_link — no longer read: nothing sent is Pending, attached or not. */
+  _ecLink?: unknown
 ): { label: string; tone: DrawingStatusTone; version: number } {
   const versions = drawingVersions(rows, docType);
   // No GAD wanted on this EC: nothing for Drawing to send, done.
@@ -419,10 +411,8 @@ export function drawingDocStatus(
   const yes = (v: unknown) => String(v ?? "").trim().toLowerCase() === "yes";
   const no = (v: unknown) => String(v ?? "").trim().toLowerCase() === "no";
   const version = versions.length;
-  if (!last || !yes(last.issued_to_client)) {
-    if (!ecAttached(ecLink)) return { label: EC_AWAITED, tone: "awaited", version };
-    return { label: "Pending", tone: "pending", version };
-  }
+  // Nothing sent yet: Pending, EC attached or not.
+  if (!last || !yes(last.issued_to_client)) return { label: "Pending", tone: "pending", version };
   if (gad && yes(last.approved) && yes(last.issued_to_production)) {
     return { label: "Issued to planning", tone: "done", version };
   }

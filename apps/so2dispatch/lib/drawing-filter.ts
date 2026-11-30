@@ -3,24 +3,22 @@
 // (drawingDocStatus, partDrawingStatus) and in SQL here, so a filter matches
 // what the table shows.
 
-import { drawingDocStatus, EC_AWAITED, spareEcSql } from "@/lib/dept-view";
+import { drawingDocStatus, spareEcSql } from "@/lib/dept-view";
 import { partDrawingStatus } from "@/lib/part-drawings";
 import { inListNotHeld } from "@/lib/dept-status";
 
 export const NOT_REQUIRED = "Not required";
-export { EC_AWAITED };
 
 export const GAD_STATUSES = [
   NOT_REQUIRED,
-  EC_AWAITED,
   "Pending",
   "Sent to client – approval pending",
   "Resubmit",
   "Approved by client",
   "Issued to planning",
 ];
-export const CURVE_STATUSES = [NOT_REQUIRED, EC_AWAITED, "Pending", "Sent to client for approval", "Resubmit", "Approved by client"];
-export const PART_STATUSES = [NOT_REQUIRED, EC_AWAITED, "Pending", "Partial complete", "Fully complete"];
+export const CURVE_STATUSES = [NOT_REQUIRED, "Pending", "Sent to client for approval", "Resubmit", "Approved by client"];
+export const PART_STATUSES = [NOT_REQUIRED, "Pending", "Partial complete", "Fully complete"];
 export const SO_STATES = ["Open", "Closed"];
 /** Drawing's call on an EC's GAD (order_planning.part_drawing): Standard, Non Standard, or not made yet. */
 export const STD_CHOICES = ["Standard", "Non Standard", "Not set"];
@@ -75,12 +73,11 @@ export function ecDrawingDone(r: Row): boolean {
  * Drawing has sent what it owes on an EC, so it is not overdue (whether or not
  * the client has approved yet): the GAD sent to the client, the curve too
  * where the SO asks for one, and the part drawings all complete where asked.
- * A Resubmit is Drawing's to send again, so still owed. EC awaited: nothing
- * to work from yet (no EC attached), so not Drawing's delay either.
+ * A Resubmit is Drawing's to send again, so still owed.
  */
-export const GAD_SENT = [NOT_REQUIRED, EC_AWAITED, "Sent to client – approval pending", "Approved by client", "Issued to planning"];
-export const CURVE_SENT = [NOT_REQUIRED, EC_AWAITED, "Sent to client for approval", "Approved by client"];
-export const PART_SENT = [NOT_REQUIRED, EC_AWAITED, "Fully complete"];
+export const GAD_SENT = [NOT_REQUIRED, "Sent to client – approval pending", "Approved by client", "Issued to planning"];
+export const CURVE_SENT = [NOT_REQUIRED, "Sent to client for approval", "Approved by client"];
+export const PART_SENT = [NOT_REQUIRED, "Fully complete"];
 
 export function ecDrawingSent(r: Row): boolean {
   const s = ecDrawingStatuses(r);
@@ -148,9 +145,6 @@ function docStatusSql(it: string, doc: "GAD" | "Performance Curve"): string {
   const gad = doc === "GAD";
   return `(SELECT CASE
              ${gad ? `WHEN COALESCE(${it}.gad_required, '') = 'No' THEN ${lit(NOT_REQUIRED)}` : ""}
-             -- Nothing sent and no EC attached: Drawing has nothing to work from.
-             WHEN (lv.id IS NULL OR lower(COALESCE(lv.issued_to_client, '')) <> 'yes')
-                  AND NULLIF(btrim(${it}.ec_link), '') IS NULL THEN ${lit(EC_AWAITED)}
              WHEN lv.id IS NULL OR lower(COALESCE(lv.issued_to_client, '')) <> 'yes' THEN 'Pending'
              WHEN ${gad ? "TRUE" : "FALSE"} AND lower(COALESCE(lv.approved, '')) = 'yes'
                   AND lower(COALESCE(lv.issued_to_production, '')) = 'yes' THEN 'Issued to planning'
@@ -174,7 +168,6 @@ export function partStatusSql(it: string): string {
              WHEN lower(COALESCE(pl.part_drawing, '')) <> 'yes' THEN ${lit(NOT_REQUIRED)}
              WHEN n.total > 0 AND n.done = n.total THEN 'Fully complete'
              WHEN n.done > 0 THEN 'Partial complete'
-             WHEN NULLIF(btrim(${it}.ec_link), '') IS NULL THEN ${lit(EC_AWAITED)}
              ELSE 'Pending' END
            FROM (SELECT 1) one
            LEFT JOIN order_planning pl ON pl.item_id = ${it}.id
