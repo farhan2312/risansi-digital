@@ -4,6 +4,7 @@ import { Fragment, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Table2, Workflow } from "lucide-react";
 import type { Bucket } from "@/lib/spare-dashboard";
+import type { MoneyLane } from "@/lib/dept-board";
 import { money } from "./shared";
 
 /**
@@ -373,6 +374,11 @@ export function ParallelLanes({ depts }: { depts: { key: string; label: string; 
     purchase: "only SOs with BOI = Yes",
     quality: "only SOs with Quality Required = Yes",
   };
+  const NOT_WHY: Record<string, string> = {
+    drawing: "no drawing needed",
+    purchase: "BOI = No, nothing bought out",
+    quality: "Quality Required = No, no documents asked for",
+  };
   const lanes = depts.filter((d) => d.key in WHY);
   if (!lanes.length) return null;
   return (
@@ -388,16 +394,95 @@ export function ParallelLanes({ depts }: { depts: { key: string; label: string; 
                 <span className="text-sm font-semibold text-foreground">{d.label}</span>
                 <span className="text-sm font-bold tabular-nums text-foreground">{work} SOs</span>
               </p>
-              <p className="text-[11px] text-muted">
-                {WHY[d.key]}
-                {d.na > 0 ? ` · ${d.na} not its` : ""}
-              </p>
+              <p className="text-[11px] text-muted">Works on {WHY[d.key]}.</p>
+              {d.na > 0 && (
+                <p className="text-[11px] text-muted">
+                  {d.na} not its: {NOT_WHY[d.key]}
+                </p>
+              )}
               <p className="mt-0.5 text-[11px] text-foreground">
                 <span className="tabular-nums">{d.done}</span> done · <span className="tabular-nums">{open}</span> open
               </p>
             </a>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+const TONE_DOT: Record<string, string> = {
+  done: "var(--viz-aqua)",
+  part: "var(--viz-blue)",
+  pending: "var(--viz-yellow)",
+  danger: "var(--viz-red)",
+  neutral: "var(--viz-gray)",
+};
+
+/**
+ * Proforma Invoice and Accounts: the money side, alongside the whole flow
+ * rather than a step in it, each on only the SOs that need it — its SOs at
+ * each of its statuses (with their order value), and why the rest are not
+ * its, reason by reason.
+ */
+export function MoneyLanes({ lanes, total }: { lanes: MoneyLane[]; total: number }) {
+  if (!lanes.length) return null;
+  const notIts = lanes[0].notIts;
+  const out = notIts.reduce((a, r) => a + r.count, 0);
+  return (
+    <div className="mt-4 border-t border-card-border pt-3">
+      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Alongside the whole flow — the money side</p>
+      <p className="mb-2 text-[11px] text-muted">
+        Proforma Invoice and Accounts do not take an SO in turn: they work on it beside the departments, from its payment terms to its payment, and only
+        on the SOs that need them.
+      </p>
+      <div className="grid gap-2 lg:grid-cols-3">
+        {lanes.map((l) => (
+          <a key={l.key} href={l.href} className="rounded-lg border border-card-border bg-background/40 px-3 py-2 transition-colors hover:bg-background">
+            <p className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-semibold text-foreground">{l.label}</span>
+              <span className="text-sm font-bold tabular-nums text-foreground">
+                {l.work} SOs <span className="text-[11px] font-normal text-muted">of {total}</span>
+              </span>
+            </p>
+            <p className="text-[11px] text-muted">
+              {l.key === "billing"
+                ? "Raises the Proforma Invoices the SO's payment terms ask for."
+                : "Records each SO's payment, and holds it at Dispatch until the money is in."}{" "}
+              {money(l.workValue)} order value.
+            </p>
+            <ul className="mt-1.5 space-y-0.5">
+              {l.statuses.map((s) => (
+                <li key={s.label} className="flex items-center gap-2 text-[12px]">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONE_DOT[s.tone] ?? TONE_DOT.neutral }} />
+                  <span className="min-w-0 flex-1 truncate text-foreground" title={s.label}>
+                    {/* PI's N/A: every term paid after receipt, so no PI is due. */}
+                    {l.key === "billing" && s.label === "N/A" ? "N/A — paid after receipt, no PI due" : s.label}
+                  </span>
+                  <span className="font-semibold tabular-nums text-foreground">{s.count}</span>
+                  <span className="w-16 text-right text-[11px] tabular-nums text-muted">{money(s.value)}</span>
+                </li>
+              ))}
+            </ul>
+          </a>
+        ))}
+        {/* Why the other SOs are on neither page. */}
+        <div className="rounded-lg border border-dashed border-card-border px-3 py-2">
+          <p className="flex items-baseline justify-between gap-2">
+            <span className="text-sm font-semibold text-foreground">Why not every SO</span>
+            <span className="text-sm font-bold tabular-nums text-foreground">{out} SOs</span>
+          </p>
+          <p className="text-[11px] text-muted">On neither page, for the first reason that applies:</p>
+          <ul className="mt-1.5 space-y-0.5">
+            {notIts.map((r) => (
+              <li key={r.reason} className="flex items-start gap-2 text-[12px]">
+                <span className="min-w-0 flex-1 text-foreground">{r.reason}</span>
+                <span className="font-semibold tabular-nums text-foreground">{r.count}</span>
+              </li>
+            ))}
+            {notIts.length === 0 && <li className="text-[12px] text-muted">None: every SO here is theirs.</li>}
+          </ul>
+        </div>
       </div>
     </div>
   );

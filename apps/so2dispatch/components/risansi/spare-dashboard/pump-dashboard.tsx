@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AlertTriangle, CalendarClock, Gauge, IndianRupee, PackageOpen, PauseCircle } from "lucide-react";
 import type { DeptRow, PumpDashboard, PumpStage, PumpTypeRow } from "@/lib/pump-dashboard";
 import { ChartCard, Donut, DonutTiles, HBars, DeptStatusPies, StackBar, VizStyles, type Datum } from "./charts";
-import { FlowSankey, ParallelLanes, PUMP_FLOW } from "./flow-sankey";
+import { FlowSankey, MoneyLanes, ParallelLanes, PUMP_FLOW } from "./flow-sankey";
 import { IntakeCard, Metric, RepCard, WatchHoldCards, ZoneClientCards, dispatchData, money, type RepGroup } from "./shared";
 
 /** The pipeline as one blue ramp, earliest lightest; a hold in orange, lot out in violet. */
@@ -221,6 +221,7 @@ export function PumpDashboardView({ data }: { data: PumpDashboard }) {
       <ChartCard title="How the SOs flow" sub="Every pump SO in view, from all of them through Planning, Assembly, Packing and Dispatch to where each one is now">
         <FlowSankey stages={data.stages} spec={PUMP_FLOW} colors={STAGE_COLOR} kind="pump" />
         <ParallelLanes depts={data.depts} />
+        <MoneyLanes lanes={data.money} total={m.sos} />
       </ChartCard>
 
       {/* Every department on all SOs but the cancelled and diverted. */}

@@ -10,7 +10,7 @@ import type { KpiCard } from "@/lib/kpis";
 import type { OrderListFilter } from "@/lib/order-list-filter";
 import { CLOSED } from "@/lib/order-row-view";
 import { stageByCards } from "@/lib/dashboard-stages";
-import { dashboardDeptCards } from "@/lib/dept-board";
+import { dashboardDeptCards, dashboardMoneyLanes, type MoneyLane } from "@/lib/dept-board";
 
 /** Where an SO stands, earliest first: the pipeline's stages. */
 export const STAGES = [
@@ -97,6 +97,8 @@ export type SpareDashboard = {
   stages: Bucket[];
   /** Planning's and Assembly & Packing's own cards, as the department board counts them: the status pies. */
   deptCards: { planning: KpiCard[]; assembly: KpiCard[] };
+  /** Proforma Invoice and Accounts beside the flow: their SOs, statuses, and why the rest are not theirs. */
+  money: MoneyLane[];
   dispatchMix: Bucket[];
   intake: Bucket[];
   zones: Bucket[];
@@ -313,6 +315,7 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
     // Each stage's SOs and their order value (the flow's tooltips).
     stages: STAGES.map((st) => ({ label: st, count: count(sos, st), value: sos.filter((s) => s.stage === st).reduce((a, s) => a + s.value_inr, 0) })),
     deptCards: await dashboardDeptCards(ids, "spare"),
+    money: await dashboardMoneyLanes(ids, "spare"),
     dispatchMix,
     intake: months,
     zones: group((s) => s.zone, sos).sort((a, b) => b.count - a.count),
