@@ -3210,6 +3210,10 @@ export type PurchaseQueueRow = {
   /** Central Visibility's To Be Dispatch Date (Dispatch Plan). */
   final_dispatch_target_date?: string | null;
   boi_items: Row[];
+  so_category?: string | null;
+  project_details?: string | null;
+  /** Drawing's word on the EC's GAD: Yes = Non Standard, No = Standard. */
+  part_drawing?: string | null;
   /** The purchase documents Drawing sends the client, and where each stands (Purchase page). */
   purchase_docs_status?: import("@/lib/purchase-docs").PurchaseDocState;
   /** The EC itself: its type, model, qty and own BOI. */
@@ -3258,6 +3262,9 @@ export async function listItemsForPurchase(
             o.version_no, o.accounts_hold_status, o.accounts_hold_reason, o.accounts_hold_remarks,
             o.boi,
             o.ld,
+            -- Project or Regular order, a Project's details, and the EC's GAD Standard / Non Standard (Drawing's).
+            o.so_category, o.project_details,
+            (SELECT pl.part_drawing FROM order_planning pl WHERE pl.item_id = it.id) AS part_drawing,
             to_char(o.ld_date, 'YYYY-MM-DD') AS ld_date,
             to_char(o.purchase_target_date, 'YYYY-MM-DD') AS purchase_target_date,
             to_char(o.final_dispatch_target_date, 'YYYY-MM-DD') AS final_dispatch_target_date,

@@ -353,7 +353,7 @@ export function parseOrderListFilter(
         ? list(get("bmode")).filter((v) => (queue ? DEPT_BILL_MODE_FILTER_OPTIONS : BILL_MODE_FILTER_OPTIONS).includes(v))
         : [],
     paymentStatuses: !queue ? list(get("pstat")).filter((v) => PAYMENT_STATUS_FILTER_OPTIONS.includes(v)) : [],
-    categories: !queue ? list(get("socat")).filter((v) => SO_CATEGORY_FILTER_OPTIONS.includes(v)) : [],
+    categories: !queue || queue === "purchase" ? list(get("socat")).filter((v) => SO_CATEGORY_FILTER_OPTIONS.includes(v)) : [],
     // The Orders list, and Accounts' queue.
     orderStatuses: opts.noDispatchTarget || queue === "accounts" ? list(get("ost")).filter((v) => ORDER_STATUS_OPTIONS.includes(v)) : [],
     dispatchStatuses:

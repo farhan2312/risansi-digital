@@ -13,10 +13,16 @@ export const BOI_STATUSES = ["Pending", "Order placed", "Partially received", "F
 export const BOI_ITEMS = BOI_ITEM_OPTIONS.map((o) => o.value);
 
 /** The URL params Purchase's own filters live under. */
-export const PURCHASE_FILTER_KEYS = { so: "pur_so", ec: "pur_ec", item: "pur_item", boi: "pur_boi", vendor: "pur_vendor" } as const;
+export const PURCHASE_FILTER_KEYS = { so: "pur_so", ec: "pur_ec", item: "pur_item", boi: "pur_boi", vendor: "pur_vendor", std: "pur_std" } as const;
+/** An EC's GAD as Drawing calls it (order_planning.part_drawing: Yes = Non Standard), or not yet. */
+export const STD_STATES = ["Standard", "Non Standard", "Not selected"];
+const stdOf = (partDrawing: unknown) => {
+  const v = String(partDrawing ?? "").trim().toLowerCase();
+  return v === "yes" ? "Non Standard" : v === "no" ? "Standard" : "Not selected";
+};
 
 /** item and boi go together: an item of that kind at that status (Gear Box, Pending). */
-export type PurchaseFilter = { so: string[]; ec: string[]; item: string[]; boi: string[]; vendor: string[] };
+export type PurchaseFilter = { so: string[]; ec: string[]; item: string[]; boi: string[]; vendor: string[]; std?: string[] };
 
 const pick = (raw: string | undefined, allowed: string[]) =>
   (raw ?? "")
@@ -32,11 +38,12 @@ export function parsePurchaseFilter(get: (key: string) => string | undefined): P
     item: pick(get(PURCHASE_FILTER_KEYS.item), BOI_ITEMS),
     boi: pick(get(PURCHASE_FILTER_KEYS.boi), BOI_STATUSES),
     vendor: [...new Set((get(PURCHASE_FILTER_KEYS.vendor) ?? "").split("|").map((v) => v.trim()).filter(Boolean))],
+    std: pick(get(PURCHASE_FILTER_KEYS.std), STD_STATES),
   };
 }
 
 export function purchaseFilterActive(f: PurchaseFilter): boolean {
-  return f.so.length + f.ec.length + f.item.length + f.boi.length + f.vendor.length > 0;
+  return f.so.length + f.ec.length + f.item.length + f.boi.length + f.vendor.length + (f.std?.length ?? 0) > 0;
 }
 
 type Row = Record<string, unknown>;
@@ -68,6 +75,7 @@ export function boiMatches(b: Row, f: PurchaseFilter): boolean {
 /** The EC row matches the EC- and item-level filters. */
 export function ecMatchesPurchaseFilter(r: Row, f: PurchaseFilter): boolean {
   if (f.ec.length && !f.ec.includes(ecPurchaseState(r))) return false;
+  if (f.std?.length && !f.std.includes(stdOf(r.part_drawing))) return false;
   if (f.item.length || f.boi.length || f.vendor.length) return itemsOf(r).some((b) => boiMatches(b, f));
   return true;
 }
@@ -122,6 +130,10 @@ export function purchaseFilterSql(f: PurchaseFilter, o = "o"): string {
   if (f.ec.length) ec.push(inListNotHeld(ecPurchaseStateSql("s"), f.ec, [], o, "purchase"));
   const item = itemCond(f, "s");
   if (item) ec.push(item);
+  if (f.std?.length) {
+    ec.push(`${inList(`(SELECT CASE lower(btrim(COALESCE(pl.part_drawing, ''))) WHEN 'yes' THEN 'Non Standard' WHEN 'no' THEN 'Standard' ELSE 'Not selected' END
+                             FROM (SELECT NULL) x LEFT JOIN order_planning pl ON pl.item_id = s.id)`, f.std)}`);
+  }
   if (ec.length) parts.push(pumpEcs(o, ec.join(" AND ")));
   if (f.so.length) parts.push(inListNotHeld(soPurchaseStateSql(o), f.so, [], o, "purchase") /* a held SO is still Open */);
   return parts.length ? parts.join(" AND ") : "TRUE";

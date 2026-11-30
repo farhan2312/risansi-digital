@@ -25,7 +25,8 @@ import type { DeptCompletion } from "@/lib/dept-completion";
 import { MultiSelectFilter } from "./multi-select-filter";
 import { PendencyCell } from "./pendency-cell";
 import { PENDENCY, type Pendency } from "@/lib/pendency";
-import { BOI_ITEMS, BOI_STATUSES, PURCHASE_FILTER_KEYS, PURCHASE_STATES } from "@/lib/purchase-filter";
+import { BOI_ITEMS, BOI_STATUSES, PURCHASE_FILTER_KEYS, PURCHASE_STATES, STD_STATES } from "@/lib/purchase-filter";
+import { gadStandardOf } from "@/lib/part-drawings";
 import { EcFocus, PanelSection, Portrait, SplitShell, type SplitCol } from "./split-view";
 import { DispatchStatusWithReason } from "./dispatch-status-pill";
 import type { PurchaseDocState } from "@/lib/purchase-docs";
@@ -197,6 +198,7 @@ export function PurchaseWorkspace({
           {g.head.so_no ?? "—"}
           <VersionTag order={g.head} />
           <HoldBadge order={g.head} />
+          <SoFlags g={g} />
         </>
       ),
       list: true,
@@ -211,6 +213,24 @@ export function PurchaseWorkspace({
     },
     { key: "chat", label: "Chat", cell: (g) => chatButton(g.head) },
     { key: "boi", label: "BOI", cell: (g) => g.head.boi ?? "—" },
+    {
+      key: "so_category",
+      label: "SO Category",
+      thClass: "whitespace-nowrap",
+      cell: (g) =>
+        g.head.so_category ? (
+          <span className="flex flex-col items-start gap-0.5">
+            <span className="whitespace-nowrap font-medium">{g.head.so_category}</span>
+            {g.head.so_category === "Project" && g.head.project_details && (
+              <span title={g.head.project_details} className="line-clamp-3 max-w-56 whitespace-pre-wrap text-[11px] text-muted">
+                {g.head.project_details}
+              </span>
+            )}
+          </span>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
+    },
     {
       // Which purchase documents the SO asks the client to approve; each EC's status is in its own column.
       key: "purchase_docs_req",
@@ -326,6 +346,25 @@ export function PurchaseWorkspace({
     },
     { key: "pump", label: "Pump Type", tdClass: "whitespace-nowrap", cell: (row) => row.pump_type ?? "—" },
     { key: "model", label: "Model No.", tdClass: "whitespace-nowrap", cell: (row) => row.model_no ?? "—" },
+    {
+      key: "std",
+      label: "STD / Non STD",
+      thClass: "whitespace-nowrap",
+      cell: (row) => {
+        const st = gadStandardOf(row.part_drawing);
+        return st ? (
+          <span
+            className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${
+              st === "Standard" ? "bg-background text-foreground ring-card-border" : "bg-sky-50 text-sky-700 ring-sky-200"
+            }`}
+          >
+            {st}
+          </span>
+        ) : (
+          <span className="text-xs text-muted">Not selected</span>
+        );
+      },
+    },
     {
       key: "ecstate",
       label: "EC Status",
@@ -463,6 +502,13 @@ export function PurchaseWorkspace({
                   options={BOI_ITEMS}
                   selected={getList(PURCHASE_FILTER_KEYS.item)}
                   onChange={(next) => setParams({ [PURCHASE_FILTER_KEYS.item]: next })}
+                />
+                <MultiSelectFilter
+                  label="STD / Non STD"
+                  allLabel="Any"
+                  options={STD_STATES}
+                  selected={getList(PURCHASE_FILTER_KEYS.std)}
+                  onChange={(next) => setParams({ [PURCHASE_FILTER_KEYS.std]: next })}
                 />
                 <MultiSelectFilter
                   label="BOI status"
@@ -1244,6 +1290,27 @@ function PurchaseDocsCell({ docs: d }: { docs?: PurchaseDocState }) {
         ) : null
       )}
       {d.remarks && <span title={d.remarks} className="line-clamp-2 max-w-48 text-[11px] text-muted">{d.remarks}</span>}
+    </span>
+  );
+}
+
+/** Flags beside the SO No.: a Project SO, and one with a Non Standard EC. */
+function SoFlags({ g }: { g: { head: PurchaseQueueRow; ecs: PurchaseQueueRow[] } }) {
+  const project = g.head.so_category === "Project";
+  const nonStd = g.ecs.some((e) => gadStandardOf(e.part_drawing) === "Non Standard");
+  if (!project && !nonStd) return null;
+  return (
+    <span className="mt-0.5 flex flex-wrap gap-1">
+      {project && (
+        <span title={g.head.project_details ?? "Project"} className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700">
+          Project
+        </span>
+      )}
+      {nonStd && (
+        <span title="An EC's GAD is Non Standard" className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-700">
+          Non STD
+        </span>
+      )}
     </span>
   );
 }

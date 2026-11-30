@@ -3,7 +3,8 @@
 // board so both count exactly the same. Plain module.
 
 import { deptKpiCards, totalHoldCard } from "@/lib/orders";
-import { DEPT_VIEWS, spareEcSql } from "@/lib/dept-view";
+import { DEPT_VIEWS, orderOpenSql, spareEcSql } from "@/lib/dept-view";
+import { HOLD_BY, HOLD_BY_LABEL, holdBySql } from "@/lib/dept-status";
 import { toneFor, type KpiCardDef } from "@/lib/kpis";
 import { CURVE_STATUSES, drawingFilterSql, ecStatusCountSql, GAD_STATUSES, NOT_REQUIRED, PART_STATUSES, SO_STATES } from "@/lib/drawing-filter";
 import { BOI_STATUSES, PURCHASE_STATES, boiCountSql, ecCountSql, purchaseFilterSql } from "@/lib/purchase-filter";
@@ -98,8 +99,17 @@ export function purchaseCards(purchaseFilter: { vendor: string[]; item: string[]
       tone: tone(st),
     })),
     ...(overdue ? [{ ...overdue, group: "SO", params: { ...clear, overdue: "1" } }] : []),
-    // Its SOs on any hold.
-    ...totalHoldCard("purchase", clear, "SO"),
+    // Its open SOs on each kind of hold: Central Visibility's, Accounts' and Dispatch's.
+    ...HOLD_BY.map(
+      (by): KpiCardDef => ({
+        key: `hold:${by}`,
+        label: HOLD_BY_LABEL[by],
+        group: "SO",
+        sql: `${holdBySql(by)} AND ${orderOpenSql("o")}`,
+        params: { ...clear, hold: by },
+        tone: "danger",
+      })
+    ),
     { key: "ecs", label: "ECs", group: "EC", sql: null, params: {}, tone: "neutral", measure: ecCountSql("o") },
     ...PURCHASE_STATES.map((st) => ({
       key: `ec:${st}`,
