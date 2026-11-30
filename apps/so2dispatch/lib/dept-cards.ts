@@ -15,6 +15,17 @@ import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, soStageStatusSql } from "@/l
 const CV_HELD = "COALESCE(o.clearance_status, '') = 'Hold'";
 const none = { so: [] as string[], ec: [] as string[], item: [] as string[], boi: [] as string[], vendor: [] as string[] };
 
+/** Its open SOs on each kind of hold: Central Visibility's, Accounts' and Dispatch's. */
+const holdCards = (clear: Record<string, string | null>, group: string): KpiCardDef[] =>
+  HOLD_BY.map((by) => ({
+    key: `hold:${by}`,
+    label: HOLD_BY_LABEL[by],
+    group,
+    sql: `${holdBySql(by)} AND ${orderOpenSql("o")}`,
+    params: { ...clear, hold: by },
+    tone: "danger",
+  }));
+
 export function drawingCards(): KpiCardDef[] {
   const clear = { drg_so: null, drg_gad: null, drg_pc: null, drg_part: null, drg_ver: null, overdue: null, hold: null } as Record<string, string | null>;
   const none = { so: [] as string[], gad: [] as string[], curve: [] as string[], part: [] as string[] };
@@ -42,9 +53,8 @@ export function drawingCards(): KpiCardDef[] {
       tone: st === "Closed" ? ("done" as const) : ("pending" as const),
     })),
     ...(overdue ? [{ ...overdue, group: "SO", params: { ...clear, overdue: "1" } }] : []),
-    // Its SOs on any hold.
-    // Its SOs on each hold — but not Dispatch's: Drawing's work comes long before it.
-    ...totalHoldCard("drawing", clear, "SO").filter((c) => c.key !== "hold:dispatch"),
+    // Its open SOs on each kind of hold: CV's, Accounts' and Dispatch's.
+    ...holdCards(clear, "SO"),
     ...GAD_STATUSES.map((st) => ({
       key: `gad:${st}`,
       label: `GAD & Base Plate ${st}`,
@@ -100,16 +110,7 @@ export function purchaseCards(purchaseFilter: { vendor: string[]; item: string[]
     })),
     ...(overdue ? [{ ...overdue, group: "SO", params: { ...clear, overdue: "1" } }] : []),
     // Its open SOs on each kind of hold: Central Visibility's, Accounts' and Dispatch's.
-    ...HOLD_BY.map(
-      (by): KpiCardDef => ({
-        key: `hold:${by}`,
-        label: HOLD_BY_LABEL[by],
-        group: "SO",
-        sql: `${holdBySql(by)} AND ${orderOpenSql("o")}`,
-        params: { ...clear, hold: by },
-        tone: "danger",
-      })
-    ),
+    ...holdCards(clear, "SO"),
     { key: "ecs", label: "ECs", group: "EC", sql: null, params: {}, tone: "neutral", measure: ecCountSql("o") },
     ...PURCHASE_STATES.map((st) => ({
       key: `ec:${st}`,
