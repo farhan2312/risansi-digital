@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { erpQuotationNumber, quotationNumber, versionedQuotationNo } from "@/lib/commercial";
 import { projects, quotation, quotationVersion, techDocVersion, users } from "@/lib/db/schema";
 import { canSeeOperationDocs, orderSubtypeLabel } from "@/lib/roles";
-import { SAVED_DOC_KINDS, operationDocKinds, type OperationDoc } from "@/lib/saved-docs";
+import { MIGRATED_BY, MIGRATED_NAME, SAVED_DOC_KINDS, operationDocKinds, type OperationDoc } from "@/lib/saved-docs";
 import { dotDate } from "@/lib/tech-doc";
 import { docLinksOrNull } from "@/lib/doc-links";
 
@@ -73,10 +73,13 @@ export async function GET(req: Request) {
       version: projects.versionNo,
       commercialVersion: projects.commercialVersionNo,
       reviewedAt: projects.reviewedAt,
+      reviewedById: projects.reviewedBy,
       reviewedByName: reviewer.name,
       sentAt: projects.releasedToOperationAt,
+      sentById: projects.releasedToOperationBy,
       sentByName: sender.name,
       mailedAt: projects.mailedAt,
+      mailedById: projects.mailedBy,
       mailedByName: mailer.name,
       operationDocs: projects.operationDocs,
       // A pump other than PCP may have no Technical Data Sheet to save.
@@ -94,11 +97,17 @@ export async function GET(req: Request) {
         mine ? sql`(select v0.created_by from projects v0 where v0.id = coalesce(${projects.rootProjectId}, ${projects.id})) = ${claims.sub}` : undefined,
       ),
     )
-    .orderBy(desc(projects.releasedToOperationAt));
+    // Newest enquiry first, as the Enquiries list (user, 2026-11-30); not by when it was sent.
+    .orderBy(desc(projects.createdAt), desc(projects.releasedToOperationAt));
 
   const quotations = await savedQuotationLines(rows.map((r) => r.id));
-  const list: OperationDoc[] = rows.map(({ version, commercialVersion, reviewedAt, sentAt, mailedAt, typedOnSpareDoc, subtype, operationDocs, links, ...r }) => ({
+  const list: OperationDoc[] = rows.map(({ version, commercialVersion, reviewedAt, sentAt, mailedAt, typedOnSpareDoc, subtype, operationDocs, links, reviewedById, sentById, mailedById, ...r }) => ({
     ...r,
+    // The Sep / Oct 2026 backfill: by "Migrated" (lib/saved-docs MIGRATED_BY).
+    reviewedByName: reviewedById === MIGRATED_BY ? MIGRATED_NAME : r.reviewedByName,
+    sentByName: sentById === MIGRATED_BY ? MIGRATED_NAME : r.sentByName,
+    mailedByName: mailedById === MIGRATED_BY ? MIGRATED_NAME : r.mailedByName,
+    mailedMigrated: mailedById === MIGRATED_BY,
     sentDocs: type === "spare" ? ["commercial"] : (operationDocKinds(operationDocs) ?? SAVED_DOC_KINDS),
     links: docLinksOrNull(links),
     subtype: orderSubtypeLabel(subtype),

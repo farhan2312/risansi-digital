@@ -88,6 +88,8 @@ export type OperationDoc = {
   /** Operation confirmed it was mailed to the client. */
   mailedAt: string | null;
   mailedByName: string | null;
+  /** Marked mailed by the Sep / Oct 2026 backfill (MIGRATED_BY): shown with no date. */
+  mailedMigrated: boolean;
   /** A Technical Data Sheet was saved (so Technical and Techno-Commercial open). */
   hasTechnical: boolean;
   /** The documents sent: what was picked on Review, else all of them. */
@@ -120,3 +122,9 @@ export function savedDocFileName(docs: Pick<SavedDocs, "orderType" | "enquiry">,
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** The September / October 2026 (and no-date) enquiries were marked sent to operation and
+ *  mailed in one go (user, 2026-11-30), by no one in particular: their reviewed / sent /
+ *  mailed "by" hold this id, shown as "Migrated", and their mailed date isn't shown. */
+export const MIGRATED_BY = "00000000-0000-0000-0000-000000000000";
+export const MIGRATED_NAME = "Migrated";
