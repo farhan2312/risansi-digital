@@ -1,4 +1,5 @@
 import { query } from "@/lib/db";
+import { identityDb } from "@/lib/db-identity";
 import { ALL_ROLES, canSeeClientInChat, chatLane, hasNoChat, isCentral, isRep, parseGuestPeer, type Role } from "@/lib/roles";
 import { deptQueueSql, deptViewForRole, orderOpenSql, orderStatusSql, releasedSql } from "@/lib/dept-view";
 
@@ -789,13 +790,15 @@ export async function addMentions(input: {
 }): Promise<{ id: string; full_name: string; guest: boolean }[]> {
   const ids = [...new Set(input.userIds)].filter((id) => /^[0-9a-f-]{36}$/i.test(id) && id !== input.addedBy).slice(0, 20);
   if (ids.length === 0) return [];
-  const users = await query<{ id: string; full_name: string; role: string }>(
-    `SELECT id, full_name, role FROM users WHERE id = ANY($1::uuid[]) AND status = 'approved'`,
+  const users = await query<{ id: string; full_name: string; role: string; identity_user_id: string | null }>(
+    `SELECT id, full_name, role, identity_user_id::text AS identity_user_id FROM users WHERE id = ANY($1::uuid[]) AND status = 'approved'`,
     [ids]
   );
+  // Nobody refused or withdrawn at Risansi Digital is tagged.
+  const granted = await hubApproved();
   const sides = [input.deptRole, input.toRole ?? CENTRAL_PEER].sort();
   const out: { id: string; full_name: string; guest: boolean }[] = [];
-  for (const u of users.rows) {
+  for (const u of users.rows.filter(inAtHub(granted))) {
     if (hasNoChat(u.role)) continue;
     const side = isCentral(u.role) ? CENTRAL_PEER : laneOf(u.role);
     const guest = !sides.includes(side);
@@ -813,12 +816,38 @@ export async function addMentions(input: {
 }
 
 /** Everyone who can be tagged: approved users with a chat, by their side. */
+/**
+ * The Risansi Digital accounts with an Approved grant on this portal — null
+ * when the hub does not answer (the portal's own status then stands). Refused
+ * (Rejected), withdrawn (Revoked) or pending: not in it.
+ */
+async function hubApproved(): Promise<Set<string> | null> {
+  try {
+    const g = await identityDb.query<{ user_id: string }>(
+      `SELECT user_id::text AS user_id FROM identity.app_grants WHERE app_slug = 'so2dispatch' AND status = 'Approved'`
+    );
+    return new Set(g.rows.map((x) => x.user_id));
+  } catch (error) {
+    console.error("Could not read the hub grants:", error);
+    return null;
+  }
+}
+
+/** A portal account still in at the hub: not linked to it, or linked with an Approved grant. */
+const inAtHub = (granted: Set<string> | null) => (u: { identity_user_id: string | null }) =>
+  !granted || !u.identity_user_id || granted.has(u.identity_user_id);
+
 export async function listChatPeople(): Promise<{ id: string; name: string; side: string }[]> {
-  const r = await query<{ id: string; full_name: string; role: string }>(
-    `SELECT id, full_name, role FROM users WHERE status = 'approved' ORDER BY full_name`
+  const r = await query<{ id: string; full_name: string; role: string; identity_user_id: string | null }>(
+    `SELECT id, full_name, role, identity_user_id::text AS identity_user_id FROM users WHERE status = 'approved' ORDER BY full_name`
   );
+  // An account linked to Risansi Digital is in only while its grant there is
+  // Approved: refused (Rejected), withdrawn (Revoked) or still pending, it is
+  // not tagged. Should the hub not answer, the portal's own status stands.
+  const granted = await hubApproved();
   return r.rows
     .filter((u) => !hasNoChat(u.role))
+    .filter(inAtHub(granted))
     .map((u) => ({ id: u.id, name: u.full_name, side: isCentral(u.role) ? CENTRAL_PEER : laneOf(u.role) }));
 }
 
