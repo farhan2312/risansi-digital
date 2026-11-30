@@ -3780,6 +3780,12 @@ function deptOverdueOwn(dept: DeptFilterKey): string {
              AND EXISTS (SELECT 1 FROM order_items it
                           WHERE it.order_id = o.id AND NOT (${NO_DRG}) AND NOT ${ecDrawingSentSql("it", "o")}))`;
   }
+  // Purchase is late against its target date while the SO is still Open on
+  // its page (an EC with no BOI items has nothing to buy): a Closed SO is
+  // never overdue.
+  if (dept === "purchase") {
+    return `(o.purchase_target_date < ${TODAY_IST} AND ${soPurchaseStateSql("o")} = 'Open')`;
+  }
   const column = DEPT_TARGET_COLUMN[dept];
   if (!column) return "FALSE";
   const outstanding = isPerEcDept(dept)
