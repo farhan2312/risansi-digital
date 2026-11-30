@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { query, withTransaction } from "@/lib/db";
 import type { NewBoiItem } from "@/lib/orders";
 import { getCurrentUser } from "@/lib/session";
-import { readinessMissingForItem } from "@/lib/drawing-readiness";
+import { gadStandardMissing, readinessMissingForItem } from "@/lib/drawing-readiness";
+import { isPurchaseDoc } from "@/lib/purchase-docs";
 import {
   addChildRow,
   createItemWithBoiItems,
@@ -1454,6 +1455,9 @@ export async function addOrderChildAction(
   if (table === "order_drawing_revisions") {
     const missing = await readinessMissingForItem(orderId);
     if (missing) return { ok: false, error: missing };
+    // A GAD version: once the EC is called Standard or Non Standard.
+    const std = await gadStandardMissing(orderId, undefined, kind === "Performance Curve" || isPurchaseDoc(kind) ? kind : "GAD");
+    if (std) return { ok: false, error: std };
   }
   // No PI on an order that is paid after receipt — see lib/order-lock.
   const addLock = lockReason(
@@ -1510,6 +1514,8 @@ export async function updateOrderChildAction(
   if (table === "order_drawing_revisions") {
     const missing = await readinessMissingForItem(orderId, id);
     if (missing) return { ok: false, error: missing };
+    const std = await gadStandardMissing(orderId, id);
+    if (std) return { ok: false, error: std };
   }
   const user = guard.user;
   const tbl = table as ChildTable;

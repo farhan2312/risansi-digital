@@ -30,7 +30,7 @@ import {
   SO_STATES,
 } from "@/lib/drawing-filter";
 import { GadStandardCell, PartDrawingCell, PartPickerModal, PartProgress } from "./part-drawing";
-import { partDrawingStatus } from "@/lib/part-drawings";
+import { gadStandardOf, partDrawingStatus } from "@/lib/part-drawings";
 import { completionFor, DeptCompleteCheck } from "./dept-complete-check";
 import { DrawingReadinessCell } from "./drawing-readiness-cell";
 import { DrawingAssignCell } from "./drawing-assign-cell";
@@ -829,6 +829,8 @@ function DocVersions({ ec, doc, canEdit, siblings = 0 }: { ec: Row; doc: Drawing
   const latest = versions[versions.length - 1];
   // A new version follows a resubmit; the first one starts the document.
   const canAdd = canEdit && (!latest || str(latest.approved).toLowerCase() === "no");
+  // A GAD is saved only once the EC is called Standard or Non Standard.
+  const stdMissing = doc === "GAD" && !gadStandardOf(ec.part_drawing);
 
   async function addVersion() {
     setBusy(true);
@@ -958,6 +960,11 @@ function DocVersions({ ec, doc, canEdit, siblings = 0 }: { ec: Row; doc: Drawing
           </div>
         </div>
       )}
+      {stdMissing && canEdit && (
+        <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Choose <span className="font-semibold">STD / Non STD</span> for this EC first (STD / Non STD column): a GAD version can&apos;t be saved without it.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {versions.map((v, i) => {
           const on = shown && str(v.id) === str(shown.id);
@@ -980,7 +987,7 @@ function DocVersions({ ec, doc, canEdit, siblings = 0 }: { ec: Row; doc: Drawing
           <button
             type="button"
             onClick={addVersion}
-            disabled={busy}
+            disabled={busy || stdMissing}
             className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-dashed border-primary/50 px-3 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 disabled:opacity-60"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
