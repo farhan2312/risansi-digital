@@ -1,7 +1,8 @@
 import { query } from "@/lib/db";
-import { assemblyDueSql, boiReceivedSql, orderOpenSql, orderStatusSql, onlyBillingSql, releasedSql, spareEcSql } from "@/lib/dept-view";
+import { assemblyDueSql, orderOpenSql, orderStatusSql, onlyBillingSql, releasedSql, spareEcSql } from "@/lib/dept-view";
 import { ecDrawingSentSql } from "@/lib/drawing-filter";
 import { ecQcStatusSql } from "@/lib/qc-filter";
+import { soPurchaseStateSql } from "@/lib/purchase-filter";
 import { isCentral, reminderDeptForRole, type ReminderDept } from "@/lib/roles";
 
 // The DB session runs in UTC, but the business operates on IST days. Deadlines
@@ -76,25 +77,17 @@ const REMINDERS_SQL = `
      )
 
   UNION ALL
-  -- Purchase (BOI items) due to be received (SO-level target). Only when the
-  -- SO needs BOI and some EC still has pending items.
+  -- Purchase (BOI items) due to be received (SO-level target): while the SO
+  -- is Open on Purchase's page (as its Overdue card) — due within the week,
+  -- or already past, which is overdue. A Closed SO has nothing due.
   SELECT o.id, o.sl_no::int, o.so_no, NULL::text AS ec_no, o.client_name,
          'purchase'::text, 'Purchase'::text,
          to_char(o.purchase_target_date, 'YYYY-MM-DD'),
          (o.purchase_target_date - ${TODAY_IST})::int
     FROM orders o
    WHERE o.boi = 'Yes'
-     AND o.purchase_target_date >= ${TODAY_IST}
      AND o.purchase_target_date <= ${TODAY_IST} + 7
-     AND EXISTS (
-       SELECT 1 FROM order_items it
-        WHERE it.order_id = o.id
-          AND (
-            NOT EXISTS (SELECT 1 FROM order_boi_items b WHERE b.item_id = it.id)
-            OR EXISTS (SELECT 1 FROM order_boi_items b
-                        WHERE b.item_id = it.id AND NOT ${boiReceivedSql("b")})
-          )
-     )
+     AND ${soPurchaseStateSql("o")} = 'Open'
 
   UNION ALL
   -- QC docs due to be submitted (SO-level target).
