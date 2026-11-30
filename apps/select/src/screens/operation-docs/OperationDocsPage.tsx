@@ -9,7 +9,7 @@ import PageHeader from "../../components/ui/PageHeader";
 import Pagination from "../../components/ui/Pagination";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
 import { isOperationRole } from "../../lib/roles";
-import type { OperationDoc, SavedDocs } from "../../lib/saved-docs";
+import { OPERATION_DOCS_PAGE_SIZE, type OperationDoc, type OperationDocOptions, type OperationDocsList, type SavedDocs } from "../../lib/saved-docs";
 import { TECHNO_COMMERCIAL_TITLE } from "../../lib/techno-commercial";
 import { getOperationDocs, listOperationDocs, markOperationDocMailed } from "../../services/operationDocsService";
 import { CircleAlert, ExternalLink, Eye, Mail, Search, X } from "lucide-react";
@@ -29,17 +29,14 @@ import { ConfirmDialog } from "@/components/shadcn/alert-dialog";
 
 type DocType = "pump" | "spare";
 
-/** Rows per page (user, 2026-11-30). */
-const PAGE_SIZE = 50;
+/** The search waits this long after the last key before it asks the server (user, 2026-11-30). */
+const SEARCH_DELAY_MS = 300;
+const NO_OPTIONS: OperationDocOptions = { subtype: [], zone: [], rep: [], market: [], reviewer: [], sender: [] };
 
 /** The dropdown filters, each matching any of its picks. */
 type Picks = { subtype: string[]; zone: string[]; rep: string[]; market: string[]; reviewer: string[]; sender: string[] };
 const NO_PICKS: Picks = { subtype: [], zone: [], rep: [], market: [], reviewer: [], sender: [] };
 
-/** Primary and secondary reps ("A, B" is stored as one text). */
-const repsOf = (r: OperationDoc): string[] => [r.primaryRep ?? "", ...(r.secondaryReps ?? "").split(",")].map((x) => x.trim()).filter(Boolean);
-const uniqueSorted = (values: (string | null)[]): string[] =>
-  [...new Set(values.map((v) => (v ?? "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 /** An enquiry date (YYYY-MM-DD), read as that day wherever the browser is. */
@@ -139,7 +136,9 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
   const [scope, setScope] = useState<"all" | "mine">("all");
   const type = fixedType ?? pickedType;
   const mine = !fixedType && scope === "mine";
-  const [rows, setRows] = useState<OperationDoc[] | null>(null);
+  // A page from the server (searched, filtered and paged there - user, 2026-11-30).
+  const [data, setData] = useState<OperationDocsList | null>(null);
+  const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [picks, setPicks] = useState<Picks>(NO_PICKS);
@@ -161,57 +160,52 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
   const title = fixedType ? (fixedType === "pump" ? "Pump Docs" : "Spare Docs") : "Client Operation Docs";
   const docColumns = type === "pump" ? PUMP_DOCS : SPARE_DOCS;
 
+  // The search, sent once typing pauses.
+  const [query, setQuery] = useState("");
   useEffect(() => {
-    let cancelled = false;
-    setRows(null);
+    const t = setTimeout(() => setQuery(search.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  // 50 a page; any change to the list or its filters starts again at page 1 (the page is
+  // kept with the filters it was picked for, so a change asks the server only once).
+  const filterKey = JSON.stringify([type, mine, query, picks, mailedFilter, dates.window]);
+  const [paging, setPaging] = useState({ key: filterKey, page: 1 });
+  const page = paging.key === filterKey ? paging.page : 1;
+  // Bumped to read the page again (after it was marked mailed).
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    setLoading(true);
     setFailed(false);
-    listOperationDocs(type, mine)
-      .then((r) => !cancelled && setRows(r))
-      .catch(() => !cancelled && setFailed(true));
-    return () => {
-      cancelled = true;
-    };
-  }, [type, mine]);
+    listOperationDocs(type, mine, { page, q: query, ...picks, mailed: mailedFilter, from: dates.window.from, to: dates.window.to }, ctrl.signal)
+      .then((d) => {
+        if (ctrl.signal.aborted) return;
+        // Past the last page (the list got shorter): the last one there is.
+        const last = Math.max(1, Math.ceil(d.total / d.pageSize));
+        if (page > last) return setPaging({ key: filterKey, page: last });
+        setData(d);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (ctrl.signal.aborted) return;
+        setFailed(true);
+        setLoading(false);
+      });
+    return () => ctrl.abort();
+    // filterKey stands for type, mine, query, picks, mailedFilter and dates.window.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey, page, reload]);
+  // A new type or scope: what was shown belongs to the other list.
+  useEffect(() => setData(null), [type, mine]);
 
-  // Each dropdown offers what the list has.
-  const options = useMemo(() => {
-    const list = rows ?? [];
-    return {
-      subtype: uniqueSorted(list.map((r) => r.subtype)),
-      zone: uniqueSorted(list.map((r) => r.zone)),
-      rep: uniqueSorted(list.flatMap(repsOf)),
-      market: uniqueSorted(list.map((r) => r.market)),
-      reviewer: uniqueSorted(list.map((r) => r.reviewedByName)),
-      sender: uniqueSorted(list.map((r) => r.sentByName)),
-    };
-  }, [rows]);
-
-  const shown = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-    const one = (picked: string[], v: string | null) => picked.length === 0 || picked.includes((v ?? "").trim());
-    const { from, to } = dates.window;
-    return (rows ?? []).filter((r) => {
-      const text = `${r.projectCode} V${r.version} ${r.quotations.join(" ")} ${r.clientName} ${r.clientCode ?? ""} ${r.primaryRep ?? ""} ${r.secondaryReps ?? ""} ${r.zone ?? ""}`.toLowerCase();
-      return (
-        words.every((w) => text.includes(w)) &&
-        one(picks.subtype, r.subtype) &&
-        one(picks.zone, r.zone) &&
-        one(picks.market, r.market) &&
-        one(picks.reviewer, r.reviewedByName) &&
-        one(picks.sender, r.sentByName) &&
-        (picks.rep.length === 0 || repsOf(r).some((x) => picks.rep.includes(x))) &&
-        (mailedFilter === "all" || (mailedFilter === "mailed") === Boolean(r.mailedAt)) &&
-        (!from || r.sentAt >= from) &&
-        (!to || r.sentAt <= to)
-      );
-    });
-  }, [rows, search, picks, mailedFilter, dates.window]);
-  // 50 a page; back to the first page whenever the list or its filters change.
-  const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [search, picks, mailedFilter, dates.window, pickedType, scope]);
-  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
-  const onPage = Math.min(page, pages);
-  const pageRows = useMemo(() => shown.slice((onPage - 1) * PAGE_SIZE, onPage * PAGE_SIZE), [shown, onPage]);
+  const rows = data?.items ?? null;
+  const options = data?.options ?? NO_OPTIONS;
+  const goToPage = (n: number) => {
+    setPaging({ key: filterKey, page: n });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const confirmMailed = async () => {
     if (!mailing) return;
@@ -220,7 +214,9 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
     try {
       const { mailedAt } = await markOperationDocMailed(mailing.id);
       const by = user?.name ?? null;
-      setRows((prev) => prev?.map((r) => (r.id === mailing.id ? { ...r, mailedAt, mailedByName: by, mailedMigrated: false } : r)) ?? prev);
+      setData((prev) => (prev ? { ...prev, items: prev.items.map((r) => (r.id === mailing.id ? { ...r, mailedAt, mailedByName: by, mailedMigrated: false } : r)) } : prev));
+      // Filtered to Not mailed: it leaves the list, so read the page again.
+      if (mailedFilter !== "all") setReload((n) => n + 1);
       setMailing(null);
     } catch (e) {
       setMailError((e as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Couldn't record that. Please try again.");
@@ -271,9 +267,10 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
               aria-label="Search enquiry, quotation no., client, rep or zone"
             />
           </div>
-          {rows !== null && (
+          {data && (
             <span className="ml-auto text-[12.5px] text-muted-foreground">
-              <b className="font-mono font-semibold text-foreground tabular-nums">{filtering ? `${shown.length} of ${rows.length}` : rows.length}</b> version{rows.length === 1 ? "" : "s"}
+              {loading && <span className="mr-2">Updating…</span>}
+              <b className="font-mono font-semibold text-foreground tabular-nums">{filtering ? `${data.total} of ${data.all}` : data.all}</b> version{data.all === 1 ? "" : "s"}
             </span>
           )}
         </div>
@@ -310,12 +307,12 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
       <Card className="mt-4 overflow-x-auto">
         {failed && <p className="px-4 py-6 text-[13px] font-medium text-destructive">Couldn&apos;t load the list.</p>}
         {!failed && rows === null && <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">Loading…</p>}
-        {rows !== null && shown.length === 0 && (
+        {data && rows !== null && rows.length === 0 && (
           <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">
-            {rows.length > 0 ? "No enquiry matches these filters." : mine ? "Nothing you created has been sent to operation yet." : "Nothing has been sent to operation yet."}
+            {data.all > 0 ? "No enquiry matches these filters." : mine ? "Nothing you created has been sent to operation yet." : "Nothing has been sent to operation yet."}
           </p>
         )}
-        {shown.length > 0 && (
+        {rows !== null && rows.length > 0 && (
           <table className="w-full min-w-[1380px] border-collapse">
             <thead className="border-b border-border bg-muted/60">
               <tr>
@@ -335,7 +332,7 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {pageRows.map((r) => {
+              {rows.map((r) => {
                 const reps = [r.primaryRep, r.secondaryReps].filter(Boolean).join(", ");
                 return (
                   <tr key={r.id} className="transition-colors hover:bg-muted/50">
@@ -438,9 +435,9 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
           </table>
         )}
       </Card>
-      {shown.length > PAGE_SIZE && (
+      {data && data.total > OPERATION_DOCS_PAGE_SIZE && (
         <Card className="mt-2 bg-muted/40">
-          <Pagination page={onPage} totalItems={shown.length} pageSize={PAGE_SIZE} onPageChange={(n) => { setPage(n); window.scrollTo({ top: 0, behavior: "smooth" }); }} itemLabel="versions" />
+          <Pagination page={page} totalItems={data.total} pageSize={OPERATION_DOCS_PAGE_SIZE} onPageChange={goToPage} itemLabel="versions" />
         </Card>
       )}
 

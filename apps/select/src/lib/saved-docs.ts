@@ -128,3 +128,36 @@ export function savedDocFileName(docs: Pick<SavedDocs, "orderType" | "enquiry">,
  *  mailed "by" hold this id, shown as "Migrated", and their mailed date isn't shown. */
 export const MIGRATED_BY = "00000000-0000-0000-0000-000000000000";
 export const MIGRATED_NAME = "Migrated";
+
+/** Operation Docs: rows per page (user, 2026-11-30). */
+export const OPERATION_DOCS_PAGE_SIZE = 50;
+
+/** Each Operation Docs dropdown's choices, from the whole list. */
+export type OperationDocOptions = { subtype: string[]; zone: string[]; rep: string[]; market: string[]; reviewer: string[]; sender: string[] };
+
+/** A page of Operation Docs (GET /api/operation-docs), searched and filtered on the server. */
+export type OperationDocsList = {
+  items: OperationDoc[];
+  /** Matching the search and filters, across all pages. */
+  total: number;
+  /** Before the search and filters. */
+  all: number;
+  page: number;
+  pageSize: number;
+  options: OperationDocOptions;
+};
+
+/** The search and filters, as sent to GET /api/operation-docs. */
+export type OperationDocsQuery = {
+  page: number;
+  q?: string;
+  subtype?: string[];
+  rep?: string[];
+  zone?: string[];
+  market?: string[];
+  reviewer?: string[];
+  sender?: string[];
+  mailed?: "all" | "mailed" | "not";
+  from?: string;
+  to?: string;
+};
