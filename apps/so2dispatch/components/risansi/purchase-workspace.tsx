@@ -28,6 +28,9 @@ import { PENDENCY, type Pendency } from "@/lib/pendency";
 import { BOI_ITEMS, BOI_STATUSES, PURCHASE_FILTER_KEYS, PURCHASE_STATES } from "@/lib/purchase-filter";
 import { EcFocus, PanelSection, Portrait, SplitShell, type SplitCol } from "./split-view";
 import { DispatchStatusWithReason } from "./dispatch-status-pill";
+import type { PurchaseDocState } from "@/lib/purchase-docs";
+import { isWebLink } from "@/lib/doc-links";
+import { versionLabel } from "@/lib/dept-view";
 import { ReportDialogButton } from "./report-dialog";
 import { useSearchParams } from "next/navigation";
 
@@ -359,6 +362,12 @@ export function PurchaseWorkspace({
           />
         );
       },
+    },
+    {
+      // The purchase documents Drawing sends the client: view only.
+      key: "purchase_docs",
+      label: "Purchase Docs",
+      cell: (row) => <PurchaseDocsCell docs={row.purchase_docs_status} />,
     },
     {
       key: "actions",
@@ -1189,5 +1198,39 @@ function BoiListTable({
         })}
       </tbody>
     </table>
+  );
+}
+
+const DOC_TONE: Record<PurchaseDocState["tone"], string> = {
+  done: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  part: "bg-sky-50 text-sky-700 ring-sky-200",
+  pending: "bg-amber-50 text-amber-700 ring-amber-200",
+  rework: "bg-rose-50 text-rose-700 ring-rose-200",
+  awaited: "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-white/10 dark:text-slate-300 dark:ring-white/15",
+};
+
+/** Each purchase document on the EC: Drawing's status, version, SharePoint links and remarks. */
+function PurchaseDocsCell({ docs }: { docs?: PurchaseDocState[] }) {
+  if (!docs || docs.length === 0) return <span className="text-xs text-muted">Not required</span>;
+  return (
+    <span className="flex flex-col items-start gap-1.5">
+      {docs.map((d) => (
+        <span key={d.doc} className="flex flex-col items-start gap-0.5">
+          <span className="text-[11px] font-semibold text-foreground">{d.doc}</span>
+          <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${DOC_TONE[d.tone]}`}>
+            {d.label}
+          </span>
+          {d.version > 0 && <span className="text-[11px] text-muted">{versionLabel(d.version)}</span>}
+          {d.links.map((l, i) =>
+            isWebLink(l) ? (
+              <a key={i} href={l} target="_blank" rel="noreferrer" className="text-[11px] font-semibold text-primary hover:underline">
+                {d.links.length > 1 ? `Link ${i + 1}` : "Open"}
+              </a>
+            ) : null
+          )}
+          {d.remarks && <span title={d.remarks} className="line-clamp-2 max-w-48 text-[11px] text-muted">{d.remarks}</span>}
+        </span>
+      ))}
+    </span>
   );
 }

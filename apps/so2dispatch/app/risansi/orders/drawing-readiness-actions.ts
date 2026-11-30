@@ -7,6 +7,7 @@ import { readinessMissingForItem } from "@/lib/drawing-readiness";
 import { logAudit } from "@/lib/audit";
 import { canEditChild, canViewDepartment } from "@/lib/roles";
 import { spareEcSql } from "@/lib/dept-view";
+import { isPurchaseDoc } from "@/lib/purchase-docs";
 import { addOrderChildAction, updateOrderChildAction } from "./actions";
 
 export type ReadinessEntry = {
@@ -124,7 +125,7 @@ export async function applyDrawingVersionToSoAction(
   if (!canEditChild(user.role, "order_drawing_revisions")) {
     return { ok: false, error: "You don't have permission to edit drawings." };
   }
-  if (doc !== "GAD" && doc !== "Performance Curve") return { ok: false, error: "Unknown document." };
+  if (doc !== "GAD" && doc !== "Performance Curve" && !isPurchaseDoc(doc)) return { ok: false, error: "Unknown document." };
   if (!Number.isInteger(number) || number < 1) return { ok: false, error: "Unknown version." };
   const missing = await readinessMissingForItem(itemId);
   if (missing) return { ok: false, error: missing };

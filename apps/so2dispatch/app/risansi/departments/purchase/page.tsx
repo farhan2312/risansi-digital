@@ -25,6 +25,7 @@ import { listRemindersForDepartment } from "@/lib/reminders";
 import { unreadByOrder } from "@/lib/order-messages";
 import { PurchaseWorkspace } from "@/components/risansi/purchase-workspace";
 import { countEcDocuments } from "@/lib/drawing-docs-db";
+import { listPurchaseDocStates } from "@/lib/purchase-docs-db";
 import { RemindersPanel } from "@/components/risansi/reminders-panel";
 import { listBoiVendors, listVendorList } from "@/lib/orders";
 import { cardBaseGet, type KpiCardDef } from "@/lib/kpis";
@@ -126,13 +127,16 @@ export default async function PurchaseWorkspacePage({
   // the queue and not off one another, so they load together.
   // Who the client is never reaches this department (lib/client-visibility).
   queue.rows = queue.rows.map((r) => withoutClient(r, user.role));
-  const [completions, unreadThreads, drawingDocCounts, pendency] = await Promise.all([
+  const [completions, unreadThreads, drawingDocCounts, pendency, purchaseDocs] = await Promise.all([
     listDeptCompletions([...new Set(queue.rows.map((o) => String(o.order_id ?? o.id)))]),
     unreadByOrder([...new Set(queue.rows.map((r) => String(r.order_id)))], user),
     // Drawing documents shared with Purchase, per EC, for the button badge.
     countEcDocuments(queue.rows.map((r) => String(r.id)), user.role),
     listPendency([...new Set(queue.rows.map((r) => String(r.order_id)))], "purchase"),
+    // The purchase documents Drawing sends the client, per EC, to view.
+    listPurchaseDocStates(queue.rows.map((r) => String(r.id))),
   ]);
+  for (const r of queue.rows) r.purchase_docs_status = purchaseDocs[String(r.id)];
 
   return (
     <div className="px-4 py-6 sm:px-8 sm:py-8">

@@ -28,6 +28,7 @@ import { DEFAULT_GST_RATE } from "@/lib/order-validation";
 import { PLANNING_DATE_MET_SQL } from "@/lib/reminders";
 import type { LockFacts } from "@/lib/order-lock";
 import type { SoLot } from "@/lib/ready-lots";
+import { isPurchaseDoc } from "@/lib/purchase-docs";
 import { PLANNING_PUMP_ASSEMBLY_OPTIONS, PLANNING_PUMP_PACKING_OPTIONS, PLANNING_PUMP_STAGE_STATUS,
   DEPT_FILTER_KEYS,
   HOLD,
@@ -256,6 +257,8 @@ export type NewOrderInput = {
   customer_po_date?: string;
   so_category?: string;
   project_details?: string;
+  purchase_docs_required?: string;
+  purchase_docs?: string;
   freight_terms?: string;
   packing_requirement?: string;
   delivery_date_as_per_so?: string;
@@ -390,13 +393,14 @@ export async function createOrder(
           clearance_status, clearance_hold_reason, clearance_remarks,
           complaint_ec_no, file_no, discount_percent, gst_percent, taxable_value,
           po_received_date, ec_sent_operation_date, packing_forwarding_percent,
-          performance_curve_required, qc_documents, so_category, project_details
+          performance_curve_required, qc_documents, so_category, project_details,
+          purchase_docs_required, purchase_docs
        ) VALUES (
           -- The next free number, under the lock above.
           (SELECT COALESCE(max(sl_no), 0) + 1 FROM orders),
           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,
           $22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,
-          $37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53
+          $37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55
        )
        RETURNING id, sl_no::int AS sl_no`,
       [
@@ -465,6 +469,9 @@ export async function createOrder(
         input.bill_mode === "FR" || input.bill_mode === ONLY_BILLING ? null : nullify(input.so_category),
         // Project Details only go with a Project.
         input.bill_mode !== "FR" && input.bill_mode !== ONLY_BILLING && input.so_category === "Project" ? nullify(input.project_details) : null,
+        // Purchase documents: not on a Spare, and which only with a Yes.
+        input.order_type === "Spare" ? null : nullify(input.purchase_docs_required),
+        input.order_type !== "Spare" && input.purchase_docs_required === "Yes" ? nullify(input.purchase_docs) : null,
       ]
     );
     // Only Billing: the switch the departments read follows the Bill Mode,
@@ -1821,10 +1828,10 @@ export async function addChildRow(
     );
     if ((n.rows[0]?.n ?? 0) >= READY_LOT_LIMIT) return null;
   }
-  // A drawing version: of a GAD or a Performance Curve, numbered on from
+  // A drawing version: of a GAD, a Performance Curve or a purchase document, numbered on from
   // that document's last.
   if (table === "order_drawing_revisions") {
-    const docType = kind === "Performance Curve" ? "Performance Curve" : "GAD";
+    const docType = kind === "Performance Curve" || isPurchaseDoc(kind) ? kind : "GAD";
     const res = await query<{ id: string }>(
       `INSERT INTO order_drawing_revisions (item_id, doc_type, revision_no)
        VALUES ($1, $2, (SELECT (count(*) + 1)::text FROM order_drawing_revisions
@@ -3203,6 +3210,8 @@ export type PurchaseQueueRow = {
   /** Central Visibility's To Be Dispatch Date (Dispatch Plan). */
   final_dispatch_target_date?: string | null;
   boi_items: Row[];
+  /** The purchase documents Drawing sends the client, and where each stands (Purchase page). */
+  purchase_docs_status?: import("@/lib/purchase-docs").PurchaseDocState[];
   /** The EC itself: its type, model, qty and own BOI. */
   item_type?: string | null;
   model_no?: string | null;

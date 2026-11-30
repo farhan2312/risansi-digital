@@ -3037,6 +3037,11 @@ ALTER TABLE order_pendency ADD COLUMN IF NOT EXISTS cleared_by TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS so_category TEXT;
 -- A Project SO's details, typed beside its SO Category.
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS project_details TEXT;
+-- Purchase documents the client must approve (Document Required), and the
+-- SharePoint links Drawing sends each version with.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS purchase_docs_required TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS purchase_docs TEXT;
+ALTER TABLE order_drawing_revisions ADD COLUMN IF NOT EXISTS doc_link TEXT;
 
 -- 0041  360° View: the pages each such account sees, one row per page (its
 -- href), ticked by Admin on Users & Access. Idempotent and additive.

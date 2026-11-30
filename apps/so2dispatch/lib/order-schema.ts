@@ -89,6 +89,8 @@ export const YES_NO_OPTIONS = YES_NO;
 
 /** The QC documents an SO can ask for, any of them (lib/qc-docs.ts QC_DOC_TYPES). */
 export const QC_DOCUMENT_OPTIONS = opts(["MTC", "IIR", "Dimensional Report", "QAP", "Test Report", "Photos", "Packing Details"]);
+/** The purchase documents an SO can ask the client to approve (lib/purchase-docs.ts). */
+export const PURCHASE_DOC_OPTIONS = opts(["Special Drawing", "Motor Datasheet"]);
 export const QC_DOC_FIELDS: OrderField[] = [
   { column: "qc_documents", label: "QC Documents", type: "multiselect", options: QC_DOCUMENT_OPTIONS },
 ];
@@ -700,6 +702,24 @@ export const ORDER_SECTIONS: OrderSection[] = [
         dependsOn: [{ column: "order_type", value: "Spare", not: true }, { column: "qc_required", value: "Yes" }],
         group: "Document Required",
       })),
+      // Purchase documents for the client to approve: Drawing sends each, with
+      // versions, on every pump EC; Purchase sees where they stand.
+      {
+        column: "purchase_docs_required",
+        label: "Purchase Docs Required",
+        type: "select",
+        options: YES_NO,
+        dependsOn: [{ column: "order_type", value: "Spare", not: true }],
+        group: "Document Required",
+      },
+      {
+        column: "purchase_docs",
+        label: "Purchase Docs",
+        type: "multiselect",
+        options: PURCHASE_DOC_OPTIONS,
+        dependsOn: [{ column: "order_type", value: "Spare", not: true }, { column: "purchase_docs_required", value: "Yes" }],
+        group: "Document Required",
+      },
 
       // Target dates (per SO — the same target applies across every EC on
       // this order). Set by Central Visibility at intake; departments see them
@@ -1153,7 +1173,7 @@ export function firstOrderMakingMissing(
  */
 const AFTER_OPERATION_GROUPS = ["Terms & Conditions", "Document Required", "Target Dates"];
 /** In those groups, but never required. */
-const AFTER_OPERATION_OPTIONAL = ["client_drawing_link"];
+const AFTER_OPERATION_OPTIONAL = ["client_drawing_link", "purchase_docs_required"];
 export function afterOperationRequired(): OrderField[] {
   return (ORDER_SECTIONS.find((s) => s.table === "orders")?.fields ?? []).filter(
     (f) =>
@@ -1899,6 +1919,8 @@ export const DRAWING_REVISION_FIELDS: OrderField[] = [
   { column: "revision_no", label: "Version", type: "text", readOnly: true, group: "Version" },
   { column: "issued_to_client", label: "Sent to Client", type: "select", options: YES_NO, group: "Client" },
   { column: "issued_to_client_date", label: "Sent to Client Date", type: "date", group: "Client" },
+  // A purchase document's SharePoint links, as sent to the client.
+  { column: "doc_link", label: "SharePoint Links (one on each line)", type: "text", multiline: true, group: "Client" },
   {
     column: "approved",
     label: "Client Response",
@@ -1988,6 +2010,9 @@ export const DRAWING_CONTEXT_FIELDS: OrderField[] = [
   // Drawing's own: when it says the SO's drawings will be ready (set on its page, with history).
   { column: "drg_readiness_date", label: "Expected DRG Readiness Date", type: "date" },
   { column: "performance_curve_required", label: "Performance Curve", type: "select", options: YES_NO },
+  // The purchase documents Drawing sends the client (Document Required).
+  { column: "purchase_docs_required", label: "Purchase Docs Required", type: "select", options: YES_NO },
+  { column: "purchase_docs", label: "Purchase Docs", type: "multiselect", options: PURCHASE_DOC_OPTIONS },
   // The client's own drawing documents (Terms & Conditions), read only.
   { column: "client_drawing_link", label: "Client Drawing Docs", type: "text" },
   // The EC itself, beside its drawings.

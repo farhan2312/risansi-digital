@@ -6,7 +6,8 @@ import type { KpiCard } from "@/lib/kpis";
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarCheck, CheckCircle2, FileText, Loader2, MessageSquare, PenTool, Plus, Send, Trash2, X } from "lucide-react";
-import { DRAWING_DOC_TYPES, type DrawingDocType } from "@/lib/order-schema";
+import { DRAWING_DOC_TYPES, type DrawingDocType as BaseDocType } from "@/lib/order-schema";
+import { purchaseDocsOf, type PurchaseDocType } from "@/lib/purchase-docs";
 import { isWebLink, splitLinks } from "@/lib/doc-links";
 import { DEPT_VIEWS, dispatchRowTone, drawingDocStatus, drawingVersions, versionLabel, type DrawingStatusTone } from "@/lib/dept-view";
 import type { OrderListOptions } from "@/lib/orders";
@@ -40,6 +41,8 @@ import { applyDrawingVersionToSoAction, setGadRequiredAction } from "@/app/risan
 import { EcFocus, PanelSection, Portrait, SplitShell, type SplitCol } from "./split-view";
 
 type Row = Record<string, unknown>;
+/** A document Drawing keeps versions of: GAD, Performance Curve, or a purchase document. */
+type DrawingDocType = BaseDocType | PurchaseDocType;
 /** A split-view column with inline styles too: the pinned SO and PO columns need them in the table. */
 type Col<R> = SplitCol<R> & { thStyle?: CSSProperties; tdStyle?: CSSProperties };
 /** The SO No. column's set width, and so where the PO column pinned beside it starts. */
@@ -61,8 +64,8 @@ function formatDate(value: unknown): string {
 
 /** The SO asks for a Performance Curve on each of its ECs. */
 const wantsCurve = (r: Row) => yes(r.performance_curve_required);
-/** The documents an EC has: a GAD always, a Performance Curve when asked for. */
-const docsFor = (r: Row): DrawingDocType[] => DRAWING_DOC_TYPES.filter((d) => d === "GAD" || wantsCurve(r));
+/** The documents an EC has: a GAD always, a Performance Curve when asked for, and the SO's purchase documents. */
+const docsFor = (r: Row): DrawingDocType[] => [...DRAWING_DOC_TYPES.filter((d) => d === "GAD" || wantsCurve(r)), ...purchaseDocsOf(r)];
 const versionsOf = (r: Row) => (Array.isArray(r.child_rows) ? (r.child_rows as Row[]) : []);
 /** A document as Drawing names it: the GAD is the GAD & Base Plate. */
 const docLabel = (d: string) => (d === "GAD" ? "GAD & Base Plate" : d);
@@ -377,6 +380,25 @@ export function DrawingWorkspace({
         ) : (
           <span className="text-xs text-muted">Not required</span>
         ),
+    },
+    {
+      // The purchase documents the SO asks the client to approve (Document Required).
+      key: "purchase_docs",
+      label: "Purchase Docs",
+      cell: (row) => {
+        const docs = purchaseDocsOf(row);
+        if (docs.length === 0) return <span className="text-xs text-muted">Not required</span>;
+        return (
+          <span className="flex flex-col items-start gap-1.5">
+            {docs.map((d) => (
+              <span key={d} className="flex flex-col items-start">
+                <span className="text-[11px] font-semibold text-foreground">{d}</span>
+                <DocCell row={row} doc={d} onOpen={() => open(str(row.id), d)} />
+              </span>
+            ))}
+          </span>
+        );
+      },
     },
     {
       key: "part",
@@ -1024,6 +1046,7 @@ function Choice({
 const VERSION_FIELDS = [
   "issued_to_client",
   "issued_to_client_date",
+  "doc_link",
   "approved",
   "approved_date",
   "issued_to_production",
@@ -1057,7 +1080,7 @@ function VersionForm({
       VERSION_FIELDS.map((k) => {
         const raw = str(version[k]);
         if (k.endsWith("_date")) return [k, raw.slice(0, 10)];
-        if (k === "remarks" || k === "planning_link") return [k, raw];
+        if (k === "remarks" || k === "planning_link" || k === "doc_link") return [k, raw];
         return [k, raw.trim().toLowerCase() === "yes" ? "Yes" : raw.trim().toLowerCase() === "no" ? "No" : ""];
       })
     ) as Record<string, string>;
@@ -1072,6 +1095,8 @@ function VersionForm({
   const dirty = JSON.stringify(v) !== JSON.stringify(initial());
   const ro = !canEdit;
   const gad = doc === "GAD";
+  // A purchase document goes to the client with its SharePoint links.
+  const withLinks = doc !== "GAD" && doc !== "Performance Curve";
   const sent = v.issued_to_client === "Yes";
   const approved = sent && v.approved === "Yes";
   const live = drawingDocStatus([{ ...v, doc_type: doc }], doc);
@@ -1089,7 +1114,9 @@ function VersionForm({
     if (out.issued_to_production !== "Yes") Object.assign(out, { issued_to_production_date: "", planning_link: "" });
     const planningLinks = splitLinks(out.planning_link);
     out.planning_link = planningLinks.join("\n");
-    if (!planningLinks.every(isWebLink)) {
+    const docLinks = withLinks ? splitLinks(out.doc_link) : [];
+    out.doc_link = docLinks.join("\n");
+    if (!planningLinks.every(isWebLink) || !docLinks.every(isWebLink)) {
       setSaving(false);
       setError("Each SharePoint link must start with https://");
       return;
@@ -1165,6 +1192,33 @@ function VersionForm({
               <label className="block min-w-[10rem] flex-1">
                 <span className="mb-1 block text-xs font-medium text-muted-foreground">Sent Date</span>
                 <input type="date" value={v.issued_to_client_date} onChange={(e) => set("issued_to_client_date", e.target.value)} disabled={ro} className={input} />
+              </label>
+            )}
+            {withLinks && (
+              <label className="block w-full">
+                <span className="mb-1 block text-xs font-medium text-muted-foreground">SharePoint Links, one on each line</span>
+                {ro ? (
+                  <span className="flex flex-col gap-0.5">
+                    {splitLinks(v.doc_link).length === 0 && <span className="text-sm text-muted">—</span>}
+                    {splitLinks(v.doc_link).map((l, i) =>
+                      isWebLink(l) ? (
+                        <a key={i} href={l} target="_blank" rel="noreferrer" className="break-all text-sm font-semibold text-primary hover:underline">
+                          {l}
+                        </a>
+                      ) : (
+                        <span key={i} className="text-sm">{l}</span>
+                      )
+                    )}
+                  </span>
+                ) : (
+                  <textarea
+                    value={v.doc_link}
+                    onChange={(e) => set("doc_link", e.target.value)}
+                    rows={2}
+                    placeholder="https://…sharepoint.com/…"
+                    className={`${input} h-auto py-2`}
+                  />
+                )}
               </label>
             )}
           </div>
