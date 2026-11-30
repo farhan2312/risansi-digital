@@ -7,7 +7,7 @@ import risansiPool from '@/lib/db-risansi';
 import { getCurrentUser, canAccessComplaint, canViewClient, hasRole } from '@/lib/risansi-auth';
 import {
   PAGES, pageStep, pageBySlug, NEXT, canEditPage, canMove, gateFor, dwells, dwellByHolder, isOpenStatus,
-  isImmediateResponse, IMMEDIATE_RISK_FIELDS,
+  IMMEDIATE_RISK_FIELDS,
   SEVERITY_LABEL, SEVERITY_TONE, SEVERITY_REQUIRES, STATUS_TONE, missingOnPage,
   type ComplaintStatus, type ComplaintValues, type Severity,
 } from '@/lib/risansi-complaint-flow';
@@ -161,11 +161,11 @@ export default async function ComplaintPage({ params, searchParams }: {
   const canEditFiles = canEditPage(editor, access, PAGES[0]);
   const canEditCapa = canEditPage(editor, access, PAGES[5]);
   const overdueTarget = c.target_completion_date && isOpenStatus(c.status) && String(c.target_completion_date).slice(0, 10) < nowIso.slice(0, 10);
-  // Severe / Immediate Response, separate from the S-grade: one Yes among
-  // Safety, Shutdown, Penalty or Repeat and this needs looking at today. The
-  // department was notified when the answer was given; this is the same fact
-  // on the complaint's own page, for whoever opens it afterwards.
-  const severe = isImmediateResponse(c as Parameters<typeof isImmediateResponse>[0]);
+  // Which of the four put this complaint at High. Under the S-grade there was
+  // a separate Severe pill here saying the fact a second time, which with two
+  // levels is the same sentence as the severity pill beside it. What was worth
+  // keeping is this list: High says a complaint needs looking at today, and
+  // this says which answer made it so. It hangs off the severity pill now.
   const severeWhy = IMMEDIATE_RISK_FIELDS.filter(f => c[f.key] === true).map(f => f.label).join(' · ');
   // Files staged on the registration screen that would not upload. The
   // complaint was still registered; this says which ones to attach again.
@@ -201,8 +201,7 @@ export default async function ComplaintPage({ params, searchParams }: {
                 </span>
               )}
               <span style={{ ...PILL, background: STATUS_TONE[c.status] ?? 'var(--fg-3)' }}>{c.status}</span>
-              {sev && <span style={{ ...PILL, background: SEVERITY_TONE[sev] }} title={SEVERITY_REQUIRES[sev]}>{SEVERITY_LABEL[sev]}</span>}
-              {severe && <span style={{ ...PILL, background: 'var(--neg-fill)' }} title={`Immediate response: ${severeWhy}`}>Severe</span>}
+              {sev && <span style={{ ...PILL, background: SEVERITY_TONE[sev] }} title={severeWhy ? `${severeWhy} — ${SEVERITY_REQUIRES[sev]}` : SEVERITY_REQUIRES[sev]}>{SEVERITY_LABEL[sev]}</span>}
               {legacy && <span style={{ ...PILL, background: 'var(--fg-4)' }}>Legacy</span>}
               {c.repeat_complaint === true && <span style={{ ...PILL, background: 'var(--warn)' }}>Repeat</span>}
               {(c.reopen_count as number) > 0 && <span style={{ ...PILL, background: 'var(--warn)' }}>Reopened ×{String(c.reopen_count)}</span>}

@@ -55,9 +55,12 @@ export function ComplaintStats({ s, href, hrefPatch, sel }: {
           foot={chaseText(s.overdueActedWith)}
           href={href('overdue', 'acted')} on={sel.overdue === 'acted'}
           color={s.overdueActed ? 'var(--warn)' : undefined} />
-        <Tile label="Severe" value={String(s.severeOpen)}
+        {/* Was labelled "Severe" and linked to its own filter key. Same rows
+            either way - High criticality is the same four answers - so it now
+            speaks the one vocabulary the list and the filter bar use. */}
+        <Tile label="High criticality" value={String(s.severeOpen)}
           sub={`open · ${s.severe} ever · safety, shutdown, penalty or repeat`}
-          href={href('severe', '1')} on={sel.severe === '1'}
+          href={href('sev', 'High')} on={sel.sev === 'High'}
           color={s.severeOpen ? 'var(--neg)' : undefined} alert={s.severeOpen > 0} />
         <Tile label="Avg age of open" value={fmtDays(s.avgOpenAge)} sub={s.oldestOpen != null ? `oldest ${s.oldestOpen}d · days since raised` : 'days since raised'}
           color={s.avgOpenAge != null && s.avgOpenAge > 30 ? 'var(--warn)' : undefined} />
@@ -150,7 +153,7 @@ export function ComplaintStats({ s, href, hrefPatch, sel }: {
             <Link key={r.id} href={`/risansi/complaints/${r.id}`} style={{ color: 'inherit', textDecoration: 'none' }}
               title={`${r.client_name ?? ''} · ${r.status} · with ${r.holder_name ?? r.holder_department ?? 'Complaint Team'}`}>
               <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--fg-2)' }}>{r.complaint_no}</span>
-              {r.severe && <span style={{ color: 'var(--neg)', fontWeight: 700 }} title="Severe / Immediate Response"> ⚑</span>}
+              {r.severity === 'High' && <span style={{ color: 'var(--neg)', fontWeight: 700 }} title="High criticality"> ⚑</span>}
               <span style={{ color: 'var(--fg-3)' }}> · {r.holder_name ?? r.holder_department}</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: r.days_in_status > 7 ? 'var(--neg)' : 'var(--fg)', marginLeft: 4 }}>{fmtDays(r.days_in_status)}</span>
             </Link>

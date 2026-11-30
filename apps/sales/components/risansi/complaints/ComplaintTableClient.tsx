@@ -45,7 +45,7 @@ const fmtInr = (n: number) =>
   '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: n % 1 === 0 ? 0 : 2 });
 
 type ColId =
-  | 'no' | 'oldNo' | 'client' | 'status' | 'sev' | 'severe' | 'category' | 'subcat' | 'industry'
+  | 'no' | 'oldNo' | 'client' | 'status' | 'sev' | 'category' | 'subcat' | 'industry'
   | 'ctype' | 'model' | 'qty' | 'action' | 'freeRepl'
   | 'item' | 'frEc' | 'frEcDate' | 'frDispatch' | 'challanNo' | 'challan'
   | 'frTransport' | 'frMaterial'
@@ -156,10 +156,17 @@ const COLUMNS: Col[] = [
   { id: 'raised',     head: 'Complaint date', pick: 'Complaint date', kind: 'date',
     value: r => r.complaint_date ?? r.created_at },
   { id: 'status',     head: 'Status', kind: 'status', order: STATUS_ORDER, value: r => r.status },
+  // There was a second column next to this one called Severe, and it asked the
+  // same question. Both were the same four answers: High is any one of Safety,
+  // Shutdown, Penalty or Repeat answered Yes, and so was Severe. Across all 424
+  // complaints the two never once disagreed, because `severityOf` and
+  // `isImmediateResponse` are the same predicate written twice. The pair is a
+  // leftover from the S1-S4 grading, where Severe genuinely was a separate
+  // statement: a complaint could need attention today without being critical on
+  // the matrix. Two levels collapsed that distinction and only the columns kept
+  // it. Severity is the one that survives, because it says three things where
+  // Severe says two - High, Low, and not yet rated.
   { id: 'sev',        head: 'Sev', pick: 'Severity', kind: 'status', order: SEVERITY_ORDER, value: r => r.severity },
-  // Severe sorts flagged-first on the first click, which is the only order
-  // anybody opens this column for.
-  { id: 'severe',     head: 'Severe', pick: 'Severe flag', kind: 'number', value: r => (r.severe ? 1 : 0) },
   { id: 'category',   head: 'Category', pick: 'Complaint category', kind: 'text', value: categoryLabel },
   { id: 'subcat',     head: 'Sub-category', kind: 'text', value: r => r.complaint_subcategory },
   { id: 'industry',   head: 'Industry', kind: 'text', value: r => r.industry },
@@ -446,11 +453,12 @@ function renderCell(col: Col, r: ComplaintListRow, clientFrozen: boolean): React
         <td key={col.id} className="cmp-fz-no" style={{ ...TD, ...freezeNo(!clientFrozen) }}>
           <div style={NO_BOX}>
             <Link href={`/risansi/complaints/${r.id}`} style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5, color: 'var(--brand-blue)', textDecoration: 'none', fontWeight: 600 }}>{r.complaint_no}</Link>
-            {/* Severe rides on the number, not only on its own column, so it is
-                visible even when that column is scrolled out of sight or
-                hidden - decision 12 asks for a list flag, and a flag that can
-                be scrolled away is not one. */}
-            {r.severe && <span style={{ marginLeft: 5, fontSize: 10, color: 'var(--neg)', fontWeight: 700 }} title="Severe / Immediate Response: safety, shutdown, penalty or repeat answered Yes">⚑</span>}
+            {/* High criticality rides on the number, not only on the Sev
+                column, so it is visible even when that column is scrolled out
+                of sight or hidden - decision 12 asks for a list flag, and a
+                flag that can be scrolled away is not one. Read off `severity`
+                rather than `severe` so the flag and the pill cannot drift. */}
+            {r.severity === 'High' && <span style={{ marginLeft: 5, fontSize: 10, color: 'var(--neg)', fontWeight: 700 }} title="High criticality: safety, shutdown, penalty or repeat answered Yes">⚑</span>}
             {/* Rides on the number for the same reason the severe flag does:
                 it stays visible however the columns are scrolled or hidden. */}
             {r.awaiting_registration && (
@@ -491,14 +499,6 @@ function renderCell(col: Col, r: ComplaintListRow, clientFrozen: boolean): React
       );
     case 'sev':
       return <td key={col.id} style={TD}>{r.severity ? <span style={{ ...PILL, background: SEVERITY_TONE[r.severity as Severity] }} title={r.severity}>{r.severity}</span> : <span style={{ color: 'var(--fg-4)' }}>·</span>}</td>;
-    case 'severe':
-      return (
-        <td key={col.id} style={{ ...TD, fontSize: 11 }}>
-          {r.severe
-            ? <span style={{ ...PILL, background: 'var(--neg-fill)' }} title="Safety, shutdown, penalty or repeat answered Yes on page 3">Severe</span>
-            : <span style={{ color: 'var(--fg-4)' }}>·</span>}
-        </td>
-      );
     case 'category':
       // The new Complaint Category, with the retired wording underneath where
       // a historical row carries it. Nothing is dropped: `defect_category` and

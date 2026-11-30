@@ -430,7 +430,12 @@ export async function loadComplaintRows(user: CurrentUser, opts: {
     const p = `$${params.length}`;
     conds.push(`(c.rubber_moc = ${p} OR EXISTS (SELECT 1 FROM complaint_parts p3 WHERE p3.complaint_id = c.id AND p3.moc = ${p}))`);
   }
-  if (f.severe === '1') conds.push('(c.risk_safety OR c.risk_shutdown OR c.risk_penalty OR c.risk_repeat_failure)');
+  // Legacy alias for sev=High. The screen stopped offering it when the Severe
+  // column and its checkbox came out, but a bookmark or a link somebody pasted
+  // into a chat still carries it, and those should keep selecting what they
+  // always did. Written as the severity test rather than the four booleans so
+  // there is one predicate behind both keys instead of two that happen to agree.
+  if (f.severe === '1') conds.push(`c.severity = 'High'`);
   if (f.linked === '1') conds.push('(c.linked_complaint_id IS NOT NULL OR c.repeat_complaint)');
   if (f.era === 'legacy') conds.push('c.schema_version < 2');
   else if (f.era === 'workflow') conds.push('c.schema_version >= 2');

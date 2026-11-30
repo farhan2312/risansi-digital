@@ -116,9 +116,12 @@ export function ComplaintFilterBar({ value, options, basePath }: {
             late with something done are chased by different people. */}
         <Sel label="Overdue" v={value.overdue} onChange={v => set({ overdue: v })}
           opts={[['1', 'Overdue — any'], ['no-action', 'Overdue · no action taken'], ['acted', 'Overdue · action taken']]} />
-        <label style={CHK} title="Safety, shutdown, penalty or repeat answered Yes on page 3">
-          <input type="checkbox" checked={value.severe === '1'} onChange={e => set({ severe: e.target.checked ? '1' : undefined })} /> Severe only
-        </label>
+        {/* There was a "Severe only" checkbox here. It selected exactly the
+            rows Severity = High selects, because both are the same four
+            answers, so it offered a second way to ask one question and a way
+            to tick both and look like you had narrowed twice. The `severe`
+            filter key is still honoured in risansi-complaint-rows so old
+            bookmarks and shared links keep working. */}
         <div className="cmp-daterange" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {/* Named, because a bare pair of date boxes on a phone says nothing
               about what date it is asking for, and a title attribute is not a
