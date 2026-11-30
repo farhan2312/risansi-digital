@@ -631,6 +631,16 @@ export function OrderListFilterBar({
           selected={filter.versioned ?? null}
           onChange={(next) => setParams({ ver: next })}
         />
+        {/* Planning: Central Visibility's Clear / Hold on the SO. */}
+        {dept === "planning" && (
+          <MultiSelectFilter
+            label="CV clearance"
+            allLabel="Clear or hold"
+            options={CLEARANCE_FILTER_OPTIONS}
+            selected={filter.clearance}
+            onChange={(next) => setParams({ clear: next })}
+          />
+        )}
         {/* The orders list: Central Visibility's clearance, and why SOs are held. */}
         {noDispatchTarget && (
           <>
