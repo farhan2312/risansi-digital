@@ -6,6 +6,7 @@ import { MultiSelect } from "../../components/projects/EnquiryFilterBar";
 import DateRangeFilter, { useDateRange } from "../../components/ui/DateRangeFilter";
 import SavedDocsViewer, { type SavedDocKind } from "../../components/projects/SavedDocsViewer";
 import PageHeader from "../../components/ui/PageHeader";
+import Pagination from "../../components/ui/Pagination";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
 import { isOperationRole } from "../../lib/roles";
 import type { OperationDoc, SavedDocs } from "../../lib/saved-docs";
@@ -27,6 +28,9 @@ import { ConfirmDialog } from "@/components/shadcn/alert-dialog";
 // sees whether it was mailed.
 
 type DocType = "pump" | "spare";
+
+/** Rows per page (user, 2026-11-30). */
+const PAGE_SIZE = 50;
 
 /** The dropdown filters, each matching any of its picks. */
 type Picks = { subtype: string[]; zone: string[]; rep: string[]; market: string[]; reviewer: string[]; sender: string[] };
@@ -202,6 +206,12 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
       );
     });
   }, [rows, search, picks, mailedFilter, dates.window]);
+  // 50 a page; back to the first page whenever the list or its filters change.
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [search, picks, mailedFilter, dates.window, pickedType, scope]);
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const onPage = Math.min(page, pages);
+  const pageRows = useMemo(() => shown.slice((onPage - 1) * PAGE_SIZE, onPage * PAGE_SIZE), [shown, onPage]);
 
   const confirmMailed = async () => {
     if (!mailing) return;
@@ -210,7 +220,7 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
     try {
       const { mailedAt } = await markOperationDocMailed(mailing.id);
       const by = user?.name ?? null;
-      setRows((prev) => prev?.map((r) => (r.id === mailing.id ? { ...r, mailedAt, mailedByName: by } : r)) ?? prev);
+      setRows((prev) => prev?.map((r) => (r.id === mailing.id ? { ...r, mailedAt, mailedByName: by, mailedMigrated: false } : r)) ?? prev);
       setMailing(null);
     } catch (e) {
       setMailError((e as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Couldn't record that. Please try again.");
@@ -325,7 +335,7 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {shown.map((r) => {
+              {pageRows.map((r) => {
                 const reps = [r.primaryRep, r.secondaryReps].filter(Boolean).join(", ");
                 return (
                   <tr key={r.id} className="transition-colors hover:bg-muted/50">
@@ -406,8 +416,9 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
                             Mailed
                           </Badge>
                           <span className="mt-1 block text-[11.5px] whitespace-nowrap text-muted-foreground">
-                            {fmtDay(r.mailedAt)}
-                            {r.mailedByName ? ` · ${r.mailedByName}` : ""}
+                            {/* The Sep / Oct 2026 backfill: no mailed date, just "Migrated". */}
+                            {r.mailedMigrated ? r.mailedByName : fmtDay(r.mailedAt)}
+                            {!r.mailedMigrated && r.mailedByName ? ` · ${r.mailedByName}` : ""}
                           </span>
                         </>
                       ) : canMarkMailed ? (
@@ -427,6 +438,11 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
           </table>
         )}
       </Card>
+      {shown.length > PAGE_SIZE && (
+        <Card className="mt-2 bg-muted/40">
+          <Pagination page={onPage} totalItems={shown.length} pageSize={PAGE_SIZE} onPageChange={(n) => { setPage(n); window.scrollTo({ top: 0, behavior: "smooth" }); }} itemLabel="versions" />
+        </Card>
+      )}
 
       {opened && <DocsModal opened={opened} onClose={() => setOpened(null)} />}
 
