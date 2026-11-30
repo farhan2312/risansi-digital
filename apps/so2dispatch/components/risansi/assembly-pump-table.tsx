@@ -615,10 +615,6 @@ export function AssemblyPumpTable({
           soLabel={str(alignSo.ecs[0]?.so_no) || `#${str(alignSo.ecs[0]?.sl_no)}`}
           which={alignFor.which}
           alignment={alignSo.ecs[0]?.alignment}
-          ecs={alignSo.ecs.map((r) => {
-            const e = ecOf(r);
-            return { id: e.id, label: e.label, quantity: e.quantity, base_plate: str(((r.ec ?? {}) as Row).base_plate) };
-          })}
           onClose={() => setAlignFor(null)}
         />
       )}

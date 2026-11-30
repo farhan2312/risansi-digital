@@ -425,7 +425,10 @@ export async function saveAlignmentLotsAction(orderId: string, lots: AlignmentLo
       if (id && (!byId.has(id) || gone.includes(id))) return stale;
       const who = `Lot ${i + 1}`;
       const ecs: { item_id: string; qty: number }[] = [];
-      for (const e of Array.isArray(l?.ecs) ? l.ecs : []) {
+      // The whole SO (one lot, no ECs named): every pump of it, all of each.
+      const whole = sentLots.length === 1 && Array.isArray(l?.ecs) && l.ecs.length === 0;
+      const sentEcs = whole ? ecRows.map((e) => ({ item_id: e.id, qty: Number(e.quantity ?? 0) || 0 })) : Array.isArray(l?.ecs) ? l.ecs : [];
+      for (const e of sentEcs) {
         const t = String(e?.qty ?? "").trim();
         if (!t || /^0+$/.test(t)) continue;
         if (!/^\d+$/.test(t)) return { ok: false, error: `${who}: EC quantities are whole numbers.` };

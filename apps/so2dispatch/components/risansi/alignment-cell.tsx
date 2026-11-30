@@ -1,12 +1,11 @@
 "use client";
 
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Loader2, Pencil, X } from "lucide-react";
 import {
   basePlateHistoryAction,
   saveAlignmentLotsAction,
-  type AlignmentLotInput,
   type BasePlateEvent,
   type AssemblyResult,
   type BasePlate,
@@ -340,179 +339,66 @@ function BasePlateHistory({ orderId, lotId }: { orderId: string; lotId: string }
   );
 }
 
-/** A pump EC of the SO, as the lots name it. */
-export type AlignmentEc = { id: string; label: string; quantity: number; base_plate: string };
-
-/** A lot as the form holds it. */
-type Draft = {
-  key: string;
-  id: string;
-  ecs: Record<string, string>;
-  plate: BasePlate;
-  boxRequired: string;
-  boxes: WoodenBox[];
-};
-
-let draftKey = 0;
-const nextKey = () => `new-${++draftKey}`;
 
 /**
- * The SO's alignment lots, for the base plate or the wooden box (each filled
- * by its own person): each lot's ECs and how many of each, and that part of
- * it. Lots are added and removed here; an SO with none starts with a lot of
- * all its pumps, carrying what the SO has.
+ * The SO's base plate or wooden box (each filled by its own person), for the
+ * whole SO — not lot by lot. Kept as one alignment lot of all its pumps, so
+ * every page reading the SO's alignment stays as it was; an SO without one
+ * starts from what the SO has.
  */
 export function AlignmentLotsForm({
   orderId,
   soLabel,
   which,
   alignment,
-  ecs,
   onClose,
 }: {
   orderId: string;
   soLabel: string;
   which: "base_plate" | "wooden_box";
   alignment: unknown;
-  ecs: AlignmentEc[];
   onClose: () => void;
 }) {
   const a = (alignment ?? {}) as Row;
   const saved = alignmentLotsOf(a.lots);
-  const plateFor = (ecQty: Record<string, string>) =>
-    ecs.some((e) => Number(ecQty[e.id] || 0) > 0 && e.base_plate === "Yes") ? "Yes" : "No";
-  const [lots, setLots] = useState<Draft[]>(() =>
-    saved.length
-      ? saved.map((l) => ({
-          key: l.id,
-          id: l.id,
-          ecs: Object.fromEntries(l.ecs.map((e) => [e.item_id, String(e.qty)])),
-          plate: {
-            required: l.base_plate,
-            status: l.base_plate_status || "Pending",
-            date: l.base_plate_date,
-            remarks: l.base_plate_remarks,
-          },
-          boxRequired: l.wooden_box,
-          boxes: l.wooden_boxes.map(boxFrom),
-        }))
-      : [
-          {
-            key: nextKey(),
-            id: "",
-            ecs: Object.fromEntries(ecs.map((e) => [e.id, String(e.quantity)])),
-            plate: {
-              required: str(a.base_plate),
-              status: str(a.base_plate_status) || "Pending",
-              date: str(a.base_plate_date).slice(0, 10),
-              remarks: str(a.base_plate_remarks),
-            },
-            boxRequired: str(a.wooden_box),
-            boxes: boxesOf(a).map(boxFrom),
-          },
-        ]
+  const lot = saved[0];
+  const [plate, setPlate] = useState<BasePlate>(() =>
+    lot
+      ? { required: lot.base_plate, status: lot.base_plate_status || "Pending", date: lot.base_plate_date, remarks: lot.base_plate_remarks }
+      : {
+          required: str(a.base_plate),
+          status: str(a.base_plate_status) || "Pending",
+          date: str(a.base_plate_date).slice(0, 10),
+          remarks: str(a.base_plate_remarks),
+        }
   );
-  const [deleted, setDeleted] = useState<string[]>([]);
-  const set = (key: string, patch: Partial<Draft>) => setLots((p) => p.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const used = (ecId: string, except = "") =>
-    lots.filter((l) => l.key !== except).reduce((t, l) => t + (Number(l.ecs[ecId] || 0) || 0), 0);
+  const [boxRequired, setBoxRequired] = useState(() => (lot ? lot.wooden_box : str(a.wooden_box)));
+  const [boxes, setBoxes] = useState<WoodenBox[]>(() => (lot ? lot.wooden_boxes : boxesOf(a)).map(boxFrom));
 
-  function addLot() {
-    const left = Object.fromEntries(ecs.map((e) => [e.id, String(Math.max(0, e.quantity - used(e.id)))]));
-    setLots((p) => [
-      ...p,
-      {
-        key: nextKey(),
-        id: "",
-        ecs: left,
-        plate: { required: plateFor(left), status: "Pending", date: "", remarks: "" },
-        boxRequired: str(a.wooden_box),
-        boxes: [],
-      },
-    ]);
-  }
-
-  function removeLot(l: Draft, n: number) {
-    if (l.id && !window.confirm(`Remove Lot ${n}? Its base plate and wooden box go with it.`)) return;
-    if (l.id) setDeleted((d) => [...d, l.id]);
-    setLots((p) => p.filter((x) => x.key !== l.key));
-  }
-
+  // No ECs named: the whole SO, every pump of it (worked out on save); any other lot goes.
   const save = () =>
     saveAlignmentLotsAction(
       orderId,
-      lots.map(
-        (l): AlignmentLotInput => ({
-          id: l.id,
-          ecs: ecs.map((e) => ({ item_id: e.id, qty: l.ecs[e.id] ?? "" })),
-          ...(which === "base_plate" ? { base_plate: l.plate } : { wooden_box: { required: l.boxRequired, boxes: l.boxes } }),
-        })
-      ),
-      deleted
+      [
+        {
+          id: lot?.id ?? "",
+          ecs: [],
+          ...(which === "base_plate" ? { base_plate: plate } : { wooden_box: { required: boxRequired, boxes } }),
+        },
+      ],
+      saved.slice(1).map((l) => l.id)
     );
 
   return (
-    <AlignmentDialog title={which === "base_plate" ? "Base Plate · lots" : "Wooden Box · lots"} soLabel={soLabel} save={save} onClose={onClose}>
-      {lots.length === 0 && <p className="text-sm text-muted">No lots. Add one to set the {which === "base_plate" ? "base plate" : "wooden box"}.</p>}
-      {lots.map((l, i) => (
-        <div key={l.key} className="space-y-3 rounded-xl border border-card-border p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-foreground">Lot {i + 1}</p>
-            <button
-              type="button"
-              onClick={() => removeLot(l, i + 1)}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-            >
-              <Trash2 className="h-3.5 w-3.5" /> Remove
-            </button>
-          </div>
-          {/* The ECs in the lot: how many of each, never past what the other lots leave. */}
-          <Field label="ECs in the lot" required group>
-            <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-1.5 text-sm">
-              {ecs.map((e) => {
-                const left = e.quantity - used(e.id, l.key);
-                return (
-                  <Fragment key={e.id}>
-                    <span className="truncate text-foreground">EC {e.label}</span>
-                    <span className="whitespace-nowrap text-[11px] text-muted">
-                      of {e.quantity} · {Math.max(0, left)} free
-                    </span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={Math.max(0, left)}
-                      step={1}
-                      value={l.ecs[e.id] ?? ""}
-                      onChange={(ev) => set(l.key, { ecs: { ...l.ecs, [e.id]: ev.target.value } })}
-                      className="h-9 w-20 rounded-lg border border-input-border bg-surface px-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                    />
-                  </Fragment>
-                );
-              })}
-            </div>
-          </Field>
-          {which === "base_plate" ? (
-            <>
-              <BasePlateFields v={l.plate} set={(patch) => set(l.key, { plate: { ...l.plate, ...patch } })} />
-              {l.id && <BasePlateHistory orderId={orderId} lotId={l.id} />}
-            </>
-          ) : (
-            <WoodenBoxFields
-              required={l.boxRequired}
-              setRequired={(v) => set(l.key, { boxRequired: v })}
-              boxes={l.boxes}
-              setBoxes={(boxes) => set(l.key, { boxes })}
-            />
-          )}
-        </div>
-      ))}
-      <button
-        type="button"
-        onClick={addLot}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-input-border px-3 py-2 text-sm font-medium text-foreground hover:bg-background"
-      >
-        <Plus className="h-4 w-4" /> Add lot
-      </button>
+    <AlignmentDialog title={which === "base_plate" ? "Base Plate" : "Wooden Box"} soLabel={soLabel} save={save} onClose={onClose}>
+      {which === "base_plate" ? (
+        <>
+          <BasePlateFields v={plate} set={(patch) => setPlate((p) => ({ ...p, ...patch }))} />
+          {lot && <BasePlateHistory orderId={orderId} lotId={lot.id} />}
+        </>
+      ) : (
+        <WoodenBoxFields required={boxRequired} setRequired={setBoxRequired} boxes={boxes} setBoxes={setBoxes} />
+      )}
     </AlignmentDialog>
   );
 }
@@ -600,10 +486,10 @@ export function AlignmentValue({
       type="button"
       disabled={!canEdit}
       onClick={onOpen}
-      title={canEdit ? (which === "base_plate" ? "Set the base plate, lot by lot" : "Set the wooden box, lot by lot") : undefined}
+      title={canEdit ? (which === "base_plate" ? "Set the base plate" : "Set the wooden box") : undefined}
       className="w-full text-left enabled:hover:opacity-80 disabled:cursor-default"
     >
-      {lots.length ? (
+      {lots.length > 1 ? (
         <span className="flex flex-col items-start gap-1.5">
           {lots.map((l) => (
             <span key={l.id} className="flex items-start gap-1.5">
@@ -614,7 +500,7 @@ export function AlignmentValue({
         </span>
       ) : (
         <span className="inline-flex items-center gap-1">
-          <OneAlignment a={a} which={which} />
+          <OneAlignment a={(lots[0] as unknown as Row) ?? a} which={which} />
           {canEdit && <Pencil className="h-3 w-3 text-muted" aria-hidden />}
         </span>
       )}

@@ -532,7 +532,7 @@ export function soAlignmentFromLots(
   const inLots: Record<string, number> = {};
   for (const l of lots) for (const e of l.ecs) inLots[e.item_id] = (inLots[e.item_id] ?? 0) + e.qty;
   const covered = ecs.every((e) => e.quantity <= 0 || (inLots[e.id] ?? 0) >= e.quantity);
-  const tag = (l: AlignmentLot, r: string) => (r.trim() ? `Lot ${l.n}: ${r.trim()}` : "");
+  const tag = (l: AlignmentLot, r: string) => (r.trim() ? (lots.length > 1 ? `Lot ${l.n}: ${r.trim()}` : r.trim()) : "");
 
   const plateLots = lots.filter((l) => l.base_plate === "Yes");
   const restPlate = !covered && natural.plate === "Yes";
