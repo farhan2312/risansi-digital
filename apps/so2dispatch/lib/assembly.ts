@@ -372,6 +372,16 @@ export function latestPumpLot(lots: PumpLot[]): PumpLot | undefined {
 /** The URL params the Pump view's Base plate and Wooden box filters live under. */
 export const BASE_PLATE_KEY = "bp";
 export const WOODEN_BOX_KEY = "wb";
+
+/**
+ * The filters one page has and the other has not (Assembly: assembly status,
+ * base plate, drawings; Packing: packing status, wooden box). A page drops the
+ * other's from its URL, so one it does not show never narrows its list.
+ * `drawingKeys`: the drawing filters' params (lib/drawing-filter), Assembly's.
+ */
+export function otherStageKeys(stage: "assembly" | "packing", drawingKeys: string[]): string[] {
+  return stage === "assembly" ? [PACKING_STATUS_KEY, WOODEN_BOX_KEY] : [ASSEMBLY_STATUS_KEY, BASE_PLATE_KEY, ...drawingKeys];
+}
 export const ALIGNMENT_NOT_REQUIRED = "Not required";
 /** What each filter offers: not needed on the SO, else where it stands. */
 export const BASE_PLATE_FILTER = [ALIGNMENT_NOT_REQUIRED, ...BASE_PLATE_STATUSES];
@@ -410,11 +420,20 @@ export function alignmentLine(f: { basePlate: string[]; woodenBox: string[] }): 
     .join("  ·  ");
 }
 
-/** The Pump view's queue: its ready SOs, at the assembly and packing statuses picked. */
-export function pumpViewRestrict(assembly: string[], packing: string[]): string {
+/** A pump SO with some of it assembled (a lot's EC, assembled date and quantity in): what Packing has to pack. */
+export const PUMP_ASSEMBLED_SQL = `EXISTS (SELECT 1 FROM order_lot_assembly la JOIN order_items li ON li.id = la.item_id
+                WHERE li.order_id = o.id AND li.item_type IN ('Pump', 'ROLB')
+                  AND la.assembled_date IS NOT NULL AND COALESCE(la.qty, 0) > 0)`;
+
+/**
+ * The Pump view's queue: its ready SOs, at the assembly and packing statuses
+ * picked. Packing's page: only those with something assembled.
+ */
+export function pumpViewRestrict(assembly: string[], packing: string[], stage?: "assembly" | "packing"): string {
   const inList = (vals: string[]) => vals.map((s) => `'${s}'`).join(", ");
   return [
     PUMP_VIEW_READY_SQL,
+    stage === "packing" ? PUMP_ASSEMBLED_SQL : "TRUE",
     assembly.length ? `${soStageStatusSql("assembly", "o")} IN (${inList(assembly)})` : "TRUE",
     packing.length ? `${soStageStatusSql("packing", "o")} IN (${inList(packing)})` : "TRUE",
   ].join(" AND ");

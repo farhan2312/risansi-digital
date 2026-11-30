@@ -155,7 +155,10 @@ export function AssemblyPumpTable({
   split = false,
   focusOrderId,
   focusClass,
+  stage,
 }: {
+  /** Assembly (assembly, base plate, drawings) or Packing (packing, wooden box, slips, dispatch); both when not given. */
+  stage?: "assembly" | "packing";
   rows: Row[];
   unreadThreads: Record<string, number>;
   canEdit: boolean;
@@ -200,6 +203,14 @@ export function AssemblyPumpTable({
       so: soStatuses(ecList, lots),
     };
     g.rows = ecs.map((r, k) => ({ r, e: ecList[k], d: ecDone(lots, ecList[k].id), g }));
+    // Packing: only its ECs with something assembled (all, should none be).
+    if (stage === "packing") {
+      const assembled = g.rows.filter((x) => x.d.assembled > 0);
+      if (assembled.length) {
+        g.rows = assembled;
+        g.span = assembled.length;
+      }
+    }
     return g;
   });
   const focusGroup = split
@@ -399,7 +410,14 @@ export function AssemblyPumpTable({
         ),
     },
   ];
-  const soCols = [...soIdCols, ...lotsCols, ...alignCols, ...asmCols, ...packCols, ...slipCols, ...dispatchCols];
+  // The Lots button (both stages' dates per lot): on Assembly, after its own columns.
+  const lotsButton = packCols.filter((c) => c.key === "lots");
+  const asmShown = stage === "packing" ? [] : stage === "assembly" ? [...asmCols, ...lotsButton] : asmCols;
+  const packShown = stage === "assembly" ? [] : packCols;
+  const alignShown = alignCols.filter((c) => (stage === "assembly" ? c.key === "base_plate" : stage === "packing" ? c.key === "wooden_box" : true));
+  const slipShown = stage === "assembly" ? [] : slipCols;
+  const dispatchShown = stage === "assembly" ? [] : dispatchCols;
+  const soCols = [...soIdCols, ...lotsCols, ...alignShown, ...asmShown, ...packShown, ...slipShown, ...dispatchShown];
 
   // Each EC's columns, a row each.
   const ecMainCols: SplitCol<EcRow>[] = [
@@ -472,20 +490,26 @@ export function AssemblyPumpTable({
         ),
     },
   ];
-  const ecCols = [...ecMainCols, ...drawingCols];
+  // Each EC: Assembly's counts (and its drawings), or Packing's.
+  const ASM_EC = ["readiness", "ready", "assembly", "base_plate"];
+  const PACK_EC = ["packed", "packing"];
+  const ecMainShown = ecMainCols.filter((c) => (stage === "assembly" ? !PACK_EC.includes(c.key) : stage === "packing" ? !ASM_EC.includes(c.key) : true));
+  const drawingShown = stage === "packing" ? [] : drawingCols;
+  const ecCols = [...ecMainShown, ...drawingShown];
+  const emptyText = stage === "packing" ? "No pump SO to pack." : "No pump SO is ready to assemble.";
   const listCols = soCols.filter((c) => c.list);
   // The table's top heading row, a title over each run of columns.
   const heads: { title: string; span: number; className: string }[] = [
     { title: "SO", span: soIdCols.length, className: "px-3 pt-2.5 pb-1" },
     { title: "Lots", span: lotsCols.length, className: group },
-    { title: "Alignment", span: alignCols.length, className: group },
-    { title: "Assembly", span: asmCols.length, className: group },
-    { title: "Packing", span: packCols.length, className: group },
-    { title: "", span: slipCols.length, className: group },
-    { title: "Dispatch", span: dispatchCols.length, className: group },
-    { title: "EC", span: ecMainCols.length, className: group },
-    { title: "Drawing", span: drawingCols.length, className: group },
-  ];
+    { title: "Alignment", span: alignShown.length, className: group },
+    { title: "Assembly", span: asmShown.length, className: group },
+    { title: "Packing", span: packShown.length, className: group },
+    { title: "", span: slipShown.length, className: group },
+    { title: "Dispatch", span: dispatchShown.length, className: group },
+    { title: "EC", span: ecMainShown.length, className: group },
+    { title: "Drawing", span: drawingShown.length, className: group },
+  ].filter((h) => h.span > 0);
 
   const table = split ? (
     // Split view: the SO's identity and state; the rest is the panel's.
@@ -503,7 +527,7 @@ export function AssemblyPumpTable({
         {groups.length === 0 && (
           <tr>
             <td colSpan={listCols.length + 1} className="px-4 py-10 text-center text-sm text-muted">
-              No pump SO is ready to assemble.
+              {emptyText}
             </td>
           </tr>
         )}
@@ -549,7 +573,7 @@ export function AssemblyPumpTable({
         {groups.length === 0 && (
           <tr>
             <td colSpan={soCols.length + ecCols.length} className="px-4 py-10 text-center text-sm text-muted">
-              No pump SO is ready to assemble.
+              {emptyText}
             </td>
           </tr>
         )}
@@ -647,6 +671,7 @@ export function AssemblyPumpTable({
             lots={pumpLotsFromEcs(so.ecs)}
             canEdit={canEdit}
             onClose={() => setLotsFor(null)}
+            stage={stage}
           />
         );
       })()}
@@ -683,6 +708,7 @@ function LotStagesModal({
   lots: initialLots,
   canEdit,
   onClose,
+  stage,
 }: {
   orderId: string;
   soLabel: string;
@@ -690,6 +716,8 @@ function LotStagesModal({
   lots: PumpLot[];
   canEdit: boolean;
   onClose: () => void;
+  /** Assembly's half of each lot (its ECs assembled) or Packing's (plan, PDI, status); both when not given. */
+  stage?: "assembly" | "packing";
 }) {
   const router = useRouter();
   const [lots, setLots] = useState<PumpLot[]>(initialLots);
@@ -782,14 +810,16 @@ function LotStagesModal({
       <div onClick={(e) => e.stopPropagation()} className="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-t-2xl bg-surface p-5 shadow-xl sm:rounded-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg font-semibold text-foreground">Assembly &amp; packing · {soLabel}</h2>
+            <h2 className="font-display text-lg font-semibold text-foreground">
+              {stage === "assembly" ? "Assembly" : stage === "packing" ? "Packing" : "Assembly & packing"} · {soLabel}
+            </h2>
             <p className="text-xs text-muted">
               Lot by lot, as Planning readied them: pick the ECs of a lot and how many to assemble, then pack the lot once all of it is assembled.
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Chip label={so.assembly} />
-            <Chip label={so.packing} />
+            {stage !== "packing" && <Chip label={so.assembly} />}
+            {stage !== "assembly" && <Chip label={so.packing} />}
             <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground">
               <X className="h-4 w-4" />
             </button>
@@ -826,7 +856,8 @@ function LotStagesModal({
                       </p>
                     </div>
                     <span className="flex items-center gap-2">
-                      {!ro && l.packed_date && !editing.includes(l.n) && (
+                      {/* Edit lot opens a packed lot's assembly again: Assembly's. */}
+                      {!ro && stage !== "packing" && l.packed_date && !editing.includes(l.n) && (
                         <button
                           type="button"
                           onClick={() => setEditing((xs) => [...xs, l.n])}
@@ -845,7 +876,8 @@ function LotStagesModal({
                       {editing.includes(l.n) || ro ? "Mark the rest assembled, or clear the packing status." : "Edit lot to mark the rest assembled, or clear the packing status."}
                     </p>
                   )}
-                  <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
+                  <div className={`grid gap-3 ${stage ? "" : "lg:grid-cols-[3fr_2fr]"}`}>
+                    {stage !== "packing" && (
                     <div className="rounded-lg border border-card-border p-3">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
@@ -980,6 +1012,8 @@ function LotStagesModal({
                         </Field>
                       </div>
                     </div>
+                    )}
+                    {stage !== "assembly" && (
                     <div className={`rounded-lg border border-card-border p-3 ${assembled ? "" : "opacity-60"}`}>
                       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
                         <Package className="h-3.5 w-3.5" /> Packing
@@ -1074,6 +1108,7 @@ function LotStagesModal({
                         </div>
                       </div>
                     </div>
+                    )}
                   </div>
                 </section>
               );

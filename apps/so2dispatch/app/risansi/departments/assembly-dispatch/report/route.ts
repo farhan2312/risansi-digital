@@ -6,8 +6,8 @@ import { listItemsForSectionPage, parseQueueSort } from "@/lib/orders";
 import { parseQuery } from "@/lib/pagination";
 import { describeOrderListFilter, parseDeptFilter, scopeToRep } from "@/lib/order-list-filter";
 import { ASSEMBLY_CONTEXT_FIELDS } from "@/lib/order-schema";
-import { alignmentLine, alignmentRestrict, pickAlignment, pickStageStatuses, pumpViewRestrict } from "@/lib/assembly";
-import { ecDrawingLine, ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
+import { alignmentLine, alignmentRestrict, otherStageKeys, pickAlignment, pickStageStatuses, pumpViewRestrict } from "@/lib/assembly";
+import { DRAWING_FILTER_KEYS, ecDrawingLine, ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
 import { buildAssemblyReportPdf } from "@/lib/dept-report-pdf";
 import { buildPlanningReportXlsx } from "@/lib/planning-report-xlsx";
 import { assemblyPumpSheet, assemblySpareSheet } from "@/lib/assembly-report-sheet";
@@ -26,14 +26,16 @@ const TABLE = "order_assembly_dispatch" as const;
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new NextResponse("Not authorized", { status: 401 });
-  if (!canViewDepartment(user.role, TABLE) || !mayOpenPage(user, "/risansi/departments/assembly-dispatch")) {
+  const url = new URL(request.url);
+  // Assembly's report or Packing's (the page it is opened from), the other page's filters dropped as on it.
+  const stage: "assembly" | "packing" = url.searchParams.get("stage") === "assembly" ? "assembly" : "packing";
+  const drop = otherStageKeys(stage, [DRAWING_FILTER_KEYS.gad, DRAWING_FILTER_KEYS.part]);
+  const get = (key: string) => (drop.includes(key) ? undefined : (url.searchParams.get(key) ?? undefined));
+  if (!canViewDepartment(user.role, TABLE) || !mayOpenPage(user, `/risansi/departments/${stage}`)) {
     return new NextResponse("Forbidden", { status: 403 });
   }
-
-  const url = new URL(request.url);
-  const get = (key: string) => url.searchParams.get(key) ?? undefined;
   // Spare or Pump, as the page has it: each its own report, as Planning's.
-  const kind: "spare" | "pump" = /pump/i.test(get("type") ?? "") ? "pump" : "spare";
+  const kind: "spare" | "pump" = stage === "assembly" || /pump/i.test(get("type") ?? "") ? "pump" : "spare";
   const filter = scopeToRep(
     { ...parseDeptFilter(get, "assembly"), types: kind === "pump" ? ["Pump", "ROLB"] : ["Spare"] },
     user
@@ -52,7 +54,7 @@ export async function GET(request: Request) {
       // The Pump view's SOs, at the assembly and packing statuses picked.
       extraRestrict:
         kind === "pump"
-          ? `${pumpViewRestrict(pickStageStatuses(get, "assembly"), pickStageStatuses(get, "packing"))} AND ${alignmentRestrict(pickAlignment(get))} AND ${ecDrawingRestrict(parseDrawingFilter(get))}`
+          ? `${pumpViewRestrict(pickStageStatuses(get, "assembly"), pickStageStatuses(get, "packing"), stage)} AND ${alignmentRestrict(pickAlignment(get))} AND ${ecDrawingRestrict(parseDrawingFilter(get))}`
           : undefined,
     }
   );
@@ -69,7 +71,7 @@ export async function GET(request: Request) {
     return new NextResponse(xlsx as unknown as ArrayBuffer, {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${kind}-assembly-packing-report-${stamp}.xlsx"`,
+        "Content-Disposition": `attachment; filename="${kind}-${stage}-report-${stamp}.xlsx"`,
         "Cache-Control": "no-store",
       },
     });
@@ -77,12 +79,12 @@ export async function GET(request: Request) {
   const bytes = await buildAssemblyReportPdf(
     queue.rows,
     filterLine,
-    kind === "pump" ? "Pump assembly & packing report" : "Spare assembly & packing report"
+    `${kind === "pump" ? "Pump" : "Spare"} ${stage} report`
   );
   return new NextResponse(bytes as unknown as ArrayBuffer, {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `${get("download") === "1" ? "attachment" : "inline"}; filename="${kind}-assembly-packing-report-${stamp}.pdf"`,
+      "Content-Disposition": `${get("download") === "1" ? "attachment" : "inline"}; filename="${kind}-${stage}-report-${stamp}.pdf"`,
       "Cache-Control": "no-store",
     },
   });

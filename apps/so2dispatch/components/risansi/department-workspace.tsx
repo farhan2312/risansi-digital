@@ -229,6 +229,7 @@ export function DepartmentWorkspace({
   drawingDocCounts,
   filterOptions,
   ecKind,
+  stage,
   kpis = [],
   embedded = false,
   pumpSummaries,
@@ -272,6 +273,8 @@ export function DepartmentWorkspace({
   filterOptions?: OrderListOptions;
   /** Planning: Spare (the SO view) or Pump (one row per pump EC). */
   ecKind?: "spare" | "pump";
+  /** Assembly or Packing (once one page, Assembly & Packing): which half of the pump table, filters and cards. */
+  stage?: "assembly" | "packing";
   /** Inside a pop-up (the Orders list's): one SO's rows — no filter bar, cards or paging. */
   embedded?: boolean;
 }) {
@@ -1394,6 +1397,7 @@ export function DepartmentWorkspace({
       split={split}
       focusOrderId={focusOrderId}
       focusClass={focusClass}
+      stage={stage}
     />
   ) : ecKind === "pump" ? (
     <PlanningPumpTable
@@ -1443,12 +1447,16 @@ export function DepartmentWorkspace({
             hasTarget={DEPT_VIEWS[dept].hasTarget}
             searchPlaceholder={searchPlaceholder}
             kindToggle={ecKind}
+            // Assembly is Pump only: no Spare / Pump switch there.
+            noKindSwitch={stage === "assembly"}
             noStatusFilter={assemblyPump}
             extraKeys={[
-              ...(assemblyPump ? [ASSEMBLY_STATUS_KEY, PACKING_STATUS_KEY] : []),
-              ...(alignmentFilters ? [BASE_PLATE_KEY, WOODEN_BOX_KEY] : []),
+              ...(assemblyPump && stage !== "packing" ? [ASSEMBLY_STATUS_KEY] : []),
+              ...(assemblyPump && stage !== "assembly" ? [PACKING_STATUS_KEY] : []),
+              ...(alignmentFilters && stage !== "packing" ? [BASE_PLATE_KEY] : []),
+              ...(alignmentFilters && stage !== "assembly" ? [WOODEN_BOX_KEY] : []),
               ...(planningPump ? [PURCHASE_FILTER_KEYS.item, PURCHASE_FILTER_KEYS.boi] : []),
-              ...(planningPump || assemblyPump ? [DRAWING_FILTER_KEYS.gad, DRAWING_FILTER_KEYS.part] : []),
+              ...(planningPump || (assemblyPump && stage !== "packing") ? [DRAWING_FILTER_KEYS.gad, DRAWING_FILTER_KEYS.part] : []),
               ...(planningPump ? [DRAWING_FILTER_KEYS.std] : []),
             ]}
             extraFilters={
@@ -1456,6 +1464,7 @@ export function DepartmentWorkspace({
                 <>
                   {assemblyPump && (
                     <>
+                  {stage !== "packing" && (
                   <MultiSelectFilter
                     label="Assembly"
                     allLabel="Any assembly status"
@@ -1463,6 +1472,8 @@ export function DepartmentWorkspace({
                     selected={getList(ASSEMBLY_STATUS_KEY)}
                     onChange={(next) => setParams({ [ASSEMBLY_STATUS_KEY]: next })}
                   />
+                  )}
+                  {stage !== "assembly" && (
                   <MultiSelectFilter
                     label="Packing"
                     allLabel="Any packing status"
@@ -1470,9 +1481,11 @@ export function DepartmentWorkspace({
                     selected={getList(PACKING_STATUS_KEY)}
                     onChange={(next) => setParams({ [PACKING_STATUS_KEY]: next })}
                   />
+                  )}
                     </>
                   )}
                   {/* A pump SO's base plate and wooden box, Planning's and Assembly & Packing's alike. */}
+                  {!(assemblyPump && stage === "packing") && (
                   <MultiSelectFilter
                     label="Base plate"
                     allLabel="Any base plate"
@@ -1480,6 +1493,8 @@ export function DepartmentWorkspace({
                     selected={getList(BASE_PLATE_KEY)}
                     onChange={(next) => setParams({ [BASE_PLATE_KEY]: next })}
                   />
+                  )}
+                  {!(assemblyPump && stage === "assembly") && (
                   <MultiSelectFilter
                     label="Wooden box"
                     allLabel="Any wooden box"
@@ -1487,6 +1502,7 @@ export function DepartmentWorkspace({
                     selected={getList(WOODEN_BOX_KEY)}
                     onChange={(next) => setParams({ [WOODEN_BOX_KEY]: next })}
                   />
+                  )}
                   {/* Planning's Pump view: the bought-out items, one item both (Gear Box, Pending). */}
                   {planningPump && (
                     <>
@@ -1507,7 +1523,7 @@ export function DepartmentWorkspace({
                     </>
                   )}
                   {/* The drawings, Planning's and Assembly & Packing's Pump views: one EC both. */}
-                  {(planningPump || assemblyPump) && (
+                  {(planningPump || (assemblyPump && stage !== "packing")) && (
                     <>
                       <MultiSelectFilter
                         label="GAD"

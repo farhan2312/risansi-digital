@@ -151,6 +151,7 @@ export function OrderListFilterBar({
   hasTarget: hasTargetProp = true,
   noDispatchTarget = false,
   kindToggle,
+  noKindSwitch = false,
   noTypeFilter = false,
   noStatusFilter = false,
   extraFilters,
@@ -194,6 +195,8 @@ export function OrderListFilterBar({
    * the Type filter — the queue looks different for each.
    */
   kindToggle?: "spare" | "pump";
+  /** The kind pinned, its switch not shown (Assembly: Pump only). */
+  noKindSwitch?: boolean;
   /** A queue of one type only (Purchase: pumps) has no Type to choose. */
   noTypeFilter?: boolean;
 }) {
@@ -289,7 +292,7 @@ export function OrderListFilterBar({
             onChange={(k) => setParams({ type: k === "spare" ? "Spare" : k === "pump" ? "Pump,ROLB" : null })}
           />
         )}
-        {kindToggle && (
+        {kindToggle && !noKindSwitch && (
           <EcKindToggle
             value={kindToggle}
             // A status is a Pump word or a Spare word: none carries over.
