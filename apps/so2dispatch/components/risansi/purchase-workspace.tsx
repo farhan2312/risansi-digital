@@ -212,6 +212,24 @@ export function PurchaseWorkspace({
     { key: "chat", label: "Chat", cell: (g) => chatButton(g.head) },
     { key: "boi", label: "BOI", cell: (g) => g.head.boi ?? "—" },
     {
+      // Which purchase documents the SO asks the client to approve; each EC's status is in its own column.
+      key: "purchase_docs_req",
+      label: "Purchase Docs",
+      thClass: "whitespace-nowrap",
+      cell: (g) => {
+        const docs = (g.ecs.find((e) => e.purchase_docs_status?.length)?.purchase_docs_status ?? []).map((s) => s.doc);
+        return docs.length === 0 ? (
+          <span className="text-muted">No</span>
+        ) : (
+          <span className="flex flex-col items-start gap-0.5">
+            {docs.map((d) => (
+              <span key={d} className="whitespace-nowrap text-xs font-semibold text-foreground">{d}</span>
+            ))}
+          </span>
+        );
+      },
+    },
+    {
       key: "ld",
       label: "LD / Date",
       head: <SortHeader label="LD / Date" sortKey="ld_date" />,
@@ -366,7 +384,7 @@ export function PurchaseWorkspace({
     {
       // The purchase documents Drawing sends the client: view only.
       key: "purchase_docs",
-      label: "Purchase Docs",
+      label: "Purchase Docs Status",
       cell: (row) => <PurchaseDocsCell docs={row.purchase_docs_status} />,
     },
     {

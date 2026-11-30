@@ -267,6 +267,24 @@ export function DrawingWorkspace({
       cell: (g) => (wantsCurve(g.head) ? <span className="font-semibold text-foreground">Yes</span> : <span className="text-muted">No</span>),
     },
     {
+      // Which purchase documents the SO asks the client to approve; each EC's status is in its own column.
+      key: "purchase_docs_req",
+      label: "Purchase Docs",
+      thClass: "whitespace-nowrap",
+      cell: (g) => {
+        const docs = purchaseDocsOf(g.head);
+        return docs.length === 0 ? (
+          <span className="text-muted">No</span>
+        ) : (
+          <span className="flex flex-col items-start gap-0.5">
+            {docs.map((d) => (
+              <span key={d} className="whitespace-nowrap text-xs font-semibold text-foreground">{d}</span>
+            ))}
+          </span>
+        );
+      },
+    },
+    {
       // The client's own drawing documents, from the SO's Terms & Conditions.
       key: "client_drg",
       label: "Client Drawing Docs",
@@ -384,7 +402,7 @@ export function DrawingWorkspace({
     {
       // The purchase documents the SO asks the client to approve (Document Required).
       key: "purchase_docs",
-      label: "Purchase Docs",
+      label: "Purchase Docs Status",
       cell: (row) => {
         const docs = purchaseDocsOf(row);
         if (docs.length === 0) return <span className="text-xs text-muted">Not required</span>;
