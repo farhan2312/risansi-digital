@@ -48,7 +48,8 @@ const ABOUT: Record<BoardDeptKey, string> = {
   accounts: "Clears each SO on payments, or holds it until they come in.",
   planning: "Plans each SO's ECs for production and marks them ready, lot by lot.",
   quality: "Prepares and submits the quality documents the SO asks for.",
-  assembly: "Assembles and packs the ready ECs, lot by lot, and files the packing slips.",
+  assembly: "Assembles the ready pump ECs, lot by lot, with their base plates.",
+  packing: "Packs the ECs, lot by lot — wooden boxes and packing slips — for Dispatch.",
   dispatch: "Sends the packed SOs out: invoice, transport, docket and LR.",
 };
 

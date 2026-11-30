@@ -14,7 +14,8 @@ export type PictureResult = { ok: true } | { ok: false; error: string };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function refresh(orderId?: string) {
-  revalidatePath("/risansi/departments/assembly-dispatch");
+  revalidatePath("/risansi/departments/assembly");
+  revalidatePath("/risansi/departments/packing");
   revalidatePath("/risansi/departments/dispatch");
   revalidatePath("/risansi/orders");
   if (orderId) revalidatePath(`/risansi/orders/${orderId}`);

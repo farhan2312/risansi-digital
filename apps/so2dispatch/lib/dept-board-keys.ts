@@ -12,7 +12,8 @@ export const BOARD_DEPTS = [
   { key: "accounts", label: "Accounts", icon: "wallet", page: "/risansi/departments/accounts" },
   { key: "planning", label: "Planning", icon: "calendar", page: "/risansi/departments/planning" },
   { key: "quality", label: "Quality", icon: "shield", page: "/risansi/departments/qc", pumpOnly: true },
-  { key: "assembly", label: "Assembly & Packing", icon: "package", page: "/risansi/departments/assembly-dispatch" },
+  { key: "assembly", label: "Assembly", icon: "package", page: "/risansi/departments/assembly", pumpOnly: true },
+  { key: "packing", label: "Packing", icon: "package", page: "/risansi/departments/packing" },
   { key: "dispatch", label: "Dispatch", icon: "truck", page: "/risansi/departments/dispatch" },
 ] as const;
 

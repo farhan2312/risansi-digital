@@ -17,7 +17,8 @@ export const VIEW_PAGES: { href: string; label: string }[] = [
   { href: "/risansi/departments/planning", label: "Planning" },
   { href: "/risansi/departments/purchase", label: "Purchase" },
   { href: "/risansi/departments/qc", label: "Quality" },
-  { href: "/risansi/departments/assembly-dispatch", label: "Assembly & Packing" },
+  { href: "/risansi/departments/assembly", label: "Assembly" },
+  { href: "/risansi/departments/packing", label: "Packing" },
   { href: "/risansi/departments/dispatch", label: "Dispatch" },
 ];
 

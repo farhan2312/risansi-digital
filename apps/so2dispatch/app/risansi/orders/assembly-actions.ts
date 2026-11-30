@@ -204,7 +204,8 @@ export async function saveLotStagesAction(orderId: string, lots: LotStages[], en
         message: `${so}: ${now.packing}`,
       });
     }
-    revalidatePath("/risansi/departments/assembly-dispatch");
+    revalidatePath("/risansi/departments/assembly");
+    revalidatePath("/risansi/departments/packing");
     return { ok: true };
   } catch (error) {
     console.error("saveLotStages failed:", error);
@@ -531,7 +532,8 @@ export async function saveAlignmentLotsAction(orderId: string, lots: AlignmentLo
     console.error("saveAlignmentLotsAction failed:", error);
     return { ok: false, error: "Could not save the alignment lots." };
   }
-  revalidatePath("/risansi/departments/assembly-dispatch");
+  revalidatePath("/risansi/departments/assembly");
+  revalidatePath("/risansi/departments/packing");
   return { ok: true };
 }
 

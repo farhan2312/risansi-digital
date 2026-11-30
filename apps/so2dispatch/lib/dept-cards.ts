@@ -160,7 +160,8 @@ export function qcCards(): KpiCardDef[] {
   ];
 }
 
-export function assemblyPumpCards(): KpiCardDef[] {
+/** `stage`: the Assembly page's cards (assembly statuses) or the Packing page's (packing); both when not given. */
+export function assemblyPumpCards(stage?: "assembly" | "packing"): KpiCardDef[] {
   const clear = { asm: null, pkg: null, dstatus: null, overdue: null, hold: null } as Record<string, string | null>;
   const pumpQty =
     "(SELECT COALESCE(sum(s.quantity), 0) FROM order_items s WHERE s.order_id = o.id AND s.item_type IN ('Pump', 'ROLB'))";
@@ -184,7 +185,7 @@ export function assemblyPumpCards(): KpiCardDef[] {
       tone: "neutral",
       measure: pumpQty,
     },
-    ...SO_ASSEMBLY_STATUSES.map((st) => ({
+    ...(stage === "packing" ? [] : SO_ASSEMBLY_STATUSES).map((st) => ({
       key: `a:${st}`,
       label: st,
       sql: `${soStageStatusSql("assembly", "o")} = '${st}'`,
@@ -193,7 +194,7 @@ export function assemblyPumpCards(): KpiCardDef[] {
       // How many of them Central Visibility holds (a badge: they count here).
       held: "COALESCE(o.clearance_status, '') = 'Hold'",
     })),
-    ...SO_PACKING_STATUSES.map((st) => ({
+    ...(stage === "assembly" ? [] : SO_PACKING_STATUSES).map((st) => ({
       key: `p:${st}`,
       label: st,
       sql: `${soStageStatusSql("packing", "o")} = '${st}'`,

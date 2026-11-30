@@ -361,6 +361,7 @@ const DEPARTMENT_HREF: Partial<Record<Role, string>> = {
   planning: "/risansi/departments/planning",
   purchase: "/risansi/departments/purchase",
   qc: "/risansi/departments/qc",
+  // The old Assembly & Packing address: it sends a link on to Assembly or Packing, by its SO (Pump or Spare).
   assembly: "/risansi/departments/assembly-dispatch",
   dispatch: "/risansi/departments/dispatch",
 };

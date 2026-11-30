@@ -59,7 +59,7 @@ const nf = new Intl.NumberFormat("en-IN");
 /** The department's own page, on what the card picks (and the Pump view where it has one). */
 export function cardHref(page: string, card: Pick<KpiCard, "params">, kind: "spare" | "pump"): string {
   const p = new URLSearchParams(Object.entries(card.params).filter((e): e is [string, string] => e[1] !== null));
-  if (kind === "pump" && /planning|assembly-dispatch/.test(page)) p.set("type", "pump");
+  if (kind === "pump" && /planning|packing/.test(page)) p.set("type", "pump");
   return `${page}${p.size ? `?${p}` : ""}`;
 }
 
