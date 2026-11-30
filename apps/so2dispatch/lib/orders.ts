@@ -3211,7 +3211,7 @@ export type PurchaseQueueRow = {
   final_dispatch_target_date?: string | null;
   boi_items: Row[];
   /** The purchase documents Drawing sends the client, and where each stands (Purchase page). */
-  purchase_docs_status?: import("@/lib/purchase-docs").PurchaseDocState[];
+  purchase_docs_status?: import("@/lib/purchase-docs").PurchaseDocState;
   /** The EC itself: its type, model, qty and own BOI. */
   item_type?: string | null;
   model_no?: string | null;

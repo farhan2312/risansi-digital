@@ -7,7 +7,7 @@ import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarCheck, CheckCircle2, FileText, Loader2, MessageSquare, PenTool, Plus, Send, Trash2, X } from "lucide-react";
 import { DRAWING_DOC_TYPES, type DrawingDocType as BaseDocType } from "@/lib/order-schema";
-import { purchaseDocsOf, type PurchaseDocType } from "@/lib/purchase-docs";
+import { PURCHASE_DOCS, purchaseDocsOf, type PurchaseDocsKind } from "@/lib/purchase-docs";
 import { isWebLink, splitLinks } from "@/lib/doc-links";
 import { DEPT_VIEWS, dispatchRowTone, drawingDocStatus, drawingVersions, versionLabel, type DrawingStatusTone } from "@/lib/dept-view";
 import type { OrderListOptions } from "@/lib/orders";
@@ -42,7 +42,7 @@ import { EcFocus, PanelSection, Portrait, SplitShell, type SplitCol } from "./sp
 
 type Row = Record<string, unknown>;
 /** A document Drawing keeps versions of: GAD, Performance Curve, or a purchase document. */
-type DrawingDocType = BaseDocType | PurchaseDocType;
+type DrawingDocType = BaseDocType | PurchaseDocsKind;
 /** A split-view column with inline styles too: the pinned SO and PO columns need them in the table. */
 type Col<R> = SplitCol<R> & { thStyle?: CSSProperties; tdStyle?: CSSProperties };
 /** The SO No. column's set width, and so where the PO column pinned beside it starts. */
@@ -65,7 +65,11 @@ function formatDate(value: unknown): string {
 /** The SO asks for a Performance Curve on each of its ECs. */
 const wantsCurve = (r: Row) => yes(r.performance_curve_required);
 /** The documents an EC has: a GAD always, a Performance Curve when asked for, and the SO's purchase documents. */
-const docsFor = (r: Row): DrawingDocType[] => [...DRAWING_DOC_TYPES.filter((d) => d === "GAD" || wantsCurve(r)), ...purchaseDocsOf(r)];
+const docsFor = (r: Row): DrawingDocType[] => [
+  ...DRAWING_DOC_TYPES.filter((d) => d === "GAD" || wantsCurve(r)),
+  // The purchase documents, all sent at once: one document.
+  ...(purchaseDocsOf(r).length ? [PURCHASE_DOCS] : []),
+];
 const versionsOf = (r: Row) => (Array.isArray(r.child_rows) ? (r.child_rows as Row[]) : []);
 /** A document as Drawing names it: the GAD is the GAD & Base Plate. */
 const docLabel = (d: string) => (d === "GAD" ? "GAD & Base Plate" : d);
@@ -404,18 +408,9 @@ export function DrawingWorkspace({
       key: "purchase_docs",
       label: "Purchase Docs Status",
       cell: (row) => {
-        const docs = purchaseDocsOf(row);
-        if (docs.length === 0) return <span className="text-xs text-muted">Not required</span>;
-        return (
-          <span className="flex flex-col items-start gap-1.5">
-            {docs.map((d) => (
-              <span key={d} className="flex flex-col items-start">
-                <span className="text-[11px] font-semibold text-foreground">{d}</span>
-                <DocCell row={row} doc={d} onOpen={() => open(str(row.id), d)} />
-              </span>
-            ))}
-          </span>
-        );
+        // All sent at once: one status for them together.
+        if (purchaseDocsOf(row).length === 0) return <span className="text-xs text-muted">Not required</span>;
+        return <DocCell row={row} doc={PURCHASE_DOCS} onOpen={() => open(str(row.id), PURCHASE_DOCS)} />;
       },
     },
     {
@@ -1186,6 +1181,7 @@ function VersionForm({
             <p className="text-base font-semibold text-foreground">
               {docLabel(doc)} · {versionLabel(number)}
             </p>
+            {doc === PURCHASE_DOCS && <p className="text-xs text-foreground">{purchaseDocsOf(ec).join(" · ")}, sent together</p>}
             <p className="text-xs text-muted">{latest ? "Latest version" : "Earlier version"}</p>
           </div>
         </div>
