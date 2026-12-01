@@ -7,7 +7,7 @@ import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarCheck, CheckCircle2, FileText, Loader2, MessageSquare, PenTool, Plus, Send, Trash2, X } from "lucide-react";
 import { DRAWING_DOC_TYPES, type DrawingDocType as BaseDocType } from "@/lib/order-schema";
-import { isPurchaseDoc, purchaseDocsOf, purchaseDocsOfAll, type PurchaseDocType } from "@/lib/purchase-docs";
+import { isPurchaseDoc, purchaseDocsOf, type PurchaseDocType } from "@/lib/purchase-docs";
 import { PurchaseDocsEditButton } from "./purchase-docs-picker";
 import { isWebLink, splitLinks } from "@/lib/doc-links";
 import { DEPT_VIEWS, dispatchRowTone, drawingDocStatus, drawingVersions, versionLabel, type DrawingStatusTone } from "@/lib/dept-view";
@@ -270,24 +270,6 @@ export function DrawingWorkspace({
       label: "Perf. Curve",
       thClass: "whitespace-nowrap",
       cell: (g) => (wantsCurve(g.head) ? <span className="font-semibold text-foreground">Yes</span> : <span className="text-muted">No</span>),
-    },
-    {
-      // Which purchase documents the SO's ECs ask the client to approve; each EC's own are in its row.
-      key: "purchase_docs_req",
-      label: "Purchase Docs",
-      thClass: "whitespace-nowrap",
-      cell: (g) => {
-        const docs = purchaseDocsOfAll(g.ecs);
-        return docs.length === 0 ? (
-          <span className="text-muted">No</span>
-        ) : (
-          <span className="flex flex-col items-start gap-0.5">
-            {docs.map((d) => (
-              <span key={d} className="whitespace-nowrap text-xs font-semibold text-foreground">{d}</span>
-            ))}
-          </span>
-        );
-      },
     },
     {
       // The client's own drawing documents, from the SO's Terms & Conditions.

@@ -5038,7 +5038,7 @@ export function pumpCardSql(key: string | null | undefined): string | null {
   return c?.sql ?? null;
 }
 
-/** The Orders page's first card: the SOs' gross order value in rupees (a total, not a filter). */
+/** The Orders page's first card: the SOs' order value in rupees before GST, as the Dashboard adds it (a total, not a filter). */
 const ORDER_VALUE_CARD: KpiCardDef = {
   key: "order_value",
   label: "Order value",
@@ -5046,7 +5046,7 @@ const ORDER_VALUE_CARD: KpiCardDef = {
   sql: null,
   params: {},
   tone: "neutral",
-  measure: "COALESCE(o.taxable_value, 0)",
+  measure: `COALESCE(${ORDER_VALUE_INR}, 0)`,
   money: true,
 };
 
