@@ -60,6 +60,7 @@ import {
 } from "@/lib/pagination";
 import { ecDrawingDoneSql, ecDrawingSentSql, ecGadStatusSql } from "@/lib/drawing-filter";
 import { soPurchaseStateSql } from "@/lib/purchase-filter";
+import { readinessOverSql } from "@/lib/spare-planning-rules";
 import { ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
 import { listTeams } from "@/lib/market-intell";
@@ -3795,6 +3796,10 @@ function deptOverdueOwn(dept: DeptFilterKey): string {
   return `(${column} < ${TODAY_IST} AND ${outstanding})`;
 }
 
+/** A Spare SO with an EC still to be made ready whose readiness date is past 5 days of the SO date. */
+const SPARE_OVER_FIVE_SQL = `EXISTS (SELECT 1 FROM order_items s5 JOIN order_planning p5 ON p5.item_id = s5.id
+                                    WHERE s5.order_id = o.id AND ${spareEcSql("s5", "o")} AND ${readinessOverSql("p5", "o")})`;
+
 /** Central Visibility (Mitali) holds the SO. */
 const CV_HOLD_SQL = `COALESCE(o.clearance_status, '') = 'Hold'`;
 
@@ -4034,6 +4039,7 @@ function orderListClauses(
   }
   if (f.dept && f.signOff) clauses.push(signOffPredicate(f.dept, f.signOff));
   if (f.dept && f.overdue) clauses.push(deptOverduePredicate(f.dept));
+  if (f.dept === "planning" && f.over5) clauses.push(SPARE_OVER_FIVE_SQL);
   // A cancelled or diverted SO has no department work left: a department's
   // status (or overdue) never matches it, whatever its status was left at.
   if (
@@ -5120,7 +5126,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     dstatus: null,
     overdue: null,
     hold: null,
-    ...(planning ? { pack: null } : {}),
+    ...(planning ? { pack: null, over5: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
   const spare = types.some((t) => t.toLowerCase() === "spare");
@@ -5142,14 +5148,28 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
         }]
       : []),
     ...(pumpPlanning ? [{ key: "pumps", label: "Pumps", sql: null, params: {}, tone: "neutral" as const, measure: pumpQty }] : []),
-    ...statuses.map((st) => ({
-      key: `s:${st}`,
-      // Dispatch's own Hold reads as a dispatch hold, not a clearance one.
-      label: dept === "dispatch" && st === "Hold" ? "Dispatch hold" : st,
-      sql: `(${deptStatusPredicate(dept, st)}) AND ${orderOpenSql("o")}`,
-      params: { ...clear, dstatus: st },
-      tone: toneFor(st),
-    })),
+    ...statuses.flatMap((st): KpiCardDef[] => [
+      {
+        key: `s:${st}`,
+        // Dispatch's own Hold reads as a dispatch hold, not a clearance one.
+        label: dept === "dispatch" && st === "Hold" ? "Dispatch hold" : st,
+        sql: `(${deptStatusPredicate(dept, st)}) AND ${orderOpenSql("o")}`,
+        params: { ...clear, dstatus: st },
+        tone: toneFor(st),
+      },
+      // Planning's Spare view, under In plan: SOs whose readiness date is past 5 days of the SO date.
+      ...(planning && spare && !pump && st === "In plan"
+        ? [
+            {
+              key: "over5",
+              label: "Over 5 days",
+              sql: `${SPARE_OVER_FIVE_SQL} AND ${orderOpenSql("o")}`,
+              params: { ...clear, over5: "1" },
+              tone: "danger" as const,
+            },
+          ]
+        : []),
+    ]),
     ...(withOverdue
       ? [{ key: "overdue", label: "Overdue", sql: `(${deptOverduePredicate(dept)}) AND ${orderOpenSql("o")}`, params: { ...clear, overdue: "1" }, tone: "danger" as const }]
       : []),

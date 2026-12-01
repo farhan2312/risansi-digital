@@ -6,6 +6,7 @@ import type { NewBoiItem } from "@/lib/orders";
 import { getCurrentUser } from "@/lib/session";
 import { gadStandardMissing, readinessMissingForItem } from "@/lib/drawing-readiness";
 import { isPurchaseDoc } from "@/lib/purchase-docs";
+import { readinessDaysOver, readinessRuleApplies, SPARE_READINESS_DAYS } from "@/lib/spare-planning-rules";
 import {
   addChildRow,
   createItemWithBoiItems,
@@ -149,6 +150,7 @@ import {
   READY_LOTS_FIELD,
   lotsError,
   lotsFromRows,
+  lotsSummary,
   packingError,
   packingLotsFromRows,
   type ReadyLot,
@@ -1075,6 +1077,30 @@ export async function updateOrderSectionAction(
           pdi: l.pdi,
           recheck_ok: l.recheck_ok,
         }));
+      }
+      // A Spare's readiness date past 5 days of the SO date needs a reason
+      // (lib/spare-planning-rules); within it, none is kept. Checked when the
+      // save carries the date or the lots.
+      if (
+        tbl === "order_planning" &&
+        String(before?.item?.item_type ?? "").trim() === "Spare" &&
+        (lots || "planning_readiness_date" in allowedValues)
+      ) {
+        const lead = lots && lots.length > 0 ? lotsSummary(lots) : null;
+        const pl = (before?.order_planning ?? {}) as Record<string, unknown>;
+        const status = lead ? lead.status : (allowedValues.actual_spare_status ?? pl.actual_spare_status);
+        const date = lead ? lead.date : (allowedValues.planning_readiness_date ?? pl.planning_readiness_date);
+        const over = readinessRuleApplies(status) ? readinessDaysOver(before?.order?.so_date, date) : 0;
+        const reason = String(allowedValues.readiness_delay_reason ?? pl.readiness_delay_reason ?? "").trim();
+        const other = String(allowedValues.readiness_delay_other ?? pl.readiness_delay_other ?? "").trim();
+        if (over > 0 && !reason) {
+          return { ok: false, error: `The readiness date is ${over} day${over === 1 ? "" : "s"} past ${SPARE_READINESS_DAYS} days from the SO date: choose a reason.` };
+        }
+        if (over > 0 && reason === "Other" && !other) return { ok: false, error: "Reason Other: say what it is." };
+        if (over === 0 && readinessRuleApplies(status)) {
+          allowedValues.readiness_delay_reason = "";
+          allowedValues.readiness_delay_other = "";
+        }
       }
       if (lots && lots.length > 0) {
         delete allowedValues.actual_spare_status;
