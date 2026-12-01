@@ -851,15 +851,19 @@ export async function updateOrderSectionAction(
       allowedValues = { ...allowedValues, boi: "No", qc_required: "No" };
     }
     // Its own details all in: the PO's Purchase Order, an SO member's Sales Order — as they stand once saved.
-    const now = (await getOrderDetail(id))?.order ?? {};
-    const after = (c: string) => String((c in allowedValues ? allowedValues[c] : now[c]) ?? "");
-    const soMemberHere = isOrderMakingSo(user.role);
-    // Order Making PO on an SO assigned to themself fills its Sales Order details too.
-    const selfAssigned = !soMemberHere && String(now.so_assignee_id ?? "") === user.id;
-    const missing =
-      firstOrderMakingMissing(soMemberHere ? "so" : "po", after, (c) => String(now[c] ?? "")) ??
-      (selfAssigned ? firstOrderMakingMissing("so", after) : null);
-    if (missing) return { ok: false, error: `${missing.label} is required.` };
+    // Not on a Clear / Hold alone: an SO is held because something is missing.
+    const holdOnly = Object.keys(values).every((k) => ["om_status", "om_hold_reason", "om_hold_remarks"].includes(k));
+    if (!holdOnly) {
+      const now = (await getOrderDetail(id))?.order ?? {};
+      const after = (c: string) => String((c in allowedValues ? allowedValues[c] : now[c]) ?? "");
+      const soMemberHere = isOrderMakingSo(user.role);
+      // Order Making PO on an SO assigned to themself fills its Sales Order details too.
+      const selfAssigned = !soMemberHere && String(now.so_assignee_id ?? "") === user.id;
+      const missing =
+        firstOrderMakingMissing(soMemberHere ? "so" : "po", after, (c) => String(now[c] ?? "")) ??
+        (selfAssigned ? firstOrderMakingMissing("so", after) : null);
+      if (missing) return { ok: false, error: `${missing.label} is required.` };
+    }
   }
   if (omEc) {
     const own = new Set([...ADD_ON_PUMP_FIELDS, ...ADD_ON_SPARE_FIELDS].map((f) => f.column));
