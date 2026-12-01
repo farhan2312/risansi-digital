@@ -315,7 +315,12 @@ function slices(cards: PieCard[], pick: (c: PieCard) => boolean): Datum[] {
   return cards.filter(pick).map((c, i) => ({ label: c.label, count: c.count, color: PIE_SERIES[i % PIE_SERIES.length] }));
 }
 /** Planning's Fully ready cards, as slices of its Fully ready SOs. */
-const READY_PART: Record<string, string> = { "s:ready_notpacked": "Not packed", "s:ready_unassembled": "Not assembled", "s:ready_unpacked": "Assembled, not packed" };
+const READY_PART: Record<string, string> = {
+  "s:ready_notpacked": "Not packed",
+  "s:ready_unassembled": "Not assembled",
+  "s:ready_unpacked": "Assembled, not packed",
+  pkd: "Packed, not dispatched",
+};
 // A status card: not a total (All SOs, ECs, pumps), Overdue or a hold. Pump assembly's keys are a: / p:, the rest s:.
 const isStatus = (c: PieCard) => !c.measure && c.key !== "all" && c.key !== "overdue" && !c.key.startsWith("hold");
 
@@ -326,13 +331,15 @@ const isStatus = (c: PieCard) => !c.measure && c.key !== "all" && c.key !== "ove
  * (a Spare has packing only).
  */
 export function DeptStatusPies({ planning, assembly, kind }: { planning: PieCard[]; assembly: PieCard[]; kind: "spare" | "pump" }) {
-  const plan = slices(planning, (c) => isStatus(c) && !c.group);
+  // By key, not group: the Spare board groups every card (Date awaited, In plan, Ready, Hold).
+  // Statuses are the s: cards (not the Fully ready parts); No date > 24h, Over 5 days are within theirs.
+  const plan = slices(planning, (c) => isStatus(c) && c.key.startsWith("s:") && !(c.key in READY_PART));
   const ready = planning.find((c) => c.key === "s:Fully ready")?.count ?? 0;
-  const waiting = planning.filter((c) => isStatus(c) && c.group);
+  const waiting = planning.filter((c) => !c.measure && c.key in READY_PART);
   const waitingSum = waiting.reduce((x, c) => x + c.count, 0);
   const readyParts: Datum[] = [
     ...waiting.map((c, i) => ({ label: READY_PART[c.key] ?? c.label, count: c.count, color: PIE_SERIES[i + 1] })),
-    { label: "Packed or beyond", count: Math.max(0, ready - waitingSum), color: "var(--viz-aqua)" },
+    { label: planning.some((c) => c.key === "pkd") ? "Dispatched" : "Packed or beyond", count: Math.max(0, ready - waitingSum), color: "var(--viz-aqua)" },
   ];
   const asm = slices(assembly, (c) => isStatus(c) && ASSEMBLY.includes(c.label));
   const pack = kind === "pump" ? slices(assembly, (c) => isStatus(c) && PACKING.includes(c.label)) : slices(assembly, isStatus);
