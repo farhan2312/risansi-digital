@@ -237,7 +237,8 @@ export function PurchaseWorkspace({
       label: "Purchase Docs",
       thClass: "whitespace-nowrap",
       cell: (g) => {
-        const docs = g.ecs.find((e) => e.purchase_docs_status)?.purchase_docs_status?.docs ?? [];
+        // Every document any of its ECs needs.
+        const docs = [...new Set(g.ecs.flatMap((e) => (e.purchase_docs_status ?? []).map((d) => d.doc)))];
         return docs.length === 0 ? (
           <span className="text-muted">No</span>
         ) : (
@@ -1273,11 +1274,22 @@ const DOC_TONE: Record<PurchaseDocState["tone"], string> = {
   awaited: "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-white/10 dark:text-slate-300 dark:ring-white/15",
 };
 
-/** The EC's purchase documents, sent together: Drawing's status, version, SharePoint links and remarks. */
-function PurchaseDocsCell({ docs: d }: { docs?: PurchaseDocState }) {
-  if (!d) return <span className="text-xs text-muted">Not required</span>;
+/** The EC's purchase documents, each on its own: Drawing's status, version, SharePoint links and remarks. */
+function PurchaseDocsCell({ docs }: { docs?: PurchaseDocState[] }) {
+  if (!docs?.length) return <span className="text-xs text-muted">Not required</span>;
+  return (
+    <span className="flex flex-col items-start gap-2">
+      {docs.map((d) => (
+        <OnePurchaseDoc key={d.doc} d={d} />
+      ))}
+    </span>
+  );
+}
+
+function OnePurchaseDoc({ d }: { d: PurchaseDocState }) {
   return (
     <span className="flex flex-col items-start gap-0.5">
+      <span className="text-[11px] font-semibold text-foreground">{d.doc}</span>
       <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${DOC_TONE[d.tone]}`}>
         {d.label}
       </span>

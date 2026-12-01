@@ -30,7 +30,7 @@ import {
 import { DELIVERY_OFFSETS, pumpDeliveryRules, spareDeliveryDate, spareDeliveryRules } from "@/lib/target-rules";
 import { NewOrderTerms, blankTermLine, termLineValues, termLinesError, type NewTermLine } from "./new-order-terms";
 import { MultiSelectField } from "./multi-select-field";
-import { PURCHASE_DOC_OPTIONS, QC_DOCUMENT_OPTIONS } from "@/lib/order-schema";
+import { QC_DOCUMENT_OPTIONS } from "@/lib/order-schema";
 
 type FieldType = "text" | "date" | "number" | "select" | "multiselect";
 type Field = {
@@ -207,8 +207,6 @@ const SECTIONS: Section[] = [
       // When Quality is needed (Terms & Conditions): which QC documents.
       { name: "qc_documents", label: "QC Documents", type: "multiselect", options: QC_DOCUMENT_OPTIONS, dependsOn: { name: "qc_required", value: "Yes" } },
       // Purchase documents for the client to approve, sent by Drawing.
-      { name: "purchase_docs_required", label: "Purchase Docs Required", type: "select", options: YES_NO_OPTIONS, dependsOn: { name: "order_type", value: "Spare", not: true } },
-      { name: "purchase_docs", label: "Purchase Docs", type: "multiselect", options: PURCHASE_DOC_OPTIONS, dependsOn: { name: "purchase_docs_required", value: "Yes" } },
     ],
   },
   {

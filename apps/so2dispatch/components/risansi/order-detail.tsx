@@ -15,12 +15,13 @@ import {
 } from "lucide-react";
 import { deleteItemAction } from "@/app/risansi/orders/actions";
 import { OrderStatusPanel } from "./order-status-panel";
-import { canMakeVersions, canManageEcs, canOpenVersions, canSeeClient } from "@/lib/roles";
+import { canMakeVersions, canManageEcs, canOpenVersions, canSeeClient, isCentral } from "@/lib/roles";
 import { VersionTag } from "./version-tag";
 import { NewVersionDialog } from "./new-version-dialog";
 import { VersionsModal } from "./versions-modal";
 import type { ItemDetail, OrderDetail as OrderDetailData, SoDeptStatus } from "@/lib/orders";
 import { EcDeptGrid } from "./ec-dept-grid";
+import { EcPurchaseDocsPanel } from "./purchase-docs-picker";
 import { AddOnForm } from "./add-on-form";
 import { OrderThread } from "./order-thread";
 import type { TargetRevision } from "@/lib/target-dates";
@@ -301,7 +302,15 @@ export function OrderDetail({
           role={role}
           targetRevisions={targetRevisions}
           // EC orders sits between Order details and Billing/Accounts.
-          middle={ecOrdersPanel}
+          middle={
+            <>
+              {ecOrdersPanel}
+              {/* Each pump EC's purchase documents, Central Visibility's to set. */}
+              <div className="mt-6">
+                <EcPurchaseDocsPanel items={items} canEdit={isCentral(role)} />
+              </div>
+            </>
+          }
         />
 
       </div>

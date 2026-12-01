@@ -12,6 +12,8 @@ import { CLEARANCE_HOLD_REASONS, isOnlyBilling } from "@/lib/order-schema";
 import type { DeptKey } from "./ec-dept-grid";
 import { SoSections } from "./so-sections";
 import { DeptViewPopup } from "./dept-view-popup";
+import { EcPurchaseDocsPanel } from "./purchase-docs-picker";
+import { isCentral } from "@/lib/roles";
 
 type Row = Record<string, unknown>;
 type Data = { detail: OrderDetail; targetRevisions: TargetRevision[] };
@@ -120,6 +122,10 @@ export function OrderPopupHost({
           startEditing={what.edit}
           onlyGroups={what.groups}
         />
+        {/* Documents required: the purchase documents are each EC's own, set here EC by EC. */}
+        {what.section === "orders" && (!what.groups || what.groups.includes("Document Required")) && (
+          <EcPurchaseDocsPanel items={(data.detail.items ?? []) as Record<string, unknown>[]} canEdit={isCentral(role)} />
+        )}
       </div>
     </Shell>
   );

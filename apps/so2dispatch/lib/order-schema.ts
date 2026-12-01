@@ -702,24 +702,8 @@ export const ORDER_SECTIONS: OrderSection[] = [
         dependsOn: [{ column: "order_type", value: "Spare", not: true }, { column: "qc_required", value: "Yes" }],
         group: "Document Required",
       })),
-      // Purchase documents for the client to approve: Drawing sends each, with
-      // versions, on every pump EC; Purchase sees where they stand.
-      {
-        column: "purchase_docs_required",
-        label: "Purchase Docs Required",
-        type: "select",
-        options: YES_NO,
-        dependsOn: [{ column: "order_type", value: "Spare", not: true }],
-        group: "Document Required",
-      },
-      {
-        column: "purchase_docs",
-        label: "Purchase Docs",
-        type: "multiselect",
-        options: PURCHASE_DOC_OPTIONS,
-        dependsOn: [{ column: "order_type", value: "Spare", not: true }, { column: "purchase_docs_required", value: "Yes" }],
-        group: "Document Required",
-      },
+      // Purchase documents are per EC (order_items.purchase_docs_required /
+      // purchase_docs), set beside the SO's ECs — not here.
 
       // Target dates (per SO — the same target applies across every EC on
       // this order). Set by Central Visibility at intake; departments see them
@@ -1173,7 +1157,7 @@ export function firstOrderMakingMissing(
  */
 const AFTER_OPERATION_GROUPS = ["Terms & Conditions", "Document Required", "Target Dates"];
 /** In those groups, but never required. */
-const AFTER_OPERATION_OPTIONAL = ["client_drawing_link", "purchase_docs_required"];
+const AFTER_OPERATION_OPTIONAL = ["client_drawing_link"];
 export function afterOperationRequired(): OrderField[] {
   return (ORDER_SECTIONS.find((s) => s.table === "orders")?.fields ?? []).filter(
     (f) =>
@@ -2010,9 +1994,9 @@ export const DRAWING_CONTEXT_FIELDS: OrderField[] = [
   // Drawing's own: when it says the SO's drawings will be ready (set on its page, with history).
   { column: "drg_readiness_date", label: "Expected DRG Readiness Date", type: "date" },
   { column: "performance_curve_required", label: "Performance Curve", type: "select", options: YES_NO },
-  // The purchase documents Drawing sends the client (Document Required).
-  { column: "purchase_docs_required", label: "Purchase Docs Required", type: "select", options: YES_NO },
-  { column: "purchase_docs", label: "Purchase Docs", type: "multiselect", options: PURCHASE_DOC_OPTIONS },
+  // The purchase documents Drawing sends the client: the EC's own.
+  { column: "purchase_docs_required", label: "Purchase Docs Required", type: "select", options: YES_NO, from: "order_items" },
+  { column: "purchase_docs", label: "Purchase Docs", type: "multiselect", options: PURCHASE_DOC_OPTIONS, from: "order_items" },
   // The client's own drawing documents (Terms & Conditions), read only.
   { column: "client_drawing_link", label: "Client Drawing Docs", type: "text" },
   // The EC itself, beside its drawings.

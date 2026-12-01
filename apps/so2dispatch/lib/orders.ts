@@ -3218,7 +3218,7 @@ export type PurchaseQueueRow = {
   /** Drawing's word on the EC's GAD: Yes = Non Standard, No = Standard. */
   part_drawing?: string | null;
   /** The purchase documents Drawing sends the client, and where each stands (Purchase page). */
-  purchase_docs_status?: import("@/lib/purchase-docs").PurchaseDocState;
+  purchase_docs_status?: import("@/lib/purchase-docs").PurchaseDocState[];
   /** The EC itself: its type, model, qty and own BOI. */
   item_type?: string | null;
   model_no?: string | null;

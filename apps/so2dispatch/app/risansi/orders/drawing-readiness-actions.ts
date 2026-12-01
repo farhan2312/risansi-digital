@@ -7,7 +7,7 @@ import { readinessMissingForItem } from "@/lib/drawing-readiness";
 import { logAudit } from "@/lib/audit";
 import { canEditChild, canViewDepartment } from "@/lib/roles";
 import { spareEcSql } from "@/lib/dept-view";
-import { isPurchaseDoc } from "@/lib/purchase-docs";
+import { isPurchaseDoc, purchaseDocsOf } from "@/lib/purchase-docs";
 import { addOrderChildAction, updateOrderChildAction } from "./actions";
 
 export type ReadinessEntry = {
@@ -130,8 +130,8 @@ export async function applyDrawingVersionToSoAction(
   const missing = await readinessMissingForItem(itemId);
   if (missing) return { ok: false, error: missing };
 
-  const siblings = await query<{ id: string; ec_no: string | null }>(
-    `SELECT s.id, s.ec_no
+  const siblings = await query<{ id: string; ec_no: string | null; purchase_docs_required: string | null; purchase_docs: string | null }>(
+    `SELECT s.id, s.ec_no, s.purchase_docs_required, s.purchase_docs
        FROM order_items s
        JOIN orders o ON o.id = s.order_id
       WHERE s.order_id = (SELECT order_id FROM order_items WHERE id = $1)
@@ -144,6 +144,8 @@ export async function applyDrawingVersionToSoAction(
   const skipped: string[] = [];
   for (const ec of siblings.rows) {
     const name = ec.ec_no || "an EC";
+    // A purchase document goes only on the ECs that need it.
+    if (isPurchaseDoc(doc) && !purchaseDocsOf(ec).includes(doc)) continue;
     const versions = await query<{ id: string }>(
       `SELECT id FROM order_drawing_revisions WHERE item_id = $1 AND doc_type = $2 ORDER BY seq`,
       [ec.id, doc]
