@@ -285,6 +285,39 @@ export function alignmentLotText(l: Pick<PumpLot, "final_alignment" | "alignment
   const plan = l.alignment_plan_date ? ` · plan ${shortDay(l.alignment_plan_date)}` : "";
   return `${l.assembled_date ? "Pending" : "Awaiting assembly"}${plan}`;
 }
+/**
+ * An EC's alignment, one status for the EC from the lots it has a share in:
+ * Not needed; Aligned (all its pumps needing it, the last day); Partially
+ * aligned (how many of how many); else Pending, or Awaiting assembly while
+ * none of it is assembled — with the next plan date.
+ */
+export function ecAlignment(
+  lots: Pick<PumpLot, "ecs" | "final_alignment" | "alignment_plan_date" | "alignment_date" | "assembled_date">[],
+  ecId: string
+): { status: string; detail: string } | null {
+  const mine = lots.flatMap((l) => {
+    const x = l.ecs.find((e) => e.id === ecId);
+    return x ? [{ l, qty: x.qty }] : [];
+  });
+  const needed = mine.filter((m) => m.l.final_alignment === "Yes");
+  if (needed.length === 0) return mine.some((m) => m.l.final_alignment === "No") ? { status: "Not needed", detail: "" } : null;
+  const total = needed.reduce((t, m) => t + m.qty, 0);
+  const done = needed.filter((m) => m.l.alignment_date);
+  const aligned = done.reduce((t, m) => t + m.qty, 0);
+  if (aligned >= total) {
+    const last = done.map((m) => m.l.alignment_date).sort().pop() ?? "";
+    return { status: "Aligned", detail: last ? shortDay(last) : "" };
+  }
+  const plan = needed
+    .filter((m) => !m.l.alignment_date && m.l.alignment_plan_date)
+    .map((m) => m.l.alignment_plan_date)
+    .sort()[0];
+  const planText = plan ? `Plan ${shortDay(plan)}` : "";
+  if (aligned > 0) return { status: "Partially aligned", detail: [`${aligned}/${total}`, planText].filter(Boolean).join(" · ") };
+  const anyAssembled = needed.some((m) => m.l.assembled_date);
+  return { status: anyAssembled ? "Pending" : "Awaiting assembly", detail: planText };
+}
+
 const shortDay = (v: string) => {
   const d = new Date(`${v.slice(0, 10)}T00:00:00Z`);
   return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });

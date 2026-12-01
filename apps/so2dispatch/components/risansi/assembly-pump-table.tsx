@@ -9,6 +9,7 @@ import {
   ASSEMBLY_SHIFTS,
   PDI_CHOICES,
   alignmentLotText,
+  ecAlignment,
   ecDone,
   ecReadyLots,
   ecStageStatus,
@@ -497,12 +498,21 @@ export function AssemblyPumpTable({
     { key: "ready", label: "Ready", tdClass: "tabular-nums", cell: ({ e }) => e.ready },
     { key: "assembled", label: "Assembled", tdClass: "tabular-nums", cell: ({ d }) => d.assembled },
     { key: "assembly", label: "Assembly", cell: ({ e, d }) => <Chip label={ecStageStatus(d.assembled, e.quantity, "assembly")} /> },
-    // Its alignment: that of each lot it has a share in.
+    // Its alignment, the EC's own status from the lots it has a share in.
     {
       key: "alignment",
       label: "Alignment",
       tdClass: "whitespace-nowrap",
-      cell: ({ e, g }) => <LotAlignment lots={g.lots.filter((l) => l.ecs.some((x) => x.id === e.id))} onOpen={() => setLotsFor(g.key)} />,
+      cell: ({ e, g }) => {
+        const a = ecAlignment(g.lots, e.id);
+        if (!a) return <span className="text-muted">—</span>;
+        return (
+          <button type="button" onClick={() => setLotsFor(g.key)} title="Open the lots" className="flex flex-col items-start gap-0.5 text-left hover:opacity-80">
+            {a.status === "Not needed" ? <span className="text-xs text-muted">Not needed</span> : <Chip label={a.status} />}
+            {a.detail && <span className="text-[11px] text-muted">{a.detail}</span>}
+          </button>
+        );
+      },
     },
     { key: "packed", label: "Packed", tdClass: "tabular-nums", cell: ({ d }) => d.packed },
     { key: "packing", label: "Packing", cell: ({ e, d }) => <Chip label={ecStageStatus(d.packed, e.quantity, "packing")} /> },

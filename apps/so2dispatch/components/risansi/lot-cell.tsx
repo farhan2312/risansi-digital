@@ -12,8 +12,8 @@ function shortDate(v: string): string {
   return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-const DONE = new Set(["Assembled", "Fully assembled", "Packed", "Fully packed"]);
-const PART = new Set(["Partially assembled", "Partial assembled", "Partially packed"]);
+const DONE = new Set(["Assembled", "Fully assembled", "Packed", "Fully packed", "Aligned"]);
+const PART = new Set(["Partially assembled", "Partial assembled", "Partially packed", "Partially aligned"]);
 
 /** An assembly or packing status: green done, blue part-way, amber otherwise. */
 export function Chip({ label }: { label: string }) {
