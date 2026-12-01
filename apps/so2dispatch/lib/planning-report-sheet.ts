@@ -85,7 +85,7 @@ export function spareSheet(rows: Row[], filterLine: string, histories: Map<strin
 }
 
 /** The SO-level context the Pump view shows, as it formats it. */
-const SO_FIELDS: OrderField[] = PLANNING_CONTEXT_FIELDS.filter((f) => !["so_date", "order_type"].includes(f.column));
+const SO_FIELDS: OrderField[] = PLANNING_CONTEXT_FIELDS.filter((f) => !f.from && !["so_date", "order_type"].includes(f.column));
 const fieldText = (f: OrderField, v: unknown) => (f.type === "date" ? day(v) : str(v));
 
 const LOTS = Array.from({ length: READY_LOT_LIMIT }, (_, i) => i + 1);

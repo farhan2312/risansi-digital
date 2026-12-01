@@ -2092,6 +2092,9 @@ export const PLANNING_CONTEXT_FIELDS: OrderField[] = [
   { column: "boi", label: "BOI", type: "select", options: YES_NO },
   // Billing / Tax Invoice or Challan / FR — what the SO goes out on.
   { column: "bill_mode", label: "Bill Mode", type: "select", options: BILL_MODE_OPTIONS },
+  // A Spare EC's model, on its row (a Pump's shows on the Pump view).
+  { column: "model_no", label: "Model No.", type: "text", from: "order_items", dependsOn: [{ column: "item_type", value: ["Pump", "ROLB"], not: true }] },
+  { column: "internal_model", label: "Internal Model", type: "text", from: "order_items", dependsOn: [{ column: "item_type", value: ["Pump", "ROLB"], not: true }] },
 ];
 
 /**
