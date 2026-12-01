@@ -593,6 +593,7 @@ export function DepartmentWorkspace({
   const readinessCell = (g: { head: Row; ecs: Row[] }) => {
     const sum = soSummary(g.ecs);
     const five = spareOverFive(g);
+    const awaitedLate = spareDateAwaitedLate(g);
     return (
       <>
         {/* Planning and Central can see how the lots moved; Assembly
@@ -618,6 +619,12 @@ export function DepartmentWorkspace({
             </div>
           ) : null;
         })()}
+        {/* No readiness date within 24 hours of the SO date. */}
+        {awaitedLate > 0 && (
+          <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
+            No date in 24h · {awaitedLate} day{awaitedLate === 1 ? "" : "s"} late
+          </div>
+        )}
         {/* A Spare's date past 5 days of the SO date: flagged, with Planning's reason. */}
         {five && (
           <div className="mt-1 flex max-w-[16rem] flex-col items-start gap-0.5 whitespace-normal">
@@ -1120,20 +1127,7 @@ export function DepartmentWorkspace({
             label: "Status",
             thClass: "px-4 py-3",
             tdClass: "px-4 py-3 whitespace-nowrap",
-            cell: (g: SoGroup) => {
-              const late = spareDateAwaitedLate(g);
-              return (
-                <>
-                  {soSummary(g.ecs).status}
-                  {/* No readiness date within 24 hours of the SO date. */}
-                  {late > 0 && (
-                    <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
-                      No date in 24h · {late} day{late === 1 ? "" : "s"} late
-                    </div>
-                  )}
-                </>
-              );
-            },
+            cell: (g: SoGroup) => soSummary(g.ecs).status,
             list: true,
           },
           // Planning has it after SO Date.

@@ -44,6 +44,13 @@ export function dateAwaitedDaysLate(soDate: unknown, status: unknown, today = to
   return d == null ? 0 : Math.max(0, d - SPARE_DATE_AWAITED_DAYS);
 }
 
+/** The 24-hour rule in SQL: a Spare EC (pl: its order_planning, may be absent; o: its order) still Date awaited past it. */
+export function dateAwaitedLateSql(pl: string, o: string): string {
+  return `(COALESCE(NULLIF(btrim(${pl}.actual_spare_status), ''), 'Date awaited') = 'Date awaited'
+           AND ${o}.so_date IS NOT NULL
+           AND ${o}.so_date < (now() AT TIME ZONE 'Asia/Kolkata')::date - ${SPARE_DATE_AWAITED_DAYS})`;
+}
+
 /** The reason as it reads: Other's own words, else the choice. */
 export function readinessDelayLabel(reason: unknown, other: unknown): string {
   const r = String(reason ?? "").trim();

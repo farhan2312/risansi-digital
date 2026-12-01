@@ -60,7 +60,7 @@ import {
 } from "@/lib/pagination";
 import { ecDrawingDoneSql, ecDrawingSentSql, ecGadStatusSql } from "@/lib/drawing-filter";
 import { soPurchaseStateSql } from "@/lib/purchase-filter";
-import { readinessOverSql } from "@/lib/spare-planning-rules";
+import { dateAwaitedLateSql, readinessOverSql } from "@/lib/spare-planning-rules";
 import { ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
 import { listTeams } from "@/lib/market-intell";
@@ -3800,6 +3800,10 @@ function deptOverdueOwn(dept: DeptFilterKey): string {
 const SPARE_OVER_FIVE_SQL = `EXISTS (SELECT 1 FROM order_items s5 JOIN order_planning p5 ON p5.item_id = s5.id
                                     WHERE s5.order_id = o.id AND ${spareEcSql("s5", "o")} AND ${readinessOverSql("p5", "o")})`;
 
+/** A Spare SO with an EC still Date awaited past 24 hours of the SO date. */
+const SPARE_AWAITED_LATE_SQL = `EXISTS (SELECT 1 FROM order_items s24 LEFT JOIN order_planning p24 ON p24.item_id = s24.id
+                                       WHERE s24.order_id = o.id AND ${spareEcSql("s24", "o")} AND ${dateAwaitedLateSql("p24", "o")})`;
+
 /** Central Visibility (Mitali) holds the SO. */
 const CV_HOLD_SQL = `COALESCE(o.clearance_status, '') = 'Hold'`;
 
@@ -4040,6 +4044,7 @@ function orderListClauses(
   if (f.dept && f.signOff) clauses.push(signOffPredicate(f.dept, f.signOff));
   if (f.dept && f.overdue) clauses.push(deptOverduePredicate(f.dept));
   if (f.dept === "planning" && f.over5) clauses.push(SPARE_OVER_FIVE_SQL);
+  if (f.dept === "planning" && f.await24) clauses.push(SPARE_AWAITED_LATE_SQL);
   // A cancelled or diverted SO has no department work left: a department's
   // status (or overdue) never matches it, whatever its status was left at.
   if (
@@ -5126,7 +5131,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     dstatus: null,
     overdue: null,
     hold: null,
-    ...(planning ? { pack: null, over5: null } : {}),
+    ...(planning ? { pack: null, over5: null, await24: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
   const spare = types.some((t) => t.toLowerCase() === "spare");
@@ -5157,6 +5162,18 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
         params: { ...clear, dstatus: st },
         tone: toneFor(st),
       },
+      // Planning's Spare view, under Date awaited: SOs still without a readiness date 24 hours after the SO date.
+      ...(planning && spare && !pump && st === "Date awaited"
+        ? [
+            {
+              key: "await24",
+              label: "Date awaited > 24h",
+              sql: `${SPARE_AWAITED_LATE_SQL} AND ${orderOpenSql("o")}`,
+              params: { ...clear, await24: "1" },
+              tone: "danger" as const,
+            },
+          ]
+        : []),
       // Planning's Spare view, under In plan: SOs whose readiness date is past 5 days of the SO date.
       ...(planning && spare && !pump && st === "In plan"
         ? [
