@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { error, json } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
 import { AuthError, decodeToken } from "@/lib/auth";
-import { DRIVE_GROUP_LABEL, SPARE_GROUP } from "@/lib/commercial";
+import { DRIVE_GROUP_LABEL, NO_DRIVE_GROUP, SPARE_GROUP } from "@/lib/commercial";
 import { projectDriveGroups } from "@/lib/commercial-server";
 import { db } from "@/lib/db";
 import { projects, quotation, quotationVersion, techDocVersion } from "@/lib/db/schema";
@@ -44,8 +44,9 @@ async function generatedKinds(projectId: string, orderType: string): Promise<Doc
 /** Client's own format (user, 2026-11-28): the quotation has to be generated - each drive
  *  system's, or a spare's - with its Quotation No. serial (ERP). What is missing, or null. */
 async function clientFormatQuotationProblem(projectId: string, orderType: string): Promise<string | null> {
-  const groups: string[] = orderType === "spare" ? [SPARE_GROUP] : await projectDriveGroups(projectId);
-  if (groups.length === 0) return "Client's own format: finish the Drive step, then generate the quotation and enter its Quotation No. serial.";
+  const driven: string[] = orderType === "spare" ? [SPARE_GROUP] : await projectDriveGroups(projectId);
+  // No tag on a drive system (or no tag at all): one quotation for the whole enquiry (user, 2026-12-01).
+  const groups = driven.length ? driven : [NO_DRIVE_GROUP];
   const quotes = await db.select({ group: quotation.driveGroup, erpSerial: quotation.erpSerial }).from(quotation).where(eq(quotation.projectId, projectId));
   const name = (g: string) => (orderType === "spare" ? "the quotation" : groups.length > 1 ? `the ${DRIVE_GROUP_LABEL[g as keyof typeof DRIVE_GROUP_LABEL] ?? g} quotation` : "the quotation");
   const none = groups.filter((g) => !quotes.some((q) => q.group === g));

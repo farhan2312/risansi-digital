@@ -5,7 +5,7 @@ import { logAudit } from "@/lib/audit";
 import { tryDecodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { projects, quotation, quotationVersion } from "@/lib/db/schema";
-import { SPARE_GROUP, finYearOf, isDriveGroup, parseErpSerial, quotationNumber } from "@/lib/commercial";
+import { NO_DRIVE_GROUP, NO_DRIVE_PARAM, SPARE_GROUP, finYearOf, isDriveGroup, parseErpSerial, quotationNumber } from "@/lib/commercial";
 import { projectDriveGroups } from "@/lib/commercial-server";
 import { buildSnapshot, loadQuotation, suggestedTsm, tsmById } from "@/lib/quotation-server";
 import { workDenied, viewDenied } from "@/lib/enquiry-access";
@@ -24,11 +24,13 @@ const todayIst = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const projectId = params.get("projectId") ?? "";
-  const group = params.get("group") ?? "";
+  const asked = params.get("group") ?? "";
+  // NONE: client's own format with no drive system - the quotation stored with no group.
+  const group = asked === NO_DRIVE_PARAM ? NO_DRIVE_GROUP : asked;
   if (!UUID.test(projectId)) return error("'projectId' query param is required", 400);
   const notYours = await viewDenied(req, { projectId });
   if (notYours) return notYours;
-  if (!isDriveGroup(group) && group !== SPARE_GROUP) return error("'group' must be GM, GB, VB or DD", 400);
+  if (!isDriveGroup(group) && group !== SPARE_GROUP && asked !== NO_DRIVE_PARAM) return error("'group' must be GM, GB, VB or DD", 400);
   // The quotation loads alongside the enquiry → client rep lookup.
   const [p, q] = await Promise.all([
     db
@@ -57,17 +59,19 @@ export async function POST(req: Request) {
     return error("Request body must be JSON", 400);
   }
   const projectId = String(body.projectId ?? "");
-  const group = String(body.group ?? "");
+  // NONE: client's own format with no tag on a drive system (user, 2026-12-01).
+  const noDrive = body.group === NO_DRIVE_PARAM;
+  const group = noDrive ? NO_DRIVE_GROUP : String(body.group ?? "");
   if (!UUID.test(projectId)) return error("'projectId' is required", 400);
   const noWork = await workDenied(req, { projectId });
   if (noWork) return noWork;
   const spare = group === SPARE_GROUP;
-  if (!isDriveGroup(group) && !spare) return error("'group' must be GM, GB, VB or DD", 400);
+  if (!isDriveGroup(group) && !spare && !noDrive) return error("'group' must be GM, GB, VB or DD", 400);
   const erpSerial = parseErpSerial(body.erpSerial);
   if (erpSerial === undefined) return error("ERP serial: letters, digits, - or / only (max 30).", 400);
 
   const [p] = await db
-    .select({ code: projects.projectCode, name: projects.name, clientCode: projects.clientCode, orderType: projects.orderType, spareQuote: projects.spareQuote })
+    .select({ code: projects.projectCode, name: projects.name, clientCode: projects.clientCode, orderType: projects.orderType, spareQuote: projects.spareQuote, docLinks: projects.docLinks })
     .from(projects)
     .where(eq(projects.id, projectId))
     .limit(1);
@@ -78,7 +82,12 @@ export async function POST(req: Request) {
     // Needed: the TSM (below) and ERP serial. Reference POs are per part, entered later.
     if (!erpSerial) return error("Enter the Quotation No. serial (ERP).", 400);
   }
-  if (!spare && !groups.includes(group as (typeof groups)[number])) return error("This enquiry has no tag on that drive system.", 400);
+  if (noDrive) {
+    // Only for the client's own format, and only while no tag has a drive system.
+    if (p.docLinks === null) return error("A quotation without a drive system is only for the client's own format.", 400);
+    if (groups.length > 0) return error("This enquiry has tags with a drive system - generate their quotations instead.", 400);
+    if (!erpSerial) return error("Enter the Quotation No. serial (ERP).", 400);
+  } else if (!spare && !groups.includes(group as (typeof groups)[number])) return error("This enquiry has no tag on that drive system.", 400);
 
   let tsm;
   try {

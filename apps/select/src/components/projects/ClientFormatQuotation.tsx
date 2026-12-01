@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 
 import { Button } from "@/components/shadcn/button";
-import { DRIVE_GROUP_LABEL, SPARE_GROUP, versionedQuotationNo, type TsmOption } from "../../lib/commercial";
+import { DRIVE_GROUP_LABEL, NO_DRIVE_PARAM, SPARE_GROUP, versionedQuotationNo, type TsmOption } from "../../lib/commercial";
 import { createQuotation, getEnquiryQuotations, getQuotation, listTsmOptions, setQuotationErpSerial } from "../../services/quotationService";
 
 // Client's own format (user, 2026-11-28): the documents are made by hand, but the
@@ -55,6 +55,12 @@ export default function ClientFormatQuotation({
         tsm = d.clientTsm;
         setVersion(d.version);
         next = d.groups.map((g) => ({ group: g.group, label: DRIVE_GROUP_LABEL[g.group], quotation: g.quotation }));
+        // No tag on a drive system (often no tag at all): one quotation for the whole
+        // enquiry, no drive needed (user, 2026-12-01).
+        if (next.length === 0) {
+          const one = await getQuotation(projectId, NO_DRIVE_PARAM);
+          next = [{ group: NO_DRIVE_PARAM, label: "Quotation", quotation: one.quotation }];
+        }
       }
       setRows(next);
       setClientTsm(tsm);
@@ -72,7 +78,6 @@ export default function ClientFormatQuotation({
   // What Send to operation still waits for, from what is saved.
   useEffect(() => {
     if (!rows) return onProblem("Loading the quotation…");
-    if (rows.length === 0) return onProblem("Client's own format: finish the Drive step, then generate the quotation.");
     const none = rows.filter((r) => !r.quotation);
     if (none.length) return onProblem(`Client's own format: generate the quotation${none.length > 1 ? "s" : ""} and enter the Quotation No. serial.`);
     if (rows.some((r) => !r.quotation?.erpSerial?.trim())) return onProblem("Client's own format: enter the Quotation No. serial.");
@@ -115,8 +120,6 @@ export default function ClientFormatQuotation({
       </p>
       {!rows ? (
         <p className="mt-1.5 text-[12px] text-muted-foreground">{err || "Loading…"}</p>
-      ) : rows.length === 0 ? (
-        <p className="mt-1.5 text-[12px] text-warning">No tag has a drive system yet - finish the Drive step first.</p>
       ) : (
         <>
           {needsTsm && !locked && (
