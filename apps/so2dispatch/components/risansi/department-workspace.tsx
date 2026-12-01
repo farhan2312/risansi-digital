@@ -2202,6 +2202,8 @@ function EditSectionModal({
         {readonlyFields.length > 0 && (
           <div className="mb-5 grid grid-cols-1 gap-x-6 gap-y-3 rounded-xl bg-background/60 p-4 sm:grid-cols-2">
             {readonlyFields
+              // Saved to every EC of the SO: an EC's own fields (its model) would be one EC's only.
+              .filter((f) => !(soTarget && !spareLike && f.from === "order_items"))
               .filter((f) => dependsOnSatisfied(f, (col) => toInput(data[col])))
               .map((f) => (
               <div key={f.column}>
