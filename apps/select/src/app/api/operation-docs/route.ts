@@ -27,8 +27,10 @@ const sender = alias(users, "sender");
 const mailer = alias(users, "mailer");
 
 /** Per enquiry version, its quotations' lines as the saved documents print them: what was
- *  typed on the sheet when it was saved, else the ERP no. (else the portal's) and date. */
-async function savedQuotationLines(projectIds: string[]): Promise<Map<string, string[]>> {
+ *  typed on the sheet when it was saved, else the ERP no. (else the portal's) and date.
+ *  Client's own format (`clientFormat`): a quotation never saved still shows, by its ERP no.
+ *  and date - the documents were made by hand (user, 2026-12-01). */
+async function savedQuotationLines(projectIds: string[], clientFormat: Set<string>): Promise<Map<string, string[]>> {
   const lines = new Map<string, string[]>();
   if (projectIds.length === 0) return lines;
   const quotes = await db.select().from(quotation).where(inArray(quotation.projectId, projectIds)).orderBy(asc(quotation.driveGroup));
@@ -39,8 +41,11 @@ async function savedQuotationLines(projectIds: string[]): Promise<Map<string, st
     .orderBy(asc(quotationVersion.createdAt));
   for (const q of quotes) {
     const rows = saved.filter((s) => s.quotationId === q.id);
-    if (rows.length === 0) continue;
     const mixed = quotes.filter((x) => x.projectId === q.projectId).length > 1;
+    if (rows.length === 0) {
+      if (clientFormat.has(q.projectId)) lines.set(q.projectId, [...(lines.get(q.projectId) ?? []), `${erpQuotationNumber(q, mixed) ?? quotationNumber(q, mixed)}, Dt. ${dotDate(q.quoteDate)}`]);
+      continue;
+    }
     const last = rows.at(-1)!;
     const line = last.typed || `${versionedQuotationNo(erpQuotationNumber(q, mixed) ?? quotationNumber(q, mixed), last.version)}, Dt. ${dotDate(q.quoteDate)}`;
     lines.set(q.projectId, [...(lines.get(q.projectId) ?? []), line]);
@@ -67,7 +72,7 @@ const searchText = sql<string>`lower(concat_ws(' ',
         || '/' || q.product_type || '/' || coalesce(q.erp_serial, q.serial::text),
       (SELECT qv.snapshot->'offer'->>'erpText' FROM quotation_version qv WHERE qv.quotation_id = q.id AND qv.track = 'client' ORDER BY qv.created_at DESC LIMIT 1)), ' ')
     FROM quotation q
-    WHERE q.project_id = ${projects.id} AND EXISTS (SELECT 1 FROM quotation_version qv WHERE qv.quotation_id = q.id AND qv.track = 'client'))
+    WHERE q.project_id = ${projects.id} AND (${projects.docLinks} IS NOT NULL OR EXISTS (SELECT 1 FROM quotation_version qv WHERE qv.quotation_id = q.id AND qv.track = 'client')))
 ))`;
 
 const many = (params: URLSearchParams, key: string) =>
@@ -209,7 +214,10 @@ export async function GET(req: Request) {
     sender: sorted(optionRows.map((o) => o.sender)),
   };
 
-  const quotations = await savedQuotationLines(rows.map((r) => r.id));
+  const quotations = await savedQuotationLines(
+    rows.map((r) => r.id),
+    new Set(rows.filter((r) => r.links !== null).map((r) => r.id)),
+  );
   const items: OperationDoc[] = rows.map(({ version, commercialVersion, reviewedAt, sentAt, mailedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => ({
     ...r,
     mailedMigrated: mailedById === MIGRATED_BY,

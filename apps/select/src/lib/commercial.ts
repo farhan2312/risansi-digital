@@ -815,6 +815,12 @@ export const versionLabel = (v: number | null): string => (v === null ? "Not sen
 /** The drive_group of a spare order's quotation: spares have no drive system. */
 export const SPARE_GROUP = "SP";
 
+/** Client's own format with no tag on a drive system (user, 2026-12-01): one quotation for
+ *  the whole enquiry, stored with no drive group (so its number has no suffix) and asked
+ *  for as group=NONE. */
+export const NO_DRIVE_GROUP = "";
+export const NO_DRIVE_PARAM = "NONE";
+
 export const DRIVE_GROUPS = ["GM", "GB", "VB", "DD"] as const;
 export type DriveGroup = (typeof DRIVE_GROUPS)[number];
 
