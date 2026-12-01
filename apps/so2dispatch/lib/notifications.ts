@@ -1,5 +1,6 @@
 import { query } from "@/lib/db";
 import {
+  likePattern,
   offsetFor,
   pageResult,
   pageWithTotal,
@@ -114,10 +115,24 @@ export async function listNotificationsPage(
   /** A Rep or Rep Manager: their role's notifications only for these reps' SOs. */
   repNames: readonly string[] | null = null,
   /** Only the last so many days (0: today, India time); null for all time. */
-  sinceDays: number | null = null
+  sinceDays: number | null = null,
+  /**
+   * Search: the SO No., EC No., client (where the reader may see clients) and
+   * the message — which names the department, the person and the status.
+   */
+  search: string | null = null,
+  /** Only these kinds (dept_update, target_date…); null for all. */
+  types: string[] | null = null
 ): Promise<PageResult<NotificationRow>> {
   const days = sinceDays != null && sinceDays >= 0 ? Math.floor(sinceDays) : null;
   if (roles.length === 0 && !userId) return pageResult([], 0, 1, FEED_PAGE_SIZE);
+  const clientOk = !(roles.length && roles.every((r) => !canSeeClient(r)));
+  const term = search?.trim() ? likePattern(search.trim()) : null;
+  const kinds = types?.length ? types : null;
+  // Both the page and its count: the search and the kinds asked for.
+  const narrow = (t: string, k: string) => `
+            AND (${t}::text IS NULL OR o.so_no ILIKE ${t} OR it.ec_no ILIKE ${t} OR n.message ILIKE ${t}${clientOk ? ` OR o.client_name ILIKE ${t}` : ""})
+            AND (${k}::text[] IS NULL OR n.type = ANY(${k}::text[]))`;
   return pageWithTotal(
     page,
     (p) =>
@@ -147,22 +162,44 @@ export async function listNotificationsPage(
             -- 0: since midnight today in India; else the last so many days.
             AND ($6::int IS NULL OR n.created_at >= CASE WHEN $6::int = 0
                    THEN ((now() AT TIME ZONE 'Asia/Kolkata')::date::timestamp AT TIME ZONE 'Asia/Kolkata')
-                   ELSE now() - make_interval(days => $6::int) END)
+                   ELSE now() - make_interval(days => $6::int) END)${narrow("$7", "$8")}
           ORDER BY n.created_at DESC
           LIMIT $2 OFFSET $3`,
-        [roles, FEED_PAGE_SIZE, offsetFor(p, FEED_PAGE_SIZE), userId, repScopeParam(repNames), days]
+        [roles, FEED_PAGE_SIZE, offsetFor(p, FEED_PAGE_SIZE), userId, repScopeParam(repNames), days, term, kinds]
       ),
     async () => {
       const r = await query<{ count: string }>(
         `SELECT count(*)::text AS count FROM notifications n
+           LEFT JOIN orders o ON o.id = n.order_id
+           LEFT JOIN order_items it ON it.id = n.item_id
           WHERE ((n.recipient_role = ANY($1) AND ${REP_SCOPE("n", "$3")}) OR n.recipient_user_id = $2)
-            AND ($4::int IS NULL OR n.created_at >= now() - make_interval(days => $4::int))`,
-        [roles, userId, repScopeParam(repNames), days]
+            AND ($4::int IS NULL OR n.created_at >= now() - make_interval(days => $4::int))${narrow("$5", "$6")}`,
+        [roles, userId, repScopeParam(repNames), days, term, kinds]
       );
       return Number(r.rows[0]?.count ?? 0);
     },
     FEED_PAGE_SIZE
   );
+}
+
+/** The kinds of notification the reader has in the range (the feed's kind chips: only those with any). */
+export async function notificationKinds(
+  roles: string[],
+  userId: string | null,
+  repNames: readonly string[] | null,
+  sinceDays: number | null
+): Promise<string[]> {
+  if (roles.length === 0 && !userId) return [];
+  const days = sinceDays != null && sinceDays >= 0 ? Math.floor(sinceDays) : null;
+  const r = await query<{ type: string }>(
+    `SELECT DISTINCT n.type FROM notifications n
+      WHERE ((n.recipient_role = ANY($1) AND ${REP_SCOPE("n", "$3")}) OR n.recipient_user_id = $2)
+        AND ($4::int IS NULL OR n.created_at >= CASE WHEN $4::int = 0
+               THEN ((now() AT TIME ZONE 'Asia/Kolkata')::date::timestamp AT TIME ZONE 'Asia/Kolkata')
+               ELSE now() - make_interval(days => $4::int) END)`,
+    [roles, userId, repScopeParam(repNames), days]
+  );
+  return r.rows.map((x) => x.type);
 }
 
 export async function countUnread(

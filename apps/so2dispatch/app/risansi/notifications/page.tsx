@@ -24,6 +24,7 @@ import { mayOpenPage } from "@/lib/view-pages";
 import { EscalationControls, EscalationList, NotificationViewToggle } from "@/components/risansi/escalation-list";
 import {
   listNotificationsPage,
+  notificationKinds,
   recipientRolesForUser,
   type NotificationRow,
 } from "@/lib/notifications";
@@ -32,6 +33,7 @@ import { MarkNotificationsSeen } from "@/components/risansi/mark-notifications-s
 import { UrlPagination } from "@/components/risansi/url-table";
 import { NotificationRangeToggle, type NotificationRange } from "@/components/risansi/notification-range";
 import { PageHeading } from "@/components/risansi/page-heading";
+import { EscalationSearch, NotificationSearch } from "@/components/risansi/notification-search";
 
 export const metadata: Metadata = {
   title: "Notifications | Risansi",
@@ -311,18 +313,29 @@ export default async function NotificationsPage({
   const showOpened = params.eopened === "1";
   // Oversight: Notifications or Escalations, one at a time (the toggle).
   const view: "notifications" | "escalations" = oversight && params.view === "escalations" ? "escalations" : "notifications";
-  const [notifications, alerts, counts] = await Promise.all([
+  // Search and kind: the feed's q / ntype, the escalations' eq.
+  const search = (params.q ?? "").trim() || null;
+  const kind = (params.ntype ?? "").trim();
+  const NOTIF_KINDS = ["dept_update", "target_date", "payment_terms", "dept_complete", "delay", "ld_due", "boi_status", "mention", "bug_status"];
+  const kinds = NOTIF_KINDS.includes(kind) ? [kind] : null;
+  const eSearch = (params.eq ?? "").trim() || null;
+  const showClient = canSeeClient(user.role);
+  const repScope = isRep(user.role) ? (user.rep_names?.length ? user.rep_names : ["(no rep linked)"]) : null;
+  const [notifications, alerts, counts, kindsHad] = await Promise.all([
     listNotificationsPage(
       recipientRolesForUser(user.role),
       parsePage(params.npage),
       user.id,
       isRep(user.role) ? (user.rep_names?.length ? user.rep_names : ["(no rep linked)"]) : null,
-      sinceDays
+      sinceDays,
+      search,
+      kinds
     ),
     oversight
-      ? listAlertsPage(parsePage(params.epage), user.id, showOpened)
+      ? listAlertsPage(parsePage(params.epage), user.id, showOpened, eSearch, showClient)
       : Promise.resolve(pageResult<AlertRow>([], 0, 1, ALERTS_PAGE_SIZE)),
     oversight ? alertCounts(user.id) : Promise.resolve({ total: 0, unseen: 0 }),
+    view === "notifications" ? notificationKinds(recipientRolesForUser(user.role), user.id, repScope, sinceDays) : Promise.resolve([] as string[]),
   ]);
   // Who reads the Orders list opens an SO there, picked out, not on its summary page.
   const toOrders = canViewAll(user.role) && mayOpenPage(user, "/risansi/orders");
@@ -367,13 +380,15 @@ export default async function NotificationsPage({
         )}
       </div>
 
+      {view === "notifications" && <NotificationSearch client={showClient} kinds={kind && !kindsHad.includes(kind) ? [...kindsHad, kind] : kindsHad} />}
+
       {view === "notifications" && (
       <NotificationFeed
         page={notifications}
         hrefFor={hrefFor}
         commercial={COMMERCIAL_ROLES.has(user.role)}
         seenAt={user.notifications_seen_at ?? null}
-        rangeLabel={rangeLabel}
+        rangeLabel={search || kinds ? `${rangeLabel} matching this search` : rangeLabel}
       />
       )}
 
@@ -386,7 +401,12 @@ export default async function NotificationsPage({
             </h2>
             <EscalationControls unseen={counts.unseen} opened={counts.total - counts.unseen} showOpened={showOpened} />
           </div>
-          {alerts.total === 0 ? (
+          <EscalationSearch client={showClient} />
+          {alerts.total === 0 && eSearch ? (
+            <div className="rounded-xl border border-card-border bg-surface px-6 py-12 text-center shadow-sm">
+              <p className="text-sm font-medium text-foreground">No escalation matches “{eSearch}”</p>
+            </div>
+          ) : alerts.total === 0 ? (
             <div className="rounded-xl border border-card-border bg-surface px-6 py-12 text-center shadow-sm">
               <p className="text-sm font-medium text-foreground">{counts.total > 0 ? "All opened" : "All clear"}</p>
               <p className="mt-1 text-sm text-muted">
@@ -399,7 +419,7 @@ export default async function NotificationsPage({
             <div className="overflow-hidden rounded-xl border border-card-border bg-surface shadow-sm">
               <EscalationList
                 alerts={alerts.rows}
-                showClient={canSeeClient(user.role)}
+                showClient={showClient}
                 hrefs={Object.fromEntries(
                   alerts.rows.map((a) => [
                     a.key,

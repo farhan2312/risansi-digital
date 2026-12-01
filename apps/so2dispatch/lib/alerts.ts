@@ -17,6 +17,7 @@ const OPEN_ONLY = `EXISTS (SELECT 1 FROM orders oo WHERE oo.id = a.id AND ${orde
 /** Which escalation a row is, for who has opened it: kind, department, SO, EC and due date. */
 const ALERT_KEY = `concat_ws('|', a.type, a.department, a.id::text, COALESCE(a.item_id::text, ''), COALESCE(a.due_date, ''))`;
 import {
+  likePattern,
   offsetFor,
   pageResult,
   pageWithTotal,
@@ -72,7 +73,16 @@ export const ALERTS_PAGE_SIZE = 25;
  * The tail of the ORDER BY keeps the order stable, so a row never shows on
  * two pages or none.
  */
-export async function listAlertsPage(page: number, userId: string, withOpened = false): Promise<PageResult<AlertRow>> {
+export async function listAlertsPage(
+  page: number,
+  userId: string,
+  withOpened = false,
+  /** Search: the SO No., EC No. and (withClient) the client. */
+  search: string | null = null,
+  withClient = true
+): Promise<PageResult<AlertRow>> {
+  const term = search?.trim() ? likePattern(search.trim()) : null;
+  const match = `($5::text IS NULL OR a.so_no ILIKE $5 OR a.ec_no ILIKE $5${withClient ? " OR a.client_name ILIKE $5" : ""})`;
   try {
     return await pageWithTotal(
       page,
@@ -90,15 +100,25 @@ export async function listAlertsPage(page: number, userId: string, withOpened = 
                           EXISTS (SELECT 1 FROM escalation_seen es WHERE es.user_id = $3 AND es.alert_key = ${ALERT_KEY}) AS seen
                      FROM (${ALERTS_SQL}) a
                      JOIN orders oo ON oo.id = a.id
-                    WHERE ${OPEN_ONLY}) x
+                    WHERE ${OPEN_ONLY} AND ${match}) x
             -- The ones opened fold away unless asked for; shown, they come last.
             WHERE $4::boolean OR NOT x.seen
             ORDER BY x.seen ASC, x.days_overdue DESC NULLS FIRST, x.sl_no ASC, x.department ASC,
                      x.ec_no ASC NULLS FIRST, x.item_id ASC
             LIMIT $1 OFFSET $2`,
-          [ALERTS_PAGE_SIZE, offsetFor(p, ALERTS_PAGE_SIZE), userId, withOpened]
+          [ALERTS_PAGE_SIZE, offsetFor(p, ALERTS_PAGE_SIZE), userId, withOpened, term]
         ),
       async () => {
+        if (term) {
+          // Searching: those that match, opened ones only when shown.
+          const r = await query<{ n: number }>(
+            `SELECT count(*)::int AS n FROM (${ALERTS_SQL}) a
+              WHERE ${OPEN_ONLY} AND ${match.replace(/\$5/g, () => "$1")}
+                AND ($3::boolean OR NOT EXISTS (SELECT 1 FROM escalation_seen es WHERE es.user_id = $2 AND es.alert_key = ${ALERT_KEY}))`,
+            [term, userId, withOpened]
+          );
+          return Number(r.rows[0]?.n ?? 0);
+        }
         const c = await alertCounts(userId);
         return withOpened ? c.total : c.unseen;
       },
