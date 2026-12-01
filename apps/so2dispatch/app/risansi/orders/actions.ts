@@ -6,7 +6,7 @@ import type { NewBoiItem } from "@/lib/orders";
 import { getCurrentUser } from "@/lib/session";
 import { gadStandardMissing, readinessMissingForItem } from "@/lib/drawing-readiness";
 import { isPurchaseDoc } from "@/lib/purchase-docs";
-import { readinessDaysOver, readinessRuleApplies, SPARE_READINESS_DAYS } from "@/lib/spare-planning-rules";
+import { readinessDaysOver, readinessRuleApplies } from "@/lib/spare-planning-rules";
 import {
   addChildRow,
   createItemWithBoiItems,
@@ -1078,9 +1078,9 @@ export async function updateOrderSectionAction(
           recheck_ok: l.recheck_ok,
         }));
       }
-      // A Spare's readiness date past 5 days of the SO date needs a reason
-      // (lib/spare-planning-rules); within it, none is kept. Checked when the
-      // save carries the date or the lots.
+      // A Spare's readiness date moved back within 5 days of the SO date: the
+      // reason for it being late (given on the list) no longer stands.
+      let clearDelayReason = false;
       if (
         tbl === "order_planning" &&
         String(before?.item?.item_type ?? "").trim() === "Spare" &&
@@ -1090,23 +1090,16 @@ export async function updateOrderSectionAction(
         const pl = (before?.order_planning ?? {}) as Record<string, unknown>;
         const status = lead ? lead.status : (allowedValues.actual_spare_status ?? pl.actual_spare_status);
         const date = lead ? lead.date : (allowedValues.planning_readiness_date ?? pl.planning_readiness_date);
-        const over = readinessRuleApplies(status) ? readinessDaysOver(before?.order?.so_date, date) : 0;
-        const reason = String(allowedValues.readiness_delay_reason ?? pl.readiness_delay_reason ?? "").trim();
-        const other = String(allowedValues.readiness_delay_other ?? pl.readiness_delay_other ?? "").trim();
-        if (over > 0 && !reason) {
-          return { ok: false, error: `The readiness date is ${over} day${over === 1 ? "" : "s"} past ${SPARE_READINESS_DAYS} days from the SO date: choose a reason.` };
-        }
-        if (over > 0 && reason === "Other" && !other) return { ok: false, error: "Reason Other: say what it is." };
-        if (over === 0 && readinessRuleApplies(status)) {
-          allowedValues.readiness_delay_reason = "";
-          allowedValues.readiness_delay_other = "";
-        }
+        clearDelayReason = readinessRuleApplies(status) && readinessDaysOver(before?.order?.so_date, date) === 0;
       }
       if (lots && lots.length > 0) {
         delete allowedValues.actual_spare_status;
         delete allowedValues.planning_readiness_date;
       }
       await updateOrderSection(id, tbl, allowedValues);
+      if (clearDelayReason) {
+        await query(`UPDATE order_planning SET readiness_delay_reason = NULL, readiness_delay_other = NULL WHERE item_id = $1`, [id]);
+      }
       // A pump EC's status follows its Ready Qty.
       if (tbl === "order_planning") await syncPumpEcStatus(id);
       if (lots) {

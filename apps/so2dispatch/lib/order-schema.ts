@@ -1,4 +1,3 @@
-import { READINESS_DELAY_REASONS } from "@/lib/spare-planning-rules";
 // Shared definition of the order's editable sections/fields. Used by the
 // detail/edit UI (client) and the update logic (server), so column names and
 // types stay in one place. Plain module — safe to import anywhere.
@@ -955,27 +954,6 @@ export const ORDER_SECTIONS: OrderSection[] = [
         label: "Readiness Date Rcvd from Planning",
         type: "date",
         dependsOn: [{ column: "actual_spare_status", value: "Date awaited", not: true }],
-      },
-      // A Spare's readiness date past 5 days of the SO date: why
-      // (lib/spare-planning-rules.ts). The form asks only then; the list
-      // shows it under the readiness date.
-      {
-        column: "readiness_delay_reason",
-        label: "Reason: readiness date over 5 days",
-        type: "select",
-        options: opts([...READINESS_DELAY_REASONS]),
-        listHidden: true,
-        dependsOn: [{ column: "item_type", value: "Spare" }],
-      },
-      {
-        column: "readiness_delay_other",
-        label: "Other reason",
-        type: "text",
-        listHidden: true,
-        dependsOn: [
-          { column: "item_type", value: "Spare" },
-          { column: "readiness_delay_reason", value: "Other" },
-        ],
       },
       // A Spare is ready or it isn't: no planning status, assembly or
       // assembled quantity to plan for it.

@@ -2086,13 +2086,6 @@ function EditSectionModal({
     table === "order_assembly_dispatch" && toInput(data.item_type).trim().toLowerCase() === "spare";
   const [packLots, setPackLots] = useState<PackingLot[]>(() => packingLotsFromRows(data.ready_lots));
 
-  // A Spare's readiness date past 5 days of the SO date: how far past (0: within).
-  const spareEc = table === "order_planning" && toInput(data.item_type).trim().toLowerCase() === "spare";
-  const daysOver =
-    spareEc && readinessRuleApplies(lotsLead ? lotsLead.status : (values.actual_spare_status ?? toInput(data.actual_spare_status)))
-      ? readinessDaysOver(data.so_date, lotsLead ? lotsLead.date : (values.planning_readiness_date ?? toInput(data.planning_readiness_date)))
-      : 0;
-
   async function save(e: FormEvent) {
     e.preventDefault();
     const lotProblem = spareLots ? lotsError(lots) : spareAssembly ? packingError(packLots) : null;
@@ -2100,20 +2093,7 @@ function EditSectionModal({
       setError(lotProblem);
       return;
     }
-    // Past 5 days: why. Within: no reason kept.
-    if (daysOver > 0 && !toInput(values.readiness_delay_reason).trim()) {
-      setError(`The readiness date is ${daysOver} day${daysOver === 1 ? "" : "s"} past ${SPARE_READINESS_DAYS} days from the SO date: choose a reason.`);
-      return;
-    }
-    if (daysOver > 0 && values.readiness_delay_reason === "Other" && !toInput(values.readiness_delay_other).trim()) {
-      setError("Reason Other: say what it is.");
-      return;
-    }
-    // Within 5 days (and still to be made ready): no reason kept.
-    const vals =
-      spareEc && daysOver === 0 && readinessRuleApplies(lotsLead ? lotsLead.status : values.actual_spare_status)
-        ? { ...values, readiness_delay_reason: "", readiness_delay_other: "" }
-        : values;
+    const vals = values;
     setSaving(true);
     setError(null);
     const res = await (soTarget
@@ -2245,10 +2225,6 @@ function EditSectionModal({
               <PackingLotsEditor lots={packLots} onChange={setPackLots} editing />
             )}
             {fields.map((field) => {
-              // The reason for a Spare's late readiness date: asked only once it is past 5 days.
-              if ((field.column === "readiness_delay_reason" || field.column === "readiness_delay_other") && daysOver === 0) {
-                return null;
-              }
               // Cascade: a dependsOn'd field (e.g. billing docs gated on the
               // order's bill_type) is hidden entirely when its condition, read
               // from the edit values then the row data, isn't met.

@@ -2916,6 +2916,8 @@ export async function listItemsForSection(
            table === "order_planning"
              ? // …and where Assembly & Packing has got to on it, and the SO's packing slips.
                `, d.readiness_date_status, ${ASSEMBLY_STATE_SQL("it")} AS assembly_state,
+                 -- A Spare's reason for its readiness date past 5 days (given on the list).
+                 d.readiness_delay_reason, d.readiness_delay_other,
                  to_jsonb(it) - 'order_copy_file_data' AS ec,
                  -- The EC's GAD versions: Planning sees where it stands and,
                  -- once issued to them, its date and SharePoint link.
@@ -5236,8 +5238,38 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
       : []),
   ];
   // Each status card says how many of its SOs Central Visibility holds — counted in it, the hold a badge.
-  const withHeld = cards.map((c) => (c.key.startsWith("s:") ? { ...c, held: CV_HOLD_SQL } : c));
+  const withHeld = (planning && spare && !pump ? groupSpareCards(cards) : cards).map((c) =>
+    c.key.startsWith("s:") ? { ...c, held: CV_HOLD_SQL } : c
+  );
   return pumpPlanning ? withHeld.map((c) => (c.measure ? c : { ...c, also: { label: "pumps", measure: pumpQty } })) : withHeld;
+}
+
+/**
+ * Planning's Spare view, in the order an SO goes: Date awaited with its SOs
+ * still without a date after 24 hours; In plan with those over 5 days and
+ * those overdue; then Partial and Fully ready; the holds and what waits on
+ * Assembly & Packing after.
+ */
+function groupSpareCards(cards: KpiCardDef[]): KpiCardDef[] {
+  const left = new Map(cards.map((c) => [c.key, c]));
+  const take = (key: string, group: string, label?: string): KpiCardDef[] => {
+    const c = left.get(key);
+    if (!c) return [];
+    left.delete(key);
+    return [{ ...c, group, ...(label ? { label } : {}) }];
+  };
+  const ordered = [
+    ...take("all", "SOs"),
+    ...take("ecs", "SOs"),
+    ...take("s:Date awaited", "Date awaited"),
+    ...take("await24", "Date awaited", "No date > 24h"),
+    ...take("s:In plan", "In plan"),
+    ...take("over5", "In plan"),
+    ...take("overdue", "In plan"),
+    ...take("s:Partial ready", "Ready"),
+    ...take("s:Fully ready", "Ready"),
+  ];
+  return [...ordered, ...[...left.values()].map((c) => (c.group ? c : { ...c, group: "Hold" }))];
 }
 
 // Matches the SO's own identity columns or any of its ECs.
