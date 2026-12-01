@@ -96,6 +96,8 @@ export type PumpDashboard = {
   clients: Bucket[];
   reps: RepRow<PumpStage>[];
   depts: DeptRow[];
+  /** Open SOs with no EC yet: at no department, so in none of depts (as no department's page lists them). */
+  noEc: number;
   /** Each Pump Type: SOs, pump ECs and pumps; "Not set" for ECs with none. */
   pumpTypes: PumpTypeRow[];
   /** Open SOs by the GAD stage holding them back. */
@@ -404,8 +406,14 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
   const gad = new Map<string, number>();
   const boi = { received: 0, pending: 0 };
   const qc = { submitted: 0, pending: 0 };
+  // No EC yet: no department has it on its page (Drawing's included), so it counts in none.
+  let noEc = 0;
   for (const s of live) {
     const sum = summaries[s.id];
+    if (sum && !sum.hasEcs) {
+      noEc++;
+      continue;
+    }
     if (sum) for (const [k, v] of Object.entries(standings(sum, s.dispatch))) depts.find((d) => d.key === k)![v]++;
   }
   // Drawing's GAD stages, BOI and Quality documents: on every SO but the cancelled and diverted, as Department progress.
@@ -468,6 +476,7 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
     clients: group((s) => s.client || "—", sos).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 8),
     reps: [...repMap.values()].sort((a, b) => b.sos - a.sos || a.rep.localeCompare(b.rep)),
     depts,
+    noEc,
     pumpTypes,
     gad: [...gad.entries()]
       .map(([label, n]) => ({ label, count: n }))

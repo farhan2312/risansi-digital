@@ -368,9 +368,16 @@ function FlowTable({ nodes, spec, total }: { nodes: Node[]; spec: FlowSpec; tota
  * (and before Planning), not one after another — so not in the flow: each
  * with the SOs it has work on, and why the others are not its.
  */
-export function ParallelLanes({ depts }: { depts: { key: string; label: string; href: string | null; done: number; progress: number; pending: number; hold: number; na: number }[] }) {
+export function ParallelLanes({
+  depts,
+  noEc = 0,
+}: {
+  depts: { key: string; label: string; href: string | null; done: number; progress: number; pending: number; hold: number; na: number }[];
+  /** Open SOs with no EC yet: on no department's page, so in no lane. */
+  noEc?: number;
+}) {
   const WHY: Record<string, string> = {
-    drawing: "every pump SO",
+    drawing: "every pump SO with an EC",
     purchase: "only SOs with BOI = Yes",
     quality: "only SOs with Quality Required = Yes",
   };
@@ -384,6 +391,11 @@ export function ParallelLanes({ depts }: { depts: { key: string; label: string; 
   return (
     <div className="mt-4 border-t border-card-border pt-3">
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Alongside, before Planning — side by side, not in turn</p>
+      {noEc > 0 && (
+        <p className="mb-2 text-[11px] text-muted">
+          {noEc} SO{noEc === 1 ? "" : "s"} with no EC yet: at no department, so in none of these.
+        </p>
+      )}
       <div className="grid gap-2 sm:grid-cols-3">
         {lanes.map((d) => {
           const work = d.done + d.progress + d.pending + d.hold;

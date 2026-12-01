@@ -73,7 +73,7 @@ const STANDING = [
 ] as const;
 
 /** Each department on every SO but the cancelled and diverted: a bar of where they stand, and the counts. */
-function DeptProgress({ depts, total }: { depts: DeptRow[]; total: number }) {
+function DeptProgress({ depts, total, noEc }: { depts: DeptRow[]; total: number; noEc: number }) {
   const th = "px-2 py-2 text-right text-[11px] font-semibold uppercase tracking-wide text-muted";
   return (
     <div className="overflow-x-auto">
@@ -120,7 +120,8 @@ function DeptProgress({ depts, total }: { depts: DeptRow[]; total: number }) {
         </tbody>
       </table>
       <p className="mt-2 text-[11px] text-muted">
-        All {total} SOs, fully dispatched included (cancelled and diverted left out), each department read as on its own page. Purchase and Quality have no work on an SO
+        All {total} SOs, fully dispatched included (cancelled and diverted left out), each department read as on its own page
+        {noEc > 0 ? `; the ${noEc} with no EC yet are at no department and counted in none` : ""}. Purchase and Quality have no work on an SO
         without BOI or Quality.
       </p>
     </div>
@@ -220,13 +221,13 @@ export function PumpDashboardView({ data }: { data: PumpDashboard }) {
       {/* How the SOs travel: through each department to where each is now. */}
       <ChartCard title="How the SOs flow" sub="Every pump SO in view, from all of them through Planning, Assembly, Packing and Dispatch to where each one is now">
         <FlowSankey stages={data.stages} spec={PUMP_FLOW} colors={STAGE_COLOR} kind="pump" />
-        <ParallelLanes depts={data.depts} />
+        <ParallelLanes depts={data.depts} noEc={data.noEc} />
         <MoneyLanes lanes={data.money} total={m.sos} />
       </ChartCard>
 
       {/* Every department on all SOs but the cancelled and diverted. */}
       <ChartCard title="Department progress" sub="Where each department stands on all pump SOs">
-        <DeptProgress depts={data.depts} total={m.sos - m.closed} />
+        <DeptProgress depts={data.depts} total={m.sos - m.closed} noEc={data.noEc} />
       </ChartCard>
 
       <ChartCard title="Pump types" sub="SOs, ECs and pumps by each EC's Pump Type">
