@@ -490,11 +490,12 @@ export function AssemblyPumpTable({
         ),
     },
   ];
-  // Each EC: Assembly's counts (and its drawings), or Packing's.
+  // Each EC: Assembly's counts or Packing's, and its drawings.
   const ASM_EC = ["readiness", "ready", "assembly", "base_plate"];
   const PACK_EC = ["packed", "packing"];
   const ecMainShown = ecMainCols.filter((c) => (stage === "assembly" ? !PACK_EC.includes(c.key) : stage === "packing" ? !ASM_EC.includes(c.key) : true));
-  const drawingShown = stage === "packing" ? [] : drawingCols;
+  // The drawings on both stages: Packing reads them too.
+  const drawingShown = drawingCols;
   const ecCols = [...ecMainShown, ...drawingShown];
   const emptyText = stage === "packing" ? "No pump SO to pack." : "No pump SO is ready to assemble.";
   const listCols = soCols.filter((c) => c.list);

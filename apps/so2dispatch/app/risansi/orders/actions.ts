@@ -6,6 +6,7 @@ import type { NewBoiItem } from "@/lib/orders";
 import { getCurrentUser } from "@/lib/session";
 import { gadStandardMissing, readinessMissingForItem } from "@/lib/drawing-readiness";
 import { isPurchaseDoc } from "@/lib/purchase-docs";
+import { readinessDaysOver, readinessRuleApplies } from "@/lib/spare-planning-rules";
 import {
   addChildRow,
   createItemWithBoiItems,
@@ -149,6 +150,7 @@ import {
   READY_LOTS_FIELD,
   lotsError,
   lotsFromRows,
+  lotsSummary,
   packingError,
   packingLotsFromRows,
   type ReadyLot,
@@ -1076,11 +1078,28 @@ export async function updateOrderSectionAction(
           recheck_ok: l.recheck_ok,
         }));
       }
+      // A Spare's readiness date moved back within 5 days of the SO date: the
+      // reason for it being late (given on the list) no longer stands.
+      let clearDelayReason = false;
+      if (
+        tbl === "order_planning" &&
+        String(before?.item?.item_type ?? "").trim() === "Spare" &&
+        (lots || "planning_readiness_date" in allowedValues)
+      ) {
+        const lead = lots && lots.length > 0 ? lotsSummary(lots) : null;
+        const pl = (before?.order_planning ?? {}) as Record<string, unknown>;
+        const status = lead ? lead.status : (allowedValues.actual_spare_status ?? pl.actual_spare_status);
+        const date = lead ? lead.date : (allowedValues.planning_readiness_date ?? pl.planning_readiness_date);
+        clearDelayReason = readinessRuleApplies(status) && readinessDaysOver(before?.order?.so_date, date) === 0;
+      }
       if (lots && lots.length > 0) {
         delete allowedValues.actual_spare_status;
         delete allowedValues.planning_readiness_date;
       }
       await updateOrderSection(id, tbl, allowedValues);
+      if (clearDelayReason) {
+        await query(`UPDATE order_planning SET readiness_delay_reason = NULL, readiness_delay_other = NULL WHERE item_id = $1`, [id]);
+      }
       // A pump EC's status follows its Ready Qty.
       if (tbl === "order_planning") await syncPumpEcStatus(id);
       if (lots) {

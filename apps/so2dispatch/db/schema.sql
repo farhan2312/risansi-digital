@@ -3774,3 +3774,9 @@ UPDATE order_boi_items
    SET receipts = jsonb_build_array(jsonb_build_object(
          'date', to_char(receipt_date, 'YYYY-MM-DD'), 'qty', received_qty))
  WHERE receipts IS NULL AND (COALESCE(received_qty, 0) > 0 OR receipt_date IS NOT NULL);
+
+-- A Spare's readiness date is due within 5 days of the SO date; past that,
+-- Planning says why (lib/spare-planning-rules.ts): BOI item, Dispatch with
+-- pump, Non Standard, or Other in its own words.
+ALTER TABLE order_planning ADD COLUMN IF NOT EXISTS readiness_delay_reason TEXT;
+ALTER TABLE order_planning ADD COLUMN IF NOT EXISTS readiness_delay_other TEXT;

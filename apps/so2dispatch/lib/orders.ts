@@ -60,6 +60,7 @@ import {
 } from "@/lib/pagination";
 import { ecDrawingDoneSql, ecDrawingSentSql, ecGadStatusSql } from "@/lib/drawing-filter";
 import { soPurchaseStateSql } from "@/lib/purchase-filter";
+import { dateAwaitedLateSql, readinessOverSql } from "@/lib/spare-planning-rules";
 import { ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
 import { listTeams } from "@/lib/market-intell";
@@ -2915,6 +2916,8 @@ export async function listItemsForSection(
            table === "order_planning"
              ? // …and where Assembly & Packing has got to on it, and the SO's packing slips.
                `, d.readiness_date_status, ${ASSEMBLY_STATE_SQL("it")} AS assembly_state,
+                 -- A Spare's reason for its readiness date past 5 days (given on the list).
+                 d.readiness_delay_reason, d.readiness_delay_other,
                  to_jsonb(it) - 'order_copy_file_data' AS ec,
                  -- The EC's GAD versions: Planning sees where it stands and,
                  -- once issued to them, its date and SharePoint link.
@@ -3795,6 +3798,14 @@ function deptOverdueOwn(dept: DeptFilterKey): string {
   return `(${column} < ${TODAY_IST} AND ${outstanding})`;
 }
 
+/** A Spare SO with an EC still to be made ready whose readiness date is past 5 days of the SO date. */
+const SPARE_OVER_FIVE_SQL = `EXISTS (SELECT 1 FROM order_items s5 JOIN order_planning p5 ON p5.item_id = s5.id
+                                    WHERE s5.order_id = o.id AND ${spareEcSql("s5", "o")} AND ${readinessOverSql("p5", "o")})`;
+
+/** A Spare SO with an EC still Date awaited past 24 hours of the SO date. */
+const SPARE_AWAITED_LATE_SQL = `EXISTS (SELECT 1 FROM order_items s24 LEFT JOIN order_planning p24 ON p24.item_id = s24.id
+                                       WHERE s24.order_id = o.id AND ${spareEcSql("s24", "o")} AND ${dateAwaitedLateSql("p24", "o")})`;
+
 /** Central Visibility (Mitali) holds the SO. */
 const CV_HOLD_SQL = `COALESCE(o.clearance_status, '') = 'Hold'`;
 
@@ -4034,6 +4045,8 @@ function orderListClauses(
   }
   if (f.dept && f.signOff) clauses.push(signOffPredicate(f.dept, f.signOff));
   if (f.dept && f.overdue) clauses.push(deptOverduePredicate(f.dept));
+  if (f.dept === "planning" && f.over5) clauses.push(SPARE_OVER_FIVE_SQL);
+  if (f.dept === "planning" && f.await24) clauses.push(SPARE_AWAITED_LATE_SQL);
   // A cancelled or diverted SO has no department work left: a department's
   // status (or overdue) never matches it, whatever its status was left at.
   if (
@@ -5120,7 +5133,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     dstatus: null,
     overdue: null,
     hold: null,
-    ...(planning ? { pack: null } : {}),
+    ...(planning ? { pack: null, over5: null, await24: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
   const spare = types.some((t) => t.toLowerCase() === "spare");
@@ -5142,14 +5155,40 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
         }]
       : []),
     ...(pumpPlanning ? [{ key: "pumps", label: "Pumps", sql: null, params: {}, tone: "neutral" as const, measure: pumpQty }] : []),
-    ...statuses.map((st) => ({
-      key: `s:${st}`,
-      // Dispatch's own Hold reads as a dispatch hold, not a clearance one.
-      label: dept === "dispatch" && st === "Hold" ? "Dispatch hold" : st,
-      sql: `(${deptStatusPredicate(dept, st)}) AND ${orderOpenSql("o")}`,
-      params: { ...clear, dstatus: st },
-      tone: toneFor(st),
-    })),
+    ...statuses.flatMap((st): KpiCardDef[] => [
+      {
+        key: `s:${st}`,
+        // Dispatch's own Hold reads as a dispatch hold, not a clearance one.
+        label: dept === "dispatch" && st === "Hold" ? "Dispatch hold" : st,
+        sql: `(${deptStatusPredicate(dept, st)}) AND ${orderOpenSql("o")}`,
+        params: { ...clear, dstatus: st },
+        tone: toneFor(st),
+      },
+      // Planning's Spare view, under Date awaited: SOs still without a readiness date 24 hours after the SO date.
+      ...(planning && spare && !pump && st === "Date awaited"
+        ? [
+            {
+              key: "await24",
+              label: "Date awaited > 24h",
+              sql: `${SPARE_AWAITED_LATE_SQL} AND ${orderOpenSql("o")}`,
+              params: { ...clear, await24: "1" },
+              tone: "danger" as const,
+            },
+          ]
+        : []),
+      // Planning's Spare view, under In plan: SOs whose readiness date is past 5 days of the SO date.
+      ...(planning && spare && !pump && st === "In plan"
+        ? [
+            {
+              key: "over5",
+              label: "Over 5 days",
+              sql: `${SPARE_OVER_FIVE_SQL} AND ${orderOpenSql("o")}`,
+              params: { ...clear, over5: "1" },
+              tone: "danger" as const,
+            },
+          ]
+        : []),
+    ]),
     ...(withOverdue
       ? [{ key: "overdue", label: "Overdue", sql: `(${deptOverduePredicate(dept)}) AND ${orderOpenSql("o")}`, params: { ...clear, overdue: "1" }, tone: "danger" as const }]
       : []),
@@ -5199,8 +5238,38 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
       : []),
   ];
   // Each status card says how many of its SOs Central Visibility holds — counted in it, the hold a badge.
-  const withHeld = cards.map((c) => (c.key.startsWith("s:") ? { ...c, held: CV_HOLD_SQL } : c));
+  const withHeld = (planning && spare && !pump ? groupSpareCards(cards) : cards).map((c) =>
+    c.key.startsWith("s:") ? { ...c, held: CV_HOLD_SQL } : c
+  );
   return pumpPlanning ? withHeld.map((c) => (c.measure ? c : { ...c, also: { label: "pumps", measure: pumpQty } })) : withHeld;
+}
+
+/**
+ * Planning's Spare view, in the order an SO goes: Date awaited with its SOs
+ * still without a date after 24 hours; In plan with those over 5 days and
+ * those overdue; then Partial and Fully ready; the holds and what waits on
+ * Assembly & Packing after.
+ */
+function groupSpareCards(cards: KpiCardDef[]): KpiCardDef[] {
+  const left = new Map(cards.map((c) => [c.key, c]));
+  const take = (key: string, group: string, label?: string): KpiCardDef[] => {
+    const c = left.get(key);
+    if (!c) return [];
+    left.delete(key);
+    return [{ ...c, group, ...(label ? { label } : {}) }];
+  };
+  const ordered = [
+    ...take("all", "SOs"),
+    ...take("ecs", "SOs"),
+    ...take("s:Date awaited", "Date awaited"),
+    ...take("await24", "Date awaited", "No date > 24h"),
+    ...take("s:In plan", "In plan"),
+    ...take("over5", "In plan"),
+    ...take("overdue", "In plan"),
+    ...take("s:Partial ready", "Ready"),
+    ...take("s:Fully ready", "Ready"),
+  ];
+  return [...ordered, ...[...left.values()].map((c) => (c.group ? c : { ...c, group: "Hold" }))];
 }
 
 // Matches the SO's own identity columns or any of its ECs.

@@ -102,6 +102,17 @@ import {
 import type { QcDocTable } from "@/lib/orders";
 import { RetrofitLine } from "./retrofit-line";
 import { PanelSection, Portrait, SplitShell, type SplitCol } from "./split-view";
+import { ReadinessReasonPicker } from "./readiness-reason-picker";
+/** A Spare SO still Date awaited past 24 hours of its SO date: the row in rose (and its fixed SO No. cell). */
+const DATE_AWAITED_LATE_ROW =
+  "bg-rose-50 hover:bg-rose-100/70 dark:bg-rose-500/10 dark:hover:bg-rose-500/15 [--row-tint:var(--color-rose-50)] dark:[--row-tint:color-mix(in_oklab,var(--color-rose-500)_10%,transparent)]";
+import {
+  SPARE_READINESS_DAYS,
+  dateAwaitedDaysLate,
+  readinessDaysOver,
+  readinessDelayLabel,
+  readinessRuleApplies,
+} from "@/lib/spare-planning-rules";
 
 // Only the QC workspace passes this today; kept generic (a list, so more than
 // one document set can be attached) in case another department needs file
@@ -556,9 +567,39 @@ export function DepartmentWorkspace({
     };
     return { status: one("status"), date: one("date") };
   };
+  /** A Spare SO still Date awaited past the 24 hours after its SO date: how many days late (0: not). */
+  const spareDateAwaitedLate = (g: { head: Row; ecs: Row[] }) =>
+    table !== "order_planning"
+      ? 0
+      : Math.max(0, ...g.ecs.filter(isSpareRow).map((ec) => dateAwaitedDaysLate(g.head.so_date, ecStatusDate(ec).status)));
+  /** A Spare SO's readiness date past 5 days of its SO date: how far past, and the reason given. */
+  const spareOverFive = (g: { head: Row; ecs: Row[] }) => {
+    if (table !== "order_planning") return null;
+    // Still to be made ready, or Fully ready with a reason given.
+    const over = g.ecs
+      .filter(isSpareRow)
+      .map((ec) => ({ ec, days: readinessDaysOver(g.head.so_date, ec.planning_readiness_date), open: readinessRuleApplies(ecStatusDate(ec).status) }))
+      .filter((x) => x.days > 0 && (x.open || toInput(x.ec.readiness_delay_reason).trim()));
+    if (over.length === 0) return null;
+    const reasons = [...new Set(over.map((x) => readinessDelayLabel(x.ec.readiness_delay_reason, x.ec.readiness_delay_other)).filter(Boolean))];
+    const given = over.find((x) => toInput(x.ec.readiness_delay_reason).trim())?.ec;
+    return {
+      days: Math.max(...over.map((x) => x.days)),
+      reason: reasons.join(", "),
+      missing: over.some((x) => x.open && !toInput(x.ec.readiness_delay_reason).trim()),
+      // Planning can still give or change it while an EC is to be made ready.
+      editable: over.some((x) => x.open),
+      raw: toInput(given?.readiness_delay_reason),
+      other: toInput(given?.readiness_delay_other),
+    };
+  };
+  /** Planning's row colour: a Spare SO still waiting on its date past 24 hours. */
+  const planningRowTone = (g: { head: Row; ecs: Row[] }) => (spareDateAwaitedLate(g) > 0 ? DATE_AWAITED_LATE_ROW : null);
   /** The SO's readiness (Planning) or ready / packed date (Assembly), with how late it is. */
   const readinessCell = (g: { head: Row; ecs: Row[] }) => {
     const sum = soSummary(g.ecs);
+    const five = spareOverFive(g);
+    const awaitedLate = spareDateAwaitedLate(g);
     return (
       <>
         {/* Planning and Central can see how the lots moved; Assembly
@@ -584,6 +625,30 @@ export function DepartmentWorkspace({
             </div>
           ) : null;
         })()}
+        {/* No readiness date within 24 hours of the SO date. */}
+        {awaitedLate > 0 && (
+          <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
+            No date in 24h · {awaitedLate} day{awaitedLate === 1 ? "" : "s"} late
+          </div>
+        )}
+        {/* A Spare's date past 5 days of the SO date: flagged, with Planning's reason. */}
+        {five && (
+          <div className="mt-1 flex max-w-[16rem] flex-col items-start gap-0.5 whitespace-normal">
+            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 ring-1 ring-inset ring-amber-300">
+              Over {SPARE_READINESS_DAYS} days · +{five.days}
+            </span>
+            {/* Picked right here: no need to open the SO's edit form. */}
+            <ReadinessReasonPicker
+              orderId={String(g.head.order_id)}
+              soLabel={toInput(g.head.so_no) || `#${String(g.head.sl_no ?? "")}`}
+              label={five.reason}
+              reason={five.raw}
+              other={five.other}
+              missing={five.missing}
+              canEdit={canEdit && five.editable}
+            />
+          </div>
+        )}
       </>
     );
   };
@@ -1071,7 +1136,14 @@ export function DepartmentWorkspace({
     { key: "ecs", label: "ECs", thClass: "px-4 py-3 text-center normal-case", tdClass: "px-4 py-3 text-center tabular-nums", cell: (g) => g.ecs.length, list: true },
     ...(soEdit
       ? [
-          { key: "status", label: "Status", thClass: "px-4 py-3", tdClass: "px-4 py-3 whitespace-nowrap", cell: (g: SoGroup) => soSummary(g.ecs).status, list: true },
+          {
+            key: "status",
+            label: "Status",
+            thClass: "px-4 py-3",
+            tdClass: "px-4 py-3 whitespace-nowrap",
+            cell: (g: SoGroup) => soSummary(g.ecs).status,
+            list: true,
+          },
           // Planning has it after SO Date.
           ...(table !== "order_planning" ? [readinessCol] : []),
           // Planning sees how far Assembly & Packing and Dispatch have got.
@@ -1612,7 +1684,7 @@ export function DepartmentWorkspace({
                         key={g.key}
                         data-focus-row={String(g.head.order_id ?? g.head.id)}
                         onClick={() => setFocusKey(g.key)}
-                        className={`cursor-pointer text-foreground transition-colors ${dispatchRowTone(g.head) ?? "hover:bg-background/60"} ${
+                        className={`cursor-pointer text-foreground transition-colors ${dispatchRowTone(g.head) ?? planningRowTone(g) ?? "hover:bg-background/60"} ${
                           focusGroup?.key === g.key ? pickedRow : ""
                         } ${focusClass(String(g.head.order_id ?? g.head.id))}`}
                       >
@@ -1705,7 +1777,7 @@ export function DepartmentWorkspace({
                       <tr
                         data-focus-row={String(g.head.order_id ?? g.head.id)}
                         className={`text-foreground transition-colors ${
-                          dispatchRowTone(g.head) ?? "hover:bg-background/60"
+                          dispatchRowTone(g.head) ?? planningRowTone(g) ?? "hover:bg-background/60"
                         } ${focusClass(String(g.head.order_id ?? g.head.id))}`}
                       >
                         <td className="px-2 py-3 text-center">
@@ -2021,6 +2093,7 @@ function EditSectionModal({
       setError(lotProblem);
       return;
     }
+    const vals = values;
     setSaving(true);
     setError(null);
     const res = await (soTarget
@@ -2029,15 +2102,15 @@ function EditSectionModal({
       table,
       spareLots
         ? {
-            ...values,
+            ...vals,
             ...(lotsLead
               ? { actual_spare_status: lotsLead.status, planning_readiness_date: lotsLead.date }
               : {}),
             [READY_LOTS_FIELD]: JSON.stringify(lots),
           }
         : spareAssembly
-          ? { ...values, [PACKING_LOTS_FIELD]: JSON.stringify(packLots) }
-          : values
+          ? { ...vals, [PACKING_LOTS_FIELD]: JSON.stringify(packLots) }
+          : vals
     );
     setSaving(false);
     if (!res.ok) {
