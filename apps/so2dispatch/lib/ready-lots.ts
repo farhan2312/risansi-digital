@@ -91,15 +91,14 @@ export function lotsFrozen(lots: ReadyLot[]): boolean {
 }
 
 /**
- * The status and readiness date the lots give the EC: the latest ready lot's
- * status (In plan while none is ready yet), and the latest lot's date — a lot
- * In plan carries the date it is planned for.
+ * The status and readiness date the lots give the EC: the latest lot's, In
+ * plan included — as the save stores them (saveReadyLots) — a lot In plan
+ * carrying the date it is planned for.
  */
 export function lotsSummary(lots: ReadyLot[]): { status: string; date: string } | null {
   const last = lots[lots.length - 1];
   if (!last) return null;
-  const ready = [...lots].reverse().find((l) => l.status !== "In plan");
-  return { status: ready?.status ?? "In plan", date: last.ready_date };
+  return { status: last.status, date: last.ready_date };
 }
 
 /** The first thing wrong with a set of lots, or null when they can be saved. */

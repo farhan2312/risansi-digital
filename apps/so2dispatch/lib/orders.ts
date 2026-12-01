@@ -5296,7 +5296,7 @@ function groupSpareCards(cards: KpiCardDef[]): KpiCardDef[] {
     ...take("await24", "Date awaited", "No date > 24h"),
     ...take("s:In plan", "In plan"),
     ...take("over5", "In plan"),
-    ...take("overdue", "In plan"),
+    ...take("overdue", "In plan", "In plan overdue"),
     ...take("s:Partial ready", "Ready"),
     ...take("s:Fully ready", "Ready"),
     // Of the Fully ready: not packed yet, and packed but not gone out.

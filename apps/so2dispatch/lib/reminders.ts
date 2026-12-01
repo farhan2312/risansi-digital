@@ -30,15 +30,14 @@ export const PLANNING_READY_SQL = (pl: string) => `lower(btrim(COALESCE(NULLIF($
       NULLIF(${pl}.actual_pump_status, ''), ''))) IN ('fully ready', 'assembled', 'packed')`;
 
 /**
- * Planning has met an EC's readiness date: a Spare once Fully ready (as
- * above); a Pump once readied as the date was planned — a pump's readiness
- * date is its lot's, so a Partial ready lot meets it. What Planning's
- * overdue and reminders go by.
+ * Planning has met an EC's readiness date once it is readied as the date was
+ * planned. The readiness date is the latest lot's and the status is that
+ * lot's too, so the date is owed only while that lot is In plan (In plan
+ * overdue): a Partial ready lot meets its own date, Spare or Pump. What
+ * Planning's overdue and reminders go by.
  */
-export const PLANNING_DATE_MET_SQL = (it: string, pl: string) => `(CASE WHEN ${it}.item_type IN ('Pump', 'ROLB')
-      THEN lower(btrim(COALESCE(NULLIF(${pl}.actual_spare_status, ''), NULLIF(${pl}.actual_pump_status, ''), '')))
-             IN ('partial ready', 'fully ready', 'assembled', 'packed')
-      ELSE ${PLANNING_READY_SQL(pl)} END)`;
+export const PLANNING_DATE_MET_SQL = (_it: string, pl: string) => `(lower(btrim(COALESCE(NULLIF(${pl}.actual_spare_status, ''),
+      NULLIF(${pl}.actual_pump_status, ''), ''))) IN ('partial ready', 'fully ready', 'assembled', 'packed'))`;
 
 export type ReminderRow = {
   id: string;
