@@ -2,7 +2,7 @@ import "server-only";
 import { C, assemblyReport, type Cell } from "@/lib/dept-report-pdf";
 import { alignmentText, asmLotText, day, statusTone, type ReportSheet, type SheetCell, type Tone } from "@/lib/planning-report-sheet";
 import { PUMP_LIKE, READY_LOT_LIMIT } from "@/lib/order-schema";
-import { ecDone, ecReadyLots, ecStageStatus, latestPumpLot, pendingRemarks, pumpLotsFromEcs, soStatuses, type PumpLot } from "@/lib/assembly";
+import { alignmentLotText, ecDone, ecReadyLots, ecStageStatus, latestPumpLot, pendingRemarks, pumpLotsFromEcs, soStatuses, type PumpLot } from "@/lib/assembly";
 import { lotNosLabel } from "@/lib/ready-lots";
 import type { PumpSummary } from "@/lib/pump-summary";
 
@@ -44,6 +44,12 @@ export function assemblySpareSheet(rows: Row[], filterLine: string): ReportSheet
   };
 }
 
+/** The SO's base plate or wooden box, as its cell reads. */
+function plateOrBox(head: Record<string, unknown>, w: "base_plate" | "wooden_box"): [SheetCell, Tone | null] {
+  const t = alignmentText(head.alignment as PumpSummary["alignment"] | undefined, w);
+  return [t || null, t && t !== "No" ? statusTone(t.replace(/^[^:]*: /, "")) : null];
+}
+
 /** Each lot's planned date for a stage, as the Planned Date cell reads. */
 function plannedText(lots: PumpLot[], stage: "assembly" | "packing"): string {
   return lots
@@ -56,7 +62,6 @@ function plannedText(lots: PumpLot[], stage: "assembly" | "packing"): string {
         `L${l.n} ${day(date)}`,
         shift,
         stage === "packing" && l.pdi ? `PDI ${l.pdi}` : "",
-        stage === "packing" && l.final_alignment ? `Final alignment ${l.final_alignment}` : "",
         done ? `${stage === "assembly" ? "Assembled" : "Packed"} ${day(done)}` : "",
       ]
         .filter(Boolean)
@@ -97,12 +102,13 @@ export function assemblyPumpSheet(rows: Row[], filterLine: string): ReportSheet 
     Col("Readiness Date", 13, "SO"),
     ...lotNs.map((n) => Col(`Lot ${n}`, 30, "Lots")),
     Col("Latest Lot", 30, "Lots"),
-    Col("Base Plate", 16, "Alignment"),
-    Col("Wooden Box", 34, "Alignment"),
     Col("Assembly Status", 18, "Assembly"),
     Col("Assembly Planned Date", 30, "Assembly"),
+    Col("Base Plate", 16, "Base Plate"),
+    Col("Alignment", 26, "Alignment"),
     Col("Packing Status", 18, "Packing"),
     Col("Packing Planned Date", 30, "Packing"),
+    Col("Wooden Box", 34, "Packing"),
     Col("Packing Slips", 30, "Packing"),
     Col("Dispatch Status", 18, "Dispatch"),
     Col("EC No.", 20, "EC"),
@@ -157,14 +163,20 @@ export function assemblyPumpSheet(rows: Row[], filterLine: string): ReportSheet 
         const t = asmLotText(last, slips, true);
         return [t && last ? `Lot ${last.n}\n${t}` : null, t ? (t.endsWith("No slip") ? "red" : statusTone(t)) : null];
       })(),
-      ...(["base_plate", "wooden_box"] as const).map((w): [SheetCell, Tone | null] => {
-        const t = alignmentText(head.alignment as PumpSummary["alignment"] | undefined, w);
-        return [t || null, t && t !== "No" ? statusTone(t.replace(/^[^:]*: /, "")) : null];
-      }),
       [withPending(asm, lots, "assembly"), stageTone(asm)],
       [plannedText(lots, "assembly") || null, null],
+      plateOrBox(head, "base_plate"),
+      // Each lot's alignment, a line each.
+      [
+        lots
+          .filter((l) => l.ecs.length > 0 && alignmentLotText(l))
+          .map((l) => `L${l.n} ${alignmentLotText(l)}`)
+          .join("\n") || null,
+        null,
+      ],
       [withPending(pack, lots, "packing"), stageTone(pack)],
       [plannedText(lots, "packing") || null, null],
+      plateOrBox(head, "wooden_box"),
       [
         numbered.length
           ? numbered

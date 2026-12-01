@@ -124,8 +124,11 @@ export type PumpLot = {
   packing_plan_date: string;
   packing_shift: string;
   pdi: string;
-  /** Yes or No, from the lot form's packing; blank until said. */
+  /** Alignment needed, Yes or No (Assembly's, lot by lot); blank until said. */
   final_alignment: string;
+  /** When it is planned, and the day it was done — only once the lot is assembled. */
+  alignment_plan_date: string;
+  alignment_date: string;
   packed_date: string;
   /** What Assembly & Packing chose for it (LOT_PACKING_STATUSES); blank until then. */
   pack_status: string;
@@ -180,6 +183,8 @@ export function pumpLotsFromEcs(ecRows: Row[]): PumpLot[] {
       packing_shift: pick("packing_shift"),
       pdi: pick("pdi"),
       final_alignment: pick("final_alignment"),
+      alignment_plan_date: day(pick("alignment_plan_date")),
+      alignment_date: day(pick("alignment_date")),
       packed_date: day(pick("packed_date")),
       pack_status: pick("pump_packing_status") || (pick("packed_date") ? LOT_PACKED : ""),
       pack_remarks: pick("packing_remarks"),
@@ -272,8 +277,21 @@ export function pendingRemarks(lots: PumpLot[], stage: Stage): { n: number; text
   });
 }
 
+/** A lot's alignment as its cell reads: No; Aligned on a day; or Pending, with its plan (awaiting assembly until it is). */
+export function alignmentLotText(l: Pick<PumpLot, "final_alignment" | "alignment_plan_date" | "alignment_date" | "assembled_date">): string {
+  if (l.final_alignment === "No") return "Not needed";
+  if (l.final_alignment !== "Yes") return "";
+  if (l.alignment_date) return `Aligned ${shortDay(l.alignment_date)}`;
+  const plan = l.alignment_plan_date ? ` · plan ${shortDay(l.alignment_plan_date)}` : "";
+  return `${l.assembled_date ? "Pending" : "Awaiting assembly"}${plan}`;
+}
+const shortDay = (v: string) => {
+  const d = new Date(`${v.slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+};
+
 /** What Assembly & Packing edits on a lot as a whole: its assembly pending remarks and its packing. */
-export type LotStages = Pick<PumpLot, "n" | "asm_remarks" | "packing_plan_date" | "packing_shift" | "pdi" | "final_alignment" | "packed_date" | "pack_status" | "pack_remarks" | "recheck_ok">;
+export type LotStages = Pick<PumpLot, "n" | "asm_remarks" | "packing_plan_date" | "packing_shift" | "pdi" | "final_alignment" | "alignment_plan_date" | "alignment_date" | "packed_date" | "pack_status" | "pack_remarks" | "recheck_ok">;
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -314,8 +332,15 @@ export function lotStagesError(
     }
     if (s.packing_shift && !ASSEMBLY_SHIFTS.includes(s.packing_shift)) return `${n}: choose the packing shift.`;
     if (s.pdi && !PDI_CHOICES.includes(s.pdi)) return `${n}: choose PDI Yes or No.`;
-    if (s.final_alignment && !PDI_CHOICES.includes(s.final_alignment)) return `${n}: choose Final alignment Yes or No.`;
+    if (s.final_alignment && !PDI_CHOICES.includes(s.final_alignment)) return `${n}: choose Alignment Yes or No.`;
     const assembled = lotAssembly(l.ecs, mine).assembled_date;
+    // Alignment: planned and done only when needed; done only once all of the lot is assembled.
+    if (s.final_alignment === "Yes") {
+      if (s.alignment_plan_date && !ISO.test(s.alignment_plan_date)) return `${n}: enter a valid alignment plan date.`;
+      if (s.alignment_date && !ISO.test(s.alignment_date)) return `${n}: enter a valid alignment date.`;
+      if (s.alignment_date && !assembled) return `${n} cannot be aligned until all of it is assembled.`;
+      if (s.alignment_date && s.alignment_date < assembled) return `${n} cannot be aligned before the day it was assembled.`;
+    }
     if (s.pack_status && !LOT_PACKING_STATUSES.includes(s.pack_status)) return `${n}: choose the packing status.`;
     if (s.pack_status === LOT_PACKED && !s.packed_date) return `${n}: enter the day it was packed.`;
     if (s.pack_status === LOT_PACKING_PENDING && !s.pack_remarks.trim()) return `${n}: Actual Packing Pending needs remarks.`;

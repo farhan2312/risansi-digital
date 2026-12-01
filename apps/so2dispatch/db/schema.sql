@@ -3780,3 +3780,8 @@ UPDATE order_boi_items
 -- pump, Non Standard, or Other in its own words.
 ALTER TABLE order_planning ADD COLUMN IF NOT EXISTS readiness_delay_reason TEXT;
 ALTER TABLE order_planning ADD COLUMN IF NOT EXISTS readiness_delay_other TEXT;
+
+-- A pump lot's alignment, Assembly's, once the lot is assembled: needed or not
+-- (final_alignment, Yes / No), the day it is planned and the day it was done.
+ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS alignment_plan_date DATE;
+ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS alignment_date DATE;

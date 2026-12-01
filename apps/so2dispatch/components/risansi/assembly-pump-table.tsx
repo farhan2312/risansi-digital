@@ -8,6 +8,7 @@ import { PUMP_LIKE, READY_LOT_LIMIT } from "@/lib/order-schema";
 import {
   ASSEMBLY_SHIFTS,
   PDI_CHOICES,
+  alignmentLotText,
   ecDone,
   ecReadyLots,
   ecStageStatus,
@@ -97,7 +98,6 @@ function PlannedCell({
                 <span className="font-semibold">L{l.n}</span> {shortDate(date)}
                 {shift === "Night" ? <Moon className="h-3 w-3" /> : shift ? <Sun className="h-3 w-3" /> : null}
                 {stage === "packing" && l.pdi ? <span className="text-muted">PDI {l.pdi}</span> : null}
-                {stage === "packing" && l.final_alignment ? <span className="text-muted">Final alignment {l.final_alignment}</span> : null}
                 {done ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-label="Done" /> : null}
               </span>
             );
@@ -105,6 +105,25 @@ function PlannedCell({
         </span>
       }
     />
+  );
+}
+
+/** Each lot's alignment — not needed, aligned on a day, or pending with its plan — opening the lots. */
+function LotAlignment({ lots, onOpen }: { lots: PumpLot[]; onOpen: () => void }) {
+  const named = lots.filter((l) => l.ecs.length > 0);
+  if (named.length === 0) return <span className="text-muted">—</span>;
+  return (
+    <button type="button" onClick={onOpen} title="Open the lots" className="flex flex-col items-start gap-0.5 text-left hover:opacity-80">
+      {named.map((l) => {
+        const text = alignmentLotText(l);
+        const tone = l.alignment_date ? "text-emerald-700" : l.final_alignment === "Yes" ? "text-amber-700" : "text-muted";
+        return (
+          <span key={l.n} className="text-xs">
+            <span className="font-semibold text-foreground">L{l.n}</span> <span className={tone}>{text || "—"}</span>
+          </span>
+        );
+      })}
+    </button>
   );
 }
 
@@ -413,11 +432,26 @@ export function AssemblyPumpTable({
   // The Lots button (both stages' dates per lot): on Assembly, after its own columns.
   const lotsButton = packCols.filter((c) => c.key === "lots");
   const asmShown = stage === "packing" ? [] : stage === "assembly" ? [...asmCols, ...lotsButton] : asmCols;
-  const packShown = stage === "assembly" ? [] : packCols;
-  const alignShown = alignCols.filter((c) => (stage === "assembly" ? c.key === "base_plate" : stage === "packing" ? c.key === "wooden_box" : true));
+  // After Assembly: the base plate, then each lot's alignment (Assembly's, once the lot is assembled).
+  const plateShown = stage === "packing" ? [] : alignCols.filter((c) => c.key === "base_plate").map((c) => ({ ...c, head: "Status" }));
+  const lotAlignShown: SplitCol<SoGroup>[] =
+    stage === "packing"
+      ? []
+      : [
+          {
+            key: "alignment",
+            label: "Alignment",
+            head: "Lot-wise",
+            thClass: "border-l border-card-border",
+            tdClass: "whitespace-nowrap border-l border-card-border",
+            cell: (g) => <LotAlignment lots={g.lots} onOpen={() => setLotsFor(g.key)} />,
+          },
+        ];
+  // The wooden box is Packing's: beside its status and plan, before the Lots button.
+  const packShown = stage === "assembly" ? [] : [...packCols.filter((c) => c.key !== "lots"), ...alignCols.filter((c) => c.key === "wooden_box"), ...packCols.filter((c) => c.key === "lots")];
   const slipShown = stage === "assembly" ? [] : slipCols;
   const dispatchShown = stage === "assembly" ? [] : dispatchCols;
-  const soCols = [...soIdCols, ...lotsCols, ...alignShown, ...asmShown, ...packShown, ...slipShown, ...dispatchShown];
+  const soCols = [...soIdCols, ...lotsCols, ...asmShown, ...plateShown, ...lotAlignShown, ...packShown, ...slipShown, ...dispatchShown];
 
   // Each EC's columns, a row each.
   const ecMainCols: SplitCol<EcRow>[] = [
@@ -503,8 +537,9 @@ export function AssemblyPumpTable({
   const heads: { title: string; span: number; className: string }[] = [
     { title: "SO", span: soIdCols.length, className: "px-3 pt-2.5 pb-1" },
     { title: "Lots", span: lotsCols.length, className: group },
-    { title: "Alignment", span: alignShown.length, className: group },
     { title: "Assembly", span: asmShown.length, className: group },
+    { title: "Base Plate", span: plateShown.length, className: group },
+    { title: "Alignment", span: lotAlignShown.length, className: group },
     { title: "Packing", span: packShown.length, className: group },
     { title: "", span: slipShown.length, className: group },
     { title: "Dispatch", span: dispatchShown.length, className: group },
@@ -771,6 +806,8 @@ function LotStagesModal({
       packing_shift: l.packing_shift,
       pdi: l.pdi,
       final_alignment: l.final_alignment,
+      alignment_plan_date: l.alignment_plan_date,
+      alignment_date: l.alignment_date,
       packed_date: l.packed_date,
       pack_status: l.pack_status,
       pack_remarks: l.pack_remarks,
@@ -1010,6 +1047,49 @@ function LotStagesModal({
                       </div>
                     </div>
                     )}
+                    {stage !== "packing" && (
+                    <div className={`rounded-lg border border-card-border p-3 ${named ? "" : "opacity-60"}`}>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Alignment</p>
+                      <div className="grid grid-cols-3 gap-2">
+                        <Field label="Alignment needed">
+                          <select
+                            value={l.final_alignment}
+                            disabled={ro || !named}
+                            onChange={(e) =>
+                              set(i, e.target.value === "Yes" ? { final_alignment: "Yes" } : { final_alignment: e.target.value, alignment_plan_date: "", alignment_date: "" })
+                            }
+                            className={input}
+                          >
+                            <option value="">—</option>
+                            {PDI_CHOICES.map((s) => (
+                              <option key={s}>{s}</option>
+                            ))}
+                          </select>
+                        </Field>
+                        {l.final_alignment === "Yes" && (
+                          <>
+                            <Field label="Planned date">
+                              <input type="date" value={l.alignment_plan_date} disabled={ro} onChange={(e) => set(i, { alignment_plan_date: e.target.value })} className={input} />
+                            </Field>
+                            <Field label="Aligned on">
+                              <input
+                                type="date"
+                                value={l.alignment_date}
+                                min={view.assembled_date || undefined}
+                                // Done only once all of the lot is assembled (clearing stays open).
+                                disabled={ro || (!assembled && !l.alignment_date)}
+                                onChange={(e) => set(i, { alignment_date: e.target.value })}
+                                className={input}
+                              />
+                            </Field>
+                          </>
+                        )}
+                      </div>
+                      {l.final_alignment === "Yes" && !assembled && (
+                        <p className="mt-2 text-xs text-muted">Aligned on opens once all of the lot is assembled.</p>
+                      )}
+                    </div>
+                    )}
                     {stage !== "assembly" && (
                     <div className={`rounded-lg border border-card-border p-3 ${assembled ? "" : "opacity-60"}`}>
                       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
@@ -1049,14 +1129,6 @@ function LotStagesModal({
                           </select>
                         </Field>
                         <div className="col-span-3 grid grid-cols-3 gap-2">
-                          <Field label="Final alignment">
-                            <select value={l.final_alignment} disabled={ro || !named} onChange={(e) => set(i, { final_alignment: e.target.value })} className={input}>
-                              <option value="">—</option>
-                              {PDI_CHOICES.map((s) => (
-                                <option key={s}>{s}</option>
-                              ))}
-                            </select>
-                          </Field>
                           <Field label="Packing status">
                             <select
                               value={l.pack_status}

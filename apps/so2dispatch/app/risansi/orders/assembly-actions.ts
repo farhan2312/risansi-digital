@@ -79,6 +79,9 @@ export async function saveLotStagesAction(orderId: string, lots: LotStages[], en
     packing_shift: t(l.packing_shift),
     pdi: t(l.pdi),
     final_alignment: t(l.final_alignment),
+    // Planned and done only when alignment is needed.
+    alignment_plan_date: t(l.final_alignment) === "Yes" ? t(l.alignment_plan_date) : "",
+    alignment_date: t(l.final_alignment) === "Yes" ? t(l.alignment_date) : "",
     // Actual Packing Pending is not packed, and a packed day is Packed.
     packed_date: t(l.pack_status) === LOT_PACKING_PENDING ? "" : t(l.packed_date),
     pack_status: t(l.pack_status) || (t(l.packed_date) ? LOT_PACKED : ""),
@@ -172,8 +175,9 @@ export async function saveLotStagesAction(orderId: string, lots: LotStages[], en
           recheck_ok: l.recheck_ok,
         });
         await query(
-          `UPDATE order_ready_lots SET pump_packing_status = NULLIF($2, ''), packing_remarks = NULLIF($3, ''), assembly_remarks = NULLIF($4, ''), final_alignment = NULLIF($5, '') WHERE id = $1`,
-          [row.id, l.pack_status, l.pack_remarks, l.asm_remarks, l.final_alignment]
+          `UPDATE order_ready_lots SET pump_packing_status = NULLIF($2, ''), packing_remarks = NULLIF($3, ''), assembly_remarks = NULLIF($4, ''), final_alignment = NULLIF($5, ''),
+                  alignment_plan_date = NULLIF($6, '')::date, alignment_date = NULLIF($7, '')::date WHERE id = $1`,
+          [row.id, l.pack_status, l.pack_remarks, l.asm_remarks, l.final_alignment, l.alignment_plan_date, l.alignment_date]
         );
       }
       // The packing columns go through the Spare's own path, so a moved
