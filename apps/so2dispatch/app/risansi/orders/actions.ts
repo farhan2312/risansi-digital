@@ -1082,7 +1082,7 @@ export async function updateOrderSectionAction(
           recheck_ok: l.recheck_ok,
         }));
       }
-      // A Spare's readiness date moved back within 5 days of the SO date: the
+      // A Spare's readiness date moved back within 5 days of the SO Sent to PPC Date: the
       // reason for it being late (given on the list) no longer stands.
       let clearDelayReason = false;
       if (
@@ -1094,7 +1094,7 @@ export async function updateOrderSectionAction(
         const pl = (before?.order_planning ?? {}) as Record<string, unknown>;
         const status = lead ? lead.status : (allowedValues.actual_spare_status ?? pl.actual_spare_status);
         const date = lead ? lead.date : (allowedValues.planning_readiness_date ?? pl.planning_readiness_date);
-        clearDelayReason = readinessRuleApplies(status) && readinessDaysOver(before?.order?.so_date, date) === 0;
+        clearDelayReason = readinessRuleApplies(status) && readinessDaysOver(before?.order?.so_handover_date, date) === 0;
       }
       if (lots && lots.length > 0) {
         delete allowedValues.actual_spare_status;

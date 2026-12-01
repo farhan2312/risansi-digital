@@ -150,9 +150,9 @@ export type OrderListFilter = {
    * that no status answers.
    */
   overdue: boolean;
-  /** Planning (Spare): SOs whose readiness date is past 5 days of the SO date (lib/spare-planning-rules). */
+  /** Planning (Spare): SOs whose readiness date is past 5 days of the SO Sent to PPC Date (lib/spare-planning-rules). */
   over5?: boolean;
-  /** Planning (Spare): SOs still Date awaited past 24 hours of the SO date. */
+  /** Planning (Spare): SOs still Date awaited past 24 hours of the SO Sent to PPC Date. */
   await24?: boolean;
   /** Planning (Spare): SOs Fully ready and fully packed, not fully dispatched yet. */
   packedUndispatched?: boolean;

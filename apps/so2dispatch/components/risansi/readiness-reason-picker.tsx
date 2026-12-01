@@ -83,7 +83,7 @@ export function ReadinessReasonPicker({
               <X className="h-4 w-4" />
             </button>
             <h3 className="pr-6 text-base font-semibold text-foreground">Why over {SPARE_READINESS_DAYS} days?</h3>
-            <p className="mb-4 text-xs text-muted">{soLabel} · readiness date more than {SPARE_READINESS_DAYS} days after the SO date</p>
+            <p className="mb-4 text-xs text-muted">{soLabel} · readiness date more than {SPARE_READINESS_DAYS} days after the SO Sent to PPC Date</p>
             <div className="space-y-2">
               {READINESS_DELAY_REASONS.map((r) => (
                 <label key={r} className="flex cursor-pointer items-center gap-2 rounded-lg border border-input-border px-3 py-2 text-sm text-foreground has-[:checked]:border-primary has-[:checked]:bg-primary/5">

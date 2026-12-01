@@ -574,14 +574,14 @@ export function DepartmentWorkspace({
   const spareDateAwaitedLate = (g: { head: Row; ecs: Row[] }) =>
     table !== "order_planning"
       ? 0
-      : Math.max(0, ...g.ecs.filter(isSpareRow).map((ec) => dateAwaitedDaysLate(g.head.so_date, ecStatusDate(ec).status)));
+      : Math.max(0, ...g.ecs.filter(isSpareRow).map((ec) => dateAwaitedDaysLate(g.head.so_handover_date, ecStatusDate(ec).status)));
   /** A Spare SO's readiness date past 5 days of its SO date: how far past, and the reason given. */
   const spareOverFive = (g: { head: Row; ecs: Row[] }) => {
     if (table !== "order_planning") return null;
     // Still to be made ready, or Fully ready with a reason given.
     const over = g.ecs
       .filter(isSpareRow)
-      .map((ec) => ({ ec, days: readinessDaysOver(g.head.so_date, ec.planning_readiness_date), open: readinessRuleApplies(ecStatusDate(ec).status) }))
+      .map((ec) => ({ ec, days: readinessDaysOver(g.head.so_handover_date, ec.planning_readiness_date), open: readinessRuleApplies(ecStatusDate(ec).status) }))
       .filter((x) => x.days > 0 && (x.open || toInput(x.ec.readiness_delay_reason).trim()));
     if (over.length === 0) return null;
     const reasons = [...new Set(over.map((x) => readinessDelayLabel(x.ec.readiness_delay_reason, x.ec.readiness_delay_other)).filter(Boolean))];
@@ -628,13 +628,13 @@ export function DepartmentWorkspace({
             </div>
           ) : null;
         })()}
-        {/* No readiness date within 24 hours of the SO date. */}
+        {/* No readiness date within 24 hours of the SO Sent to PPC Date. */}
         {awaitedLate > 0 && (
           <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
             No date in 24h · {awaitedLate} day{awaitedLate === 1 ? "" : "s"} late
           </div>
         )}
-        {/* A Spare's date past 5 days of the SO date: flagged, with Planning's reason. */}
+        {/* A Spare's date past 5 days of the SO Sent to PPC Date: flagged, with Planning's reason. */}
         {five && (
           <div className="mt-1 flex max-w-[16rem] flex-col items-start gap-0.5 whitespace-normal">
             <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 ring-1 ring-inset ring-amber-300">

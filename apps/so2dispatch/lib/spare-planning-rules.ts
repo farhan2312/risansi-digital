@@ -1,15 +1,17 @@
 // Planning's time rules for a Spare SO (review with Ma'am, Nov 2026):
-//  - a readiness (In plan) date is given within 24 hours of the SO date —
-//    still Date awaited after that, the SO is highlighted;
-//  - the readiness date falls within 5 days of the SO date — past that, it is
-//    highlighted and Planning says why (a reason from READINESS_DELAY_REASONS).
-// Dates are calendar days (SO date has no time): "within 24 hours" is the SO
-// date or the day after; "within 5 days" is up to SO date + 5.
+//  - a readiness (In plan) date is given within 24 hours of the SO reaching
+//    PPC (SO Sent to PPC Date) — still Date awaited after that, the SO is
+//    highlighted;
+//  - the readiness date falls within 5 days of the SO Sent to PPC Date — past
+//    that, it is highlighted and Planning says why (READINESS_DELAY_REASONS).
+// Dates are calendar days (the PPC date has no time): "within 24 hours" is
+// that day or the next; "within 5 days" is up to it + 5. No PPC date yet: no
+// rule (the SO has not reached Planning).
 // Plain module: the browser and the server share it.
 
-/** Days after the SO date a Spare's readiness date may fall. */
+/** Days after the SO Sent to PPC Date a Spare's readiness date may fall. */
 export const SPARE_READINESS_DAYS = 5;
-/** Days after the SO date a Spare may stay Date awaited (24 hours: the next day). */
+/** Days after the SO Sent to PPC Date a Spare may stay Date awaited (24 hours: the next day). */
 export const SPARE_DATE_AWAITED_DAYS = 1;
 
 /** Why a Spare's readiness date is past 5 days. */
@@ -32,23 +34,23 @@ export function todayIst(): string {
 }
 
 /** How many days past the 5 a readiness date is (0 when within, or no date). */
-export function readinessDaysOver(soDate: unknown, readinessDate: unknown): number {
-  const d = daysBetween(soDate, readinessDate);
+export function readinessDaysOver(ppcDate: unknown, readinessDate: unknown): number {
+  const d = daysBetween(ppcDate, readinessDate);
   return d == null ? 0 : Math.max(0, d - SPARE_READINESS_DAYS);
 }
 
-/** Still Date awaited past the 24 hours after the SO date: how many days late (0 when not). */
-export function dateAwaitedDaysLate(soDate: unknown, status: unknown, today = todayIst()): number {
+/** Still Date awaited past the 24 hours after the SO Sent to PPC Date: how many days late (0 when not). */
+export function dateAwaitedDaysLate(ppcDate: unknown, status: unknown, today = todayIst()): number {
   if (String(status ?? "").trim() !== "Date awaited") return 0;
-  const d = daysBetween(soDate, today);
+  const d = daysBetween(ppcDate, today);
   return d == null ? 0 : Math.max(0, d - SPARE_DATE_AWAITED_DAYS);
 }
 
 /** The 24-hour rule in SQL: a Spare EC (pl: its order_planning, may be absent; o: its order) still Date awaited past it. */
 export function dateAwaitedLateSql(pl: string, o: string): string {
   return `(COALESCE(NULLIF(btrim(${pl}.actual_spare_status), ''), 'Date awaited') = 'Date awaited'
-           AND ${o}.so_date IS NOT NULL
-           AND ${o}.so_date < (now() AT TIME ZONE 'Asia/Kolkata')::date - ${SPARE_DATE_AWAITED_DAYS})`;
+           AND ${o}.so_handover_date IS NOT NULL
+           AND ${o}.so_handover_date < (now() AT TIME ZONE 'Asia/Kolkata')::date - ${SPARE_DATE_AWAITED_DAYS})`;
 }
 
 /** The reason as it reads: Other's own words, else the choice. */
@@ -70,6 +72,6 @@ export function readinessRuleApplies(status: unknown): boolean {
 /** The same rule in SQL: a Spare EC (pl: its order_planning, o: its order) not Fully ready, its date past 5 days. */
 export function readinessOverSql(pl: string, o: string): string {
   return `(COALESCE(${pl}.actual_spare_status, '') <> 'Fully ready'
-           AND ${pl}.planning_readiness_date IS NOT NULL AND ${o}.so_date IS NOT NULL
-           AND ${pl}.planning_readiness_date > ${o}.so_date + ${SPARE_READINESS_DAYS})`;
+           AND ${pl}.planning_readiness_date IS NOT NULL AND ${o}.so_handover_date IS NOT NULL
+           AND ${pl}.planning_readiness_date > ${o}.so_handover_date + ${SPARE_READINESS_DAYS})`;
 }

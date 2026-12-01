@@ -3798,11 +3798,11 @@ function deptOverdueOwn(dept: DeptFilterKey): string {
   return `(${column} < ${TODAY_IST} AND ${outstanding})`;
 }
 
-/** A Spare SO with an EC still to be made ready whose readiness date is past 5 days of the SO date. */
+/** A Spare SO with an EC still to be made ready whose readiness date is past 5 days of the SO Sent to PPC Date. */
 const SPARE_OVER_FIVE_SQL = `EXISTS (SELECT 1 FROM order_items s5 JOIN order_planning p5 ON p5.item_id = s5.id
                                     WHERE s5.order_id = o.id AND ${spareEcSql("s5", "o")} AND ${readinessOverSql("p5", "o")})`;
 
-/** A Spare SO with an EC still Date awaited past 24 hours of the SO date. */
+/** A Spare SO with an EC still Date awaited past 24 hours of the SO Sent to PPC Date. */
 const SPARE_AWAITED_LATE_SQL = `EXISTS (SELECT 1 FROM order_items s24 LEFT JOIN order_planning p24 ON p24.item_id = s24.id
                                        WHERE s24.order_id = o.id AND ${spareEcSql("s24", "o")} AND ${dateAwaitedLateSql("p24", "o")})`;
 
@@ -5175,7 +5175,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
         params: { ...clear, dstatus: st },
         tone: toneFor(st),
       },
-      // Planning's Spare view, under Date awaited: SOs still without a readiness date 24 hours after the SO date.
+      // Planning's Spare view, under Date awaited: SOs still without a readiness date 24 hours after the SO Sent to PPC Date.
       ...(planning && spare && !pump && st === "Date awaited"
         ? [
             {
@@ -5187,7 +5187,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
             },
           ]
         : []),
-      // Planning's Spare view, under In plan: SOs whose readiness date is past 5 days of the SO date.
+      // Planning's Spare view, under In plan: SOs whose readiness date is past 5 days of the SO Sent to PPC Date.
       ...(planning && spare && !pump && st === "In plan"
         ? [
             {
