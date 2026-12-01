@@ -64,7 +64,7 @@ type Node = {
 type Link = { from: string; to: string; count: number };
 
 /** The flow as nodes and links: every SO in view, from all of them to where each is now. */
-function buildFlow(stages: Bucket[], spec: FlowSpec, colors: Record<string, string>) {
+function buildFlow(stages: Bucket[], spec: FlowSpec, colors: Record<string, string>, allLabel = "All SOs") {
   const at = new Map(stages.map((s) => [s.label, s]));
   const n = (label: string) => at.get(label)?.count ?? 0;
   const v = (label: string) => at.get(label)?.value ?? 0;
@@ -83,7 +83,7 @@ function buildFlow(stages: Bucket[], spec: FlowSpec, colors: Record<string, stri
   const all = stages.map((s) => s.label);
   const nodes: Node[] = [];
   const links: Link[] = [];
-  nodes.push({ id: "all", label: "All SOs", col: 0, count: sum(all, n), value: sum(all, v), spine: true, color: "", where: "In view" });
+  nodes.push({ id: "all", label: allLabel, col: 0, count: sum(all, n), value: sum(all, v), spine: true, color: "", where: "In view" });
   // Before any department: the exits, and the rest set off.
   const afterExits = all.filter((l) => !spec.exits.includes(l));
   const start = { id: "start", label: "In the flow", col: 1, count: sum(afterExits, n), value: sum(afterExits, v), spine: true, color: "", where: "Started" };
@@ -126,18 +126,26 @@ const HEAD = 28;
  * at each department the SOs still there branch off and the rest go on.
  */
 export function FlowSankey({
-  stages,
+  stages: soStages,
+  ecStages,
   spec,
   colors,
   kind,
 }: {
   stages: Bucket[];
+  /** The same flow in ECs (their quantity as the value): offered as a toggle. */
+  ecStages?: Bucket[];
   spec: FlowSpec;
   colors: Record<string, string>;
   kind: "pump" | "spare";
 }) {
   const router = useRouter();
-  const { nodes, links } = useMemo(() => buildFlow(stages, spec, colors), [stages, spec, colors]);
+  const [unit, setUnit] = useState<"so" | "ec">("so");
+  const ec = unit === "ec" && !!ecStages;
+  const stages = ec ? ecStages! : soStages;
+  const word = ec ? "ECs" : "SOs";
+  const qtyWord = kind === "pump" ? "pumps" : "qty";
+  const { nodes, links } = useMemo(() => buildFlow(stages, spec, colors, ec ? "All ECs" : "All SOs"), [stages, spec, colors, ec]);
   const [hover, setHover] = useState<string | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; w: number } | null>(null);
   const [table, setTable] = useState(false);
@@ -197,11 +205,36 @@ export function FlowSankey({
     setTip(null);
   };
 
-  if (!total) return <p className="py-8 text-center text-sm text-muted">No SOs in view.</p>;
+  const unitToggle = ecStages && (
+    <div className="inline-flex rounded-lg border border-input-border p-0.5" role="group" aria-label="Count by">
+      {(["so", "ec"] as const).map((u) => (
+        <button
+          key={u}
+          type="button"
+          onClick={() => {
+            setUnit(u);
+            leave();
+          }}
+          className={`h-6 rounded-md px-2.5 text-xs font-semibold ${unit === u ? "bg-primary text-primary-foreground" : "text-muted hover:text-foreground"}`}
+        >
+          {u === "so" ? "SOs" : "ECs"}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (!total)
+    return (
+      <div>
+        {unitToggle && <div className="mb-2 flex justify-end">{unitToggle}</div>}
+        <p className="py-8 text-center text-sm text-muted">No {word} in view.</p>
+      </div>
+    );
 
   return (
     <div>
-      <div className="mb-2 flex justify-end">
+      <div className="mb-2 flex justify-end gap-2">
+        {unitToggle}
         <button
           type="button"
           onClick={() => setTable((t) => !t)}
@@ -213,14 +246,14 @@ export function FlowSankey({
       </div>
 
       {table ? (
-        <FlowTable nodes={nodes} spec={spec} total={total} />
+        <FlowTable nodes={nodes} spec={spec} total={total} word={word} valueOf={(x) => (ec ? `${x.value} ${qtyWord}` : money(x.value))} valueHead={ec ? "Quantity" : "Order value"} />
       ) : (
         <div ref={box} className="relative overflow-x-auto" onMouseMove={hover ? onMove : undefined}>
           <svg
             viewBox={`0 0 ${W} ${layout.height}`}
             className="h-auto w-full min-w-[820px]"
             role="img"
-            aria-label={`How ${total} ${kind} SOs travel: ${nodes
+            aria-label={`How ${total} ${kind} ${word} travel: ${nodes
               .filter((x) => !x.spine)
               .map((x) => `${x.label} ${x.count}`)
               .join(", ")}`}
@@ -302,24 +335,39 @@ export function FlowSankey({
               </p>
               <p className="text-muted">{focus.where}</p>
               <p className="mt-1 text-foreground">
-                <b className="tabular-nums">{focus.count}</b> SOs · {pct(focus.count)} of all
+                <b className="tabular-nums">{focus.count}</b> {word} · {pct(focus.count)} of all
               </p>
-              <p className="text-foreground">{money(focus.value)} order value</p>
+              <p className="text-foreground">{ec ? `${focus.value} ${qtyWord}` : `${money(focus.value)} order value`}</p>
               {focus.href && <p className="mt-1 text-[11px] text-muted">Click to open the page</p>}
             </div>
           )}
         </div>
       )}
       <p className="mt-2 text-[11px] text-muted">
-        Where each SO is now. A band&apos;s width is its SOs; at each department the SOs still there branch off and the rest go on. Hover for the order value,
-        click a department to open it.
+        {ec
+          ? `Where each EC is now, from its own planning, assembly and packing; closed, held or at Dispatch, every EC of the SO is where the SO is. A band's width is its ECs. Hover for the ${qtyWord}, click a department to open it.`
+          : "Where each SO is now. A band's width is its SOs; at each department the SOs still there branch off and the rest go on. Hover for the order value, click a department to open it."}
       </p>
     </div>
   );
 }
 
 /** The same figures as a table: each department, the SOs at each of its stages. */
-function FlowTable({ nodes, spec, total }: { nodes: Node[]; spec: FlowSpec; total: number }) {
+function FlowTable({
+  nodes,
+  spec,
+  total,
+  word,
+  valueOf,
+  valueHead,
+}: {
+  nodes: Node[];
+  spec: FlowSpec;
+  total: number;
+  word: string;
+  valueOf: (x: Node) => string;
+  valueHead: string;
+}) {
   const rows: { group: string; nodes: Node[] }[] = [
     { group: "Out of the flow", nodes: nodes.filter((x) => spec.exits.includes(x.id)) },
     ...spec.phases.map((p) => ({ group: p.title, nodes: nodes.filter((x) => !x.spine && [...p.stay, ...(p.end ? [p.end] : [])].includes(x.id)) })),
@@ -331,9 +379,9 @@ function FlowTable({ nodes, spec, total }: { nodes: Node[]; spec: FlowSpec; tota
           <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
             <th className="py-1.5 pr-3 font-semibold">Where</th>
             <th className="px-3 py-1.5 font-semibold">Stage</th>
-            <th className="px-3 py-1.5 text-right font-semibold">SOs</th>
+            <th className="px-3 py-1.5 text-right font-semibold">{word}</th>
             <th className="px-3 py-1.5 text-right font-semibold">Share</th>
-            <th className="py-1.5 pl-3 text-right font-semibold">Order value</th>
+            <th className="py-1.5 pl-3 text-right font-semibold">{valueHead}</th>
           </tr>
         </thead>
         <tbody>
@@ -345,13 +393,13 @@ function FlowTable({ nodes, spec, total }: { nodes: Node[]; spec: FlowSpec; tota
                   <td className="px-3 py-1.5 text-foreground">{x.label}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{x.count}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums text-muted">{total ? `${Math.round((x.count / total) * 100)}%` : "—"}</td>
-                  <td className="py-1.5 pl-3 text-right tabular-nums">{money(x.value)}</td>
+                  <td className="py-1.5 pl-3 text-right tabular-nums">{valueOf(x)}</td>
                 </tr>
               ))}
             </Fragment>
           ))}
           <tr className="border-t-2 border-card-border font-semibold">
-            <td className="py-1.5 pr-3">All SOs</td>
+            <td className="py-1.5 pr-3">All {word}</td>
             <td />
             <td className="px-3 py-1.5 text-right tabular-nums">{total}</td>
             <td />

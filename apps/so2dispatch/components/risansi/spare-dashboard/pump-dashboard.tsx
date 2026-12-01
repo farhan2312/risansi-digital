@@ -220,7 +220,7 @@ export function PumpDashboardView({ data }: { data: PumpDashboard }) {
 
       {/* How the SOs travel: through each department to where each is now. */}
       <ChartCard title="How the SOs flow" sub="Every pump SO in view, from all of them through Planning, Assembly, Packing and Dispatch to where each one is now">
-        <FlowSankey stages={data.stages} spec={PUMP_FLOW} colors={STAGE_COLOR} kind="pump" />
+        <FlowSankey stages={data.stages} ecStages={data.ecStages} spec={PUMP_FLOW} colors={STAGE_COLOR} kind="pump" />
         <ParallelLanes depts={data.depts} noEc={data.noEc} />
         <MoneyLanes lanes={data.money} total={m.sos} />
       </ChartCard>

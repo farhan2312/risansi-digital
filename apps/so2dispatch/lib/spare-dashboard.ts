@@ -10,6 +10,7 @@ import type { KpiCard } from "@/lib/kpis";
 import type { OrderListFilter } from "@/lib/order-list-filter";
 import { CLOSED } from "@/lib/order-row-view";
 import { stageByCards } from "@/lib/dashboard-stages";
+import { ecFlowStages } from "@/lib/ec-flow";
 import { dashboardDeptCards, dashboardMoneyLanes, type MoneyLane } from "@/lib/dept-board";
 
 /** Where an SO stands, earliest first: the pipeline's stages. */
@@ -95,6 +96,8 @@ export type SpareDashboard = {
   kpis: KpiCard[];
   asOf: string;
   stages: Bucket[];
+  /** The same flow in ECs, their quantity as the value. */
+  ecStages: Bucket[];
   /** Planning's and Assembly & Packing's own cards, as the department board counts them: the status pies. */
   deptCards: { planning: KpiCard[]; assembly: KpiCard[] };
   /** Proforma Invoice and Accounts beside the flow: their SOs, statuses, and why the rest are not theirs. */
@@ -314,6 +317,7 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
     asOf: new Date().toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" }),
     // Each stage's SOs and their order value (the flow's tooltips).
     stages: STAGES.map((st) => ({ label: st, count: count(sos, st), value: sos.filter((s) => s.stage === st).reduce((a, s) => a + s.value_inr, 0) })),
+    ecStages: await ecFlowStages(sos, "spare", STAGES),
     deptCards: await dashboardDeptCards(ids, "spare"),
     money: await dashboardMoneyLanes(ids, "spare"),
     dispatchMix,

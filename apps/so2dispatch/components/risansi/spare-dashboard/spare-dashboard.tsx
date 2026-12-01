@@ -78,7 +78,7 @@ export function SpareDashboardView({ data }: { data: SpareDashboard }) {
         title="How the SOs flow"
         sub="Every Spare SO in view, from all of them through Planning, Packing and Dispatch to where each one is now (a Spare has no Drawing, Purchase, Quality or Assembly)"
       >
-        <FlowSankey stages={data.stages} spec={SPARE_FLOW} colors={STAGE_COLOR} kind="spare" />
+        <FlowSankey stages={data.stages} ecStages={data.ecStages} spec={SPARE_FLOW} colors={STAGE_COLOR} kind="spare" />
         <MoneyLanes lanes={data.money} total={m.sos} />
       </ChartCard>
 
