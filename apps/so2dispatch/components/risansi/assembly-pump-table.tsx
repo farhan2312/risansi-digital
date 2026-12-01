@@ -28,7 +28,7 @@ import {
 import { saveLotStagesAction } from "@/app/risansi/orders/assembly-actions";
 import { PackingPlanHistoryButton } from "./packing-plan-history";
 import { PackingSlipsInline } from "./packing-slips-inline";
-import { AlignmentLotsForm, AlignmentValue, EcBasePlate } from "./alignment-cell";
+import { AlignmentLotsForm, AlignmentValue } from "./alignment-cell";
 import { dispatchRowTone } from "@/lib/dept-view";
 import { Chip, LatestLot, LotCell } from "./lot-cell";
 import { HoldBadge } from "./hold-badge";
@@ -497,8 +497,13 @@ export function AssemblyPumpTable({
     { key: "ready", label: "Ready", tdClass: "tabular-nums", cell: ({ e }) => e.ready },
     { key: "assembled", label: "Assembled", tdClass: "tabular-nums", cell: ({ d }) => d.assembled },
     { key: "assembly", label: "Assembly", cell: ({ e, d }) => <Chip label={ecStageStatus(d.assembled, e.quantity, "assembly")} /> },
-    // Its base plate, lot by lot, between assembly and packing.
-    { key: "base_plate", label: "Base Plate", tdClass: "whitespace-nowrap", cell: ({ e, g }) => <EcBasePlate alignment={g.head.alignment} ecId={e.id} /> },
+    // Its alignment: that of each lot it has a share in.
+    {
+      key: "alignment",
+      label: "Alignment",
+      tdClass: "whitespace-nowrap",
+      cell: ({ e, g }) => <LotAlignment lots={g.lots.filter((l) => l.ecs.some((x) => x.id === e.id))} onOpen={() => setLotsFor(g.key)} />,
+    },
     { key: "packed", label: "Packed", tdClass: "tabular-nums", cell: ({ d }) => d.packed },
     { key: "packing", label: "Packing", cell: ({ e, d }) => <Chip label={ecStageStatus(d.packed, e.quantity, "packing")} /> },
   ];
@@ -525,7 +530,7 @@ export function AssemblyPumpTable({
     },
   ];
   // Each EC: Assembly's counts or Packing's, and its drawings.
-  const ASM_EC = ["readiness", "ready", "assembly", "base_plate"];
+  const ASM_EC = ["readiness", "ready", "assembly", "alignment"];
   const PACK_EC = ["packed", "packing"];
   const ecMainShown = ecMainCols.filter((c) => (stage === "assembly" ? !PACK_EC.includes(c.key) : stage === "packing" ? !ASM_EC.includes(c.key) : true));
   // The drawings on both stages: Packing reads them too.
