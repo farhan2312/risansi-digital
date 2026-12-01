@@ -102,6 +102,7 @@ import {
 import type { QcDocTable } from "@/lib/orders";
 import { RetrofitLine } from "./retrofit-line";
 import { PanelSection, Portrait, SplitShell, type SplitCol } from "./split-view";
+import { ReadinessReasonPicker } from "./readiness-reason-picker";
 /** A Spare SO still Date awaited past 24 hours of its SO date: the row in rose (and its fixed SO No. cell). */
 const DATE_AWAITED_LATE_ROW =
   "bg-rose-50 hover:bg-rose-100/70 dark:bg-rose-500/10 dark:hover:bg-rose-500/15 [--row-tint:var(--color-rose-50)] dark:[--row-tint:color-mix(in_oklab,var(--color-rose-500)_10%,transparent)]";
@@ -581,10 +582,15 @@ export function DepartmentWorkspace({
       .filter((x) => x.days > 0 && (x.open || toInput(x.ec.readiness_delay_reason).trim()));
     if (over.length === 0) return null;
     const reasons = [...new Set(over.map((x) => readinessDelayLabel(x.ec.readiness_delay_reason, x.ec.readiness_delay_other)).filter(Boolean))];
+    const given = over.find((x) => toInput(x.ec.readiness_delay_reason).trim())?.ec;
     return {
       days: Math.max(...over.map((x) => x.days)),
       reason: reasons.join(", "),
       missing: over.some((x) => x.open && !toInput(x.ec.readiness_delay_reason).trim()),
+      // Planning can still give or change it while an EC is to be made ready.
+      editable: over.some((x) => x.open),
+      raw: toInput(given?.readiness_delay_reason),
+      other: toInput(given?.readiness_delay_other),
     };
   };
   /** Planning's row colour: a Spare SO still waiting on its date past 24 hours. */
@@ -631,8 +637,16 @@ export function DepartmentWorkspace({
             <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 ring-1 ring-inset ring-amber-300">
               Over {SPARE_READINESS_DAYS} days · +{five.days}
             </span>
-            {five.reason && <span className="text-[11px] text-foreground">{five.reason}</span>}
-            {five.missing && <span className="text-[11px] font-semibold text-rose-600">Reason needed</span>}
+            {/* Picked right here: no need to open the SO's edit form. */}
+            <ReadinessReasonPicker
+              orderId={String(g.head.order_id)}
+              soLabel={toInput(g.head.so_no) || `#${String(g.head.sl_no ?? "")}`}
+              label={five.reason}
+              reason={five.raw}
+              other={five.other}
+              missing={five.missing}
+              canEdit={canEdit && five.editable}
+            />
           </div>
         )}
       </>
