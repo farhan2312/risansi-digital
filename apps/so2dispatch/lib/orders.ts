@@ -3806,6 +3806,16 @@ const SPARE_OVER_FIVE_SQL = `EXISTS (SELECT 1 FROM order_items s5 JOIN order_pla
 const SPARE_AWAITED_LATE_SQL = `EXISTS (SELECT 1 FROM order_items s24 LEFT JOIN order_planning p24 ON p24.item_id = s24.id
                                        WHERE s24.order_id = o.id AND ${spareEcSql("s24", "o")} AND ${dateAwaitedLateSql("p24", "o")})`;
 
+/**
+ * A Spare SO Fully ready with every EC fully packed, yet not all gone out:
+ * what holds it is then a hold (CV, Accounts, Dispatch) or Dispatch itself.
+ */
+const SPARE_PACKED_UNDISPATCHED_SQL = `(${SO_PLANNING_STATUS} = 'Fully ready'
+       AND EXISTS (SELECT 1 FROM order_items it WHERE it.order_id = o.id)
+       AND NOT EXISTS (SELECT 1 FROM order_items it WHERE it.order_id = o.id
+                        AND ${ASSEMBLY_STATE_SQL("it")} IS DISTINCT FROM 'Fully packed')
+       AND lower(${orderStatusSql("o")}) <> 'fully dispatch')`;
+
 /** Central Visibility (Mitali) holds the SO. */
 const CV_HOLD_SQL = `COALESCE(o.clearance_status, '') = 'Hold'`;
 
@@ -4047,6 +4057,7 @@ function orderListClauses(
   if (f.dept && f.overdue) clauses.push(deptOverduePredicate(f.dept));
   if (f.dept === "planning" && f.over5) clauses.push(SPARE_OVER_FIVE_SQL);
   if (f.dept === "planning" && f.await24) clauses.push(SPARE_AWAITED_LATE_SQL);
+  if (f.dept === "planning" && f.packedUndispatched) clauses.push(SPARE_PACKED_UNDISPATCHED_SQL);
   // A cancelled or diverted SO has no department work left: a department's
   // status (or overdue) never matches it, whatever its status was left at.
   if (
@@ -5133,7 +5144,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     dstatus: null,
     overdue: null,
     hold: null,
-    ...(planning ? { pack: null, over5: null, await24: null } : {}),
+    ...(planning ? { pack: null, over5: null, await24: null, pkd: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
   const spare = types.some((t) => t.toLowerCase() === "spare");
@@ -5237,6 +5248,25 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
           ]
       : []),
   ];
+  if (planning && spare && !pump) {
+    cards.push(
+      {
+        key: "pkd",
+        label: "Packed, not dispatched",
+        sql: `${SPARE_PACKED_UNDISPATCHED_SQL} AND ${orderOpenSql("o")}`,
+        params: { ...clear, pkd: "1" },
+        tone: toneFor("Fully ready"),
+      },
+      // Why a packed SO has not gone: Accounts' hold, or Dispatch's, beside CV's.
+      ...(["accounts", "dispatch"] as const).map((by) => ({
+        key: `hold:${by}`,
+        label: HOLD_BY_LABEL[by],
+        sql: `${holdBySql(by)} AND ${orderOpenSql("o")}`,
+        params: { ...clear, hold: by },
+        tone: "danger" as const,
+      }))
+    );
+  }
   // Each status card says how many of its SOs Central Visibility holds — counted in it, the hold a badge.
   const withHeld = (planning && spare && !pump ? groupSpareCards(cards) : cards).map((c) =>
     c.key.startsWith("s:") ? { ...c, held: CV_HOLD_SQL } : c
@@ -5247,8 +5277,9 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
 /**
  * Planning's Spare view, in the order an SO goes: Date awaited with its SOs
  * still without a date after 24 hours; In plan with those over 5 days and
- * those overdue; then Partial and Fully ready; the holds and what waits on
- * Assembly & Packing after.
+ * those overdue; then Partial and Fully ready, with the Fully ready not
+ * packed and those packed but not dispatched; then the CV, Accounts and
+ * Dispatch holds.
  */
 function groupSpareCards(cards: KpiCardDef[]): KpiCardDef[] {
   const left = new Map(cards.map((c) => [c.key, c]));
@@ -5268,6 +5299,12 @@ function groupSpareCards(cards: KpiCardDef[]): KpiCardDef[] {
     ...take("overdue", "In plan"),
     ...take("s:Partial ready", "Ready"),
     ...take("s:Fully ready", "Ready"),
+    // Of the Fully ready: not packed yet, and packed but not gone out.
+    ...take("s:ready_notpacked", "Ready", "Fully ready, not packed"),
+    ...take("pkd", "Ready"),
+    ...take("hold:cv", "Hold"),
+    ...take("hold:accounts", "Hold"),
+    ...take("hold:dispatch", "Hold"),
   ];
   return [...ordered, ...[...left.values()].map((c) => (c.group ? c : { ...c, group: "Hold" }))];
 }
