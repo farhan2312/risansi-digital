@@ -61,6 +61,7 @@ import {
 import { ecDrawingDoneSql, ecDrawingSentSql, ecGadStatusSql } from "@/lib/drawing-filter";
 import { soPurchaseStateSql } from "@/lib/purchase-filter";
 import { dateAwaitedLateSql, readinessOverSql } from "@/lib/spare-planning-rules";
+import { pumpAwaitedLateSql, pumpReadinessOverSql } from "@/lib/pump-planning-rules";
 import { ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
 import { listTeams } from "@/lib/market-intell";
@@ -3806,6 +3807,14 @@ const SPARE_OVER_FIVE_SQL = `EXISTS (SELECT 1 FROM order_items s5 JOIN order_pla
 const SPARE_AWAITED_LATE_SQL = `EXISTS (SELECT 1 FROM order_items s24 LEFT JOIN order_planning p24 ON p24.item_id = s24.id
                                        WHERE s24.order_id = o.id AND ${spareEcSql("s24", "o")} AND ${dateAwaitedLateSql("p24", "o")})`;
 
+/** A Pump SO with a pump EC still Date awaited past 3 days of the SO Sent to PPC Date. */
+const PUMP_AWAITED_LATE_SQL = `EXISTS (SELECT 1 FROM order_items pw LEFT JOIN order_planning ppw ON ppw.item_id = pw.id
+                                      WHERE pw.order_id = o.id AND NOT (${spareEcSql("pw", "o")}) AND ${pumpAwaitedLateSql("ppw", "o")})`;
+
+/** A Pump SO with a pump EC still to be made ready whose readiness date is past 3 weeks (6 Non Standard). */
+const PUMP_OVER_SQL = `EXISTS (SELECT 1 FROM order_items pv JOIN order_planning ppv ON ppv.item_id = pv.id
+                              WHERE pv.order_id = o.id AND NOT (${spareEcSql("pv", "o")}) AND ${pumpReadinessOverSql("ppv", "o")})`;
+
 /**
  * A Spare SO Fully ready with every EC fully packed, yet not all gone out:
  * what holds it is then a hold (CV, Accounts, Dispatch) or Dispatch itself.
@@ -4057,6 +4066,8 @@ function orderListClauses(
   if (f.dept && f.overdue) clauses.push(deptOverduePredicate(f.dept));
   if (f.dept === "planning" && f.over5) clauses.push(SPARE_OVER_FIVE_SQL);
   if (f.dept === "planning" && f.await24) clauses.push(SPARE_AWAITED_LATE_SQL);
+  if (f.dept === "planning" && f.pumpAwait3) clauses.push(PUMP_AWAITED_LATE_SQL);
+  if (f.dept === "planning" && f.pumpOver) clauses.push(PUMP_OVER_SQL);
   if (f.dept === "planning" && f.packedUndispatched) clauses.push(SPARE_PACKED_UNDISPATCHED_SQL);
   // A cancelled or diverted SO has no department work left: a department's
   // status (or overdue) never matches it, whatever its status was left at.
@@ -5144,7 +5155,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     dstatus: null,
     overdue: null,
     hold: null,
-    ...(planning ? { pack: null, over5: null, await24: null, pkd: null } : {}),
+    ...(planning ? { pack: null, over5: null, await24: null, pkd: null, pawait: null, pover: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
   const spare = types.some((t) => t.toLowerCase() === "spare");
@@ -5165,7 +5176,6 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
           measure: `(SELECT count(*) FROM order_items s WHERE s.order_id = o.id AND ${ecKind})`,
         }]
       : []),
-    ...(pumpPlanning ? [{ key: "pumps", label: "Pumps", sql: null, params: {}, tone: "neutral" as const, measure: pumpQty }] : []),
     ...statuses.flatMap((st): KpiCardDef[] => [
       {
         key: `s:${st}`,
@@ -5183,6 +5193,30 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
               label: "Date awaited > 24h",
               sql: `${SPARE_AWAITED_LATE_SQL} AND ${orderOpenSql("o")}`,
               params: { ...clear, await24: "1" },
+              tone: "danger" as const,
+            },
+          ]
+        : []),
+      // Planning's Pump view, under Date awaited: SOs still without a readiness date 3 days after the SO Sent to PPC Date.
+      ...(pumpPlanning && st === "Date awaited"
+        ? [
+            {
+              key: "pawait",
+              label: "No date > 3 days",
+              sql: `${PUMP_AWAITED_LATE_SQL} AND ${orderOpenSql("o")}`,
+              params: { ...clear, pawait: "1" },
+              tone: "danger" as const,
+            },
+          ]
+        : []),
+      // …and under In plan: SOs whose readiness date is past 3 weeks (6 Non Standard).
+      ...(pumpPlanning && st === "In plan"
+        ? [
+            {
+              key: "pover",
+              label: "Over 3 / 6 weeks",
+              sql: `${PUMP_OVER_SQL} AND ${orderOpenSql("o")}`,
+              params: { ...clear, pover: "1" },
               tone: "danger" as const,
             },
           ]
@@ -5248,6 +5282,18 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
           ]
       : []),
   ];
+  // Planning's Pump view: Accounts' and Dispatch's holds beside CV's, as the Spare view.
+  if (pumpPlanning) {
+    cards.push(
+      ...(["accounts", "dispatch"] as const).map((by) => ({
+        key: `hold:${by}`,
+        label: HOLD_BY_LABEL[by],
+        sql: `${holdBySql(by)} AND ${orderOpenSql("o")}`,
+        params: { ...clear, hold: by },
+        tone: "danger" as const,
+      }))
+    );
+  }
   if (planning && spare && !pump) {
     cards.push(
       {
@@ -5268,7 +5314,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     );
   }
   // Each status card says how many of its SOs Central Visibility holds — counted in it, the hold a badge.
-  const withHeld = (planning && spare && !pump ? groupSpareCards(cards) : cards).map((c) =>
+  const withHeld = (planning && spare && !pump ? groupSpareCards(cards) : pumpPlanning ? groupPumpCards(cards) : cards).map((c) =>
     c.key.startsWith("s:") ? { ...c, held: CV_HOLD_SQL } : c
   );
   return pumpPlanning ? withHeld.map((c) => (c.measure ? c : { ...c, also: { label: "pumps", measure: pumpQty } })) : withHeld;
@@ -5302,6 +5348,39 @@ function groupSpareCards(cards: KpiCardDef[]): KpiCardDef[] {
     // Of the Fully ready: not packed yet, and packed but not gone out.
     ...take("s:ready_notpacked", "Ready", "Fully ready, not packed"),
     ...take("pkd", "Ready"),
+    ...take("hold:cv", "Hold"),
+    ...take("hold:accounts", "Hold"),
+    ...take("hold:dispatch", "Hold"),
+  ];
+  return [...ordered, ...[...left.values()].map((c) => (c.group ? c : { ...c, group: "Hold" }))];
+}
+
+/**
+ * Planning's Pump view, as the Spare view: Date awaited with its SOs still
+ * without a date after 3 days; In plan with those past 3 weeks (6 Non
+ * Standard) and those overdue; then Partial and Fully ready, with the Fully
+ * ready not assembled and those assembled but not packed; then the holds.
+ */
+function groupPumpCards(cards: KpiCardDef[]): KpiCardDef[] {
+  const left = new Map(cards.map((c) => [c.key, c]));
+  const take = (key: string, group: string, label?: string): KpiCardDef[] => {
+    const c = left.get(key);
+    if (!c) return [];
+    left.delete(key);
+    return [{ ...c, group, ...(label ? { label } : {}) }];
+  };
+  const ordered = [
+    ...take("all", "SOs"),
+    ...take("ecs", "SOs"),
+    ...take("s:Date awaited", "Date awaited"),
+    ...take("pawait", "Date awaited"),
+    ...take("s:In plan", "In plan"),
+    ...take("pover", "In plan"),
+    ...take("overdue", "In plan", "In plan overdue"),
+    ...take("s:Partial ready", "Ready"),
+    ...take("s:Fully ready", "Ready"),
+    ...take("s:ready_unassembled", "Ready", "Fully ready, not assembled"),
+    ...take("s:ready_unpacked", "Ready", "Assembled, not packed"),
     ...take("hold:cv", "Hold"),
     ...take("hold:accounts", "Hold"),
     ...take("hold:dispatch", "Hold"),

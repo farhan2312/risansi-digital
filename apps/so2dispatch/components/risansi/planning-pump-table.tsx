@@ -19,6 +19,40 @@ import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { SortHeader } from "./sort-header";
 import type { PumpSummary } from "@/lib/pump-summary";
+import { ReadinessReasonPicker } from "./readiness-reason-picker";
+import { readinessDelayLabel, readinessRuleApplies } from "@/lib/spare-planning-rules";
+import { isNonStandard, pumpDateAwaitedDaysLate, pumpReadinessDaysOver } from "@/lib/pump-planning-rules";
+
+/** A Pump SO still Date awaited past 3 days of its SO Sent to PPC Date: the row in rose (as a Spare's past 24 hours). */
+const DATE_AWAITED_LATE_ROW =
+  "bg-rose-50 hover:bg-rose-100/70 dark:bg-rose-500/10 dark:hover:bg-rose-500/15 [--row-tint:var(--color-rose-50)] dark:[--row-tint:color-mix(in_oklab,var(--color-rose-500)_10%,transparent)]";
+
+type Grp = { head: Row; ecs: Row[] };
+/** Still Date awaited 3 days after the SO Sent to PPC Date: how many days late (0: not). */
+const awaitedLate = (g: Grp) => pumpDateAwaitedDaysLate(g.head.so_handover_date, g.head.actual_spare_status);
+/**
+ * The SO's pump ECs whose readiness date is past their limit (3 weeks, 6 Non
+ * Standard): how far the furthest is, which limit, and the reason given.
+ */
+function overLimit(g: Grp) {
+  const open = readinessRuleApplies(g.head.actual_spare_status);
+  const over = g.ecs
+    .map((ec) => ({ ec, days: pumpReadinessDaysOver(g.head.so_handover_date, ec.planning_readiness_date, ec.part_drawing) }))
+    .filter((x) => x.days > 0 && (open || str(x.ec.readiness_delay_reason).trim()));
+  if (over.length === 0) return null;
+  const given = over.find((x) => str(x.ec.readiness_delay_reason).trim())?.ec;
+  const nonStd = over.some((x) => isNonStandard(x.ec.part_drawing));
+  const std = over.some((x) => !isNonStandard(x.ec.part_drawing));
+  return {
+    days: Math.max(...over.map((x) => x.days)),
+    weeks: std && nonStd ? "3 / 6" : nonStd ? "6" : "3",
+    reason: [...new Set(over.map((x) => readinessDelayLabel(x.ec.readiness_delay_reason, x.ec.readiness_delay_other)).filter(Boolean))].join(", "),
+    missing: open && over.some((x) => !str(x.ec.readiness_delay_reason).trim()),
+    editable: open,
+    raw: str(given?.readiness_delay_reason),
+    other: str(given?.readiness_delay_other),
+  };
+}
 
 type Row = Record<string, unknown>;
 /** 05 Nov 26. */
@@ -226,18 +260,49 @@ export function PlanningPumpTable({
       head: <SortHeader label="Assembly Readiness Date" sortKey="readiness" />,
       tdClass: "whitespace-nowrap",
       // How the readiness date moved, as on a Spare SO.
-      cell: (g) =>
-        seesReadinessHistory ? (
-          <ReadyLotHistoryButton
-            orderId={g.key}
-            label={str(g.head.planning_readiness_date) ? shortDate(str(g.head.planning_readiness_date)) : "History"}
-            soLabel={g.soLabel}
-          />
-        ) : str(g.head.planning_readiness_date) ? (
-          shortDate(str(g.head.planning_readiness_date))
-        ) : (
-          "—"
-        ),
+      cell: (g) => {
+        const late = awaitedLate(g);
+        const over = overLimit(g);
+        return (
+          <>
+            {seesReadinessHistory ? (
+              <ReadyLotHistoryButton
+                orderId={g.key}
+                label={str(g.head.planning_readiness_date) ? shortDate(str(g.head.planning_readiness_date)) : "History"}
+                soLabel={g.soLabel}
+              />
+            ) : str(g.head.planning_readiness_date) ? (
+              shortDate(str(g.head.planning_readiness_date))
+            ) : (
+              "—"
+            )}
+            {/* No readiness date within 3 days of the SO Sent to PPC Date. */}
+            {late > 0 && (
+              <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
+                No date in 3 days · {late} day{late === 1 ? "" : "s"} late
+              </div>
+            )}
+            {/* Past 3 weeks (6 Non Standard) of the SO Sent to PPC Date: flagged, with Planning's reason. */}
+            {over && (
+              <div className="mt-1 flex max-w-[16rem] flex-col items-start gap-0.5 whitespace-normal">
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 ring-1 ring-inset ring-amber-300">
+                  Over {over.weeks} weeks · +{over.days}
+                </span>
+                <ReadinessReasonPicker
+                  orderId={g.key}
+                  soLabel={g.soLabel}
+                  label={over.reason}
+                  reason={over.raw}
+                  other={over.other}
+                  missing={over.missing}
+                  canEdit={canEdit && over.editable}
+                  kind="pump"
+                />
+              </div>
+            )}
+          </>
+        );
+      },
       list: true,
     },
     ...soFields.map(
@@ -547,7 +612,7 @@ export function PlanningPumpTable({
             key={g.key}
             data-focus-row={g.key}
             onClick={() => setFocusKey(g.key)}
-            className={`cursor-pointer text-foreground transition-colors ${dispatchRowTone(g.head) ?? "hover:bg-background/40"} ${
+            className={`cursor-pointer text-foreground transition-colors ${(awaitedLate(g) > 0 ? DATE_AWAITED_LATE_ROW : null) ?? dispatchRowTone(g.head) ?? "hover:bg-background/40"} ${
               focusGroup?.key === g.key ? "outline-2 -outline-offset-2 outline-primary/50" : ""
             } ${focusClass?.(g.key) ?? ""}`}
           >
@@ -595,7 +660,7 @@ export function PlanningPumpTable({
               const last = k === g.rows.length - 1;
               const ecCell = `px-3 py-2 ${last ? "border-b border-card-border" : "border-b border-card-border/50"}`;
               return (
-                <tr key={x.id} className={`text-foreground transition-colors ${dispatchRowTone(g.head) ?? "hover:bg-background/40"}`}>
+                <tr key={x.id} className={`text-foreground transition-colors ${(awaitedLate(g) > 0 ? DATE_AWAITED_LATE_ROW : null) ?? dispatchRowTone(g.head) ?? "hover:bg-background/40"}`}>
                   {k === 0 && soCellsOf(g)}
                   {ecCols.map((c) => (
                     <td

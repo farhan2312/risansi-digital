@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/session";
 import { gadStandardMissing, readinessMissingForItem } from "@/lib/drawing-readiness";
 import { isPurchaseDoc } from "@/lib/purchase-docs";
 import { readinessDaysOver, readinessRuleApplies } from "@/lib/spare-planning-rules";
+import { pumpReadinessOverSql } from "@/lib/pump-planning-rules";
 import {
   addChildRow,
   createItemWithBoiItems,
@@ -1103,6 +1104,18 @@ export async function updateOrderSectionAction(
       await updateOrderSection(id, tbl, allowedValues);
       if (clearDelayReason) {
         await query(`UPDATE order_planning SET readiness_delay_reason = NULL, readiness_delay_other = NULL WHERE item_id = $1`, [id]);
+      }
+      // A Pump SO's readiness date back within its limit (3 weeks, 6 Non Standard): its ECs' reason no longer stands.
+      if (tbl === "order_planning" && String(before?.item?.item_type ?? "").trim() !== "Spare" && before?.item?.order_id) {
+        await query(
+          `UPDATE order_planning pl SET readiness_delay_reason = NULL, readiness_delay_other = NULL
+             FROM order_items it JOIN orders o ON o.id = it.order_id
+            WHERE pl.item_id = it.id AND it.order_id = $1 AND it.item_type <> 'Spare'
+              AND pl.readiness_delay_reason IS NOT NULL
+              AND COALESCE(pl.actual_spare_status, '') <> 'Fully ready'
+              AND NOT ${pumpReadinessOverSql("pl", "o")}`,
+          [before.item.order_id]
+        );
       }
       // A pump EC's status follows its Ready Qty.
       if (tbl === "order_planning") await syncPumpEcStatus(id);
