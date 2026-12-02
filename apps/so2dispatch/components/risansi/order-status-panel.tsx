@@ -301,7 +301,7 @@ function StatusDialog({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Change order status"
+      aria-label="Change dispatch status"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-6"
       onClick={() => !saving && onClose()}
     >
@@ -310,7 +310,7 @@ function StatusDialog({
         className="w-full max-w-lg rounded-t-2xl bg-surface p-5 shadow-xl sm:rounded-2xl"
       >
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-semibold text-foreground">Order status</h2>
+          <h2 className="font-display text-lg font-semibold text-foreground">Dispatch status</h2>
           <button
             type="button"
             onClick={onClose}
