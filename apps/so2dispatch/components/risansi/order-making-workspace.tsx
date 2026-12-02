@@ -11,7 +11,7 @@ import { VersionsModal } from "./versions-modal";
 import { OrderThreadModal } from "./order-thread-modal";
 import { OmHoldBadge } from "./om-hold";
 import { HoldBadge } from "./hold-badge";
-import { OnlyBillingBadge } from "./order-popups";
+import { OnlyBillingBadge, StockBadge } from "./order-popups";
 import { canMakeVersions, canManageEcs } from "@/lib/roles";
 import { AddOnForm } from "./add-on-form";
 import { OmEcsModal } from "./om-ecs-modal";
@@ -58,6 +58,8 @@ import {
   numberFormatNote,
   withoutBarePrefix,
   ONLY_BILLING,
+  STOCK,
+  isStock,
   isOnlyBilling,
   PUMP_LIKE,
   type OrderField,
@@ -339,6 +341,7 @@ export function OrderMakingWorkspace({
                 )}
                 <HoldBadge order={row} />
                 {isOnlyBilling(row) && <OnlyBillingBadge order={row} />}
+                {isStock(row) && <StockBadge />}
               </>
             )}
           </>
@@ -1050,6 +1053,7 @@ export function OrderMakingWorkspace({
             orderId={editEc.row.id}
             soLabel={str(editEc.row.so_no) || `#${editEc.row.sl_no}`}
             orderType={str(editEc.row.order_type) || null}
+            stock={isStock(editEc.row)}
             item={editEc.item}
             onClose={() => setEditEc(null)}
           />
@@ -1059,6 +1063,7 @@ export function OrderMakingWorkspace({
             orderId={addFor.id}
             soLabel={str(addFor.so_no) || `#${addFor.sl_no}`}
             orderType={str(addFor.order_type) || null}
+            stock={isStock(addFor)}
             boiFlag={addFor.boi}
             onClose={() => setAddFor(null)}
           />
@@ -1208,7 +1213,7 @@ function OrderMakingEdit({
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (mode === "po" && !values.client_code?.trim()) {
+    if (mode === "po" && values.bill_mode !== STOCK && !values.client_code?.trim()) {
       setError("Client Code is required.");
       return;
     }
@@ -1275,7 +1280,9 @@ function OrderMakingEdit({
         className={`${inputClass} cursor-pointer`}
       >
         <option value="">—</option>
-        {selectOptionsFor(f, read(f.column)).map((o) => (
+        {selectOptionsFor(f, read(f.column))
+          .filter((o) => f.column !== "bill_mode" || !row || (isStock(row) ? o.value === STOCK : o.value !== STOCK))
+          .map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
@@ -1324,7 +1331,9 @@ function OrderMakingEdit({
                   : "fill the Sales Order details; the client and PO are Order Making PO's"
                 : read("bill_mode") === ONLY_BILLING
                   ? "Only Billing: no ECs, terms, target dates or clearance — it goes to no department"
-                  : "Central Visibility is told once the SO details are in, and fills the terms, target dates and ECs"}
+                  : read("bill_mode") === STOCK
+                    ? "Stock: SO No., Date and its ECs alone — no client. Central gives its SO Sent to PPC Date; Drawing, Planning and Assembly work on it, it is not packed or dispatched"
+                    : "Central Visibility is told once the SO details are in, and fills the terms, target dates and ECs"}
             </p>
           </div>
           <button
@@ -1338,7 +1347,7 @@ function OrderMakingEdit({
           </button>
         </div>
 
-        {mode === "po" && <ClientLookup onSelect={applyClient} label="Fill client details from directory" />}
+        {mode === "po" && read("bill_mode") !== STOCK && <ClientLookup onSelect={applyClient} label="Fill client details from directory" />}
 
         {error && (
           <div role="alert" className="mb-3 rounded-[10px] border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">
@@ -1354,6 +1363,7 @@ function OrderMakingEdit({
           const fields = ORDER_MAKING_EDITABLE.filter((f) => section.fields(f) && dependsOnSatisfied(f, read))
             // A USD order's gross in USD, just before its Gross Order Value in INR.
             .flatMap((f) => (usd && f.column === "taxable_value" ? [...USD_GROSS_FIELDS.filter((g) => g.column === "gross_value_usd"), f] : [f]));
+          if (fields.length === 0) return null;
           const isSo = section.title === "Sales Order";
           const isHandover = section.title === "Handover";
           // The Handover (SO Sent to Operation) is Order Making PO's: an SO member does not see it.

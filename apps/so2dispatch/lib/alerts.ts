@@ -11,6 +11,8 @@ import { onlyBillingSql, orderOpenSql, orderStatusSql, releasedSql } from "@/lib
 const OPEN_ONLY = `EXISTS (SELECT 1 FROM orders oo WHERE oo.id = a.id AND ${orderOpenSql("oo")} AND NOT ${onlyBillingSql("oo")}
   AND ${releasedSql("oo")}
   AND COALESCE(oo.so_no, '') !~* 'test'
+  -- A Stock SO is not dispatched: no To Be Dispatch Date to be late on.
+  AND COALESCE(oo.bill_mode, '') <> 'Stock'
   AND lower(${orderStatusSql("oo")}) <> 'fully dispatch'
   AND (a.type = 'hold' OR COALESCE(oo.clearance_status, '') <> 'Hold'))`;
 

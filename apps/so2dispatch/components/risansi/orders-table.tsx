@@ -13,7 +13,7 @@ import { OrderDetailsModal } from "./order-details-modal";
 import { SlipsPictures } from "./slip-pictures";
 import { FollowupCell } from "./order-followups";
 import { clearOrderPrefetch, loadOrderCore } from "./order-prefetch";
-import { billModeLabel, PUMP_LIKE } from "@/lib/order-schema";
+import { billModeLabel, isStock, PUMP_LIKE } from "@/lib/order-schema";
 import { VersionsModal } from "./versions-modal";
 import { VersionTag } from "./version-tag";
 import { OrderInHand, OrderValueDetails } from "./order-value-details";
@@ -124,6 +124,7 @@ function EcsPopup({ order, canManage, onClose }: { order: OrderListRow; canManag
           orderId={order.id}
           soLabel={order.so_no ?? `#${order.sl_no}`}
           orderType={(data.order.order_type as string | null) ?? null}
+          stock={isStock(data.order)}
           boiFlag={(data.order.boi as string | null) ?? null}
           item={form.item}
           onClose={() => {
@@ -1581,6 +1582,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
           // Without this the modal always fell back to the Pump form, even
           // when the button said "Spare Add-On".
           orderType={addFor.order_type}
+          stock={isStock(addFor)}
           boiFlag={addFor.boi}
           onClose={() => setAddFor(null)}
         />

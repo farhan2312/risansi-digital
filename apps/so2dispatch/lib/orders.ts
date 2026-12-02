@@ -5981,7 +5981,7 @@ export async function listBoiVendors(): Promise<string[]> {
 /** Billing and Dispatch queue: one page of SOs, filtered in SQL. */
 /** Dispatch's queue: open, released SOs (not Only Billing) with a numbered packing slip — nothing to send before. */
 export function dispatchQueueSql(): string {
-  return `${orderOpenSql("o")} AND ${releasedSql("o")} AND NOT ${onlyBillingSql("o")} AND EXISTS (SELECT 1 FROM order_packing_slips ps
+  return `${orderOpenSql("o")} AND ${releasedSql("o")} AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> 'Stock' AND EXISTS (SELECT 1 FROM order_packing_slips ps
                                          WHERE ps.order_id = o.id AND ps.kind = 'actual'
                                            AND NULLIF(btrim(ps.packing_slip_no), '') IS NOT NULL)`;
 }
