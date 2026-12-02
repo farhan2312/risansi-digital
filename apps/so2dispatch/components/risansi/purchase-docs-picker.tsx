@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, X } from "lucide-react";
-import { setEcPurchaseDocsAction } from "@/app/risansi/orders/purchase-docs-actions";
-import { PURCHASE_DOC_TYPES, purchaseDocsOf } from "@/lib/purchase-docs";
+import { purchaseDocChoicesAction, setEcPurchaseDocsAction } from "@/app/risansi/orders/purchase-docs-actions";
+import { purchaseDocsOf } from "@/lib/purchase-docs";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v == null ? "" : String(v));
@@ -44,6 +44,22 @@ export function PurchaseDocsPicker({ ec, label, onClose }: { ec: Row; label: str
   const [docs, setDocs] = useState<string[]>(purchaseDocsOf({ purchase_docs_required: "Yes", purchase_docs: ec.purchase_docs }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The choices: two for each of the EC's BOI items (read when the picker opens).
+  const [options, setOptions] = useState<string[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    purchaseDocChoicesAction(str(ec.id)).then((r) => {
+      if (!live) return;
+      if (r.ok) setOptions(r.options);
+      else {
+        setOptions([]);
+        setError(r.error);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [ec.id]);
   async function save() {
     setSaving(true);
     setError(null);
@@ -89,9 +105,15 @@ export function PurchaseDocsPicker({ ec, label, onClose }: { ec: Row; label: str
         </div>
         {required === "Yes" && (
           <>
-            <p className="mb-1 text-xs font-medium text-muted-foreground">Documents (each kept in its own versions by Drawing)</p>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Documents for this EC&apos;s BOI items (each kept in its own versions by Drawing)</p>
+            {options === null && (
+              <p className="flex items-center gap-1.5 text-xs text-muted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Reading its BOI items…
+              </p>
+            )}
+            {options?.length === 0 && <p className="text-xs text-amber-700">This EC has no BOI items yet: add them on its EC form first.</p>}
             <div className="flex flex-wrap gap-2">
-              {PURCHASE_DOC_TYPES.map((d) => (
+              {(options ?? []).map((d) => (
                 <button
                   key={d}
                   type="button"

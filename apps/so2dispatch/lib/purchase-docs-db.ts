@@ -2,7 +2,7 @@ import "server-only";
 import { query } from "@/lib/db";
 import { drawingDocStatus, drawingVersions } from "@/lib/dept-view";
 import { splitLinks } from "@/lib/doc-links";
-import { PURCHASE_DOC_TYPES, purchaseDocsOf, type PurchaseDocState } from "@/lib/purchase-docs";
+import { docsForItems, purchaseDocsOf, type PurchaseDocState } from "@/lib/purchase-docs";
 
 /**
  * Each EC's purchase documents as Drawing has them, one by one — status and
@@ -15,11 +15,11 @@ export async function listPurchaseDocStates(itemIds: string[]): Promise<Record<s
     `SELECT it.id AS item_id, it.ec_link, it.purchase_docs_required, it.purchase_docs,
             COALESCE((SELECT jsonb_agg(to_jsonb(rv) ORDER BY rv.seq)
                         FROM order_drawing_revisions rv
-                       WHERE rv.item_id = it.id AND rv.doc_type = ANY($2)), '[]'::jsonb) AS revs
+                       WHERE rv.item_id = it.id AND rv.doc_type NOT IN ('GAD', 'Performance Curve')), '[]'::jsonb) AS revs
        FROM order_items it
       WHERE it.id = ANY($1)
         AND lower(COALESCE(it.purchase_docs_required, '')) = 'yes'`,
-    [itemIds, [...PURCHASE_DOC_TYPES]]
+    [itemIds]
   );
   const out: Record<string, PurchaseDocState[]> = {};
   for (const r of res.rows) {
@@ -39,4 +39,20 @@ export async function listPurchaseDocStates(itemIds: string[]): Promise<Record<s
     });
   }
   return out;
+}
+
+/** An EC's BOI items by name ("Others" by what was typed), in the order they were listed. */
+export async function boiItemNames(itemId: string): Promise<string[]> {
+  const r = await query<{ name: string }>(
+    `SELECT CASE WHEN b.boi_item = 'Others' THEN COALESCE(NULLIF(btrim(b.boi_item_other), ''), 'Others') ELSE btrim(b.boi_item) END AS name
+       FROM order_boi_items b WHERE b.item_id = $1 AND NULLIF(btrim(b.boi_item), '') IS NOT NULL
+      ORDER BY b.created_at, b.id`,
+    [itemId]
+  );
+  return r.rows.map((x) => x.name);
+}
+
+/** The purchase documents an EC may ask for: two for each of its BOI items. */
+export async function purchaseDocOptions(itemId: string): Promise<string[]> {
+  return docsForItems(await boiItemNames(itemId));
 }

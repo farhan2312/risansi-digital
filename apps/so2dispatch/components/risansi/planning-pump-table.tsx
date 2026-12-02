@@ -19,6 +19,7 @@ import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { SortHeader } from "./sort-header";
 import type { PumpSummary } from "@/lib/pump-summary";
+import { FlangeStdCell } from "./flange-std-cell";
 import { gadStandardOf } from "@/lib/part-drawings";
 import { ReadinessReasonPicker } from "./readiness-reason-picker";
 import { readinessDelayLabel, readinessRuleApplies } from "@/lib/spare-planning-rules";
@@ -526,6 +527,8 @@ export function PlanningPumpTable({
             <PumpStatus status={pumpEcStage(pumpEcStatus(r.ready_qty, ec.quantity), Number(ec.quantity ?? 0) || 0, ecDone(g.lots, str(r.id)))} />
           ) : f.column === "ready_qty" ? (
             `${str(r.ready_qty) || "0"} / ${str(ec.quantity) || "—"}`
+          ) : f.column === "flange_std" ? (
+            <FlangeStdCell itemId={str(r.id)} value={str(r.flange_std)} canEdit={canEdit} />
           ) : (
             formatPlanning(f, str(r[f.column]) ? r[f.column] : (f.defaultValue ?? null))
           ),

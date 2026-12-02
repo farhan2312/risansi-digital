@@ -3825,3 +3825,6 @@ ALTER TABLE users ADD  CONSTRAINT users_role_check
                     'drawing', 'planning', 'purchase', 'qc',
                     'assembly', 'dispatch', 'order_making', 'order_making_so', 'rep',
                     'rep_manager', 'crm', 'view_360', 'operation_view'));
+
+-- A pump EC's flange standard, Planning's to give (Planning's Pump view, on the EC's row).
+ALTER TABLE order_planning ADD COLUMN IF NOT EXISTS flange_std TEXT;
