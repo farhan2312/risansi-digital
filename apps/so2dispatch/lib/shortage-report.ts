@@ -1,0 +1,133 @@
+import "server-only";
+// Planning's Shortage report (Pump): the parts each pump EC is short of, as
+// the "Parts outlook for assembly plan" sheet reads — the SO and EC, pump
+// model, quantity and flange standard once per EC, then a row per part with
+// its MOC, quantity short and Planning's remarks. ECs short of nothing are
+// left out. The Excel (and the pop-up's view) and the PDF read the same lines.
+
+import { C, type Cell, type Report } from "@/lib/dept-report-pdf";
+import type { ReportSheet, SheetCell, Tone } from "@/lib/planning-report-sheet";
+
+type Row = Record<string, unknown>;
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+const day = (v: unknown): string => {
+  const s = str(v).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s)
+    ? new Date(`${s}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "UTC" })
+    : "";
+};
+
+/** One pump EC short of parts: who it is, and its short parts. */
+export type ShortageEc = {
+  so: string;
+  soDate: string;
+  ec: string;
+  ecDate: string;
+  model: string;
+  qty: number | null;
+  flange: string;
+  parts: { name: string; moc: string; qty: number | null; remarks: string }[];
+};
+
+/** The planning queue's pump EC rows as the report's ECs, in the queue's order. */
+export function shortageEcs(rows: Row[]): ShortageEc[] {
+  return rows.flatMap((r) => {
+    const parts = (Array.isArray(r.part_shortages) ? (r.part_shortages as Row[]) : []).map((p) => ({
+      name: str(p.part_name),
+      moc: str(p.moc),
+      qty: str(p.qty) ? Number(p.qty) : null,
+      remarks: str(p.remarks),
+    }));
+    if (parts.length === 0) return [];
+    const ec = (r.ec ?? {}) as Row;
+    return [
+      {
+        so: str(r.so_no) || `#${str(r.sl_no)}`,
+        soDate: day(r.so_date),
+        ec: str(r.ec_no) || str(ec.ec_no),
+        ecDate: day(ec.ec_date),
+        // The pump as the shop knows it: its internal model, else its model.
+        model: str(ec.internal_model) || str(ec.model_no),
+        qty: str(ec.quantity) ? Number(ec.quantity) : null,
+        flange: str(r.flange_std),
+        parts,
+      },
+    ];
+  });
+}
+
+function tiles(ecs: ShortageEc[]) {
+  return [
+    { label: "SOs", value: new Set(ecs.map((e) => e.so)).size },
+    { label: "ECs short", value: ecs.length },
+    { label: "Pumps", value: ecs.reduce((a, e) => a + (e.qty ?? 0), 0) },
+    { label: "Parts short", value: ecs.reduce((a, e) => a + e.parts.length, 0) },
+  ];
+}
+
+const TITLE = "Pump shortage report";
+
+/** The Excel: the EC's cells on its first part's row, blank on the rest (as the sheet they keep). */
+export function shortageSheet(ecs: ShortageEc[], filterLine: string): ReportSheet {
+  const Col = (label: string, width: number, group: string, numeric = false) => ({ label, width, group, numeric });
+  const columns = [
+    Col("SO No. / Date", 18, "SO / EC"),
+    Col("EC No. / Date", 22, "SO / EC"),
+    Col("Pump Model", 26, "Pump"),
+    Col("Pump Qty", 9, "Pump", true),
+    Col("Flange STD", 12, "Pump"),
+    Col("Part Name", 24, "Shortage"),
+    Col("MOC", 12, "Shortage"),
+    Col("Shortage Qty", 10, "Shortage", true),
+    Col("Remarks", 34, "Shortage"),
+  ];
+  const rows: ReportSheet["rows"] = ecs.flatMap((e) =>
+    e.parts.map((p, i) => {
+      const first = i === 0;
+      const cells: [SheetCell, Tone | null, boolean?][] = [
+        [first ? [e.so, e.soDate].filter(Boolean).join("\n") : null, null, true],
+        [first ? [e.ec, e.ecDate].filter(Boolean).join("\n") || null : null, null, true],
+        [first ? e.model || null : null, null],
+        [first ? e.qty : null, null],
+        [first ? e.flange || null : null, null],
+        [p.name || null, null, true],
+        [p.moc || null, null],
+        [p.qty, "red", true],
+        [p.remarks || null, null],
+      ];
+      return { cells: cells.map((c) => c[0]), tones: cells.map((c) => c[1]), bold: cells.map((c) => !!c[2]), repeat: !first };
+    })
+  );
+  return { title: TITLE, filterLine, summary: { tiles: tiles(ecs), counts: [] }, columns, soColumns: 5, rows };
+}
+
+/** The PDF: the same lines on A4. */
+export function shortageReport(ecs: ShortageEc[], filterLine: string): Report {
+  const two = (a: string, b: string): Cell => (a || b ? { text: a, lines: [{ text: a || "—" }, ...(b ? [{ text: b, small: true }] : [])] } : { text: "" });
+  // Sums to the page's 770 points.
+  const W = [78, 96, 110, 40, 60, 110, 60, 46, 170];
+  const labels = ["SO No. / Date", "EC No. / Date", "Pump Model", "Pump Qty", "Flange STD", "Part Name", "MOC", "Short Qty", "Remarks"];
+  return {
+    title: TITLE,
+    filterLine,
+    tiles: tiles(ecs),
+    columns: labels.map((label, i) => ({ label, width: W[i] })),
+    empty: "No pump EC is short of parts.",
+    rows: ecs.flatMap((e) =>
+      e.parts.map((p, i): Cell[] => {
+        const first = i === 0;
+        return [
+          first ? { ...two(e.so, e.soDate), bold: true } : { text: "" },
+          first ? { ...two(e.ec, e.ecDate), bold: true } : { text: "" },
+          { text: first ? e.model : "" },
+          { text: first && e.qty != null ? String(e.qty) : "" },
+          { text: first ? e.flange : "" },
+          { text: p.name, bold: true },
+          { text: p.moc },
+          { text: p.qty != null ? String(p.qty) : "", color: C.red, bold: true },
+          { text: p.remarks },
+        ];
+      })
+    ),
+  };
+}

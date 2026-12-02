@@ -215,6 +215,17 @@ export function PartPickerModal({
       )
   );
   const setMoc = (k: string, v: string) => setMocs((m) => new Map(m).set(k, v));
+  // Shortage: each part's remarks, by the part's key.
+  const [rems, setRems] = useState<Map<string, string>>(
+    () =>
+      new Map(
+        parts.map((p) => [
+          keyOf({ section: str(p.section) || OTHER_PART_SECTION, part_no: str(p.part_no), part_name: str(p.part_name) }),
+          str(p.remarks),
+        ])
+      )
+  );
+  const setRem = (k: string, v: string) => setRems((m) => new Map(m).set(k, v));
   const [find, setFind] = useState("");
   const [other, setOther] = useState({ part_no: "", part_name: "" });
   const [saving, setSaving] = useState(false);
@@ -299,7 +310,7 @@ export function PartPickerModal({
     setSaving(true);
     setError(null);
     const res = shortage
-      ? await saveShortageAction(itemId, [...picked.values()].map((p) => ({ ...p, qty: qtys.get(keyOf(p)) ?? "", moc: mocs.get(keyOf(p)) ?? "" })))
+      ? await saveShortageAction(itemId, [...picked.values()].map((p) => ({ ...p, qty: qtys.get(keyOf(p)) ?? "", moc: mocs.get(keyOf(p)) ?? "", remarks: rems.get(keyOf(p)) ?? "" })))
       : await savePartSelectionAction(itemId, yes ? "Yes" : "No", yes ? [...picked.values()] : []);
     setSaving(false);
     if (!res.ok) {
@@ -427,6 +438,18 @@ export function PartPickerModal({
                                   className="h-7 w-28 shrink-0 rounded-md border border-input-border bg-surface px-2 text-sm focus:border-primary focus:outline-none"
                                 />
                               )}
+                              {shortage && on && (
+                                <input
+                                  type="text"
+                                  maxLength={500}
+                                  disabled={ro}
+                                  value={rems.get(keyOf(p)) ?? ""}
+                                  onChange={(e) => setRem(keyOf(p), e.target.value)}
+                                  placeholder="Remarks"
+                                  aria-label={`Remarks on ${p.part_name}`}
+                                  className="h-7 w-40 shrink-0 rounded-md border border-input-border bg-surface px-2 text-sm focus:border-primary focus:outline-none"
+                                />
+                              )}
                               {/* An added part: correct it, or take it off the list. */}
                               {extra && !ro && (
                                 <span className="flex shrink-0 items-center gap-1">
@@ -497,6 +520,18 @@ export function PartPickerModal({
                         placeholder="MOC"
                         aria-label={`MOC of ${p.part_name}`}
                         className="h-6 w-24 rounded-md border border-input-border bg-surface px-1.5 text-xs focus:border-primary focus:outline-none"
+                      />
+                    )}
+                    {shortage && (
+                      <input
+                        type="text"
+                        maxLength={500}
+                        disabled={ro}
+                        value={rems.get(keyOf(p)) ?? ""}
+                        onChange={(e) => setRem(keyOf(p), e.target.value)}
+                        placeholder="Remarks"
+                        aria-label={`Remarks on ${p.part_name}`}
+                        className="h-6 w-32 rounded-md border border-input-border bg-surface px-1.5 text-xs focus:border-primary focus:outline-none"
                       />
                     )}
                     {!ro && (

@@ -13,6 +13,8 @@ import { listPumpSummaries } from "@/lib/pump-summary";
 import { alignmentLine, alignmentRestrict, pickAlignment } from "@/lib/assembly";
 import { boiItemLine, boiItemRestrict, parsePurchaseFilter } from "@/lib/purchase-filter";
 import { ecDrawingLine, ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
+import { buildReportPdf } from "@/lib/dept-report-pdf";
+import { shortageEcs, shortageReport, shortageSheet } from "@/lib/shortage-report";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -64,6 +66,32 @@ export async function GET(request: Request) {
   const filterLine = [describeOrderListFilter(filter), kind === "pump" && alignmentLine(pickAlignment(get)), kind === "pump" && boiItemLine(parsePurchaseFilter(get)), kind === "pump" && ecDrawingLine(parseDrawingFilter(get)), search && `Search: ${search}`]
     .filter(Boolean)
     .join("  ·  ");
+  // The Shortage report (Pump): the parts each EC of these SOs is short of.
+  if (kind === "pump" && get("report") === "shortage") {
+    const ecs = shortageEcs(queue.rows as unknown as Record<string, unknown>[]);
+    const day = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const fmt = get("format");
+    if (fmt === "xlsx" || fmt === "json") {
+      const sheet = shortageSheet(ecs, filterLine);
+      if (fmt === "json") return NextResponse.json(sheet, { headers: { "Cache-Control": "no-store" } });
+      const xlsx = await buildPlanningReportXlsx(sheet);
+      return new NextResponse(xlsx as unknown as ArrayBuffer, {
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="pump-shortage-report-${day}.xlsx"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+    const pdf = await buildReportPdf(shortageReport(ecs, filterLine));
+    return new NextResponse(pdf as unknown as ArrayBuffer, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `${get("download") === "1" ? "attachment" : "inline"}; filename="pump-shortage-report-${day}.pdf"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
   // How each SO's readiness date moved, for the Date moved column.
   const histories = await listReadyLotHistories([...new Set(queue.rows.map((r) => String(r.order_id)))]);
   const stamp = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
