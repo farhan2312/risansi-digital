@@ -8,13 +8,14 @@ import { DP_DATE_FIELDS, DP_KEYS, DP_OPTIONS, dispatchPlanFiltered, parseDispatc
 /** The Dispatch Plan's filter bar: what it shows, and a date range on a date picked. */
 export function DispatchPlanFilters({
   reps,
-  zones,
+  billModes,
   statuses,
   total,
   spare = false,
 }: {
   reps: string[];
-  zones: string[];
+  /** The Bill Modes the plan holds, as they read. */
+  billModes: string[];
   statuses: string[];
   total: number;
   /** The Spare plan: no base plate, wooden box or assembly to filter on. */
@@ -34,7 +35,7 @@ export function DispatchPlanFilters({
   );
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
-      {multi("rdy", "Readiness", DP_OPTIONS.rdy, "Any readiness")}
+      {multi("rdy", "PPC Readiness", DP_OPTIONS.rdy, "Any PPC readiness")}
       {!spare && multi("boi", "BOI", DP_OPTIONS.boi, "Any BOI")}
       {multi("hold", "Dispatch hold", DP_OPTIONS.hold, "Held or not")}
       {!spare && multi("bp", "Base plate", DP_OPTIONS.bp, "Any base plate")}
@@ -43,7 +44,7 @@ export function DispatchPlanFilters({
       {multi("pkg", "Packing", DP_OPTIONS.pkg, "Any packing")}
       {multi("st", "Status", statuses, "Any status")}
       {multi("rep", "Rep", reps, "All reps")}
-      {multi("zone", "Zone", zones, "All zones")}
+      {multi("bm", "Bill mode", billModes, "Any bill mode")}
       <SingleSelectFilter
         label="Date"
         allLabel={DP_DATE_FIELDS[0].label}

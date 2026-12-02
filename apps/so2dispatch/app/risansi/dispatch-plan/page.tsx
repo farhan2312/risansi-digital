@@ -10,7 +10,52 @@ import { FINAL_LOT_PENDING } from "@/lib/order-schema";
 import { UrlSearchInput } from "@/components/risansi/url-table";
 import { SortHeader } from "@/components/risansi/sort-header";
 import { DispatchPlanFilters, DispatchPlanKindToggle } from "@/components/risansi/dispatch-plan-filters";
-import { applyDispatchPlanFilter, dispatchWord, parseDispatchPlanFilter, sortDispatchPlan } from "@/lib/dispatch-plan-filter";
+import { applyDispatchPlanFilter, billModeWord, dispatchWord, parseDispatchPlanFilter, sortDispatchPlan } from "@/lib/dispatch-plan-filter";
+import { termPaymentStatus } from "@/lib/order-schema";
+
+/** "30% Advance Against PI · 45 days": a payment term line as it reads. */
+function termText(t: Record<string, unknown>): string {
+  const pct = String(t.percent ?? "").trim();
+  return [[pct ? `${Number(pct)}%` : "", String(t.term ?? "").trim() || "—"].filter(Boolean).join(" "), String(t.days ?? "").trim() ? `${String(t.days).trim()} days` : ""]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
+ * The SO's payment terms, each with its payment status — Accounts' word on
+ * the PI raised against it, else on the term line itself. No PI No. or value:
+ * what Dispatch needs is whether the money is in.
+ */
+function PaymentTerms({ r }: { r: DispatchPlanRow }) {
+  if (r.term_lines.length === 0) return <span className="text-muted">—</span>;
+  const piFor = new Map(r.pi_docs.filter((p) => p.payment_term_id).map((p) => [String(p.payment_term_id), p]));
+  return (
+    <div className="flex min-w-[13rem] flex-col gap-1">
+      {r.term_lines.map((t, i) => {
+        const pi = piFor.get(String(t.id ?? ""));
+        const status = String((pi ? pi.pi_payment_status : termPaymentStatus(t)) ?? "").trim();
+        const tone =
+          status === "Payment Rcvd" || status === "After Receipt"
+            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+            : /hold/i.test(status)
+              ? "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+              : status
+                ? "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+                : "";
+        return (
+          <div key={String(t.id ?? i)} className="flex items-start justify-between gap-2 text-xs">
+            <span className="text-foreground">{termText(t)}</span>
+            {status ? (
+              <span className={`shrink-0 whitespace-nowrap rounded-full px-1.5 py-px text-[10.5px] font-semibold ${tone}`}>{status}</span>
+            ) : (
+              <span className="shrink-0 text-muted">—</span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { PageHeading } from "@/components/risansi/page-heading";
 
@@ -150,7 +195,7 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
   // The filters' choices: what the plan holds.
   const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
   const reps = uniq(searched.map((r) => r.reps));
-  const zones = uniq(searched.map((r) => r.zone));
+  const billModes = uniq(searched.map(billModeWord));
   const statuses = uniq(searched.map(dispatchWord));
   const pumpCount = rows.reduce((n, r) => n + r.pumps, 0);
 
@@ -160,7 +205,7 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
       <PageHeading
         icon={<CalendarRange />}
         title="Dispatch Plan"
-        description={<>{spare ? "Spare" : "Pump"} SOs that can go out in the next {DISPATCH_PLAN_DAYS} days: Fully ready, Partially ready or In plan{spare ? "" : ", BOI in hand or expected"}. SOs on CV, Accounts or Dispatch hold are marked. Filled in automatically.</>}
+        description={<>{spare ? "Spare" : "Pump"} SOs that can go out in the next {DISPATCH_PLAN_DAYS} days: Fully ready, Partially ready or In plan{spare ? "" : ", BOI in hand or expected"}. SOs on CV hold are left out; those on Accounts or Dispatch hold are marked. Filled in automatically.</>}
       />
 
       <div className="mb-3">
@@ -171,7 +216,7 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
         <UrlSearchInput placeholder="Search SO, rep, zone, PO, PI, EC, model, BOI item…" />
       </div>
 
-      <DispatchPlanFilters reps={reps} zones={zones} statuses={statuses} total={rows.length} spare={spare} />
+      <DispatchPlanFilters reps={reps} billModes={billModes} statuses={statuses} total={rows.length} spare={spare} />
       {!spare && (
         <p className="-mt-2 mb-3 text-xs text-muted">
           <span className="font-semibold text-foreground">{pumpCount}</span> pump{pumpCount === 1 ? "" : "s"} on these SOs
@@ -216,6 +261,8 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                 <th className="whitespace-nowrap px-4 py-3"><SortHeader label="Dispatch Target" sortKey="dispatch_target" /></th>
                 {/* Central Visibility's own, after the department's. */}
                 <th className="whitespace-nowrap px-4 py-3"><SortHeader label="To Be Dispatch Date" sortKey="final_target" /></th>
+                <th className="whitespace-nowrap px-4 py-3">Bill Mode</th>
+                <th className="whitespace-nowrap px-4 py-3">Payment Terms</th>
                 <th className="px-4 py-3">Status</th>
               </tr>
             </thead>
@@ -359,6 +406,10 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                         canEdit={isCentral(user.role)}
                         late={!!r.final_dispatch_target && r.final_dispatch_target < now}
                       />
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs">{billModeWord(r)}</td>
+                    <td className="px-4 py-3">
+                      <PaymentTerms r={r} />
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       {r.dispatch_hold ? (

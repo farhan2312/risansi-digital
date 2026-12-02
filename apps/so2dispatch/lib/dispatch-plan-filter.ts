@@ -3,6 +3,11 @@
 
 import { BASE_PLATE_STATUSES, SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, WOODEN_BOX_STATUSES } from "@/lib/assembly";
 import type { DispatchPlanRow } from "@/lib/dispatch-plan";
+import { BILL_MODE_OPTIONS } from "@/lib/order-schema";
+
+/** The SO's Bill Mode as it reads ("Billing / Tax Invoice", "Challan / FR"), or Not set. */
+export const billModeWord = (r: Pick<DispatchPlanRow, "bill_mode">) =>
+  BILL_MODE_OPTIONS.find((o) => o.value === (r.bill_mode ?? "").trim())?.label ?? ((r.bill_mode ?? "").trim() || "Not set");
 
 export const NOT_SET = "Not set";
 
@@ -20,7 +25,7 @@ export const DP_OPTIONS = {
 export const DP_DATE_FIELDS = [
   { value: "dispatch_target", label: "Dispatch Target" },
   { value: "final_target", label: "To Be Dispatch Date" },
-  { value: "readiness", label: "Readiness" },
+  { value: "readiness", label: "PPC Readiness" },
   { value: "asm_plan", label: "Assembly Plan Date" },
   { value: "pkg_plan", label: "Packing Plan Date" },
   { value: "so_date", label: "SO Date" },
@@ -28,7 +33,7 @@ export const DP_DATE_FIELDS = [
 ] as const;
 
 /** Every URL key the bar sets: Clear all clears them. */
-export const DP_KEYS = ["rdy", "boi", "hold", "asm", "pkg", "bp", "wb", "rep", "zone", "st", "df", "from", "to"] as const;
+export const DP_KEYS = ["rdy", "boi", "hold", "asm", "pkg", "bp", "wb", "rep", "bm", "st", "df", "from", "to"] as const;
 
 export type DispatchPlanFilter = {
   rdy: string[];
@@ -39,7 +44,8 @@ export type DispatchPlanFilter = {
   bp: string[];
   wb: string[];
   rep: string[];
-  zone: string[];
+  /** Bill Mode, as it reads (billModeWord). */
+  bm: string[];
   st: string[];
   df: string;
   from: string | null;
@@ -66,7 +72,7 @@ export function parseDispatchPlanFilter(get: (key: string) => string | undefined
     bp: list(get("bp"), DP_OPTIONS.bp),
     wb: list(get("wb"), DP_OPTIONS.wb),
     rep: list(get("rep")),
-    zone: list(get("zone")),
+    bm: list(get("bm")),
     st: list(get("st")),
     df: DP_DATE_FIELDS.some((f) => f.value === df) ? (df as string) : DP_DATE_FIELDS[0].value,
     from: DAY.test(from) ? from : null,
@@ -140,7 +146,7 @@ export function applyDispatchPlanFilter(rows: DispatchPlanRow[], f: DispatchPlan
     if (!any(f.bp, plateWord(r))) return false;
     if (!any(f.wb, boxWord(r))) return false;
     if (!any(f.rep, r.reps)) return false;
-    if (!any(f.zone, r.zone)) return false;
+    if (!any(f.bm, billModeWord(r))) return false;
     if (!any(f.st, dispatchWord(r))) return false;
     if (f.from || f.to) {
       const d = dateOf(r, f.df);
@@ -171,6 +177,6 @@ export function sortDispatchPlan(rows: DispatchPlanRow[], sort: string | undefin
 
 export function dispatchPlanFiltered(f: DispatchPlanFilter): boolean {
   return (
-    [f.rdy, f.boi, f.hold, f.asm, f.pkg, f.bp, f.wb, f.rep, f.zone, f.st].some((l) => l.length > 0) || !!f.from || !!f.to
+    [f.rdy, f.boi, f.hold, f.asm, f.pkg, f.bp, f.wb, f.rep, f.bm, f.st].some((l) => l.length > 0) || !!f.from || !!f.to
   );
 }

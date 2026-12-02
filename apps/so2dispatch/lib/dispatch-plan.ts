@@ -16,10 +16,10 @@ import { boiReceivedSql, omClearSql, onlyBillingSql, orderOpenSql, orderStatusSq
 //   BOI       every bought-out item in hand, or expected by the vendor
 //             within two weeks (an SO with no BOI items has nothing to wait for)
 //
-// It leaves out what nobody should dispatch: an SO held by Order Making,
-// cancelled, diverted, Only Billing, or already fully dispatched. An SO on
-// CV hold, Accounts hold or Dispatch hold stays on, marked so with its reason
-// (it is ready, waiting on a clearance, a payment or a slip — what Central chases).
+// It leaves out what nobody should dispatch: an SO held by Order Making or by
+// Central Visibility (CV hold), cancelled, diverted, Only Billing, or already
+// fully dispatched. An SO on Accounts hold or Dispatch hold stays on, marked so
+// with its reason (it is ready, waiting on a payment or a slip — what Central chases).
 
 /** How far ahead the plan looks, in days. */
 export const DISPATCH_PLAN_DAYS = 14;
@@ -147,6 +147,8 @@ export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise
           -- A test SO (its SO No. says TEST) is not to be dispatched.
           AND COALESCE(o.so_no, '') !~* 'test'
           AND ${orderStatusSql("o")} <> 'Fully dispatch'
+          -- Held by Central Visibility: not to be dispatched until cleared.
+          AND COALESCE(o.clearance_status, '') <> 'Hold'
           AND EXISTS (SELECT 1 FROM order_items it WHERE it.order_id = o.id AND ${PUMP_EC})
           -- The Spare plan: Spare SOs (a pump SO's add-on spare goes with its pumps).
           ${spare ? "AND o.order_type = 'Spare'" : ""}
