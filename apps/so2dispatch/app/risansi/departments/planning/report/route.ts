@@ -66,28 +66,28 @@ export async function GET(request: Request) {
   const filterLine = [describeOrderListFilter(filter), kind === "pump" && alignmentLine(pickAlignment(get)), kind === "pump" && boiItemLine(parsePurchaseFilter(get)), kind === "pump" && ecDrawingLine(parseDrawingFilter(get)), search && `Search: ${search}`]
     .filter(Boolean)
     .join("  ·  ");
-  // The Shortage report (Pump): the parts each EC of these SOs is short of.
-  if (kind === "pump" && get("report") === "shortage") {
+  // The Shortage report, Pump or Spare: the parts each EC of these SOs is short of.
+  if (get("report") === "shortage") {
     const ecs = shortageEcs(queue.rows as unknown as Record<string, unknown>[]);
     const day = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     const fmt = get("format");
     if (fmt === "xlsx" || fmt === "json") {
-      const sheet = shortageSheet(ecs, filterLine);
+      const sheet = shortageSheet(ecs, filterLine, kind);
       if (fmt === "json") return NextResponse.json(sheet, { headers: { "Cache-Control": "no-store" } });
       const xlsx = await buildPlanningReportXlsx(sheet);
       return new NextResponse(xlsx as unknown as ArrayBuffer, {
         headers: {
           "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          "Content-Disposition": `attachment; filename="pump-shortage-report-${day}.xlsx"`,
+          "Content-Disposition": `attachment; filename="${kind}-shortage-report-${day}.xlsx"`,
           "Cache-Control": "no-store",
         },
       });
     }
-    const pdf = await buildReportPdf(shortageReport(ecs, filterLine));
+    const pdf = await buildReportPdf(shortageReport(ecs, filterLine, kind));
     return new NextResponse(pdf as unknown as ArrayBuffer, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `${get("download") === "1" ? "attachment" : "inline"}; filename="pump-shortage-report-${day}.pdf"`,
+        "Content-Disposition": `${get("download") === "1" ? "attachment" : "inline"}; filename="${kind}-shortage-report-${day}.pdf"`,
         "Cache-Control": "no-store",
       },
     });

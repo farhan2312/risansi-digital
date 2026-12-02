@@ -149,8 +149,8 @@ export default async function PlanningWorkspacePage({
         {/* Every SO in the queue as filtered: a pop-up to view, then PDF or Excel. */}
         <div className="ml-auto flex items-center gap-2">
           <ReportDialogButton title={ecKind === "pump" ? "Pump planning report" : "Spare planning report"} href={reportHref} />
-          {/* Pump: the parts each EC is short of, for the assembly plan. */}
-          {ecKind === "pump" && <ReportDialogButton title="Shortage report" href={`${reportHref}&report=shortage`} />}
+          {/* The parts each EC is short of: Pump's for the assembly plan, Spare's alike. */}
+          <ReportDialogButton title="Shortage report" href={`${reportHref}&report=shortage`} />
         </div>
       </div>
 
