@@ -15,7 +15,7 @@ export type Stage = "assembly" | "packing";
  * Wooden Box; Assembly & Packing tracks each, and its own Yes or No stands
  * over either (base_plate_override, wooden_box_override).
  */
-export const BASE_PLATE_STATUSES = ["Pending", "Fabrication", "Marking", "Drilling", "Painting", "Manufactured"];
+export const BASE_PLATE_STATUSES = ["Pending", "Fabrication", "Manufactured"];
 
 /** A pump SO's base plate steps over an SO alias: each status reached with its latest day, in process order. */
 export function basePlateStepsSql(o = "o"): string {
@@ -519,6 +519,9 @@ export type AlignmentLot = {
   base_plate_status: string;
   base_plate_date: string;
   base_plate_remarks: string;
+  /** Fabrication: the day planned, and the day it was done. */
+  fabrication_plan_date: string;
+  fabrication_done_date: string;
   base_plate_steps: { status: string; date: string | null }[];
   wooden_box: string;
   wooden_boxes: Row[];
@@ -529,6 +532,7 @@ export const alignmentLotsSql = (o: string) =>
   `(SELECT COALESCE(jsonb_agg(jsonb_build_object(
        'id', al.id, 'ecs', al.ecs, 'base_plate', al.base_plate, 'base_plate_status', al.base_plate_status,
        'base_plate_date', to_char(al.base_plate_date, 'YYYY-MM-DD'), 'base_plate_remarks', al.base_plate_remarks,
+       'fabrication_plan_date', to_char(al.fabrication_plan_date, 'YYYY-MM-DD'), 'fabrication_done_date', to_char(al.fabrication_done_date, 'YYYY-MM-DD'),
        'base_plate_steps', (SELECT COALESCE(jsonb_agg(jsonb_build_object('status', s.status, 'date', to_char(s.stage_date, 'YYYY-MM-DD')) ORDER BY s.ord), '[]'::jsonb)
                               FROM (SELECT DISTINCT ON (h.status) h.status, h.stage_date,
                                            array_position(ARRAY['Pending','Fabrication','Marking','Drilling','Painting','Manufactured'], h.status) AS ord
@@ -551,6 +555,8 @@ export function alignmentLotsOf(v: unknown): AlignmentLot[] {
     base_plate_status: str(l.base_plate_status),
     base_plate_date: day(l.base_plate_date),
     base_plate_remarks: str(l.base_plate_remarks),
+    fabrication_plan_date: day(l.fabrication_plan_date),
+    fabrication_done_date: day(l.fabrication_done_date),
     base_plate_steps: Array.isArray(l.base_plate_steps) ? (l.base_plate_steps as { status: string; date: string | null }[]) : [],
     wooden_box: str(l.wooden_box),
     wooden_boxes: Array.isArray(l.wooden_boxes) ? (l.wooden_boxes as Row[]) : [],

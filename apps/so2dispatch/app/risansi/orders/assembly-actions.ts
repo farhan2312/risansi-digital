@@ -221,9 +221,12 @@ export async function saveLotStagesAction(orderId: string, lots: LotStages[], en
 export type BasePlate = {
   required: string;
   status: string;
-  /** YYYY-MM-DD. */
+  /** YYYY-MM-DD: Manufactured's day (for Fabrication, worked out: its done day, else its planned day). */
   date: string;
   remarks: string;
+  /** Fabrication's planned day and the day it was done, YYYY-MM-DD. */
+  fab_plan?: string;
+  fab_done?: string;
 };
 
 /** One way the SO's wooden boxes come (In house or Bought out), with its own quantities, status and receipt. */
@@ -263,18 +266,34 @@ const overrideOf = (required: string | null, natural: string | null) => (require
 
 const text = (v: string) => (v ?? "").trim() || null;
 
-type CleanPlate = { required: "Yes" | "No"; status: string; date: string; remarks: string | null };
+type CleanPlate = { required: "Yes" | "No"; status: string; date: string; remarks: string | null; fabPlan: string; fabDone: string };
 
-/** A base plate as filled: Yes or No, and with Yes a status, its day once past Pending, and remarks. */
+/**
+ * A base plate as filled: Yes or No, and with Yes a status (Pending,
+ * Fabrication, Manufactured) and remarks. Fabrication: its planned day, and
+ * the day it was done once it is; Manufactured: its own day. The status's day
+ * (date) is Manufactured's, or Fabrication's done day, else its planned day.
+ */
 function cleanBasePlate(p: BasePlate, who: string): CleanPlate | { error: string } {
   if (p?.required !== "Yes" && p?.required !== "No") return { error: `${who}: choose Yes or No for the base plate.` };
   const status = BASE_PLATE_STATUSES.includes(p.status) ? p.status : "Pending";
-  const date = (p.date ?? "").trim();
+  const made = (p.date ?? "").trim();
+  const fabPlan = (p.fab_plan ?? "").trim();
+  const fabDone = (p.fab_done ?? "").trim();
   if (p.required === "Yes") {
-    if (date && !DAY_RE.test(date)) return { error: `${who}: enter a valid base plate date.` };
-    if (status !== "Pending" && !date) return { error: `${who}: enter the date the base plate reached ${status}.` };
+    for (const [v, label] of [
+      [made, "manufactured date"],
+      [fabPlan, "fabrication planned date"],
+      [fabDone, "fabrication done date"],
+    ] as const) {
+      if (v && !DAY_RE.test(v)) return { error: `${who}: enter a valid ${label}.` };
+    }
+    if (status === "Fabrication" && !fabPlan) return { error: `${who}: enter the fabrication planned date.` };
+    if (status === "Manufactured" && !made) return { error: `${who}: enter the date the base plate was manufactured.` };
   }
-  return { required: p.required, status, date: DAY_RE.test(date) ? date : "", remarks: text(p.remarks) };
+  const keep = status !== "Pending";
+  const date = status === "Manufactured" ? made : status === "Fabrication" ? fabDone || fabPlan : "";
+  return { required: p.required, status, date, remarks: text(p.remarks), fabPlan: keep ? fabPlan : "", fabDone: keep ? fabDone : "" };
 }
 
 type CleanBox = {
@@ -492,8 +511,9 @@ export async function saveAlignmentLotsAction(orderId: string, lots: AlignmentLo
             const p = c.plate;
             await client.query(
               `UPDATE order_alignment_lots SET base_plate = 'Yes', base_plate_status = $2, base_plate_date = NULLIF($3, '')::date,
-                      base_plate_remarks = $4, updated_at = now() WHERE id = $1`,
-              [id, p.status, p.date, p.remarks]
+                      base_plate_remarks = $4, fabrication_plan_date = NULLIF($5, '')::date, fabrication_done_date = NULLIF($6, '')::date,
+                      updated_at = now() WHERE id = $1`,
+              [id, p.status, p.date, p.remarks, p.fabPlan, p.fabDone]
             );
             // Each step kept with its own day: moving on to the next adds to the history.
             if (!was || was.base_plate_status !== p.status || was.base_plate_date !== p.date || (was.base_plate_remarks || null) !== p.remarks) {
