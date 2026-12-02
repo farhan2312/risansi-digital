@@ -19,6 +19,7 @@ import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { SortHeader } from "./sort-header";
 import type { PumpSummary } from "@/lib/pump-summary";
+import { gadStandardOf } from "@/lib/part-drawings";
 import { ReadinessReasonPicker } from "./readiness-reason-picker";
 import { readinessDelayLabel, readinessRuleApplies } from "@/lib/spare-planning-rules";
 import { isNonStandard, pumpDateAwaitedDaysLate, pumpReadinessDaysOver } from "@/lib/pump-planning-rules";
@@ -479,6 +480,22 @@ export function PlanningPumpTable({
       thClass: "border-l border-card-border",
       tdClass: "whitespace-nowrap border-l border-card-border",
       cell: ({ r }) => <GadCell versions={Array.isArray(r.gad_versions) ? (r.gad_versions as Row[]) : []} gadRequired={r.gad_required} ecLink={r.ec_link} />,
+    },
+    {
+      // Drawing's STD / Non STD call on the EC (read here; Drawing sets it).
+      key: "std",
+      label: "STD / Non STD",
+      tdClass: "whitespace-nowrap",
+      cell: ({ r }) => {
+        const v = gadStandardOf(r.part_drawing);
+        return v === "Non Standard" ? (
+          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-700">Non STD</span>
+        ) : v === "Standard" ? (
+          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">STD</span>
+        ) : (
+          <span className="text-xs text-muted">Not set</span>
+        );
+      },
     },
     {
       key: "part",
