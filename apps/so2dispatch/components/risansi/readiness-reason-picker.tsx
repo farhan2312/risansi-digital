@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Pencil, X } from "lucide-react";
 import { READINESS_DELAY_REASONS, SPARE_READINESS_DAYS } from "@/lib/spare-planning-rules";
 import { setReadinessDelayReasonAction } from "@/app/risansi/orders/planning-reason-actions";
+import { PUMP_READINESS_DELAY_REASONS } from "@/lib/pump-planning-rules";
 
 /**
  * A Spare SO's reason for its readiness date past 5 days, under the date on
@@ -19,6 +20,7 @@ export function ReadinessReasonPicker({
   other,
   missing,
   canEdit,
+  kind = "spare",
 }: {
   orderId: string;
   soLabel: string;
@@ -30,7 +32,11 @@ export function ReadinessReasonPicker({
   /** Some EC still needs one. */
   missing: boolean;
   canEdit: boolean;
+  /** A Pump SO: past 3 weeks (6 Non Standard), with its own reasons. */
+  kind?: "spare" | "pump";
 }) {
+  const pump = kind === "pump";
+  const reasons: readonly string[] = pump ? PUMP_READINESS_DELAY_REASONS : READINESS_DELAY_REASONS;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState(reason);
@@ -51,7 +57,7 @@ export function ReadinessReasonPicker({
     if (pick === "Other" && !text.trim()) return setError("Say what the other reason is.");
     setSaving(true);
     setError(null);
-    const res = await setReadinessDelayReasonAction(orderId, pick, text);
+    const res = await setReadinessDelayReasonAction(orderId, pick, text, kind);
     setSaving(false);
     if (!res.ok) return setError(res.error);
     setOpen(false);
@@ -82,10 +88,15 @@ export function ReadinessReasonPicker({
             <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="absolute right-3 top-3 text-muted-foreground hover:text-foreground">
               <X className="h-4 w-4" />
             </button>
-            <h3 className="pr-6 text-base font-semibold text-foreground">Why over {SPARE_READINESS_DAYS} days?</h3>
-            <p className="mb-4 text-xs text-muted">{soLabel} · readiness date more than {SPARE_READINESS_DAYS} days after the SO Sent to PPC Date</p>
+            <h3 className="pr-6 text-base font-semibold text-foreground">{pump ? "Why past the limit?" : `Why over ${SPARE_READINESS_DAYS} days?`}</h3>
+            <p className="mb-4 text-xs text-muted">
+              {soLabel} ·{" "}
+              {pump
+                ? "readiness date more than 3 weeks (6 for Non Standard) after the SO Sent to PPC Date"
+                : `readiness date more than ${SPARE_READINESS_DAYS} days after the SO Sent to PPC Date`}
+            </p>
             <div className="space-y-2">
-              {READINESS_DELAY_REASONS.map((r) => (
+              {reasons.map((r) => (
                 <label key={r} className="flex cursor-pointer items-center gap-2 rounded-lg border border-input-border px-3 py-2 text-sm text-foreground has-[:checked]:border-primary has-[:checked]:bg-primary/5">
                   <input type="radio" name="readiness-reason" value={r} checked={pick === r} onChange={() => setPick(r)} className="accent-primary" />
                   {r}

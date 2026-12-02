@@ -154,6 +154,10 @@ export type OrderListFilter = {
   over5?: boolean;
   /** Planning (Spare): SOs still Date awaited past 24 hours of the SO Sent to PPC Date. */
   await24?: boolean;
+  /** Planning (Pump): SOs still Date awaited past 3 days of the SO Sent to PPC Date (lib/pump-planning-rules). */
+  pumpAwait3?: boolean;
+  /** Planning (Pump): SOs whose readiness date is past 3 weeks (6 Non Standard) of the SO Sent to PPC Date. */
+  pumpOver?: boolean;
   /** Planning (Spare): SOs Fully ready and fully packed, not fully dispatched yet. */
   packedUndispatched?: boolean;
   /**
@@ -338,6 +342,8 @@ export function parseOrderListFilter(
     overdue: get("overdue") === "1" && dept !== "dispatch",
     over5: get("over5") === "1" && dept === "planning",
     await24: get("await24") === "1" && dept === "planning",
+    pumpAwait3: get("pawait") === "1" && dept === "planning",
+    pumpOver: get("pover") === "1" && dept === "planning",
     packedUndispatched: get("pkd") === "1" && dept === "planning",
     ready: get("ready") === "1",
     noSlip: get("noslip") === "1" && (!dept || dept === "planning" || dept === "assembly"),
@@ -480,6 +486,8 @@ export function isOrderListFiltered(f: OrderListFilter): boolean {
     f.overdue ||
     !!f.over5 ||
     !!f.await24 ||
+    !!f.pumpAwait3 ||
+    !!f.pumpOver ||
     !!f.packedUndispatched ||
     f.search ||
     f.refSearch ||
@@ -509,6 +517,8 @@ export function orderListFilterParams(f: OrderListFilter): URLSearchParams {
   if (f.overdue) p.set("overdue", "1");
   if (f.over5) p.set("over5", "1");
   if (f.await24) p.set("await24", "1");
+  if (f.pumpAwait3) p.set("pawait", "1");
+  if (f.pumpOver) p.set("pover", "1");
   if (f.packedUndispatched) p.set("pkd", "1");
   if (f.ready) p.set("ready", "1");
   if (f.noSlip) p.set("noslip", "1");
@@ -560,6 +570,8 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.overdue) parts.push("Overdue only");
   if (f.over5) parts.push("Readiness over 5 days");
   if (f.await24) parts.push("Date awaited over 24 hours");
+  if (f.pumpAwait3) parts.push("Date awaited over 3 days");
+  if (f.pumpOver) parts.push("Readiness past 3 weeks (6 Non Standard)");
   if (f.packedUndispatched) parts.push("Fully ready, packed, not dispatched");
   if (f.ready) parts.push("Ready to dispatch");
   if (f.noSlip) parts.push("Packed, no slip");
