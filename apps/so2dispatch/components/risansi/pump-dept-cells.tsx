@@ -119,7 +119,7 @@ export function PumpLeadSubHeads({ lotCount }: { lotCount: number }) {
       <th className={h(true)}>GAD</th>
       <th className={h()}>Perf. Curve</th>
       <th className={h()}>Part Drawing</th>
-      <th className={h()}><SortHeader label="Expected Readiness Date" sortKey="drg_readiness_date" /></th>
+      <th className={h()}><SortHeader label="Expected DRG Readiness Date" sortKey="drg_readiness_date" /></th>
       <th className={h(true)}>BOI</th>
       <th className={h(true)}>QC Docs</th>
       <th className={h(true)}>Status</th>
