@@ -46,8 +46,8 @@ export function shortageEcs(rows: Row[]): ShortageEc[] {
         soDate: day(r.so_date),
         ec: str(r.ec_no) || str(ec.ec_no),
         ecDate: day(ec.ec_date),
-        // The pump as the shop knows it: its internal model, else its model.
-        model: str(ec.internal_model) || str(ec.model_no),
+        // The pump as the shop knows it: its Internal Model.
+        model: str(ec.internal_model),
         qty: str(ec.quantity) ? Number(ec.quantity) : null,
         flange: str(r.flange_std),
         parts,
@@ -74,7 +74,7 @@ export function shortageSheet(ecs: ShortageEc[], filterLine: string): ReportShee
   const columns = [
     Col("SO No. / Date", 18, "SO / EC"),
     Col("EC No. / Date", 22, "SO / EC"),
-    Col("Pump Model", 26, "Pump"),
+    Col("Internal Model", 26, "Pump"),
     Col("Pump Qty", 9, "Pump", true),
     Col("Flange STD", 12, "Pump"),
     Col("Part Name", 24, "Shortage"),
@@ -107,7 +107,7 @@ export function shortageReport(ecs: ShortageEc[], filterLine: string): Report {
   const two = (a: string, b: string): Cell => (a || b ? { text: a, lines: [{ text: a || "—" }, ...(b ? [{ text: b, small: true }] : [])] } : { text: "" });
   // Sums to the page's 770 points.
   const W = [78, 96, 110, 40, 60, 110, 60, 46, 170];
-  const labels = ["SO No. / Date", "EC No. / Date", "Pump Model", "Pump Qty", "Flange STD", "Part Name", "MOC", "Short Qty", "Remarks"];
+  const labels = ["SO No. / Date", "EC No. / Date", "Internal Model", "Pump Qty", "Flange STD", "Part Name", "MOC", "Short Qty", "Remarks"];
   return {
     title: TITLE,
     filterLine,

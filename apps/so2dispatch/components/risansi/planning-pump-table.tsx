@@ -186,7 +186,7 @@ export function PlanningPumpTable({
     : null;
   const applies = (f: OrderField) => pumps.some((r) => fieldApplies(f, r));
   // Each EC's own Planning fields; the SO's readiness is its lots.
-  const ecPlanCols = planningFields.filter((f) => PUMP_EC_PLANNING_COLUMNS.includes(f.column) && applies(f));
+  const ecPlanCols = planningFields.filter((f) => PUMP_EC_PLANNING_COLUMNS.includes(f.column) && f.column !== "flange_std" && applies(f));
 
   const th = "px-3 py-2 whitespace-nowrap";
   const group = "border-l border-card-border px-3 pt-2.5 pb-1 text-center";
@@ -410,8 +410,8 @@ export function PlanningPumpTable({
 
   // Each EC's columns, a row each.
   const ecDetailCols: Col<EcRow>[] = [
-    ...EC_COLUMNS.map(
-      (f, i): Col<EcRow> => ({
+    ...EC_COLUMNS.flatMap((f, i): Col<EcRow>[] => [
+      {
         key: `ec:${f.column}`,
         label: f.column === "boi" ? "BOI" : f.label,
         head: f.column === "ec_date" ? <SortHeader label={f.label} sortKey="ec_date" /> : undefined,
@@ -430,8 +430,19 @@ export function PlanningPumpTable({
             </>
           );
         },
-      })
-    ),
+      },
+      // Planning's Flange STD, right after the EC's Internal Model: edited in place.
+      ...(f.column === "internal_model"
+        ? [
+            {
+              key: "plan:flange_std",
+              label: "Flange STD",
+              tdClass: "whitespace-nowrap",
+              cell: ({ r }: EcRow) => <FlangeStdCell itemId={str(r.id)} value={str(r.flange_std)} canEdit={canEdit} />,
+            },
+          ]
+        : []),
+    ]),
     {
       // The EC's bought-out items, one aligned line each: item, qty, where it
       // stands, and its day — received on, or (until in) the day Purchase
@@ -527,8 +538,7 @@ export function PlanningPumpTable({
             <PumpStatus status={pumpEcStage(pumpEcStatus(r.ready_qty, ec.quantity), Number(ec.quantity ?? 0) || 0, ecDone(g.lots, str(r.id)))} />
           ) : f.column === "ready_qty" ? (
             `${str(r.ready_qty) || "0"} / ${str(ec.quantity) || "—"}`
-          ) : f.column === "flange_std" ? (
-            <FlangeStdCell itemId={str(r.id)} value={str(r.flange_std)} canEdit={canEdit} />
+
           ) : (
             formatPlanning(f, str(r[f.column]) ? r[f.column] : (f.defaultValue ?? null))
           ),
