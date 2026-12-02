@@ -19,6 +19,7 @@ import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import { Alert, Field, Textarea } from "@/components/shadcn/field";
+import { useViewOnly } from "../../hooks/useViewOnly";
 
 type Draft = { status: DecisionStatus | null; remarks: string };
 
@@ -82,6 +83,8 @@ const ApprovalReviewModal = ({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedCount, setSavedCount] = useState<number | null>(null);
+  // 360° View: the request and its decisions, no Approve / Reject.
+  const viewOnly = useViewOnly();
 
   useEffect(() => {
     let cancelled = false;
@@ -278,7 +281,7 @@ const ApprovalReviewModal = ({
                       </div>
                     ))}
 
-                    {isOpen(active) ? (
+                    {isOpen(active) && !viewOnly ? (
                       <div className="mt-4 rounded-md border border-border bg-muted/40 p-3.5">
                         <p className="mb-2 text-[12px] font-semibold text-foreground">Your decision</p>
                         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`Decision for ${active.label}`}>
@@ -346,7 +349,8 @@ const ApprovalReviewModal = ({
                     Saved {savedCount} decision{savedCount === 1 ? "" : "s"}. The engineer sees them on their Approval step.
                   </span>
                 )}
-                {!saveError && savedCount === null && openSteps.length > 0 && (
+                {viewOnly && openSteps.length > 0 && <span>View only - awaiting the selection head&apos;s decision.</span>}
+                {!viewOnly && !saveError && savedCount === null && openSteps.length > 0 && (
                   <span>
                     {chosen.length} of {openSteps.length} decided
                     {triedSubmit && chosen.length === 0 ? " — choose Approve or Reject first" : ""}
@@ -355,12 +359,12 @@ const ApprovalReviewModal = ({
                 {!saveError && savedCount === null && openSteps.length === 0 && review.steps.length > 0 && <span>Every step in this request has been decided.</span>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {openSteps.length > 1 && (
+                {openSteps.length > 1 && !viewOnly && (
                   <Button variant="outline" onClick={approveAllRemaining} disabled={saving || chosen.length === openSteps.length}>
                     Approve all remaining
                   </Button>
                 )}
-                {openSteps.length > 0 ? (
+                {openSteps.length > 0 && !viewOnly ? (
                   <Button onClick={() => void submit()} disabled={saving}>
                     {saving ? "Saving…" : `Submit decision${chosen.length === 1 ? "" : "s"}`}
                   </Button>

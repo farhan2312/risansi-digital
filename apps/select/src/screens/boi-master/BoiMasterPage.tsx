@@ -27,6 +27,7 @@ import {
   type BoiVfdInput,
   type BoiVfdRow,
 } from "../../services/boiMasterService";
+import { useViewOnly } from "../../hooks/useViewOnly";
 
 // BOI Master — bought-out item price lists, one tab per item type (more BOI
 // items get their own tab later):
@@ -104,6 +105,8 @@ function VfdTab() {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<BoiVfdRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<BoiVfdRow | null>(null);
+  // 360° View: the rows only - no Add, Edit or Delete.
+  const viewOnly = useViewOnly();
 
   useEffect(() => {
     listBoiVfd()
@@ -158,9 +161,11 @@ function VfdTab() {
               aria-label="Search VFDs"
             />
           </div>
-          <Button onClick={() => setEditing("new")}>
-            <Plus /> Add VFD
-          </Button>
+          {!viewOnly && (
+            <Button onClick={() => setEditing("new")}>
+              <Plus /> Add VFD
+            </Button>
+          )}
         </div>
       </header>
 
@@ -215,18 +220,22 @@ function VfdTab() {
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-1">
-                      <Button variant="outline" size="sm" onClick={() => setEditing(r)}>
-                        <Pencil /> Edit
-                      </Button>
-                      <Button
-                        variant="ghost-destructive"
-                        size="icon-sm"
-                        onClick={() => setDeleting(r)}
-                        aria-label={`Delete ${r.driveDescription}`}
-                        title="Delete"
-                      >
-                        <Trash2 />
-                      </Button>
+                      {!viewOnly && (
+                        <Button variant="outline" size="sm" onClick={() => setEditing(r)}>
+                          <Pencil /> Edit
+                        </Button>
+                      )}
+                      {!viewOnly && (
+                        <Button
+                          variant="ghost-destructive"
+                          size="icon-sm"
+                          onClick={() => setDeleting(r)}
+                          aria-label={`Delete ${r.driveDescription}`}
+                          title="Delete"
+                        >
+                          <Trash2 />
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>

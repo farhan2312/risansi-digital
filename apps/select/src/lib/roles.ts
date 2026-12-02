@@ -22,6 +22,12 @@
 // crm (user, 2026-11-12; migrations/identity/0015) is read-only like a rep, but
 // for EVERY enquiry (no rep scope): Dashboard, Enquiries, Pump Selection and
 // Client Operation Docs only (CRM_PAGES).
+//
+// view_360 (user, 2026-12-02; migrations/identity/0016) - 360° View: sees
+// everything in the portal, every page a system admin sees and every enquiry,
+// but view only. middleware.ts refuses every call that would change anything
+// (only GETs and the read-only calculations in VIEW_360_READ_POSTS pass), and
+// the pages hide what would save.
 
 export type AppRole =
   | "user_master"
@@ -31,6 +37,7 @@ export type AppRole =
   | "rep_manager"
   | "operation"
   | "crm"
+  | "view_360"
   | "selection_head"
   | "pulley_owner"
   | "admin"
@@ -47,6 +54,7 @@ export const ROLE_LABELS: Record<string, string> = {
   rep_manager: "Rep Manager",
   operation: "Operation",
   crm: "CRM",
+  view_360: "360° View",
   user: "User",
 };
 
@@ -93,8 +101,22 @@ export const REP_PAGES = ["/dashboard", "/projects", "/pump-selection", "/select
 export const isCrmRole = (role: string | null | undefined): boolean => role === "crm";
 /** The only pages CRM can open (Client Operation Docs in Reports' place). */
 export const CRM_PAGES = ["/dashboard", "/projects", "/pump-selection", "/client-operation-docs", "/my-bug-reports"] as const;
-/** View only everywhere: the reps and CRM (nothing to work on, nothing to copy). */
-export const isViewOnlyRole = (role: string | null | undefined): boolean => isRepRole(role) || isCrmRole(role);
+/** 360° View: every page and every enquiry, view only. */
+export const isView360Role = (role: string | null | undefined): boolean => role === "view_360";
+/** The POSTs 360° View may still make: they calculate or look up, and save nothing
+ *  (the live pump recommendation, the drive options on Pump Selection, the
+ *  assignment history in the Enquiry Report), plus reporting a bug. */
+export const VIEW_360_READ_POSTS = [
+  "/api/recommendations",
+  "/api/gearbox-options",
+  "/api/motor-rating",
+  "/api/vbelt-drive",
+  "/api/projects/assignment-history",
+  "/api/bug-reports",
+  "/api/bug-reports/notifications/read",
+] as const;
+/** View only everywhere: the reps, CRM and 360° View (nothing to work on, nothing to copy). */
+export const isViewOnlyRole = (role: string | null | undefined): boolean => isRepRole(role) || isCrmRole(role) || isView360Role(role);
 /** Add, correct and delete parts of the spare parts lists: whoever can quote a spare
  *  (not the view-only roles or operation). */
 export const canEditSpareParts = (role: string | null | undefined): boolean => Boolean(role) && !isViewOnlyRole(role) && !isOperationRole(role);
@@ -105,10 +127,13 @@ export const isOperationRole = (role: string | null | undefined): boolean => rol
 
 /** Client Operation Docs replaces Reports for these (a leftover "user" reads as a worker).
  *  Reps, selection heads and pulley owners keep Reports. */
-export const CLIENT_OPERATION_DOCS_ROLES = ["system_admin", "admin", "user_master", "user_worker", "user", "crm"] as const;
+export const CLIENT_OPERATION_DOCS_ROLES = ["system_admin", "admin", "user_master", "user_worker", "user", "crm", "view_360"] as const;
 export const hasClientOperationDocs = (role: string | null | undefined): boolean => (CLIENT_OPERATION_DOCS_ROLES as readonly string[]).includes(role ?? "");
 /** Who may read the documents sent to operation. */
 export const canSeeOperationDocs = (role: string | null | undefined): boolean => isOperationRole(role) || hasClientOperationDocs(role);
+/** Approvals, the master pages, Users & Access, Audit Log and Bug Tracker: may this
+ *  role READ them? The system admin's pages, plus 360° View (view only). */
+export const seesAsSystemAdmin = (role: string | null | undefined): boolean => role === "system_admin" || isView360Role(role);
 
 /** Who an enquiry can be assigned to: the workers and the master. */
 export const ASSIGNABLE_ROLES = ["user_worker", "user_master", "user"] as const;

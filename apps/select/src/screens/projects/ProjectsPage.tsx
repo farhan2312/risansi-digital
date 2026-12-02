@@ -19,7 +19,7 @@ import EnquiryReportPanel from "../../components/projects/EnquiryReportPanel";
 import { usePageTitle } from "../../components/layout/PageTitle";
 import { hasEnquiryFilters, type EnquiryFilters, type EnquirySort, type EnquirySortKey } from "../../lib/enquiry-filters";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
-import { ASSIGNABLE_ROLES, canManageEnquiries, canWorkOn, editsStatusOnly, isRepRole, isViewOnlyRole, orderSubtypeLabel, orderTypeLabel, worksOnAnyEnquiry } from "../../lib/roles";
+import { ASSIGNABLE_ROLES, canManageEnquiries, canWorkOn, editsStatusOnly, isRepRole, isView360Role, isViewOnlyRole, orderSubtypeLabel, orderTypeLabel, worksOnAnyEnquiry } from "../../lib/roles";
 import RepPicker from "../../components/projects/RepPicker";
 import EmptyState from "../../components/ui/EmptyState";
 import EnquiryReviewModal from "../../components/projects/EnquiryReviewModal";
@@ -119,6 +119,8 @@ const ProjectsPage = () => {
   const isRep = isRepRole(user?.role);
   // Reps and CRM: view only (no review, copy or commercial versions; tags open as View).
   const viewOnly = isViewOnlyRole(user?.role);
+  // 360° View also opens the Technical Data Sheet and the Commercial page, view only.
+  const seesAll = isView360Role(user?.role);
   const [rep, setRep] = useState("");
   const [assigning, setAssigning] = useState<ProjectRecord | null>(null);
   // Who it went to, who moved it and why (user, 2026-11-25).
@@ -1068,9 +1070,9 @@ const ProjectsPage = () => {
                             size="sm"
                             className="max-2xl:w-7 max-2xl:px-0"
                             onClick={() => openDocument(project)}
-                            disabled={!project.quotation_count || !canWork}
+                            disabled={!project.quotation_count || (!canWork && !seesAll)}
                             title={
-                              !canWork
+                              !canWork && !seesAll
                                 ? notYours(project)
                                 : project.quotation_count
                                   ? "View this enquiry's Technical Data Sheet"
@@ -1088,9 +1090,9 @@ const ProjectsPage = () => {
                         size="sm"
                         className="border-warning/40 bg-warning/10 text-warning hover:border-warning/60 hover:bg-warning/15 max-2xl:w-7 max-2xl:px-0"
                         onClick={() => router.push(`/commercial?projectId=${project.id}`)}
-                        disabled={(!isSpare && !project.quotation_count) || !canWork}
+                        disabled={(!isSpare && !project.quotation_count) || (!canWork && !seesAll)}
                         title={
-                          !canWork
+                          !canWork && !seesAll
                             ? notYours(project)
                             : isSpare
                               ? "Spare quotation: reference PO, models and parts"
@@ -1388,7 +1390,7 @@ const ProjectsPage = () => {
             projectCode: viewingDocFor.project_code,
             projectName: viewingDocFor.name,
           }}
-          readOnly={!viewingDocFor.is_latest}
+          readOnly={!viewingDocFor.is_latest || viewOnly}
           onClose={() => setViewingDocFor(null)}
         />
       )}
@@ -1430,7 +1432,7 @@ const ProjectsPage = () => {
       {versionsFor && (
         <EnquiryVersionsModal
           project={versionsFor}
-          showCommercial={!viewOnly}
+          showCommercial={!viewOnly || seesAll}
           onClose={() => setVersionsFor(null)}
           onOpenTag={openProject}
           onOpenTechnical={(v) => {

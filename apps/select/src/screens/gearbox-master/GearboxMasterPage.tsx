@@ -33,6 +33,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 import { Alert, Field } from "@/components/shadcn/field";
 import { ConfirmDialog } from "@/components/shadcn/alert-dialog";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
+import { useViewOnly } from "../../hooks/useViewOnly";
 
 type FieldDef = { key: keyof GearboxMasterRow; label: string; numeric: boolean; required?: boolean };
 
@@ -96,6 +97,8 @@ const GearboxMasterPage = () => {
   const [editRow, setEditRow] = useState<GearboxMasterRow | null>(null);
   const [deleteRow, setDeleteRow] = useState<GearboxMasterRow | null>(null);
   const [creating, setCreating] = useState(false);
+  // 360° View: the rows only - no Add, Edit or Delete.
+  const viewOnly = useViewOnly();
 
   useEffect(() => {
     setIsLoading(true);
@@ -162,9 +165,11 @@ const GearboxMasterPage = () => {
                 onChange={(e) => controls.setSearch(e.target.value)}
               />
             </div>
-            <Button onClick={() => setCreating(true)}>
-              <PlusIcon /> Add row
-            </Button>
+            {!viewOnly && (
+              <Button onClick={() => setCreating(true)}>
+                <PlusIcon /> Add row
+              </Button>
+            )}
           </div>
         </div>
 
@@ -188,9 +193,11 @@ const GearboxMasterPage = () => {
               title="No rows yet"
               description={`The ${TABLE_TABS.find((t) => t.key === table)?.label} gearbox table is empty. Add the first row to seed it.`}
               action={
-                <Button onClick={() => setCreating(true)}>
-                  <PlusIcon /> Add first row
-                </Button>
+                viewOnly ? undefined : (
+                  <Button onClick={() => setCreating(true)}>
+                    <PlusIcon /> Add first row
+                  </Button>
+                )
               }
             />
           </Card>
@@ -226,12 +233,16 @@ const GearboxMasterPage = () => {
                           <Button variant="ghost" size="sm" onClick={() => setDetailsRow(r)}>
                             <DetailsIcon /> Details
                           </Button>
-                          <Button variant="outline" size="sm" onClick={() => setEditRow(r)}>
-                            <EditIcon /> Edit
-                          </Button>
-                          <Button variant="ghost-destructive" size="icon-sm" onClick={() => setDeleteRow(r)} title="Delete" aria-label="Delete">
-                            <TrashIcon />
-                          </Button>
+                          {!viewOnly && (
+                            <Button variant="outline" size="sm" onClick={() => setEditRow(r)}>
+                              <EditIcon /> Edit
+                            </Button>
+                          )}
+                          {!viewOnly && (
+                            <Button variant="ghost-destructive" size="icon-sm" onClick={() => setDeleteRow(r)} title="Delete" aria-label="Delete">
+                              <TrashIcon />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>

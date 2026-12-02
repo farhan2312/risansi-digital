@@ -35,6 +35,7 @@ const NUM = `${TD} font-mono tabular-nums text-foreground`;
 /** A sub-section heading inside a dialog (Belt Options). */
 const SUBHEAD = "text-[11px] font-semibold tracking-wide text-muted-foreground uppercase";
 import { usePageTitle } from "../../components/layout/PageTitle";
+import { useViewOnly } from "../../hooks/useViewOnly";
 
 type FieldDef = { key: keyof PulleyMotorRow; label: string; numeric: boolean; required?: boolean };
 
@@ -161,6 +162,8 @@ const PulleyMasterPage = () => {
   const [editRow, setEditRow] = useState<PulleyMotorRow | null>(null);
   const [deleteRow, setDeleteRow] = useState<PulleyMotorRow | null>(null);
   const [creating, setCreating] = useState(false);
+  // 360° View: the rows only - no Add, Edit or Delete.
+  const viewOnly = useViewOnly();
 
   useEffect(() => {
     setIsLoading(true);
@@ -214,9 +217,11 @@ const PulleyMasterPage = () => {
             onChange={(e) => controls.setSearch(e.target.value)}
           />
         </div>
-        <Button onClick={() => setCreating(true)}>
-          <PlusIcon /> Add Model Data
-        </Button>
+        {!viewOnly && (
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon /> Add Model Data
+          </Button>
+        )}
       </div>
 
       {isLoading && (
@@ -239,9 +244,11 @@ const PulleyMasterPage = () => {
             title="No pulley rows yet"
             description="The pulley master is empty. Add the first row to seed it — belt options can be added inline as children."
             action={
-              <Button onClick={() => setCreating(true)}>
-                <PlusIcon /> Add first row
-              </Button>
+              viewOnly ? undefined : (
+                <Button onClick={() => setCreating(true)}>
+                  <PlusIcon /> Add first row
+                </Button>
+              )
             }
           />
         </Card>
@@ -277,12 +284,16 @@ const PulleyMasterPage = () => {
                         <Button variant="ghost" size="sm" onClick={() => setDetailsRow(r)}>
                           <DetailsIcon /> Details
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setEditRow(r)}>
-                          <EditIcon /> Edit
-                        </Button>
-                        <Button variant="ghost-destructive" size="icon-sm" onClick={() => setDeleteRow(r)} title="Delete" aria-label="Delete">
-                          <TrashIcon />
-                        </Button>
+                        {!viewOnly && (
+                          <Button variant="ghost" size="sm" onClick={() => setEditRow(r)}>
+                            <EditIcon /> Edit
+                          </Button>
+                        )}
+                        {!viewOnly && (
+                          <Button variant="ghost-destructive" size="icon-sm" onClick={() => setDeleteRow(r)} title="Delete" aria-label="Delete">
+                            <TrashIcon />
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>

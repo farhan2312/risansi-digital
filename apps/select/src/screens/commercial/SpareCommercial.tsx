@@ -12,7 +12,7 @@ import { getUsdInrSetting } from "../../services/settingsService";
 import UsdToggle from "./UsdToggle";
 import { printHtml } from "../../lib/enquiry-print";
 import { OTHER_PART_SECTION, type SparePart, type SparePumpKind } from "../../lib/spare-parts";
-import { canEditSpareParts } from "../../lib/roles";
+import { canEditSpareParts, isView360Role } from "../../lib/roles";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
 import { addSparePart, deleteSparePart, listSpareParts, updateSparePart } from "../../services/sparePartsService";
 import { SPARE_ADDED_KEY, isNaPrice, lineAmount, quoteDiscount, quoteSubtotal, shareSamePo, spareQuoteProblem, type SpareDocEdits, type SpareLine, type SpareModel, type SpareQuote } from "../../lib/spare-quote";
@@ -125,6 +125,9 @@ export default function SpareCommercial({
   onReviewedChange: (at: string | null) => void;
 }) {
   const olderVersion = !project.isLatest;
+  // 360° View: every part of it, nothing changed.
+  const { user: me } = useCurrentUser();
+  const viewOnly = isView360Role(me?.role);
   const [loadError, setLoadError] = useState("");
   const [head, setHead] = useState<{ enquiryNo: string; enquiryDate: string | null; clientName: string | null } | null>(null);
   const [saved, setSaved] = useState<SpareQuote | null>(null);
@@ -369,7 +372,7 @@ export default function SpareCommercial({
   };
 
   // Stays editable after Save Version: Save again replaces the saved copy (user, 2026-11-11).
-  const readOnly = olderVersion;
+  const readOnly = olderVersion || viewOnly;
   const current = draft ? toQuote(draft) : null;
   const subtotal = current ? quoteSubtotal(current) : 0;
   const discount = current ? quoteDiscount(current) : 0;
@@ -529,7 +532,7 @@ export default function SpareCommercial({
             hasUnsavedPrices={dirty}
             pricesVersion={pricesVersion}
             onGenerate={() => {}}
-            readOnly={olderVersion}
+            readOnly={readOnly}
             sendBlock={sendBlock}
             onChanged={setQuotation}
           />

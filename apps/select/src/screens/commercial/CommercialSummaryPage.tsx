@@ -76,6 +76,7 @@ import { getEnquiryQuotations } from "../../services/quotationService";
 import QuotationStepModal from "../../components/projects/QuotationStepModal";
 import SpareCommercial from "./SpareCommercial";
 import { usePageTitle } from "../../components/layout/PageTitle";
+import { useViewOnly } from "../../hooks/useViewOnly";
 import { buttonVariants } from "@/components/shadcn/button";
 import { ArrowLeft, FileSpreadsheet, FileText, Lock, Save } from "lucide-react";
 
@@ -425,8 +426,10 @@ export default function CommercialSummaryPage() {
   const missingQty = groupRows.filter((r) => r.tag.quantity === null).length;
 
   const project = data?.project;
-  // An older version of the enquiry: everything can be viewed, nothing changed.
-  const readOnly = project?.isLatest === false;
+  // An older version of the enquiry, or 360° View: everything can be viewed, nothing changed.
+  const viewOnly = useViewOnly();
+  const olderVersion = project?.isLatest === false;
+  const readOnly = olderVersion || viewOnly;
   // What stops this tab's quotation being sent.
   const sendBlock = data && tab && tab !== "NONE" ? sendToClientBlock(data, tab) : null;
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -619,7 +622,9 @@ export default function CommercialSummaryPage() {
       {readOnly && (
         <p className="flex flex-wrap items-center gap-2 rounded-md border border-info/25 bg-info/8 px-3.5 py-2.5 text-[12.5px] text-foreground">
           <span className="rounded-md bg-primary px-2 py-0.5 text-[11.5px] font-semibold text-primary-foreground">View only</span>
-          This is an older version of the enquiry - nothing here can be changed. Work on the latest version from the Enquiries list.
+          {olderVersion
+            ? "This is an older version of the enquiry - nothing here can be changed. Work on the latest version from the Enquiries list."
+            : "360° View - you can see everything here, but not change it."}
         </p>
       )}
 

@@ -9,7 +9,7 @@
  * wrong cookie.
  */
 import { SHARED_COOKIE, sharedSessionPayload } from "@/lib/effective-role";
-import { canManageEnquiries } from "@/lib/roles";
+import { canManageEnquiries, isView360Role } from "@/lib/roles";
 
 /** How long the claims below say they are good for. The real lifetime is the
  *  shared session's own; this only fills iat/exp for code that reads them. */
@@ -69,6 +69,12 @@ export async function decodeToken(req: Request): Promise<TokenClaims> {
   };
 }
 
+/** 360° View passes the role checks below for a READ only (user, 2026-12-02):
+ *  they see every page a system admin sees, and middleware.ts refuses their
+ *  every change before it gets here - this keeps a write refused even so. */
+const view360Reads = (req: Request, claims: TokenClaims): boolean =>
+  isView360Role(claims.role) && (req.method === "GET" || req.method === "HEAD");
+
 /** Same as decodeToken, but returns null instead of throwing — for routes
  * where being logged in is optional (e.g. attributing "created by"). */
 export async function tryDecodeToken(req: Request): Promise<TokenClaims | null> {
@@ -86,7 +92,7 @@ export async function tryDecodeToken(req: Request): Promise<TokenClaims | null> 
 // as how the original single "admin" role has always been granted.
 export async function requireAdmin(req: Request): Promise<TokenClaims> {
   const claims = await decodeToken(req);
-  if (claims.role !== "admin" && claims.role !== "system_admin") {
+  if (claims.role !== "admin" && claims.role !== "system_admin" && !view360Reads(req, claims)) {
     throw new AuthError("Admin access required", 403);
   }
   return claims;
@@ -101,7 +107,7 @@ export const canManagePulleyMaster = (role: string | null | undefined): boolean 
 
 export async function requirePulleyMasterAccess(req: Request): Promise<TokenClaims> {
   const claims = await decodeToken(req);
-  if (!canManagePulleyMaster(claims.role)) {
+  if (!canManagePulleyMaster(claims.role) && !view360Reads(req, claims)) {
     throw new AuthError("Pulley Master access required", 403);
   }
   return claims;
@@ -111,7 +117,7 @@ export async function requirePulleyMasterAccess(req: Request): Promise<TokenClai
  * (APPROVER_ROLES in lib/approval.ts). */
 export async function requireApprover(req: Request): Promise<TokenClaims> {
   const claims = await decodeToken(req);
-  if (claims.role !== "selection_head" && claims.role !== "system_admin") {
+  if (claims.role !== "selection_head" && claims.role !== "system_admin" && !view360Reads(req, claims)) {
     throw new AuthError("Selection head access required", 403);
   }
   return claims;
@@ -121,7 +127,7 @@ export async function requireApprover(req: Request): Promise<TokenClaims> {
  * explicitly does NOT get (access-request review), per the 3-role spec. */
 export async function requireSystemAdmin(req: Request): Promise<TokenClaims> {
   const claims = await decodeToken(req);
-  if (claims.role !== "system_admin") {
+  if (claims.role !== "system_admin" && !view360Reads(req, claims)) {
     throw new AuthError("System admin access required", 403);
   }
   return claims;
@@ -131,7 +137,7 @@ export async function requireSystemAdmin(req: Request): Promise<TokenClaims> {
  * enquiries (lib/roles.ts ENQUIRY_MANAGER_ROLES). */
 export async function requireEnquiryManager(req: Request): Promise<TokenClaims> {
   const claims = await decodeToken(req);
-  if (!canManageEnquiries(claims.role)) {
+  if (!canManageEnquiries(claims.role) && !view360Reads(req, claims)) {
     throw new AuthError("Only the User-Master or a system admin can do this", 403);
   }
   return claims;
