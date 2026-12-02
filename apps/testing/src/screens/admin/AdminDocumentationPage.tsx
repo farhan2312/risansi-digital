@@ -5,10 +5,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { ADMIN_DOCS } from "@/lib/adminDocs";
 
 const AdminDocumentationPage = () => {
-  const { user, isLoading } = useAuth();
+  const { isLoading, seesAdmin } = useAuth();
 
   if (isLoading) return null;
-  if (user?.role !== "admin") {
+  // Admins, and 360° View (view only).
+  if (!seesAdmin) {
     return <p className="p-10 text-sm font-medium text-neg">Only an admin can view the documentation.</p>;
   }
 

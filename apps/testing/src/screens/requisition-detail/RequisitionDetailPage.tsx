@@ -30,8 +30,9 @@ const reportUnmetTitle = (r: PumpTestReport): string => {
 const RequisitionDetailPage = () => {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { user: currentUser } = useAuth();
-  const canProcessTesting = currentUser?.role !== "source";
+  const { user: currentUser, isView360 } = useAuth();
+  // Start Testing, Retest, fill a report: not source, and not 360° View (view only).
+  const canProcessTesting = currentUser?.role !== "source" && !isView360;
 
   const [requisition, setRequisition] = useState<TestRequisition | null>(null);
   const [dedup, setDedup] = useState<DedupCheckResult | null>(null);

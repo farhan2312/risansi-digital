@@ -5,6 +5,7 @@ import { getClientIp, logAudit } from "@/lib/audit";
 import { AuthError, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { bugReportNotifications, bugReports, users } from "@/lib/db/schema";
+import { isView360 } from "@/lib/viewOnly";
 
 export const dynamic = "force-dynamic";
 
@@ -14,8 +15,9 @@ const STATUSES = new Set(["Open", "In Progress", "Resolved"]);
  * notification bell -- flips is_read true (if it wasn't already) and the
  * report drops out of the unread count on the bell's next poll. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  let claims;
   try {
-    await requireAdmin(req);
+    claims = await requireAdmin(req);
   } catch (e) {
     if (e instanceof AuthError) return error(e.message, e.statusCode);
     throw e;
@@ -25,7 +27,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const [existing] = await db.select().from(bugReports).where(eq(bugReports.id, id)).limit(1);
   if (!existing) return error("Bug report not found", 404);
 
-  if (existing.isRead) return json(bugReportToDict(existing));
+  // 360° View only looks: the admin's unread mark stays.
+  if (existing.isRead || isView360(claims.role)) return json(bugReportToDict(existing));
 
   const [report] = await db.update(bugReports).set({ isRead: true }).where(eq(bugReports.id, id)).returning();
   return json(bugReportToDict(report));

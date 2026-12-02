@@ -5,6 +5,7 @@ export const ROLE_LABELS: Record<string, string> = {
   testing: "Testing Team",
   "central-admin": "Central Admin",
   admin: "Admin",
+  view_360: "360° View",
 };
 
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];

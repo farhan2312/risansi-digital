@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import "./AdminShared.css";
 import "./AdminBugReportsPage.css";
 import ConfirmModal from "@/components/ui/ConfirmModal";
+import { useAuth } from "@/contexts/AuthContext";
 import BugReportDetailModal from "@/components/ui/BugReportDetailModal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import AdminPageHeader, { StatCard } from "@/components/ui/AdminPageHeader";
@@ -58,10 +59,12 @@ interface BugCardProps {
 
 const BugCard = ({ report: r, isDragging, onDragStart, onDragEnd, onDelete, onOpen }: BugCardProps) => {
   const reporterName = r.reported_by_name ?? "Unknown";
+  // 360° View: open and read, no moving between columns, no Delete.
+  const { isView360 } = useAuth();
   return (
     <div
       className={`bug-card ${isDragging ? "dragging" : ""} ${!r.is_read ? "unread" : ""}`}
-      draggable
+      draggable={!isView360}
       onClick={onOpen}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move";
@@ -101,16 +104,18 @@ const BugCard = ({ report: r, isDragging, onDragStart, onDragEnd, onDelete, onOp
               View
             </button>
           )}
-          <button
-            type="button"
-            className="bug-card-delete-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
-          >
-            Delete
-          </button>
+          {!isView360 && (
+            <button
+              type="button"
+              className="bug-card-delete-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+            >
+              Delete
+            </button>
+          )}
           <span className="bug-card-time">{timeAgo(r.created_at)}</span>
         </div>
       </div>

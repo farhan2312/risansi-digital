@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { getCurrentSession, type AuthUser } from "@/services/authService";
+import { isView360 } from "@/lib/viewOnly";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -24,6 +25,11 @@ interface AuthContextValue {
   /** Admin or Central Admin -- who can Assign Retest and browse the Action
    * Registry (see CLAUDE.md's role table). */
   canAssignRetest: boolean;
+  /** 360° View (lib/viewOnly.ts): sees every page, Admin included, and changes
+   * nothing - the pages hide what would save. */
+  isView360: boolean;
+  /** Admin, or 360° View reading the Admin pages. */
+  seesAdmin: boolean;
   refresh: () => Promise<AuthUser | null>;
   /** Clears the in-memory user immediately (e.g. right before navigating
    * away after logout) -- doesn't touch the cookie itself, that's the
@@ -76,6 +82,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     isCentralAdmin: user?.role === "central-admin",
     isSource: user?.role === "source",
     canAssignRetest: user?.role === "admin" || user?.role === "central-admin",
+    isView360: isView360(user?.role),
+    seesAdmin: user?.role === "admin" || isView360(user?.role),
     refresh,
     clear,
   };

@@ -2,6 +2,7 @@ import { desc, inArray, sql } from "drizzle-orm";
 
 import { actionRegistryToDict, error, json } from "@/lib/api";
 import { AuthError, decodeToken } from "@/lib/auth";
+import { isView360 } from "@/lib/viewOnly";
 import { db } from "@/lib/db";
 import { actionRegistry, testRequisitions } from "@/lib/db/schema";
 import { offsetFor, PAGE_SIZE, parsePage } from "@/lib/pagination";
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
     if (e instanceof AuthError) return error(e.message, e.statusCode);
     throw e;
   }
-  if (claims.role !== "admin" && claims.role !== "central-admin") {
+  if (claims.role !== "admin" && claims.role !== "central-admin" && !isView360(claims.role)) {
     return error("Only Admin or Central Admin can view the Action Registry.", 403);
   }
 
