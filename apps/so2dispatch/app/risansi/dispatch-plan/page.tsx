@@ -10,7 +10,95 @@ import { FINAL_LOT_PENDING } from "@/lib/order-schema";
 import { UrlSearchInput } from "@/components/risansi/url-table";
 import { SortHeader } from "@/components/risansi/sort-header";
 import { DispatchPlanFilters, DispatchPlanKindToggle } from "@/components/risansi/dispatch-plan-filters";
-import { applyDispatchPlanFilter, billModeWord, dispatchWord, parseDispatchPlanFilter, sortDispatchPlan } from "@/lib/dispatch-plan-filter";
+import {
+  DP_OPTIONS,
+  applyDispatchPlanFilter,
+  billModeWord,
+  boiWord,
+  dispatchWord,
+  holdWords,
+  parseDispatchPlanFilter,
+  plateWord,
+  readinessWord,
+  sortDispatchPlan,
+  tbdWord,
+} from "@/lib/dispatch-plan-filter";
+import { DispatchPlanCards, type DpCard, type DpSplit } from "@/components/risansi/dispatch-plan-cards";
+
+/**
+ * The plan's cards over the SOs it shows: PPC Readiness and To be dispatch,
+ * then (Pump) BOI, Base plate and Assembly, then Packing and the holds — the
+ * order the work goes in. Each split is a value of the plan's own filter.
+ */
+function planCards(rows: DispatchPlanRow[], spare: boolean, today: string): DpCard[] {
+  const card = (
+    key: string,
+    title: string,
+    words: (r: DispatchPlanRow) => string[],
+    parts: readonly (readonly [string, DpSplit["tone"]])[],
+    totalOf?: (r: DispatchPlanRow) => boolean
+  ): DpCard => {
+    const counted = totalOf ? rows.filter(totalOf) : rows;
+    return {
+      key,
+      title,
+      sos: counted.length,
+      pumps: counted.reduce((n, r) => n + r.pumps, 0),
+      splits: parts.map(([label, tone]) => {
+        const at = rows.filter((r) => words(r).includes(label));
+        return { label, tone, sos: at.length, pumps: at.reduce((n, r) => n + r.pumps, 0) };
+      }),
+    };
+  };
+  const one = (f: (r: DispatchPlanRow) => string | null) => (r: DispatchPlanRow) => [f(r) ?? ""];
+  const [asmPending, asmPart, asmFull] = DP_OPTIONS.asm;
+  const [pkgPending, pkgPart, pkgFull] = DP_OPTIONS.pkg;
+  return [
+    card("rdy", "PPC Readiness", one((r) => readinessWord(r, today)), [
+      ["Fully ready", "good"],
+      ["Partially ready", "part"],
+      ["In plan", "wait"],
+      ["In plan · overdue", "bad"],
+    ]),
+    card("tbd", "To be dispatch", one((r) => tbdWord(r, today)), [
+      ["Past date", "bad"],
+      ["Next 7 days", "wait"],
+      ["Later", "part"],
+      ["Not set", "none"],
+    ]),
+    ...(spare
+      ? []
+      : [
+          card("boi", "BOI", one(boiWord), [
+            ["All in hand", "good"],
+            ["To arrive", "wait"],
+            ["No BOI", "none"],
+          ]),
+          card("bp", "Base plate", one(plateWord), [
+            ["Pending", "wait"],
+            ["Fabrication", "part"],
+            ["Manufactured", "good"],
+            ["No", "none"],
+            ["Not set", "none"],
+          ]),
+          card("asm", "Assembly", one((r) => r.assembly.status), [
+            [asmPending, "wait"],
+            [asmPart, "part"],
+            [asmFull, "good"],
+          ]),
+        ]),
+    card("pkg", "Packing", one((r) => r.packing.status), [
+      [pkgPending, "wait"],
+      [pkgPart, "part"],
+      [pkgFull, "good"],
+    ]),
+    // The SOs on any hold; one on both counts under each.
+    card("hold", "Holds", holdWords, [
+      ["Dispatch hold", "bad"],
+      ["Accounts hold", "bad"],
+    ], (r) => r.dispatch_hold || r.accounts_hold),
+  ].map((c) => (c.key === "bp" ? { ...c, splits: c.splits.map((s) => (s.label === "No" ? { ...s, text: "Not needed" } : s)) } : c));
+}
 import { termPaymentStatus } from "@/lib/order-schema";
 
 /** "30% Advance Against PI · 45 days": a payment term line as it reads. */
@@ -217,6 +305,7 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
       </div>
 
       <DispatchPlanFilters reps={reps} billModes={billModes} statuses={statuses} total={rows.length} spare={spare} />
+      <DispatchPlanCards cards={planCards(rows, spare, now)} showPumps={!spare} />
       {!spare && (
         <p className="-mt-2 mb-3 text-xs text-muted">
           <span className="font-semibold text-foreground">{pumpCount}</span> pump{pumpCount === 1 ? "" : "s"} on these SOs

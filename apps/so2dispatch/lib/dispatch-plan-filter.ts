@@ -14,7 +14,9 @@ export const NOT_SET = "Not set";
 export const DP_OPTIONS = {
   rdy: ["Fully ready", "Partially ready", "In plan", "In plan · overdue"],
   boi: ["No BOI", "All in hand", "To arrive"],
-  hold: ["Dispatch hold", "Not held"],
+  hold: ["Dispatch hold", "Accounts hold", "Not held"],
+  /** Central Visibility's To Be Dispatch Date against today. */
+  tbd: ["Past date", "Next 7 days", "Later", "Not set"],
   asm: SO_ASSEMBLY_STATUSES,
   pkg: SO_PACKING_STATUSES,
   bp: ["No", NOT_SET, ...BASE_PLATE_STATUSES],
@@ -33,10 +35,11 @@ export const DP_DATE_FIELDS = [
 ] as const;
 
 /** Every URL key the bar sets: Clear all clears them. */
-export const DP_KEYS = ["rdy", "boi", "hold", "asm", "pkg", "bp", "wb", "rep", "bm", "st", "df", "from", "to"] as const;
+export const DP_KEYS = ["rdy", "tbd", "boi", "hold", "asm", "pkg", "bp", "wb", "rep", "bm", "st", "df", "from", "to"] as const;
 
 export type DispatchPlanFilter = {
   rdy: string[];
+  tbd: string[];
   boi: string[];
   hold: string[];
   asm: string[];
@@ -65,6 +68,7 @@ export function parseDispatchPlanFilter(get: (key: string) => string | undefined
   const to = get("to") ?? "";
   return {
     rdy: list(get("rdy"), DP_OPTIONS.rdy),
+    tbd: list(get("tbd"), DP_OPTIONS.tbd),
     boi: list(get("boi"), DP_OPTIONS.boi),
     hold: list(get("hold"), DP_OPTIONS.hold),
     asm: list(get("asm"), DP_OPTIONS.asm),
@@ -118,14 +122,27 @@ export function dateOf(r: DispatchPlanRow, key: string): string | null {
 
 export const DP_SORT_KEYS = ["so_no", "so_date", "po_date", "ppc", "readiness", "asm", "asm_plan", "pkg", "pkg_plan", "dispatch_target", "final_target"];
 
-const readinessWord = (r: DispatchPlanRow, today: string) =>
+export const readinessWord = (r: DispatchPlanRow, today: string) =>
   r.fully_ready ? "Fully ready" : r.partial_ready ? "Partially ready" : r.plan_date && r.plan_date < today ? "In plan · overdue" : "In plan";
 /** The Status column's word: Dispatch's hold, Not at Dispatch yet (no numbered packing slip), else the status. */
 export const NOT_AT_DISPATCH_WORD = "Not at Dispatch yet";
 export const dispatchWord = (r: DispatchPlanRow) => (r.dispatch_hold ? "Dispatch hold" : !r.in_dispatch ? NOT_AT_DISPATCH_WORD : r.status);
-const boiWord = (r: DispatchPlanRow) => (r.boi_total === 0 ? "No BOI" : r.boi_in_hand >= r.boi_total ? "All in hand" : "To arrive");
-const plateWord = (r: DispatchPlanRow) =>
+export const boiWord = (r: DispatchPlanRow) => (r.boi_total === 0 ? "No BOI" : r.boi_in_hand >= r.boi_total ? "All in hand" : "To arrive");
+export const plateWord = (r: DispatchPlanRow) =>
   r.alignment.base_plate === "Yes" ? r.alignment.base_plate_status || "Pending" : r.alignment.base_plate === "No" ? "No" : NOT_SET;
+/** Central Visibility's To Be Dispatch Date against today: passed, within the next 7 days, later, or not set. */
+export function tbdWord(r: DispatchPlanRow, today: string): string {
+  const d = r.final_dispatch_target;
+  if (!d) return "Not set";
+  if (d < today) return "Past date";
+  const week = new Date(`${today}T00:00:00Z`);
+  week.setUTCDate(week.getUTCDate() + 7);
+  return d <= week.toISOString().slice(0, 10) ? "Next 7 days" : "Later";
+}
+/** The holds an SO is on, as the Hold filter reads them (none: Not held). */
+export const holdWords = (r: DispatchPlanRow): string[] =>
+  r.dispatch_hold || r.accounts_hold ? [...(r.dispatch_hold ? ["Dispatch hold"] : []), ...(r.accounts_hold ? ["Accounts hold"] : [])] : ["Not held"];
+
 /** The SO's wooden box: all received, all pending, else in plan (as Assembly & Packing reads it). */
 const boxWord = (r: DispatchPlanRow) => {
   if (r.alignment.wooden_box === "No") return "No";
@@ -139,8 +156,9 @@ export function applyDispatchPlanFilter(rows: DispatchPlanRow[], f: DispatchPlan
   const any = (picked: string[], v: string | null) => picked.length === 0 || (v != null && picked.includes(v));
   return rows.filter((r) => {
     if (!any(f.rdy, readinessWord(r, today))) return false;
+    if (!any(f.tbd, tbdWord(r, today))) return false;
     if (!any(f.boi, boiWord(r))) return false;
-    if (!any(f.hold, r.dispatch_hold ? "Dispatch hold" : "Not held")) return false;
+    if (f.hold.length && !holdWords(r).some((h) => f.hold.includes(h))) return false;
     if (!any(f.asm, r.assembly.status)) return false;
     if (!any(f.pkg, r.packing.status)) return false;
     if (!any(f.bp, plateWord(r))) return false;
@@ -177,6 +195,6 @@ export function sortDispatchPlan(rows: DispatchPlanRow[], sort: string | undefin
 
 export function dispatchPlanFiltered(f: DispatchPlanFilter): boolean {
   return (
-    [f.rdy, f.boi, f.hold, f.asm, f.pkg, f.bp, f.wb, f.rep, f.bm, f.st].some((l) => l.length > 0) || !!f.from || !!f.to
+    [f.rdy, f.tbd, f.boi, f.hold, f.asm, f.pkg, f.bp, f.wb, f.rep, f.bm, f.st].some((l) => l.length > 0) || !!f.from || !!f.to
   );
 }

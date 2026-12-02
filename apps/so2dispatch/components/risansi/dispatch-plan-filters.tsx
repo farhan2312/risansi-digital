@@ -36,8 +36,9 @@ export function DispatchPlanFilters({
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
       {multi("rdy", "PPC Readiness", DP_OPTIONS.rdy, "Any PPC readiness")}
+      {multi("tbd", "To be dispatch", DP_OPTIONS.tbd, "Any To Be Dispatch Date")}
       {!spare && multi("boi", "BOI", DP_OPTIONS.boi, "Any BOI")}
-      {multi("hold", "Dispatch hold", DP_OPTIONS.hold, "Held or not")}
+      {multi("hold", "Hold", DP_OPTIONS.hold, "Held or not")}
       {!spare && multi("bp", "Base plate", DP_OPTIONS.bp, "Any base plate")}
       {!spare && multi("wb", "Wooden box", DP_OPTIONS.wb, "Any wooden box")}
       {!spare && multi("asm", "Assembly", DP_OPTIONS.asm, "Any assembly")}
