@@ -322,6 +322,103 @@ export async function reinstateGrantAction(
   return { notice: `${settled.email} can open ${settled.appName} as ${roleRow.label}.` };
 }
 
+/**
+ * Give somebody who already has an account an application, straight away.
+ *
+ * Creating an account can decide its access in one go; until now an account
+ * that already existed could only get more by asking for it and waiting.
+ * When the approver already knows what the person needs — they moved team,
+ * or the second portal was simply forgotten on day one — the request step
+ * adds nothing but a delay. This is the same decision an approval makes,
+ * taken without the request.
+ *
+ * One grant per person per application (the unique index), so a request
+ * waiting, refused or withdrawn for this portal is that row, settled now —
+ * not a second row. A grant already held is left alone: changing what they
+ * can do is the Requests tab's Change role.
+ */
+export async function giveAccessAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const approver = await requireApprover();
+  const userId = text(formData, 'userId').trim();
+  const slug = text(formData, 'slug').trim();
+  const role = trimmedOrNull(text(formData, 'role'), 60);
+
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return { error: 'That person could not be found.' };
+  if (!slug) return { error: 'Choose the portal.' };
+  if (!role) return { error: 'Choose the role they get inside that portal.' };
+
+  const { rows: people } = await db.query<{ name: string; email: string }>(
+    `SELECT name, email FROM identity.users WHERE id = $1`,
+    [userId],
+  );
+  const person = people[0];
+  if (!person) return { error: 'That person could not be found.' };
+
+  // A live application that gates itself — as on the account-creation form,
+  // one not open yet can be set up ahead; the grant waits for it.
+  const { rows: apps } = await db.query<{ name: string; url: string }>(
+    `SELECT name, url FROM identity.apps WHERE slug = $1 AND is_live AND needs_grant`,
+    [slug],
+  );
+  const appRow = apps[0];
+  if (!appRow) return { error: 'That portal cannot be granted.' };
+
+  const { rows: roleRows } = await db.query<{ label: string }>(
+    `SELECT label FROM identity.app_roles WHERE app_slug = $1 AND role = $2`,
+    [slug, role],
+  );
+  const roleRow = roleRows[0];
+  if (!roleRow) return { error: `${role} is not a role ${appRow.name} has.` };
+
+  // What stood before, for the log: nothing, or a request waiting / refused / withdrawn.
+  const { rows: before } = await db.query<{ status: string }>(
+    `SELECT status FROM identity.app_grants WHERE user_id = $1 AND app_slug = $2`,
+    [userId, slug],
+  );
+  const was = before[0]?.status ?? null;
+  if (was === 'Approved') {
+    return { error: `${person.name} can already open ${appRow.name}. Change their role on the Requests tab.` };
+  }
+
+  // Settled in one statement: a held grant is never overwritten, even if
+  // another approver gave it a moment ago.
+  const { rowCount } = await db.query(
+    `INSERT INTO identity.app_grants
+       (user_id, app_slug, status, app_role, decided_by, decided_at, decided_note)
+     VALUES ($1, $2, 'Approved', $3, $4, now(), $5)
+     ON CONFLICT (user_id, app_slug) DO UPDATE
+       SET status = 'Approved', app_role = EXCLUDED.app_role, decided_by = EXCLUDED.decided_by,
+           decided_at = now(), decided_note = EXCLUDED.decided_note, updated_at = now()
+       WHERE identity.app_grants.status <> 'Approved'`,
+    [userId, slug, role, approver.id, `Given directly by ${approver.email}.`],
+  );
+  if (!rowCount) return { error: `${person.name} can already open ${appRow.name}.` };
+
+  await logAuthEvent({
+    event: 'grant_approved',
+    email: person.email,
+    userId,
+    appSlug: slug,
+    detail: `role ${role}, given directly by ${approver.email}${was ? ` (was ${was})` : ''}`,
+  });
+
+  await notifyAccessDecided({
+    requesterName: person.name,
+    requesterEmail: person.email,
+    appName: appRow.name,
+    appUrl: appRow.url,
+    approved: true,
+    appRole: role,
+    roleLabel: roleRow.label,
+    decidedByName: approver.name,
+  });
+
+  return { notice: `${person.name} can open ${appRow.name} as ${roleRow.label}.` };
+}
+
 export async function changeRoleAction(
   _prev: ActionState,
   formData: FormData,

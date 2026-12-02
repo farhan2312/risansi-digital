@@ -18,7 +18,7 @@ import {
   setActiveAction,
   type CreateUserState,
 } from '@/app/actions/users';
-import type { ActionState } from '@/app/actions/grants';
+import { giveAccessAction, type ActionState } from '@/app/actions/grants';
 import { isHeavyRole } from '@/lib/roles';
 
 const EMPTY_CREATE: CreateUserState = {};
@@ -114,6 +114,61 @@ export function NewUserForm({ apps }: { apps: GrantableApp[] }) {
       <button className="btn btn-small" type="submit" disabled={pending}>
         {pending ? 'Creating…' : 'Create account'}
       </button>
+    </form>
+  );
+}
+
+/**
+ * Give an existing person a portal they cannot open yet, as a role, at once:
+ * the same decision as approving a request, without waiting for one.
+ */
+export function GiveAccessInline({ userId, apps }: { userId: string; apps: GrantableApp[] }) {
+  const [state, formAction, pending] = useActionState(giveAccessAction, EMPTY_ACTION);
+  const [open, setOpen] = useState(false);
+  const [slug, setSlug] = useState('');
+  const app = apps.find(a => a.slug === slug);
+
+  if (apps.length === 0) return null;
+  if (!open) {
+    return (
+      <div className="row-action row-action-stack">
+        <button className="btn btn-small btn-quiet" type="button" onClick={() => setOpen(true)}>
+          Give access
+        </button>
+        <Result state={state} />
+      </div>
+    );
+  }
+  return (
+    <form action={formAction} className="row-action row-action-stack">
+      <input type="hidden" name="userId" value={userId} />
+      <select name="slug" value={slug} onChange={e => setSlug(e.target.value)} required aria-label="Portal">
+        <option value="">Portal…</option>
+        {apps.map(a => (
+          <option key={a.slug} value={a.slug}>
+            {a.comingSoon ? `${a.name} (not open yet)` : a.name}
+          </option>
+        ))}
+      </select>
+      {app && (
+        <select name="role" defaultValue="" required aria-label="Role" key={app.slug}>
+          <option value="">Role…</option>
+          {app.roles.map(r => (
+            <option key={r.role} value={r.role}>
+              {isHeavyRole(app.slug, r.role) ? `${r.label} — heaviest` : r.label}
+            </option>
+          ))}
+        </select>
+      )}
+      <div className="row-action">
+        <button className="btn btn-small" type="submit" disabled={pending || !app}>
+          {pending ? 'Giving…' : 'Give'}
+        </button>
+        <button className="btn btn-small btn-quiet" type="button" onClick={() => { setOpen(false); setSlug(''); }}>
+          Cancel
+        </button>
+      </div>
+      <Result state={state} />
     </form>
   );
 }

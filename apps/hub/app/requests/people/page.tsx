@@ -16,7 +16,7 @@ import db from '@/lib/db';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
 import { RequestsTabs } from '@/components/requests-tabs';
-import { NewUserForm, PersonActions, type GrantableApp } from '@/components/people-forms';
+import { GiveAccessInline, NewUserForm, PersonActions, type GrantableApp } from '@/components/people-forms';
 import { requireApprover } from '@/lib/viewer';
 
 export const metadata: Metadata = {
@@ -32,6 +32,8 @@ interface PersonRow {
   must_change_password: boolean;
   has_password: boolean;
   access: string | null;
+  /** The portals they can open (Approved), for Give access to leave out. */
+  held: string[];
 }
 
 export default async function PeoplePage() {
@@ -67,7 +69,9 @@ export default async function PeoplePage() {
                JOIN identity.apps a ON a.slug = g.app_slug
                LEFT JOIN identity.app_roles r
                       ON r.app_slug = g.app_slug AND r.role = g.app_role
-              WHERE g.user_id = u.id AND g.status = 'Approved') AS access
+              WHERE g.user_id = u.id AND g.status = 'Approved') AS access,
+            COALESCE((SELECT array_agg(g.app_slug) FROM identity.app_grants g
+                       WHERE g.user_id = u.id AND g.status = 'Approved'), '{}') AS held
        FROM identity.users u
       ORDER BY u.is_active DESC, u.name`,
   );
@@ -82,9 +86,9 @@ export default async function PeoplePage() {
       <div className="page-head">
         <h1>People</h1>
         <p>
-          Create an account with its access already decided, reset a password,
-          or switch somebody off. All three used to live in each portal
-          separately; doing them here reaches every portal at once.
+          Create an account with its access already decided, give somebody
+          already here another portal, reset a password, or switch somebody off.
+          Doing them here reaches every portal at once.
         </p>
       </div>
 
@@ -131,6 +135,10 @@ export default async function PeoplePage() {
                   {p.access
                     ? <span className="cell-yes">{p.access}</span>
                     : <span className="cell-no">Nothing yet</span>}
+                  {/* More access for somebody already here: at once, no request. */}
+                  {p.is_active && (
+                    <GiveAccessInline userId={p.id} apps={grantable.filter(a => !p.held.includes(a.slug))} />
+                  )}
                 </td>
                 <td>
                   {!p.is_active && <span className="cell-no">Deactivated</span>}
