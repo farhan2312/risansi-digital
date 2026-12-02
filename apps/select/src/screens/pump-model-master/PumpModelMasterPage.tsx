@@ -32,6 +32,7 @@ import { Input } from "@/components/shadcn/input";
 import { Alert, Field } from "@/components/shadcn/field";
 import { ConfirmDialog } from "@/components/shadcn/alert-dialog";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
+import { useViewOnly } from "../../hooks/useViewOnly";
 
 type FieldDef = { key: keyof PumpModelRow; label: string; numeric: boolean };
 
@@ -100,6 +101,8 @@ const PumpModelMasterPage = () => {
   const [editRow, setEditRow] = useState<PumpModelRow | null>(null);
   const [deleteRow, setDeleteRow] = useState<PumpModelRow | null>(null);
   const [creating, setCreating] = useState(false);
+  // 360° View: the rows only - no Add, Edit or Delete.
+  const viewOnly = useViewOnly();
 
   useEffect(() => {
     setIsLoading(true);
@@ -157,9 +160,11 @@ const PumpModelMasterPage = () => {
               onChange={(e) => controls.setSearch(e.target.value)}
             />
           </div>
-          <Button onClick={() => setCreating(true)}>
-            <PlusIcon /> Add Model
-          </Button>
+          {!viewOnly && (
+            <Button onClick={() => setCreating(true)}>
+              <PlusIcon /> Add Model
+            </Button>
+          )}
         </div>
 
         {isLoading && (
@@ -182,9 +187,11 @@ const PumpModelMasterPage = () => {
               title="No pump model rows yet"
               description="Add the first row to start populating the pump model master. The recommendation engine reads directly from this table."
               action={
-                <Button onClick={() => setCreating(true)}>
-                  <PlusIcon /> Add first row
-                </Button>
+                viewOnly ? undefined : (
+                  <Button onClick={() => setCreating(true)}>
+                    <PlusIcon /> Add first row
+                  </Button>
+                )
               }
             />
           </Card>
@@ -228,12 +235,16 @@ const PumpModelMasterPage = () => {
                           <Button variant="ghost" size="sm" onClick={() => setDetailsRow(r)}>
                             <DetailsIcon /> Details
                           </Button>
-                          <Button variant="outline" size="sm" onClick={() => setEditRow(r)}>
-                            <EditIcon /> Edit
-                          </Button>
-                          <Button variant="ghost-destructive" size="icon-sm" onClick={() => setDeleteRow(r)} title="Delete" aria-label="Delete">
-                            <TrashIcon />
-                          </Button>
+                          {!viewOnly && (
+                            <Button variant="outline" size="sm" onClick={() => setEditRow(r)}>
+                              <EditIcon /> Edit
+                            </Button>
+                          )}
+                          {!viewOnly && (
+                            <Button variant="ghost-destructive" size="icon-sm" onClick={() => setDeleteRow(r)} title="Delete" aria-label="Delete">
+                              <TrashIcon />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>

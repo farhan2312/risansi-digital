@@ -23,6 +23,7 @@ import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import { Alert } from "@/components/shadcn/field";
+import { useViewOnly } from "../../hooks/useViewOnly";
 
 // A BOI Master tab made of simple editable tables (lib/boi-tables.ts):
 //   DRP        RTD probe + RTD panel prices ("Drp Probe Price List 12-07-25.xlsx")
@@ -60,6 +61,8 @@ function TableSection({ def }: { def: TableDef }) {
   const [loadError, setLoadError] = useState("");
   const [editing, setEditing] = useState<BoiTableRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<BoiTableRow | null>(null);
+  // 360° View: the rows only - no Add, Edit or Delete.
+  const viewOnly = useViewOnly();
   const [search, setSearch] = useState("");
   const table = def.key;
 
@@ -104,9 +107,11 @@ function TableSection({ def }: { def: TableDef }) {
               />
             </div>
           )}
-          <Button onClick={() => setEditing("new")}>
-            <Plus /> Add row
-          </Button>
+          {!viewOnly && (
+            <Button onClick={() => setEditing("new")}>
+              <Plus /> Add row
+            </Button>
+          )}
         </div>
       </header>
 
@@ -143,12 +148,16 @@ function TableSection({ def }: { def: TableDef }) {
                   ))}
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-1">
-                      <Button variant="outline" size="sm" onClick={() => setEditing(r)}>
-                        <Pencil /> Edit
-                      </Button>
-                      <Button variant="ghost-destructive" size="icon-sm" onClick={() => setDeleting(r)} aria-label="Delete row" title="Delete">
-                        <Trash2 />
-                      </Button>
+                      {!viewOnly && (
+                        <Button variant="outline" size="sm" onClick={() => setEditing(r)}>
+                          <Pencil /> Edit
+                        </Button>
+                      )}
+                      {!viewOnly && (
+                        <Button variant="ghost-destructive" size="icon-sm" onClick={() => setDeleting(r)} aria-label="Delete row" title="Delete">
+                          <Trash2 />
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>

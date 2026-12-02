@@ -13,10 +13,12 @@ import {
   PULLEY_OWNER_LINKS,
   mainLinksFor,
   MY_BUG_LINKS,
+  OPERATION_LINKS,
   SYSTEM_ADMIN_LINKS,
   navIcons,
 } from "./navLinks";
 import { canApprove } from "../../lib/approval";
+import { isView360Role } from "../../lib/roles";
 
 /** Collapsed to its icons (user, 2026-11-17), remembered on this browser. */
 const COLLAPSED_KEY = "sidebar-collapsed";
@@ -24,6 +26,8 @@ const COLLAPSED_KEY = "sidebar-collapsed";
 const Sidebar = () => {
   const pathname = usePathname();
   const { user } = useCurrentUser();
+  // 360° View sees every page a system admin does (view only), and Operation's.
+  const all = isView360Role(user?.role);
   // Read after mount, so the server's render (always open) matches the first paint.
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
@@ -65,14 +69,21 @@ const Sidebar = () => {
         <p className="sidebar-group-label">Main</p>
         {mainLinksFor(user?.role).map((l) => navLink(l.href, l.label, navIcons[l.icon]))}
 
-        {canApprove(user?.role) && (
+        {all && (
+          <>
+            <p className="sidebar-group-label">Operation</p>
+            {OPERATION_LINKS.map((l) => navLink(l.href, l.label, navIcons[l.icon]))}
+          </>
+        )}
+
+        {(canApprove(user?.role) || all) && (
           <>
             <p className="sidebar-group-label">Approvals</p>
             {APPROVER_LINKS.map((l) => navLink(l.href, l.label, navIcons[l.icon]))}
           </>
         )}
 
-        {(user?.role === "admin" || user?.role === "system_admin") && (
+        {(user?.role === "admin" || user?.role === "system_admin" || all) && (
           <>
             <p className="sidebar-group-label">Admin</p>
             {ADMIN_LINKS.map((l) => navLink(l.href, l.label, navIcons[l.icon]))}
@@ -96,7 +107,7 @@ const Sidebar = () => {
 
         {/* System admin only — plain "admin" doesn't get user management,
             kept as its own group rather than folded into "Admin" above. */}
-        {user?.role === "system_admin" && (
+        {(user?.role === "system_admin" || all) && (
           <>
             <p className="sidebar-group-label">System Admin</p>
             {SYSTEM_ADMIN_LINKS.map((l) => navLink(l.href, l.label, navIcons[l.icon]))}

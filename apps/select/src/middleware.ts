@@ -3,7 +3,7 @@ import type { JWTPayload } from "jose";
 
 import { SHARED_COOKIE, sharedSessionPayload } from "@/lib/effective-role";
 import { sessionVerdict } from "@/lib/session-guard";
-import { CRM_PAGES, OPERATION_PAGES, REP_PAGES, hasClientOperationDocs, isCrmRole, isOperationRole, isRepRole, isViewOnlyRole } from "@/lib/roles";
+import { CRM_PAGES, OPERATION_PAGES, REP_PAGES, VIEW_360_READ_POSTS, hasClientOperationDocs, isCrmRole, isOperationRole, isRepRole, isView360Role, isViewOnlyRole } from "@/lib/roles";
 
 /** APIs a Rep / Rep Manager has no business with (outside their read-only
  *  Dashboard / Enquiries / Pump Selection / Reports): the client price pages. */
@@ -139,7 +139,16 @@ async function guardApi(req: NextRequest, pathname: string) {
     return apiError("Your session has ended. Please sign in again.", 401);
   }
 
-  if (isViewOnlyRole(payload.role as string | undefined) && REP_BLOCKED_API.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  // 360° View (user, 2026-12-02): reads everything, changes nothing. Every
+  // method but GET / HEAD is refused - deny by default, so a new route that
+  // saves is closed to them without remembering to - except the few POSTs that
+  // only calculate or look up (VIEW_360_READ_POSTS, matched exactly).
+  if (isView360Role(payload.role as string | undefined)) {
+    const reads = req.method === "GET" || req.method === "HEAD" || (req.method === "POST" && (VIEW_360_READ_POSTS as readonly string[]).includes(pathname));
+    if (!reads) return apiError("Your role can view only.", 403);
+  }
+
+  if (isViewOnlyRole(payload.role as string | undefined) && !isView360Role(payload.role as string | undefined) && REP_BLOCKED_API.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return apiError("Not available for your role.", 403);
   }
   if (
@@ -220,6 +229,13 @@ export async function middleware(req: NextRequest) {
   // system_admin only; the other /admin/* pages (the master-data tables)
   // are open to admin and system_admin alike.
   const role = payload.role;
+  // 360° View: every page a system admin opens (view only - the API refuses
+  // every change, above). Reports is Client Operation Docs for them, as for the
+  // system admin.
+  if (isView360Role(role as string | undefined)) {
+    const reports = pathname === "/selection-summary" || pathname.startsWith("/selection-summary/");
+    return reports ? NextResponse.redirect(new URL("/client-operation-docs", req.url)) : NextResponse.next();
+  }
   // Rep / Rep Manager: read-only Dashboard, Enquiries, Pump Selection and
   // Reports only (lib/roles.ts REP_PAGES); everything else goes to the dashboard.
   if (isRepRole(role as string | undefined)) {

@@ -4,6 +4,7 @@ import { error } from "@/lib/api";
 import { AuthError, decodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { bugReportSelection } from "@/lib/db/schema";
+import { seesAsSystemAdmin } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,8 @@ export async function GET(
   if (!row || !row.screenshotData) return error("No screenshot for this report", 404);
 
   const isOwner = row.reportedBy && row.reportedBy === claims.sub;
-  const isAdmin = claims.role === "system_admin";
+  // The Bug Tracker's readers: the system admin, and 360° View (view only).
+  const isAdmin = seesAsSystemAdmin(claims.role);
   if (!isOwner && !isAdmin) return error("Forbidden", 403);
 
   const filename = row.screenshotFileName || "screenshot.png";

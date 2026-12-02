@@ -24,6 +24,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { Alert } from "@/components/shadcn/field";
 import { Input, NativeSelect } from "@/components/shadcn/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
+import { useViewOnly } from "../../hooks/useViewOnly";
 
 // Board columns, left to right. "Resolved" is shown as "Resolved / Closed":
 // the old separate Closed status is merged into it (legacy "Closed" rows
@@ -176,6 +177,9 @@ const SeverityBadge = ({ severity }: { severity: string }) => <Badge tone={SEVER
  * and no status changes (triage stays with system admins).
  */
 const BugTrackerPage = ({ mine = false }: { mine?: boolean }) => {
+  // No status changes: on My Bug Reports, or for 360° View (every report, view only).
+  const viewOnly = useViewOnly();
+  const locked = mine || viewOnly;
   const [summary, setSummary] = useState<BugReportSummary | null>(null);
   const [board, setBoard] = useState<Board>(EMPTY_BOARD);
   const [listRows, setListRows] = useState<BugReportRow[]>([]);
@@ -523,7 +527,7 @@ const BugTrackerPage = ({ mine = false }: { mine?: boolean }) => {
                   {cards.map((r) => (
                     <article
                       key={r.id}
-                      draggable={!mine && savingId !== r.id}
+                      draggable={!locked && savingId !== r.id}
                       onDragStart={(e) => {
                         e.dataTransfer.setData("text/plain", r.id);
                         e.dataTransfer.effectAllowed = "move";
@@ -544,7 +548,7 @@ const BugTrackerPage = ({ mine = false }: { mine?: boolean }) => {
                       role="button"
                       aria-label={`${r.title} — ${r.severity}, ${STATUS_LABEL[columnOf(r.status)]}`}
                       className={`group rounded-md border border-border bg-card p-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] transition outline-none hover:border-input hover:shadow-[0_6px_16px_rgba(15,23,42,0.09)] focus-visible:ring-[3px] focus-visible:ring-ring/30 ${
-                        mine ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
+                        locked ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
                       } ${dragId === r.id ? "opacity-40" : ""} ${savingId === r.id ? "animate-pulse" : ""} ${
                         r.severity === "Critical" && isOpenStatus(status) ? "border-l-[3px] border-l-destructive" : ""
                       }`}
@@ -628,7 +632,7 @@ const BugTrackerPage = ({ mine = false }: { mine?: boolean }) => {
                         {ago(r.createdAt)}
                       </td>
                       <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
-                        {mine ? (
+                        {locked ? (
                           <Badge tone={STATUS_STYLE[columnOf(r.status)].tone} dot>
                             {STATUS_LABEL[columnOf(r.status)]}
                           </Badge>
@@ -689,16 +693,16 @@ const BugTrackerPage = ({ mine = false }: { mine?: boolean }) => {
               <div>
                 <div className="mb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Status</div>
                 <div className="flex flex-wrap gap-1.5">
-                  {(mine ? [columnOf(openReport.status)] : STATUSES).map((s) => {
+                  {(locked ? [columnOf(openReport.status)] : STATUSES).map((s) => {
                     const active = columnOf(openReport.status) === s;
                     return (
                       <button
                         key={s}
                         type="button"
-                        disabled={mine || savingId === openReport.id}
-                        onClick={() => !mine && void moveTo(openReport.id, s)}
+                        disabled={locked || savingId === openReport.id}
+                        onClick={() => !locked && void moveTo(openReport.id, s)}
                         className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] font-medium transition outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:opacity-60 ${
-                          mine ? "cursor-default disabled:opacity-100 " : ""
+                          locked ? "cursor-default disabled:opacity-100 " : ""
                         }${active ? `border-transparent ring-1 ring-inset ${STATUS_STYLE[s].chip}` : "border-border bg-card text-muted-foreground hover:border-input hover:text-foreground"}`}
                       >
                         <span className={`size-2 rounded-full ${STATUS_STYLE[s].dot}`} />
@@ -708,7 +712,7 @@ const BugTrackerPage = ({ mine = false }: { mine?: boolean }) => {
                   })}
                 </div>
                 <p className="mt-1.5 text-[11.5px] text-muted-foreground">
-                  {mine ? "Updated by the system admin — you are notified when it changes." : "The reporter is notified when the status changes."}
+                  {mine ? "Updated by the system admin — you are notified when it changes." : locked ? "View only — the system admin updates the status." : "The reporter is notified when the status changes."}
                 </p>
               </div>
 

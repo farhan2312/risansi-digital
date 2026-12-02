@@ -11,6 +11,7 @@ import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
 import { Alert, Field } from "@/components/shadcn/field";
 import { cn } from "@/lib/utils";
+import { useViewOnly } from "../../hooks/useViewOnly";
 
 // USD to INR (sidebar, every user): the one exchange rate for the portal. An enquiry that
 // switches on Quote in USD (Commercial page) fixes the rate at that moment,
@@ -33,6 +34,8 @@ export default function UsdInrPage() {
   const [draft, setDraft] = useState("");
   const [state, setState] = useState<"" | "saving" | "saved">("");
   const [saveError, setSaveError] = useState("");
+  // 360° View: the rate and how it is used, not the form that changes it.
+  const viewOnly = useViewOnly();
 
   const load = () => {
     setLoadError("");
@@ -107,7 +110,7 @@ export default function UsdInrPage() {
             </Card>
 
             {/* Change it */}
-            <Card className="overflow-hidden">
+            <Card className={cn("overflow-hidden", viewOnly && "hidden")}>
               <CardHead>Change the rate</CardHead>
               <form
                 className="flex flex-col gap-3 px-4 py-4"

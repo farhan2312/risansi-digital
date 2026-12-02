@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Bug, RefreshCw } from "lucide-react";
+import { Bug, Eye, RefreshCw } from "lucide-react";
 import { Button } from "@/components/shadcn/button";
 import { TopBarTitle } from "./PageTitle";
 import NotificationBell from "./NotificationBell";
 import ReportBugModal from "../bug-report/ReportBugModal";
+import { useCurrentUser } from "../../contexts/CurrentUserContext";
+import { isView360Role } from "../../lib/roles";
 
 // Slim app-wide top bar: Refresh, "Report a Bug" (any logged-in user) + the
 // notification bell (a reporter's own status-change updates). Sits above
@@ -16,6 +18,7 @@ const TopBar = ({ onRefresh }: { onRefresh: () => void }) => {
   const router = useRouter();
   const [reportOpen, setReportOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const { user } = useCurrentUser();
 
   // Reloads the page's data in place: the layout remounts the page (its
   // client-side fetches run again) and router.refresh() re-renders any server
@@ -35,6 +38,16 @@ const TopBar = ({ onRefresh }: { onRefresh: () => void }) => {
       <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-6 max-[860px]:h-[52px] max-[860px]:px-3.5">
         <TopBarTitle />
         <div className="flex shrink-0 items-center gap-2">
+          {/* 360° View: sees everything, changes nothing - say so on every page. */}
+          {isView360Role(user?.role) && (
+            <span
+              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/8 px-2.5 text-[12px] font-semibold text-primary max-[860px]:px-2"
+              title="360° View: you can see everything in the portal, but not change anything."
+            >
+              <Eye className="size-3.5" aria-hidden />
+              <span className="max-[860px]:hidden">360° View · view only</span>
+            </span>
+          )}
           <Button
             variant="outline"
             onClick={handleRefresh}
