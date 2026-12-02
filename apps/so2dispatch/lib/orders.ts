@@ -2930,6 +2930,8 @@ export async function listItemsForSection(
                  -- The parts the EC is short of.
                  COALESCE((SELECT jsonb_agg(to_jsonb(ps) ORDER BY ps.seq)
                              FROM order_part_shortages ps WHERE ps.item_id = it.id), '[]'::jsonb) AS part_shortages,
+                 -- …and Planning's remarks on that shortage, one for the EC.
+                 d.shortage_remarks,
                  -- Its bought-out items, as Purchase has them (Planning reads them).
                  COALESCE((SELECT jsonb_agg(to_jsonb(bi) ORDER BY bi.created_at)
                              FROM order_boi_items bi WHERE bi.item_id = it.id), '[]'::jsonb) AS boi_items,

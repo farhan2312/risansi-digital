@@ -222,7 +222,9 @@ export async function savePartProgressAction(
 /** Planning marks the parts a pump or Spare EC is short of, and how many of each; the list replaces the last. */
 export async function saveShortageAction(
   itemId: string,
-  parts: (PartListItem & { qty?: number | string | null; moc?: string | null; remarks?: string | null })[]
+  parts: (PartListItem & { qty?: number | string | null; moc?: string | null })[],
+  /** The EC's shortage remarks: one for the EC. Left as it is when not sent. */
+  remarks?: string | null
 ): Promise<PartDrawingResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
@@ -234,7 +236,7 @@ export async function saveShortageAction(
   if (![...PUMP_LIKE, "Spare"].includes(String(ec.item_type ?? ""))) {
     return { ok: false, error: "Shortages are for pump and Spare ECs." };
   }
-  const wanted = new Map<string, PartListItem & { qty: number; moc: string; remarks: string }>();
+  const wanted = new Map<string, PartListItem & { qty: number; moc: string }>();
   for (const p of Array.isArray(parts) ? parts : []) {
     const name = String(p?.part_name ?? "").trim().slice(0, 200);
     if (!name) continue;
@@ -248,8 +250,6 @@ export async function saveShortageAction(
       qty,
       // Its material (MOC), when given.
       moc: String(p.moc ?? "").trim().slice(0, 100),
-      // Planning's remarks on it, when given.
-      remarks: String(p.remarks ?? "").trim().slice(0, 500),
     };
     wanted.set(keyOf(item), item);
   }
@@ -267,18 +267,31 @@ export async function saveShortageAction(
     for (const [k, p] of wanted) {
       const row = have.get(k);
       if (row) {
-        // Already short: only its qty, MOC and remarks may have changed.
-        if (Number(row.qty) !== p.qty || String(row.moc ?? "") !== p.moc || String(row.remarks ?? "") !== p.remarks) {
-          await query(`UPDATE order_part_shortages SET qty = $2, moc = NULLIF($3, ''), remarks = NULLIF($4, '') WHERE id = $1`, [row.id, p.qty, p.moc, p.remarks]);
+        // Already short: only its qty and MOC may have changed.
+        if (Number(row.qty) !== p.qty || String(row.moc ?? "") !== p.moc) {
+          await query(`UPDATE order_part_shortages SET qty = $2, moc = NULLIF($3, '') WHERE id = $1`, [row.id, p.qty, p.moc]);
           added++;
         }
         continue;
       }
       await query(
-        `INSERT INTO order_part_shortages (item_id, section, part_no, part_name, qty, moc, remarks) VALUES ($1, $2, NULLIF($3, ''), $4, $5, NULLIF($6, ''), NULLIF($7, ''))`,
-        [itemId, p.section, p.part_no, p.part_name, p.qty, p.moc, p.remarks]
+        `INSERT INTO order_part_shortages (item_id, section, part_no, part_name, qty, moc) VALUES ($1, $2, NULLIF($3, ''), $4, $5, NULLIF($6, ''))`,
+        [itemId, p.section, p.part_no, p.part_name, p.qty, p.moc]
       );
       added++;
+    }
+    // The EC's remarks on its shortage, one for the EC.
+    if (remarks !== undefined && remarks !== null) {
+      const text = String(remarks).trim().slice(0, 1000);
+      const was = await query<{ shortage_remarks: string | null }>(`SELECT shortage_remarks FROM order_planning WHERE item_id = $1`, [itemId]);
+      if ((was.rows[0]?.shortage_remarks ?? "") !== text) {
+        await query(
+          `INSERT INTO order_planning (item_id, shortage_remarks) VALUES ($1, NULLIF($2, ''))
+           ON CONFLICT (item_id) DO UPDATE SET shortage_remarks = EXCLUDED.shortage_remarks`,
+          [itemId, text]
+        );
+        added++;
+      }
     }
     if (added > 0 || drop.length > 0) {
       await logAudit({

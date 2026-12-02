@@ -141,7 +141,10 @@ export function PartPickerModal({
   canEdit,
   onClose,
   mode = "drawing",
+  remarks,
 }: {
+  /** Shortage: the EC's remarks on it, one for the EC. */
+  remarks?: unknown;
   /** Part drawings (Standard / Non Standard and the parts), or the parts the EC is short of. */
   mode?: "drawing" | "shortage";
   itemId: string;
@@ -215,17 +218,8 @@ export function PartPickerModal({
       )
   );
   const setMoc = (k: string, v: string) => setMocs((m) => new Map(m).set(k, v));
-  // Shortage: each part's remarks, by the part's key.
-  const [rems, setRems] = useState<Map<string, string>>(
-    () =>
-      new Map(
-        parts.map((p) => [
-          keyOf({ section: str(p.section) || OTHER_PART_SECTION, part_no: str(p.part_no), part_name: str(p.part_name) }),
-          str(p.remarks),
-        ])
-      )
-  );
-  const setRem = (k: string, v: string) => setRems((m) => new Map(m).set(k, v));
+  // Shortage: the EC's remarks, one for the EC.
+  const [ecRemarks, setEcRemarks] = useState(str(remarks));
   const [find, setFind] = useState("");
   const [other, setOther] = useState({ part_no: "", part_name: "" });
   const [saving, setSaving] = useState(false);
@@ -310,7 +304,7 @@ export function PartPickerModal({
     setSaving(true);
     setError(null);
     const res = shortage
-      ? await saveShortageAction(itemId, [...picked.values()].map((p) => ({ ...p, qty: qtys.get(keyOf(p)) ?? "", moc: mocs.get(keyOf(p)) ?? "", remarks: rems.get(keyOf(p)) ?? "" })))
+      ? await saveShortageAction(itemId, [...picked.values()].map((p) => ({ ...p, qty: qtys.get(keyOf(p)) ?? "", moc: mocs.get(keyOf(p)) ?? "" })), ecRemarks)
       : await savePartSelectionAction(itemId, yes ? "Yes" : "No", yes ? [...picked.values()] : []);
     setSaving(false);
     if (!res.ok) {
@@ -327,6 +321,20 @@ export function PartPickerModal({
         <p className="mb-4 text-sm text-muted">
           Tick the parts this EC is short of, how many of each and their MOC. <span className="font-medium text-foreground">{picked.size} short</span>
         </p>
+      ) : null}
+      {shortage ? (
+        <label className="mb-4 block">
+          <span className="mb-1 block text-xs font-medium text-muted-foreground">Remarks (for this EC&apos;s shortage)</span>
+          <textarea
+            rows={2}
+            maxLength={1000}
+            disabled={ro}
+            value={ecRemarks}
+            onChange={(e) => setEcRemarks(e.target.value)}
+            placeholder="e.g. Purchase · expected 5 Dec"
+            className="w-full rounded-lg border border-input-border bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20"
+          />
+        </label>
       ) : (
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div role="radiogroup" aria-label="Standard or Non Standard" className="inline-flex h-10 rounded-lg border border-input-border p-0.5">
@@ -438,18 +446,7 @@ export function PartPickerModal({
                                   className="h-7 w-28 shrink-0 rounded-md border border-input-border bg-surface px-2 text-sm focus:border-primary focus:outline-none"
                                 />
                               )}
-                              {shortage && on && (
-                                <input
-                                  type="text"
-                                  maxLength={500}
-                                  disabled={ro}
-                                  value={rems.get(keyOf(p)) ?? ""}
-                                  onChange={(e) => setRem(keyOf(p), e.target.value)}
-                                  placeholder="Remarks"
-                                  aria-label={`Remarks on ${p.part_name}`}
-                                  className="h-7 w-40 shrink-0 rounded-md border border-input-border bg-surface px-2 text-sm focus:border-primary focus:outline-none"
-                                />
-                              )}
+
                               {/* An added part: correct it, or take it off the list. */}
                               {extra && !ro && (
                                 <span className="flex shrink-0 items-center gap-1">
@@ -522,18 +519,7 @@ export function PartPickerModal({
                         className="h-6 w-24 rounded-md border border-input-border bg-surface px-1.5 text-xs focus:border-primary focus:outline-none"
                       />
                     )}
-                    {shortage && (
-                      <input
-                        type="text"
-                        maxLength={500}
-                        disabled={ro}
-                        value={rems.get(keyOf(p)) ?? ""}
-                        onChange={(e) => setRem(keyOf(p), e.target.value)}
-                        placeholder="Remarks"
-                        aria-label={`Remarks on ${p.part_name}`}
-                        className="h-6 w-32 rounded-md border border-input-border bg-surface px-1.5 text-xs focus:border-primary focus:outline-none"
-                      />
-                    )}
+
                     {!ro && (
                       <button type="button" onClick={() => toggle(p)} aria-label={`Remove ${p.part_name}`} className="text-muted hover:text-rose-600">
                         <X className="h-3.5 w-3.5" />

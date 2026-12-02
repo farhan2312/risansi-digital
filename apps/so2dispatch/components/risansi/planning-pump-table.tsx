@@ -776,6 +776,7 @@ export function PlanningPumpTable({
             label={[str(r.so_no), `EC ${str(r.ec_no) || "—"}`].filter(Boolean).join(" · ")}
             pumpType={ec.pump_type}
             parts={Array.isArray(r.part_shortages) ? (r.part_shortages as Row[]) : []}
+            remarks={r.shortage_remarks}
             canEdit={canEdit}
             onClose={() => setShortFor(null)}
           />

@@ -26,7 +26,9 @@ export type ShortageEc = {
   model: string;
   qty: number | null;
   flange: string;
-  parts: { name: string; moc: string; qty: number | null; remarks: string }[];
+  /** Planning's remarks on the EC's shortage: one for the EC. */
+  remarks: string;
+  parts: { name: string; moc: string; qty: number | null }[];
 };
 
 /** The planning queue's pump EC rows as the report's ECs, in the queue's order. */
@@ -36,7 +38,6 @@ export function shortageEcs(rows: Row[]): ShortageEc[] {
       name: str(p.part_name),
       moc: str(p.moc),
       qty: str(p.qty) ? Number(p.qty) : null,
-      remarks: str(p.remarks),
     }));
     if (parts.length === 0) return [];
     const ec = (r.ec ?? {}) as Row;
@@ -50,6 +51,7 @@ export function shortageEcs(rows: Row[]): ShortageEc[] {
         model: str(ec.internal_model),
         qty: str(ec.quantity) ? Number(ec.quantity) : null,
         flange: str(r.flange_std),
+        remarks: str(r.shortage_remarks),
         parts,
       },
     ];
@@ -94,7 +96,7 @@ export function shortageSheet(ecs: ShortageEc[], filterLine: string): ReportShee
         [p.name || null, null, true],
         [p.moc || null, null],
         [p.qty, "red", true],
-        [p.remarks || null, null],
+        [first ? e.remarks || null : null, null],
       ];
       return { cells: cells.map((c) => c[0]), tones: cells.map((c) => c[1]), bold: cells.map((c) => !!c[2]), repeat: !first };
     })
@@ -126,7 +128,7 @@ export function shortageReport(ecs: ShortageEc[], filterLine: string): Report {
           { text: p.name, bold: true },
           { text: p.moc },
           { text: p.qty != null ? String(p.qty) : "", color: C.red, bold: true },
-          { text: p.remarks },
+          { text: first ? e.remarks : "" },
         ];
       })
     ),

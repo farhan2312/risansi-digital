@@ -1975,6 +1975,7 @@ export function DepartmentWorkspace({
           label={[toInput(shortRow.so_no), `EC ${toInput(shortRow.ec_no) || "—"}`].filter(Boolean).join(" · ")}
           pumpType={null}
           parts={Array.isArray(shortRow.part_shortages) ? (shortRow.part_shortages as Row[]) : []}
+          remarks={shortRow.shortage_remarks}
           canEdit={canEdit}
           onClose={() => setShortRow(null)}
         />
