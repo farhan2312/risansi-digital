@@ -17,6 +17,7 @@ import jwt from "jsonwebtoken";
 import { db } from "./db";
 import { identityDb } from "./db-identity";
 import { users } from "./db/schema";
+import { isView360, view360MayCall } from "./viewOnly";
 
 /** This portal, as `identity.apps.slug` spells it. */
 const APP_SLUG = "testing";
@@ -325,7 +326,30 @@ async function sharedClaims(req: Request): Promise<TokenClaims | null> {
   };
 }
 
+/**
+ * Who is asking - and, for 360° View (lib/viewOnly.ts), whether this call is
+ * one they may make. Every route reaches its session through here (or through
+ * requireAdmin, which calls this), so refusing the role's changes here closes
+ * every saving route to them, including ones added later: only GET / HEAD and
+ * the few calls in VIEW_360_ALLOWED_WRITES pass.
+ */
 export async function decodeToken(req: Request): Promise<TokenClaims> {
+  const claims = await resolveClaims(req);
+  if (isView360(claims.role)) {
+    let pathname = "";
+    try {
+      pathname = new URL(req.url).pathname;
+    } catch {
+      // No URL to read: refused below unless it is a plain read.
+    }
+    if (!view360MayCall(req.method, pathname)) {
+      throw new AuthError("Your role can view only.", 403);
+    }
+  }
+  return claims;
+}
+
+async function resolveClaims(req: Request): Promise<TokenClaims> {
   // Risansi Digital first. This app's own cookie stays valid behind it so
   // the swap can ship on its own: the accounts deliberately left out of the
   // seed have no shared session to present, and if the shared path is wrong
@@ -370,7 +394,9 @@ export async function decodeToken(req: Request): Promise<TokenClaims> {
 
 export async function requireAdmin(req: Request): Promise<TokenClaims> {
   const claims = await decodeToken(req);
-  if (claims.role !== "admin") {
+  // 360° View reads every Admin page too; decodeToken has already refused it
+  // anything but a read.
+  if (claims.role !== "admin" && !isView360(claims.role)) {
     throw new AuthError("Admin access required", 403);
   }
   return claims;

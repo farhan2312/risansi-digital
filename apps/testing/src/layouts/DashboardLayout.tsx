@@ -20,7 +20,7 @@ const PENDING_REQUESTS_POLL_MS = 30000;
 
 const NAV_ITEMS: { href: string; label: string; hideFor?: string[] }[] = [
   { href: "/overview", label: "Dashboard" },
-  { href: "/requisitions/new", label: "New Requisition" },
+  { href: "/requisitions/new", label: "New Requisition", hideFor: ["view_360"] },
   { href: "/dashboard", label: "Testing Summary" },
   { href: "/pumps", label: "Report Compilation" },
   { href: "/reports", label: "Report Archive" },
@@ -28,11 +28,21 @@ const NAV_ITEMS: { href: string; label: string; hideFor?: string[] }[] = [
   { href: "/calendar", label: "Testing Calendar" },
 ];
 
+/** The pages that create or change something: raise / edit a requisition, fill /
+ *  edit a report. 360° View sees a note there instead of the form. */
+const isFormPage = (path: string): boolean =>
+  path === "/requisitions/new" ||
+  /^\/requisitions\/[^/]+\/(edit|report)(\/|$)/.test(path) ||
+  path === "/reports/new" ||
+  path.startsWith("/reports/new/") ||
+  /^\/reports\/[^/]+\/edit$/.test(path);
+
 const ROLE_LABELS: Record<string, string> = {
   admin: "System Admin",
   "central-admin": "Central Admin",
   source: "Source Team",
   testing: "Testing Team",
+  view_360: "360° View",
 };
 
 interface Crumb {
@@ -133,7 +143,9 @@ const pageTrail = (pathname: string): Crumb[] => {
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, isAdmin, canAssignRetest, refresh, clear } = useAuth();
+  // 360° View reads every Admin page and the Action Registry too (view only), so
+  // the Admin nav, its counts and the bug bell follow seesAdmin, not admin alone.
+  const { user, seesAdmin: isAdmin, canAssignRetest, isView360: view360, refresh, clear } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const role = user?.role ?? "testing";
   const navItems = NAV_ITEMS.filter((item) => !item.hideFor?.includes(role));
@@ -332,7 +344,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
            * come out of Testing's own Assign Retest flow, and Central Admin
            * (who doesn't get the rest of the Admin section, see CLAUDE.md)
            * still needs a way in since they can Assign Retest too. */}
-          {canAssignRetest && (
+          {(canAssignRetest || view360) && (
             <Link
               href="/admin/action-registry"
               className={pathname === "/admin/action-registry" ? "active" : ""}
@@ -527,6 +539,14 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 </div>
               )}
             </div>
+            {view360 && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-[12px] font-semibold text-accent"
+                title="360° View: you can see everything in the portal, but not change anything."
+              >
+                👁 360° View · view only
+              </span>
+            )}
             <button type="button" className="topbar-report-bug-btn" onClick={() => setShowReportBug(true)}>
               🐛 Report a Bug
             </button>
@@ -546,7 +566,18 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
             )}
           </div>
         </div>
-        <main className="testing-main">{children}</main>
+        <main className="testing-main">
+          {view360 && pathname && isFormPage(pathname) ? (
+            <div className="tw-reset mx-auto max-w-xl p-10">
+              <p className="rounded-lg border border-border bg-surface px-5 py-4 text-sm text-text">
+                <strong className="font-semibold">360° View - view only.</strong> This page raises or changes a requisition or a
+                report, so it isn&apos;t open to your role. Everything else in the portal is there to see.
+              </p>
+            </div>
+          ) : (
+            children
+          )}
+        </main>
       </div>
 
       {showReportBug && <ReportBugModal onClose={() => setShowReportBug(false)} />}

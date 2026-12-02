@@ -112,7 +112,7 @@ const DashboardPage = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState("");
-  const { user: loggedInUser } = useAuth();
+  const { user: loggedInUser, isView360 } = useAuth();
   const canReassign = loggedInUser?.role === "testing";
   const canDelete = canDeleteRequisition(loggedInUser?.role);
   // Admin-only delete: the row awaiting confirmation.
@@ -374,9 +374,12 @@ const DashboardPage = () => {
         title="Testing Summary"
         subtitle={isLoading && requisitions.length === 0 ? "Loading requisitions…" : `${total.toLocaleString()} requisition${total === 1 ? "" : "s"}${hasActiveFilters ? " match your filters" : " in this view"}`}
         actions={
-          <Link href="/requisitions/new" className="hero-btn">
-            <span aria-hidden="true" className="text-base leading-none">+</span> New Requisition
-          </Link>
+          // 360° View raises nothing.
+          isView360 ? undefined : (
+            <Link href="/requisitions/new" className="hero-btn">
+              <span aria-hidden="true" className="text-base leading-none">+</span> New Requisition
+            </Link>
+          )
         }
       >
         <div className="flex flex-wrap items-center gap-3 px-6 py-3">
