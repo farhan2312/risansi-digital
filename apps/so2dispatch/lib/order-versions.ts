@@ -155,10 +155,10 @@ export async function freezeVersion(
      VALUES ($1, $2, $3, $4::jsonb, $5, $6)`,
     [input.orderId, frozen, input.reason, JSON.stringify(snap), input.userId, input.userName]
   );
-  // The new version is sent to Operation and to PPC afresh: both dates blank,
-  // to fill again (the frozen version keeps the old ones).
+  // The new version keeps its SO Sent to Operation and SO Sent to PPC dates
+  // (the frozen version keeps them too): they are edited, not filled again.
   await client.query(
-    `UPDATE orders SET version_no = version_no + 1, ec_sent_operation_date = NULL, so_handover_date = NULL, updated_at = now()
+    `UPDATE orders SET version_no = version_no + 1, updated_at = now()
       WHERE id = $1`,
     [input.orderId]
   );
