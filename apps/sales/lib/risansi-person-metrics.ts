@@ -54,10 +54,47 @@ export async function loadPersonMetrics(pool: Pool, days: number | null = null):
   // all-time. The number is from PERSON_WINDOWS, never from user input.
   const w = (col: string) => (days ? ` AND ${col} >= ${windowStartSql(days)}` : '');
 
-  // One row per active user. Every count is a scalar subquery keyed on the user
-  // rather than a pile of joins: a user with 300 page views and 40 visits would
-  // otherwise multiply out and report 12,000 of each.
+  // Whether a page_activity row counts toward the windowed figures. The two
+  // CTEs below read the table once each rather than being filtered in a WHERE,
+  // because `first_seen` is deliberately all-time and would otherwise need a
+  // third pass of its own.
+  const inWin = days ? `p.occurred_at >= ${windowStartSql(days)}` : 'TRUE';
+
+  // One row per active user. Most counts are scalar subqueries keyed on the
+  // user rather than a pile of joins: a user with 300 page views and 40 visits
+  // would otherwise multiply out and report 12,000 of each.
+  //
+  // page_activity is the exception, and it is why this query used to take 8.5
+  // seconds. It holds 268k rows in 77 MB, and the only index covering a person
+  // is on lower(user_email) — nothing on user_id, which is what these figures
+  // key on. Five subqueries against it, re-run for each of 51 users, was 255
+  // sequential scans of the whole table and about 6 of those 8.5 seconds. The
+  // five are now two grouped passes, joined in. Same numbers, read once.
+  //
+  // Elsewhere the actor columns are compared with lower(x) and not
+  // lower(COALESCE(x,'')). The COALESCE was doing nothing: a NULL actor cannot
+  // equal u.email, which the WHERE below guarantees is non-empty, so both
+  // spellings exclude the same rows. What it did do was fail to match the
+  // lower(actor_email) index on audit_log, turning 19k indexed rows into a scan
+  // worth another 0.9s.
   const { rows } = await pool.query<PersonRow>(`
+    WITH pa AS (
+      SELECT p.user_id,
+             count(*) FILTER (WHERE ${inWin})::int                            AS page_views,
+             count(DISTINCT p.session_id) FILTER (WHERE ${inWin})::int        AS sessions,
+             count(DISTINCT p.occurred_at::date) FILTER (WHERE ${inWin})::int AS days_active,
+             COALESCE(round(sum(p.active_seconds) FILTER (WHERE ${inWin})/3600.0, 1), 0) AS hours,
+             min(p.occurred_at)::date::text                                   AS first_seen
+        FROM page_activity p
+       GROUP BY p.user_id
+    ),
+    pa_top AS (
+      SELECT DISTINCT ON (s.user_id) s.user_id, s.path
+        FROM (SELECT p.user_id, p.path, sum(p.active_seconds) AS secs
+                FROM page_activity p WHERE ${inWin}
+               GROUP BY p.user_id, p.path) s
+       ORDER BY s.user_id, s.secs DESC NULLS LAST
+    )
     SELECT
       u.id, u.name, COALESCE(u.email,'') AS email, u.role, COALESCE(u.zone,'') AS zone,
 
@@ -68,14 +105,16 @@ export async function loadPersonMetrics(pool: Pool, days: number | null = null):
       -- would answer it with a blank for exactly the people it is asked about.
       (SELECT max(a.created_at)::date::text FROM auth_audit a WHERE lower(a.email) = lower(u.email) AND a.event = 'login') AS last_login,
 
-      -- Being there
-      (SELECT count(DISTINCT p.session_id)::int FROM page_activity p WHERE p.user_id = u.id${w('p.occurred_at')}) AS sessions,
-      (SELECT count(DISTINCT p.occurred_at::date)::int FROM page_activity p WHERE p.user_id = u.id${w('p.occurred_at')}) AS days_active,
-      (SELECT COALESCE(round(sum(p.active_seconds)/3600.0, 1), 0) FROM page_activity p WHERE p.user_id = u.id${w('p.occurred_at')}) AS hours,
-      (SELECT count(*)::int FROM page_activity p WHERE p.user_id = u.id${w('p.occurred_at')}) AS page_views,
-      (SELECT min(p.occurred_at)::date::text FROM page_activity p WHERE p.user_id = u.id) AS first_seen,
-      (SELECT p.path FROM page_activity p WHERE p.user_id = u.id${w('p.occurred_at')}
-        GROUP BY p.path ORDER BY sum(p.active_seconds) DESC NULLS LAST LIMIT 1) AS top_path,
+      -- Being there. From the two grouped passes above; COALESCE because a user
+      -- with no page_activity at all has no row there, and the report must
+      -- still show them — leaving them out would answer "how much do users use
+      -- it" while hiding "who does not use it at all".
+      COALESCE(pa.sessions, 0)    AS sessions,
+      COALESCE(pa.days_active, 0) AS days_active,
+      COALESCE(pa.hours, 0)       AS hours,
+      COALESCE(pa.page_views, 0)  AS page_views,
+      pa.first_seen               AS first_seen,
+      pa_top.path                 AS top_path,
 
       -- The book they are responsible for. Without it every activity figure is a
       -- numerator with no denominator: twelve visits means something different
@@ -101,22 +140,24 @@ export async function loadPersonMetrics(pool: Pool, days: number | null = null):
       (SELECT count(*)::int FROM visits v WHERE v.rep_id = u.id${w('v.created_at')}) AS visits_owned,
       (SELECT count(*)::int FROM visits v WHERE v.rep_id = u.id AND v.status = 'completed'${w('v.created_at')}) AS visits_done,
       (SELECT count(*)::int FROM visits v WHERE v.rep_id = u.id AND v.submitted_at IS NOT NULL${w('v.submitted_at')}) AS reports_filed,
-      (SELECT count(*)::int FROM opportunities o WHERE lower(COALESCE(o.created_by,'')) = lower(u.email)${w('o.created_at')}) AS opps_created,
-      (SELECT count(*)::int FROM opportunity_stage_log l WHERE lower(COALESCE(l.changed_by,'')) = lower(u.email)${w('l.changed_at')}) AS stage_moves,
+      (SELECT count(*)::int FROM opportunities o WHERE lower(o.created_by) = lower(u.email)${w('o.created_at')}) AS opps_created,
+      (SELECT count(*)::int FROM opportunity_stage_log l WHERE lower(l.changed_by) = lower(u.email)${w('l.changed_at')}) AS stage_moves,
       -- uploaded_by is a user id here, unlike the created_by columns around it
       -- which all hold emails.
       (SELECT count(*)::int FROM opportunity_quotation_files f WHERE f.uploaded_by = u.id${w('f.uploaded_at')}) AS quotes_uploaded,
-      (SELECT count(*)::int FROM opportunity_sales_orders s WHERE lower(COALESCE(s.created_by,'')) = lower(u.email)${w('s.created_at')}) AS sales_orders,
-      (SELECT count(*)::int FROM clients cl WHERE lower(COALESCE(cl.created_by,'')) = lower(u.email)${w('cl.created_at')}) AS clients_created,
-      (SELECT count(*)::int FROM tasks t WHERE lower(COALESCE(t.created_by,'')) = lower(u.email)${w('t.created_at')}) AS actions_raised,
+      (SELECT count(*)::int FROM opportunity_sales_orders s WHERE lower(s.created_by) = lower(u.email)${w('s.created_at')}) AS sales_orders,
+      (SELECT count(*)::int FROM clients cl WHERE lower(cl.created_by) = lower(u.email)${w('cl.created_at')}) AS clients_created,
+      (SELECT count(*)::int FROM tasks t WHERE lower(t.created_by) = lower(u.email)${w('t.created_at')}) AS actions_raised,
       -- Closed by them, dated by when it was closed rather than when it was raised.
       (SELECT count(*)::int FROM tasks t WHERE t.assigned_to_rep = u.id AND t.status = 'completed'${w("COALESCE(t.completed_at, t.updated_at, t.created_at)")}) AS actions_done,
-      (SELECT count(*)::int FROM complaints cm WHERE lower(COALESCE(cm.created_by,'')) = lower(u.email)${w('cm.created_at')}) AS complaints_raised,
+      (SELECT count(*)::int FROM complaints cm WHERE lower(cm.created_by) = lower(u.email)${w('cm.created_at')}) AS complaints_raised,
       (SELECT count(*)::int FROM exhibition_meetings em WHERE em.met_by = u.id${w('em.created_at')}) AS exhibition_meetings,
 
       -- Everything the audit log attributes to them, as one number
-      (SELECT count(*)::int FROM audit_log al WHERE lower(COALESCE(al.actor_email,'')) = lower(u.email)${w('al.created_at')}) AS audited_actions
+      (SELECT count(*)::int FROM audit_log al WHERE lower(al.actor_email) = lower(u.email)${w('al.created_at')}) AS audited_actions
     FROM users u
+    LEFT JOIN pa     ON pa.user_id     = u.id
+    LEFT JOIN pa_top ON pa_top.user_id = u.id
     WHERE u.is_active = TRUE AND COALESCE(u.email,'') <> ''
     ORDER BY u.role DESC, u.name`);
 

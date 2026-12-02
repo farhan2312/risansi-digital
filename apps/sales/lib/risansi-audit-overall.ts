@@ -88,12 +88,18 @@ export function clauses(f: OverallFilters, col: string, roleCol?: string, emailC
 
 export async function loadOverall(pool: Pool, f: OverallFilters): Promise<OverallData> {
   const act = clauses(f, 'p.occurred_at', 'p.role', 'p.user_email');
+  // The same conditions as a boolean rather than a trailing ' AND ...' string,
+  // so they can go inside FILTER (WHERE ...) in the per-person CTE below.
+  const actPred = act.where ? act.where.replace(/^ AND /, '') : 'TRUE';
   const aud = clauses(f, 'al.created_at', 'al.actor_role', 'al.actor_email');
   const auth = clauses(f, 'a.created_at', 'a.role', 'a.email');
 
   const q = async <T>(sql: string, fallback: T): Promise<T> => {
+    const _t = Date.now();
     try { return (await pool.query(sql)).rows as T; } catch (e) {
       console.error('[audit/overall]', e); return fallback;
+    } finally {
+      if (process.env.AUDIT_TIMING) console.error(`  ${String(Date.now() - _t).padStart(6)} ms  ${sql.trim().slice(0, 64).replace(/\s+/g, ' ')}`);
     }
   };
 
@@ -199,17 +205,31 @@ export async function loadOverall(pool: Pool, f: OverallFilters): Promise<Overal
     q<{ email: string; name: string; role: string; zone: string; hours: string; sessions: string;
         days: string; records: string; clients_owned: string; last_seen: string | null;
         state: 'never' | 'dormant' | 'active' }[]>(`
+      WITH pa AS (
+        -- One pass for every per-person figure this table shows. These were six
+        -- correlated subqueries against page_activity, re-run for each user, and
+        -- on a 90-day window they were 8.3 of this page's 8.4 seconds on their
+        -- own. The table is 268k rows and 77 MB with no index on user_id, so
+        -- each one read all of it. Windowed figures use FILTER because
+        -- last_seen and the dormancy test are deliberately all-time and would
+        -- otherwise need passes of their own.
+        SELECT p.user_id,
+               round(sum(p.active_seconds) FILTER (WHERE ${actPred})/3600.0, 1)        AS hours,
+               count(DISTINCT p.session_id) FILTER (WHERE ${actPred})                  AS sessions,
+               count(DISTINCT (p.occurred_at ${IST})::date) FILTER (WHERE ${actPred})  AS days,
+               max(p.occurred_at)::date::text                                          AS last_seen,
+               count(*) FILTER (WHERE p.occurred_at >= NOW() - INTERVAL '30 days')     AS recent_views
+          FROM page_activity p
+         GROUP BY p.user_id
+      )
       SELECT u.email, u.name, u.role, COALESCE(u.zone,'') AS zone,
-             COALESCE((SELECT round(sum(p.active_seconds)/3600.0,1) FROM page_activity p
-                        WHERE p.user_id = u.id${act.where}),0)::text AS hours,
-             COALESCE((SELECT count(DISTINCT p.session_id) FROM page_activity p
-                        WHERE p.user_id = u.id${act.where}),0)::text AS sessions,
-             COALESCE((SELECT count(DISTINCT (p.occurred_at ${IST})::date) FROM page_activity p
-                        WHERE p.user_id = u.id${act.where}),0)::text AS days,
+             COALESCE(pa.hours, 0)::text AS hours,
+             COALESCE(pa.sessions, 0)::text AS sessions,
+             COALESCE(pa.days, 0)::text AS days,
              COALESCE((SELECT count(*) FROM audit_log al
                         WHERE lower(al.actor_email) = lower(u.email)${aud.where}),0)::text AS records,
              (SELECT count(*) FROM clients c WHERE c.primary_rep_id = u.id AND c.deleted_at IS NULL)::text AS clients_owned,
-             (SELECT max(p.occurred_at)::date::text FROM page_activity p WHERE p.user_id = u.id) AS last_seen,
+             pa.last_seen AS last_seen,
              -- Word for word the rules behind the Never signed in and Dormant
              -- tiles above, so a row highlighted here is one of the people
              -- those tiles counted. Both are all-time regardless of the window
@@ -218,14 +238,17 @@ export async function loadOverall(pool: Pool, f: OverallFilters): Promise<Overal
              CASE
                WHEN NOT EXISTS (SELECT 1 FROM auth_audit a2
                                  WHERE lower(a2.email) = lower(u.email) AND a2.event = 'login') THEN 'never'
-               WHEN NOT EXISTS (SELECT 1 FROM page_activity p2
-                                 WHERE p2.user_id = u.id
-                                   AND p2.occurred_at >= NOW() - INTERVAL '30 days') THEN 'dormant'
+               WHEN COALESCE(pa.recent_views, 0) = 0 THEN 'dormant'
                ELSE 'active'
              END AS state
         FROM users u
+        LEFT JOIN pa ON pa.user_id = u.id
        WHERE u.is_active AND COALESCE(u.email,'') <> ''${roleFilter}${userFilter}
-       ORDER BY 5 DESC`, []),
+       -- Was ORDER BY 5 DESC, which is the hours column after its ::text cast,
+       -- so the busiest people sorted lexicographically: '9.5' above '100.0'.
+       -- Ordered on the number now. This changes the row order on screen, and
+       -- the old order was wrong.
+       ORDER BY COALESCE(pa.hours, 0) DESC`, []),
 
     // What was actually produced in the window.
     q<{ label: string; n: string; per: string }[]>(`
