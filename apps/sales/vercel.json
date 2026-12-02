@@ -10,6 +10,9 @@
     },
     "app/api/risansi/reports/**": {
       "maxDuration": 60
+    },
+    "app/print/**": {
+      "maxDuration": 60
     }
   },
   "crons": [

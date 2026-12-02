@@ -9,8 +9,6 @@
 // with a sysadmin who spends the day on data uploads would report their job
 // titles rather than their work.
 import { redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import risansiPool from '@/lib/db-risansi';
 import { getCurrentUser, getSession } from '@/lib/risansi-auth';
 import { PortalUsageReport, moduleOf } from '@/components/risansi/PortalUsageReport';
@@ -18,6 +16,10 @@ import { loadPersonMetrics, comparePerson, cohortFor, PERSON_WINDOWS } from '@/l
 import { windowStartSql } from '@/lib/risansi-audit-overall';
 
 export const dynamic = 'force-dynamic';
+// The person metrics behind this take about 8.5s against live data, before the
+// cold start this route also pays. The default 10s that app/** gets was not
+// enough and the report came back as a timeout instead of a PDF.
+export const maxDuration = 60;
 
 const NOTICE = {
   maxWidth: 480, margin: '80px auto', textAlign: 'center' as const,

@@ -18,17 +18,34 @@ import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 
-// ── transpile the two TS modules into a temp dir and import them ──
+// ── transpile the TS modules into a temp dir and import them ──────
 // The '@/lib/...' alias means nothing to plain node, so it is rewritten to a
 // relative path on the way through.
 // Inside the project, not the system temp dir: node resolves `exceljs` and
 // `jszip` by walking up from the importing file, and from /tmp there is no
 // node_modules to find.
+//
+// The set to transpile is discovered by following '@/lib/...' imports from the
+// entry rather than listed by hand. It was a hand-written list of two, and when
+// the report started reading its numbers from risansi-person-metrics nobody
+// added the third name, so this script died on ERR_MODULE_NOT_FOUND while the
+// download button it exists to test carried on working. A list that has to be
+// updated by whoever edits a different file is a list that goes stale.
 const tmp = fs.mkdtempSync(path.join(ROOT, 'node_modules', '.adoption-'));
-for (const name of ['xlsx-charts', 'risansi-adoption-report']) {
-  const src = fs.readFileSync(path.join(ROOT, 'lib', `${name}.ts`), 'utf8')
-    .replace(/from '@\/lib\/([^']+)'/g, "from './$1.mjs'");
-  const js = ts.transpileModule(src, {
+const ALIAS = /from '@\/lib\/([^']+)'/g;
+const done = new Set();
+const queue = ['risansi-adoption-report'];
+while (queue.length) {
+  const name = queue.shift();
+  if (done.has(name)) continue;
+  done.add(name);
+  const file = path.join(ROOT, 'lib', `${name}.ts`);
+  if (!fs.existsSync(file)) {
+    throw new Error(`${name} is imported as '@/lib/${name}' but lib/${name}.ts does not exist`);
+  }
+  const src = fs.readFileSync(file, 'utf8');
+  for (const m of src.matchAll(ALIAS)) queue.push(m[1]);
+  const js = ts.transpileModule(src.replace(ALIAS, "from './$1.mjs'"), {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   fs.writeFileSync(path.join(tmp, `${name}.mjs`), js);

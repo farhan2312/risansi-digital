@@ -1,13 +1,18 @@
 // The Overall tab, as a handout. Fetch here, layout in PortalOverallReport.
 import { redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import risansiPool from '@/lib/db-risansi';
 import { getCurrentUser, getSession } from '@/lib/risansi-auth';
 import { PortalOverallReport } from '@/components/risansi/PortalOverallReport';
 import { loadOverall, OVERALL_WINDOWS } from '@/lib/risansi-audit-overall';
 
 export const dynamic = 'force-dynamic';
+// loadOverall is 3-8s of queries depending on the window, and this route also
+// pays a cold start. The default 10s that app/** gets was not enough and the
+// report came back as a timeout instead of a PDF. The Audit Log page runs the
+// same loader and survives only because it wraps every query in a fallback, so
+// it renders half-empty rather than failing — which is why the page looked fine
+// while the button off it did not.
+export const maxDuration = 60;
 
 const ROLES = ['rep', 'manager', 'admin', 'sysadmin'];
 
