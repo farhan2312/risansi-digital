@@ -20,7 +20,7 @@ import {
   canonicalSelectValue,
   dependsOnSatisfied,
   type ChildTable,
-  type OrderField, billModeLabel, isOnlyBilling } from "@/lib/order-schema";
+  type OrderField, billModeLabel, isOnlyBilling, isStock } from "@/lib/order-schema";
 import { canCreateOrders, canSeeClient, canViewDepartment, isCentral } from "@/lib/roles";
 import type { TargetRevision } from "@/lib/target-dates";
 import { ItemSections } from "./item-sections";
@@ -488,6 +488,7 @@ export function OrderOverview({
           orderId={orderId}
           soLabel={soLabel}
           orderType={str(order.order_type) || null}
+          stock={isStock(order)}
           boiFlag={str(order.boi) || null}
           onClose={() => setAddOpen(false)}
         />

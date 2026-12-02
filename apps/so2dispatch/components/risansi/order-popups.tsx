@@ -8,7 +8,7 @@ import { updateOrderSectionAction } from "@/app/risansi/orders/actions";
 import type { OrderDetail } from "@/lib/orders";
 import { loadOrderQuickView } from "./order-prefetch";
 import type { TargetRevision } from "@/lib/target-dates";
-import { CLEARANCE_HOLD_REASONS, isOnlyBilling } from "@/lib/order-schema";
+import { CLEARANCE_HOLD_REASONS, isOnlyBilling, isStock } from "@/lib/order-schema";
 import type { DeptKey } from "./ec-dept-grid";
 import { SoSections } from "./so-sections";
 import { DeptViewPopup } from "./dept-view-popup";
@@ -184,6 +184,8 @@ export function ClearanceBadge({ order, readOnly = false }: { order: Row; readOn
   const held = str(order.clearance_status) === "Hold";
   // An Only Billing SO (its Bill Mode, set on Order Making) needs no clearance.
   if (isOnlyBilling(order)) return <OnlyBillingBadge order={order} />;
+  // A Stock SO needs no clearance either.
+  if (isStock(order)) return <StockBadge />;
   return (
     <>
       <button
@@ -208,6 +210,18 @@ export function ClearanceBadge({ order, readOnly = false }: { order: Row; readOn
 }
 
 /** An Only Billing SO's badge, with its SO Reference and remarks. */
+/** A Stock SO: made for stock — Drawing, Planning and Assembly only, never packed or dispatched. */
+export function StockBadge() {
+  return (
+    <span
+      title="Stock SO: no client; Drawing, Planning and Assembly only — not packed or dispatched"
+      className="mt-1 inline-flex w-fit rounded-md bg-teal-50 px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-teal-700 dark:bg-teal-500/10 dark:text-teal-300"
+    >
+      Stock
+    </span>
+  );
+}
+
 export function OnlyBillingBadge({ order }: { order: Row }) {
   const ref = str(order.so_reference);
   const remarks = str(order.only_billing_remarks);

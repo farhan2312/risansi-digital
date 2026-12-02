@@ -491,7 +491,8 @@ export function pumpViewRestrict(assembly: string[], packing: string[], stage?: 
   const inList = (vals: string[]) => vals.map((s) => `'${s}'`).join(", ");
   return [
     PUMP_VIEW_READY_SQL,
-    stage === "packing" ? PUMP_ASSEMBLED_SQL : "TRUE",
+    // Packing: a Stock SO is assembled, never packed.
+    stage === "packing" ? `${PUMP_ASSEMBLED_SQL} AND COALESCE(o.bill_mode, '') <> 'Stock'` : "TRUE",
     assembly.length ? `${soStageStatusSql("assembly", "o")} IN (${inList(assembly)})` : "TRUE",
     packing.length ? `${soStageStatusSql("packing", "o")} IN (${inList(packing)})` : "TRUE",
   ].join(" AND ");

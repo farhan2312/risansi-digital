@@ -39,6 +39,11 @@ export const ROLE_LABELS = {
   // (Users & Access, lib/view-pages.ts) — the sidebar shows only those and the
   // rest send them away. No chat, no notifications.
   view_360: "360° View",
+  // Operation: what Central Visibility sees, read-only, for every SO — the
+  // Dashboard, the Orders list, every department, the Dispatch Plan and the
+  // Order Making page — changing nothing. May chat and post in an SO's
+  // discussion, as a Rep. (Not `operations`, which is Proforma Invoice.)
+  operation_view: "Operation",
 } as const;
 
 export type Role = keyof typeof ROLE_LABELS;
@@ -61,6 +66,7 @@ export const REQUESTABLE_ROLES: Role[] = [
   "central_visibility",
   "crm",
   "view_360",
+  "operation_view",
   "admin",
 ];
 
@@ -106,6 +112,11 @@ export function isCrm(role: string): boolean {
   return role === "crm";
 }
 
+/** Operation: Central Visibility's view, read-only, of every SO — and chat, as a Rep. */
+export function isOperationView(role: string): boolean {
+  return role === "operation_view";
+}
+
 /** 360° View: every SO, read-only, on the pages picked for the account (User.view_pages). */
 export function isView360(role: string): boolean {
   return role === "view_360";
@@ -118,7 +129,7 @@ export function canAddFollowup(role: string): boolean {
 
 /** Sees the SOs but changes nothing: a Rep (their own), CRM or 360° View (all). */
 export function isReadOnlyViewer(role: string): boolean {
-  return isRep(role) || isCrm(role) || isView360(role);
+  return isRep(role) || isCrm(role) || isView360(role) || isOperationView(role);
 }
 
 /** Reads, never talks: no chat for CRM or 360° View. */
@@ -133,12 +144,12 @@ export function getsNotifications(role: string): boolean {
 
 /** Sees the whole tracker's screens (the Orders list; Central, Admin and a Rep every department too): Central, Admin, a Rep, CRM. */
 export function canViewAll(role: string): boolean {
-  return isCentral(role) || isRep(role) || isCrm(role) || isView360(role);
+  return isCentral(role) || isRep(role) || isCrm(role) || isView360(role) || isOperationView(role);
 }
 
 /** May open a department's queue — its own, or (Central, Admin, a Rep) any. Editing is canEditSection. */
 export function canViewDepartment(role: string, table: OrderTable): boolean {
-  return canAccessDepartment(role, table) || isRep(role) || isView360(role);
+  return canAccessDepartment(role, table) || isRep(role) || isView360(role) || isOperationView(role);
 }
 
 /** Admin and Central Visibility can edit any section; others only their own. */
@@ -212,7 +223,7 @@ export function canAccessOrderMaking(role: string): boolean {
 
 /** Who may open the Order Making page and its report: those above, and 360° View (read-only). Writes stay canAccessOrderMaking. */
 export function canViewOrderMaking(role: string): boolean {
-  return canAccessOrderMaking(role) || isView360(role);
+  return canAccessOrderMaking(role) || isView360(role) || isOperationView(role);
 }
 
 /** Who assigns an SO's Sales Order details to an Order Making SO member. */
@@ -241,7 +252,7 @@ export function canSeeEscalations(role: string): boolean {
 
 /** The central full-visibility dashboard is for Central Visibility and Admin. */
 export function canSeeCentralDashboard(role: string): boolean {
-  return role === "admin" || role === "central_visibility" || isRep(role) || isCrm(role) || isView360(role);
+  return role === "admin" || role === "central_visibility" || isRep(role) || isCrm(role) || isView360(role) || isOperationView(role);
 }
 
 /**
@@ -249,7 +260,7 @@ export function canSeeCentralDashboard(role: string): boolean {
  * Admin, and Dispatch's own record of what it has sent out.
  */
 export function canSeeDispatched(role: string): boolean {
-  return role === "admin" || role === "central_visibility" || role === "dispatch";
+  return role === "admin" || role === "central_visibility" || role === "dispatch" || isOperationView(role);
 }
 
 /** The Dispatch Plan — the pump SOs that can go out in the next two weeks: every department (Order Making too), Central and Admin; not a Rep, CRM or Drawing. */

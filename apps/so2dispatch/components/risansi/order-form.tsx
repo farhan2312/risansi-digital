@@ -80,7 +80,8 @@ const SECTIONS: Section[] = [
         name: "bill_mode",
         label: "Bill Mode",
         type: "select",
-        options: BILL_MODE_OPTIONS,
+        // A Stock SO is Order Making's to create (its own form).
+        options: BILL_MODE_OPTIONS.filter((o) => o.value !== "Stock"),
       },
       // Only Billing stands on the SO it bills for, and why.
       { name: "so_reference", label: "SO Reference", type: "text", dependsOn: { name: "bill_mode", value: ONLY_BILLING } },

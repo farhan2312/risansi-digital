@@ -147,8 +147,26 @@ export const BILL_MODE_OPTIONS = [
   { value: "Billing", label: "Billing / Tax Invoice" },
   { value: "FR", label: "Challan / FR" },
   { value: "Only Billing", label: "Only Billing" },
+  { value: "Stock", label: "Stock" },
 ];
-export const BILL_TYPE_FOR_MODE: Record<string, string> = { Billing: "Tax Invoice", FR: "Challan", "Only Billing": "Tax Invoice" };
+export const BILL_TYPE_FOR_MODE: Record<string, string> = { Billing: "Tax Invoice", FR: "Challan", "Only Billing": "Tax Invoice", Stock: "" };
+
+/**
+ * Bill Mode Stock: an SO made for stock, not for a client. Order Making gives
+ * it an SO No. and Date, Order Type and Bill Mode, and its ECs; it goes to
+ * Operation and Central Visibility gives its SO Sent to PPC Date — nothing
+ * else (no client, figures, terms, documents, targets or clearance). Only
+ * Drawing, Planning and Assembly work on it (a Spare: Planning alone): it is
+ * not packed or dispatched, and has no BOI or base plate. Chosen only on a
+ * new SO; an SO stays Stock, or not, for good.
+ */
+export const STOCK = "Stock";
+/** Besides Order Making's own hold, what a Stock SO carries. */
+export const STOCK_COLUMNS = ["order_type", "bill_mode", "so_no", "so_date", "ec_sent_operation_date", "so_handover_date"];
+/** Whether an SO is a Stock SO (its Bill Mode). */
+export function isStock(row: object | null | undefined): boolean {
+  return String((row as { bill_mode?: unknown } | null | undefined)?.bill_mode ?? "").trim() === STOCK;
+}
 
 /**
  * Bill Mode Only Billing: an SO raised to bill alone. It stands on an SO
@@ -1035,6 +1053,18 @@ for (const s of ORDER_SECTIONS) {
   );
 }
 
+// A Stock SO asks for STOCK_COLUMNS and Order Making's hold alone: the
+// client, figures, terms, documents, target dates and clearance do not apply
+// to it — not shown, not saved, never a gap.
+for (const s of ORDER_SECTIONS) {
+  if (s.table !== "orders") continue;
+  s.fields = s.fields.map((f) =>
+    f.group === "Order Making Hold" || STOCK_COLUMNS.includes(f.column)
+      ? f
+      : { ...f, dependsOn: [...(f.dependsOn ?? []), { column: "bill_mode", value: STOCK, not: true }] }
+  );
+}
+
 export const SECTION_BY_TABLE = new Map<OrderTable, OrderSection>(
   ORDER_SECTIONS.map((s) => [s.table, s])
 );
@@ -1108,7 +1138,11 @@ export function orderMakingRequired(
       ? false
       : mode === "so"
         ? SO_DETAIL_COLUMNS.includes(f.column)
-        : f.group === "Purchase Order" && !SO_DETAIL_COLUMNS.includes(f.column) && f.column !== "order_fx_rate" && !/remarks/i.test(f.column)
+        : f.group === "Purchase Order" &&
+          // A Stock SO's No. and Date are the PO's to fill: it has no Sales Order figures.
+          (!SO_DETAIL_COLUMNS.includes(f.column) || (read?.("bill_mode") === STOCK && ["so_no", "so_date"].includes(f.column))) &&
+          f.column !== "order_fx_rate" &&
+          !/remarks/i.test(f.column)
   );
   // A USD SO's rate comes with its Sales Order details.
   const fx = ORDER_MAKING_EDITABLE.find((f) => f.column === "order_fx_rate");

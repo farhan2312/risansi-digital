@@ -149,6 +149,8 @@ export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise
           AND ${orderStatusSql("o")} <> 'Fully dispatch'
           -- Held by Central Visibility: not to be dispatched until cleared.
           AND COALESCE(o.clearance_status, '') <> 'Hold'
+          -- A Stock SO is made for stock: never dispatched.
+          AND COALESCE(o.bill_mode, '') <> 'Stock'
           AND EXISTS (SELECT 1 FROM order_items it WHERE it.order_id = o.id AND ${PUMP_EC})
           -- The Spare plan: Spare SOs (a pump SO's add-on spare goes with its pumps).
           ${spare ? "AND o.order_type = 'Spare'" : ""}
