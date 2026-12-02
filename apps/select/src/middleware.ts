@@ -232,9 +232,12 @@ export async function middleware(req: NextRequest) {
   // 360° View: every page a system admin opens (view only - the API refuses
   // every change, above). Reports is Client Operation Docs for them, as for the
   // system admin.
+  // Not the System Admin pages - Users & Access, Audit Log, Bug Tracker (user, 2026-12-02).
   if (isView360Role(role as string | undefined)) {
     const reports = pathname === "/selection-summary" || pathname.startsWith("/selection-summary/");
-    return reports ? NextResponse.redirect(new URL("/client-operation-docs", req.url)) : NextResponse.next();
+    if (reports) return NextResponse.redirect(new URL("/client-operation-docs", req.url));
+    const systemAdmin = ["/admin/users", "/admin/bug-tracker", "/admin/audit"].some((p) => pathname === p || pathname.startsWith(`${p}/`));
+    return systemAdmin ? NextResponse.redirect(new URL("/dashboard", req.url)) : NextResponse.next();
   }
   // Rep / Rep Manager: read-only Dashboard, Enquiries, Pump Selection and
   // Reports only (lib/roles.ts REP_PAGES); everything else goes to the dashboard.

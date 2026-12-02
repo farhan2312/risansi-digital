@@ -26,7 +26,8 @@ const COLLAPSED_KEY = "sidebar-collapsed";
 const Sidebar = () => {
   const pathname = usePathname();
   const { user } = useCurrentUser();
-  // 360° View sees every page a system admin does (view only), and Operation's.
+  // 360° View sees the pages a system admin does except the System Admin group
+  // (view only), and Operation's.
   const all = isView360Role(user?.role);
   // Read after mount, so the server's render (always open) matches the first paint.
   const [collapsed, setCollapsed] = useState(false);
@@ -107,7 +108,7 @@ const Sidebar = () => {
 
         {/* System admin only — plain "admin" doesn't get user management,
             kept as its own group rather than folded into "Admin" above. */}
-        {(user?.role === "system_admin" || all) && (
+        {user?.role === "system_admin" && (
           <>
             <p className="sidebar-group-label">System Admin</p>
             {SYSTEM_ADMIN_LINKS.map((l) => navLink(l.href, l.label, navIcons[l.icon]))}

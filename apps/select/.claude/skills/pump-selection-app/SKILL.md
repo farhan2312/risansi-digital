@@ -952,13 +952,14 @@ never auto-filled from the AI result.
   (never assigned). `isRepRole` stays for the rep scope and RepPicker only.
 
 ## 360° View (read-only, everything, user 2026-12-02)
-- Role `view_360` (migrations/identity/0016, IDENTITY DB; grant at the hub). Sees every page a
-  system admin does (Approvals, masters, Users & Access, Audit Log, Bug Tracker) plus Pump/Spare
-  Docs and every enquiry; Reports -> Client Operation Docs, as for the system admin.
+- Role `view_360` (migrations/identity/0016, IDENTITY DB; grant at the hub). Sees Approvals, the
+  masters, Pump/Spare Docs and every enquiry; Reports -> Client Operation Docs, as for the system
+  admin. NOT the System Admin group (Users & Access, Audit Log, Bug Tracker - user, 2026-12-02):
+  middleware sends those pages to /dashboard and requireSystemAdmin refuses it.
 - Writes: middleware.ts refuses every method but GET/HEAD for the role, except the exact POSTs
   in `VIEW_360_READ_POSTS` (recommendations, gearbox-options, motor-rating, vbelt-drive,
   assignment-history, bug report + mark read) - deny by default, a new saving route stays shut.
-  lib/auth.ts require* helpers let it through on GET/HEAD only (`view360Reads`).
+  lib/auth.ts require* helpers (not requireSystemAdmin) let it through on GET/HEAD only (`view360Reads`).
 - UI: it is in `isViewOnlyRole` (so everything CRM gets) and `hooks/useViewOnly` hides Add/Edit/
   Delete on the masters, Approve/Reject, the USD rate form, bug status changes; Enquiries opens
   the Technical Data Sheet and Commercial (pump + spare) for it, read-only. TopBar shows a

@@ -127,7 +127,8 @@ export async function requireApprover(req: Request): Promise<TokenClaims> {
  * explicitly does NOT get (access-request review), per the 3-role spec. */
 export async function requireSystemAdmin(req: Request): Promise<TokenClaims> {
   const claims = await decodeToken(req);
-  if (claims.role !== "system_admin" && !view360Reads(req, claims)) {
+  // Not 360° View (user, 2026-12-02): Users & Access, Audit Log and Bug Tracker stay the system admin's.
+  if (claims.role !== "system_admin") {
     throw new AuthError("System admin access required", 403);
   }
   return claims;

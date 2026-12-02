@@ -157,8 +157,8 @@ export const APPROVER_LINKS: NavLink[] = [
  * "More" sheet (which doesn't split them into separate groups). */
 export const adminLinksFor = (role: string | undefined): NavLink[] => {
   if (role === "system_admin") return [...APPROVER_LINKS, ...ADMIN_LINKS, ...SYSTEM_ADMIN_LINKS];
-  // 360° View: everything, view only - Operation's pages too.
-  if (role === "view_360") return [...OPERATION_LINKS, ...APPROVER_LINKS, ...ADMIN_LINKS, ...SYSTEM_ADMIN_LINKS];
+  // 360° View: everything but the System Admin group, view only - Operation's pages too.
+  if (role === "view_360") return [...OPERATION_LINKS, ...APPROVER_LINKS, ...ADMIN_LINKS];
   if (role === "selection_head") return APPROVER_LINKS;
   if (role === "pulley_owner") return PULLEY_OWNER_LINKS;
   if (role === "admin") return ADMIN_LINKS;
