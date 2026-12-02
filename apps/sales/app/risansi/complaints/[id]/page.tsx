@@ -6,7 +6,7 @@ import { Topbar } from '@/components/risansi';
 import risansiPool from '@/lib/db-risansi';
 import { getCurrentUser, canAccessComplaint, canViewClient, hasRole } from '@/lib/risansi-auth';
 import {
-  PAGES, pageStep, pageBySlug, NEXT, canEditPage, canMove, gateFor, dwells, dwellByHolder, isOpenStatus,
+  PAGES, pageStep, pageBySlug, NEXT, canEditPage, canMove, gateFor, dwells, isOpenStatus,
   IMMEDIATE_RISK_FIELDS,
   SEVERITY_LABEL, SEVERITY_TONE, SEVERITY_REQUIRES, STATUS_TONE, missingOnPage,
   type ComplaintStatus, type ComplaintValues, type Severity,
@@ -15,7 +15,7 @@ import { ComplaintPageForm, type UserOpt, type OemOpt } from '@/components/risan
 import { ClosedEditPanel } from '@/components/risansi/complaints/ClosedEditPanel';
 import { activeGrant } from '@/lib/risansi-complaint-unlock';
 import type { ComplaintPartRow } from '@/components/risansi/complaints/ComplaintPartsEditor';
-import { ComplaintTimeline, ComplaintLifecycle } from '@/components/risansi/complaints/ComplaintTimeline';
+import { ComplaintTimeline } from '@/components/risansi/complaints/ComplaintTimeline';
 import { ComplaintMoveBar } from '@/components/risansi/complaints/ComplaintMoveBar';
 import { ComplaintAttachments, type AttachmentMeta } from '@/components/risansi/complaints/ComplaintAttachments';
 import { ComplaintNotes, type NoteRow } from '@/components/risansi/complaints/ComplaintNotes';
@@ -143,7 +143,6 @@ export default async function ComplaintPage({ params, searchParams }: {
 
   const nowIso = new Date().toISOString();
   const life = dwells(logRows, nowIso);
-  const holders = dwellByHolder(life);
   const current = life.find(d => d.current);
 
   const slug = typeof sp.page === 'string' ? sp.page : PAGES[0].slug;
@@ -289,7 +288,7 @@ export default async function ComplaintPage({ params, searchParams }: {
                     The complaint was registered, but {failedFiles.length === 1 ? 'one file' : `${failedFiles.length} files`} chosen at registration did not upload: {failedFiles.join(', ')}. Attach {failedFiles.length === 1 ? 'it' : 'them'} again below.
                   </div>
                 )}
-                <ComplaintAttachments complaintId={id} files={files} canEdit={canEditFiles} canEditCapa={canEditCapa} only={['complaint', 'photo']} />
+                <ComplaintAttachments complaintId={id} files={files} canEdit={canEditFiles} canEditCapa={canEditCapa} only={['photo']} />
               </div>
             )}
             {c.status === 'Closed' && !legacy && (
@@ -300,7 +299,7 @@ export default async function ComplaintPage({ params, searchParams }: {
             {page.id === 6 && (
               <div style={{ marginTop: 16 }}>
                 <div style={LBL}>Documents & attachments</div>
-                <ComplaintAttachments complaintId={id} files={files} canEdit={canEditFiles} canEditCapa={canEditCapa} only={['capa', 'customer', 'other']} />
+                <ComplaintAttachments complaintId={id} files={files} canEdit={canEditFiles} canEditCapa={canEditCapa} only={['capa', 'customer', 'other', 'complaint']} />
               </div>
             )}
             {page.id === 4 && legacy && c.root_cause == null && (
@@ -309,12 +308,24 @@ export default async function ComplaintPage({ params, searchParams }: {
           </div>
         </div>
 
-        {/* Lifecycle */}
-        <div style={{ ...PANEL, padding: '14px 16px', marginBottom: 12 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Lifecycle</div>
-          <ComplaintLifecycle dwells={life} byHolder={holders} />
+        {/* The Lifecycle panel was here: the status-by-status dwell table, the
+            per-holder bars, and the "sitting with X for 28d" line. Removed on
+            request — it repeated on all seven page tabs and nobody was using
+            it. The status stepper at the top of the page still shows where a
+            complaint has got to, and the list page's "Sitting longest right
+            now" still answers the question the bars were for, across every
+            complaint rather than one at a time.
+
+            Notes on moves moved down into Notes below rather than going with
+            it. Those are sentences people typed while moving a complaint along,
+            not a figure this page worked out, and they are the one part of the
+            panel that cannot be recovered from somewhere else. */}
+
+        {/* Notes */}
+        <div style={{ ...PANEL, padding: '14px 16px' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Notes</div>
           {logRows.some(l => l.note) && (
-            <div style={{ marginTop: 12 }}>
+            <div style={{ marginBottom: 12 }}>
               <div style={LBL}>Notes on moves</div>
               {logRows.filter(l => l.note).map((l, i) => (
                 <div key={i} style={{ fontSize: 12, padding: '6px 0', borderBottom: '1px solid var(--line-2)' }}>
@@ -326,11 +337,6 @@ export default async function ComplaintPage({ params, searchParams }: {
               ))}
             </div>
           )}
-        </div>
-
-        {/* Notes */}
-        <div style={{ ...PANEL, padding: '14px 16px' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Notes</div>
           {(c.assigned_name || c.assigned_to_external) ? <div style={{ fontSize: 12, color: 'var(--fg-2)', marginBottom: 6 }}>Originally escalated to {c.assigned_name ?? String(c.assigned_to_external)}.</div> : null}
           {c.resolution ? <div style={{ fontSize: 12, color: 'var(--fg-2)', marginBottom: 10, whiteSpace: 'pre-wrap' }}><b>Resolution on record:</b> {String(c.resolution)}</div> : null}
           <ComplaintNotes complaintId={id} notes={notes} isAdmin={hasRole(user.role, 'admin')} />
