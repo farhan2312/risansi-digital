@@ -24,8 +24,9 @@
 // Client Operation Docs only (CRM_PAGES).
 //
 // view_360 (user, 2026-12-02; migrations/identity/0016) - 360° View: sees
-// everything in the portal, every page a system admin sees and every enquiry,
-// but view only. middleware.ts refuses every call that would change anything
+// everything in the portal, every page a system admin sees (except the System
+// Admin group: Users & Access, Audit Log, Bug Tracker) and every enquiry, but
+// view only. middleware.ts refuses every call that would change anything
 // (only GETs and the read-only calculations in VIEW_360_READ_POSTS pass), and
 // the pages hide what would save.
 
@@ -131,9 +132,6 @@ export const CLIENT_OPERATION_DOCS_ROLES = ["system_admin", "admin", "user_maste
 export const hasClientOperationDocs = (role: string | null | undefined): boolean => (CLIENT_OPERATION_DOCS_ROLES as readonly string[]).includes(role ?? "");
 /** Who may read the documents sent to operation. */
 export const canSeeOperationDocs = (role: string | null | undefined): boolean => isOperationRole(role) || hasClientOperationDocs(role);
-/** Approvals, the master pages, Users & Access, Audit Log and Bug Tracker: may this
- *  role READ them? The system admin's pages, plus 360° View (view only). */
-export const seesAsSystemAdmin = (role: string | null | undefined): boolean => role === "system_admin" || isView360Role(role);
 
 /** Who an enquiry can be assigned to: the workers and the master. */
 export const ASSIGNABLE_ROLES = ["user_worker", "user_master", "user"] as const;
