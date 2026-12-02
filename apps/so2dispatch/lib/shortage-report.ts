@@ -69,7 +69,8 @@ const TITLE = "Pump shortage report";
 
 /** The Excel: the EC's cells on its first part's row, blank on the rest (as the sheet they keep). */
 export function shortageSheet(ecs: ShortageEc[], filterLine: string): ReportSheet {
-  const Col = (label: string, width: number, group: string, numeric = false) => ({ label, width, group, numeric });
+  // No band of groups over the header, and no summary cards: the sheet as they keep it.
+  const Col = (label: string, width: number, _group: string, numeric = false) => ({ label, width, numeric });
   const columns = [
     Col("SO No. / Date", 18, "SO / EC"),
     Col("EC No. / Date", 22, "SO / EC"),
@@ -98,7 +99,7 @@ export function shortageSheet(ecs: ShortageEc[], filterLine: string): ReportShee
       return { cells: cells.map((c) => c[0]), tones: cells.map((c) => c[1]), bold: cells.map((c) => !!c[2]), repeat: !first };
     })
   );
-  return { title: TITLE, filterLine, summary: { tiles: tiles(ecs), counts: [] }, columns, soColumns: 5, rows };
+  return { title: TITLE, filterLine, summary: { tiles: [], counts: [] }, columns, soColumns: 5, rows };
 }
 
 /** The PDF: the same lines on A4. */
