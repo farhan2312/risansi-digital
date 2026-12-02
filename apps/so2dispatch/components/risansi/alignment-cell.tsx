@@ -195,8 +195,9 @@ function AlignmentDialog({
   );
 }
 
-/** A lot's base plate: Yes or No, then its status, day and remarks. */
+/** A lot's base plate: Yes or No, then its status (Pending, Fabrication, Manufactured), Fabrication's planned and done days, Manufactured's day, and remarks. */
 function BasePlateFields({ v, set }: { v: BasePlate; set: (patch: Partial<BasePlate>) => void }) {
+  const fab = v.status === "Fabrication" || v.status === "Manufactured";
   return (
     <>
       <Field label="Base Plate" required group>
@@ -207,10 +208,22 @@ function BasePlateFields({ v, set }: { v: BasePlate; set: (patch: Partial<BasePl
           <Field label="Status" required group>
             <Pills options={BASE_PLATE_STATUSES} on={(o) => v.status === o} pick={(o) => set({ status: o })} />
           </Field>
+          {fab && (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Fabrication planned date" required={v.status === "Fabrication"}>
+                <input type="date" value={v.fab_plan ?? ""} onChange={(e) => set({ fab_plan: e.target.value })} className={input} />
+              </Field>
+              <Field label="Fabrication done date">
+                <input type="date" value={v.fab_done ?? ""} onChange={(e) => set({ fab_done: e.target.value })} className={input} />
+              </Field>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Date" required={v.status !== "Pending"}>
-              <input type="date" value={v.date} onChange={(e) => set({ date: e.target.value })} className={input} />
-            </Field>
+            {v.status === "Manufactured" && (
+              <Field label="Manufactured date" required>
+                <input type="date" value={v.date} onChange={(e) => set({ date: e.target.value })} className={input} />
+              </Field>
+            )}
             <Field label="Remarks">
               <input type="text" value={v.remarks} onChange={(e) => set({ remarks: e.target.value })} className={input} />
             </Field>
@@ -364,7 +377,15 @@ export function AlignmentLotsForm({
   const lot = saved[0];
   const [plate, setPlate] = useState<BasePlate>(() =>
     lot
-      ? { required: lot.base_plate, status: lot.base_plate_status || "Pending", date: lot.base_plate_date, remarks: lot.base_plate_remarks }
+      ? {
+          required: lot.base_plate,
+          status: lot.base_plate_status || "Pending",
+          // Manufactured's own day; Fabrication's is worked out from its planned and done days.
+          date: lot.base_plate_status === "Manufactured" ? lot.base_plate_date : "",
+          remarks: lot.base_plate_remarks,
+          fab_plan: lot.fabrication_plan_date,
+          fab_done: lot.fabrication_done_date,
+        }
       : {
           required: str(a.base_plate),
           status: str(a.base_plate_status) || "Pending",
@@ -444,6 +465,16 @@ function OneAlignment({ a, which }: { a: Row; which: "base_plate" | "wooden_box"
     );
   }
   const steps = which === "base_plate" && needed && Array.isArray(a.base_plate_steps) ? (a.base_plate_steps as Row[]) : [];
+  // Fabrication: its planned day, and the day it was done.
+  if (which === "base_plate" && needed && str(a.base_plate_status) === "Fabrication" && (str(a.fabrication_plan_date) || str(a.fabrication_done_date))) {
+    return (
+      <span className="flex flex-col items-start gap-0.5">
+        <Value yes="Yes" status="Fabrication" done={DONE.base_plate} />
+        {str(a.fabrication_plan_date) && <span className="whitespace-nowrap text-[11px] text-muted">Plan {shortDate(str(a.fabrication_plan_date))}</span>}
+        {str(a.fabrication_done_date) && <span className="whitespace-nowrap text-[11px] text-emerald-700">Done {shortDate(str(a.fabrication_done_date))}</span>}
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-1">
       <Value yes={str(a[which])} status={str(a[`${which}_status`])} done={DONE[which]} date={which === "base_plate" ? str(a.base_plate_date) : ""} />
