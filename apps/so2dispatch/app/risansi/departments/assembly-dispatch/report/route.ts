@@ -8,9 +8,9 @@ import { describeOrderListFilter, parseDeptFilter, scopeToRep } from "@/lib/orde
 import { ASSEMBLY_CONTEXT_FIELDS } from "@/lib/order-schema";
 import { alignmentLine, alignmentRestrict, otherStageKeys, pickAlignment, pickStageStatuses, pumpViewRestrict } from "@/lib/assembly";
 import { DRAWING_FILTER_KEYS, ecDrawingLine, ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
-import { buildAssemblyReportPdf } from "@/lib/dept-report-pdf";
+import { buildAssemblyReportPdf, buildReportPdf } from "@/lib/dept-report-pdf";
 import { buildPlanningReportXlsx } from "@/lib/planning-report-xlsx";
-import { assemblyPumpSheet, assemblySpareSheet } from "@/lib/assembly-report-sheet";
+import { assemblyPumpSheet, assemblySpareSheet, pumpSheetReport } from "@/lib/assembly-report-sheet";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -65,7 +65,8 @@ export async function GET(request: Request) {
 
   const format = get("format");
   if (format === "xlsx" || format === "json") {
-    const sheet = kind === "pump" ? assemblyPumpSheet(queue.rows, filterLine) : assemblySpareSheet(queue.rows, filterLine);
+    // Pump: Assembly's report or Packing's, each its own columns.
+    const sheet = kind === "pump" ? assemblyPumpSheet(queue.rows, filterLine, stage) : assemblySpareSheet(queue.rows, filterLine);
     if (format === "json") return NextResponse.json(sheet, { headers: { "Cache-Control": "no-store" } });
     const xlsx = await buildPlanningReportXlsx(sheet);
     return new NextResponse(xlsx as unknown as ArrayBuffer, {
@@ -76,11 +77,11 @@ export async function GET(request: Request) {
       },
     });
   }
-  const bytes = await buildAssemblyReportPdf(
-    queue.rows,
-    filterLine,
-    `${kind === "pump" ? "Pump" : "Spare"} ${stage} report`
-  );
+  // Pump: the stage's sheet laid out a line per SO; Spare: its packing lines.
+  const bytes =
+    kind === "pump"
+      ? await buildReportPdf(pumpSheetReport(assemblyPumpSheet(queue.rows, filterLine, stage)))
+      : await buildAssemblyReportPdf(queue.rows, filterLine, `Spare ${stage} report`);
   return new NextResponse(bytes as unknown as ArrayBuffer, {
     headers: {
       "Content-Type": "application/pdf",

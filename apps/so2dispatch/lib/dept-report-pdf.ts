@@ -63,15 +63,21 @@ export type Report = {
   columns: Column[];
   rows: Cell[][];
   empty: string;
+  /** A3 landscape for a wide report (columns then sum to its content width, 1119). */
+  size?: "A3";
 };
 
-// A4 landscape, in points; columns sum to the content width (770).
-const PAGE = { w: 842, h: 595 };
+// A4 landscape (A3 for report.size), in points; columns sum to the content width (770; A3 1119).
+const A4 = { w: 842, h: 595 };
+const A3 = { w: 1191, h: 842 };
 const MARGIN = 36;
-const WIDTH = PAGE.w - MARGIN * 2;
+/** The content width a report's columns share: A4's, or A3's (report.size). */
+export const CONTENT_WIDTH = { A4: A4.w - MARGIN * 2, A3: A3.w - MARGIN * 2 } as const;
 
 /** One report: title and filter, tiles, a breakdown, then the table across pages. */
 async function buildReport(r: Report): Promise<Uint8Array> {
+  const PAGE = r.size === "A3" ? A3 : A4;
+  const WIDTH = PAGE.w - MARGIN * 2;
   const pdf = await PDFDocument.create();
   pdf.setTitle(r.title);
   const font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -274,6 +280,8 @@ export function assemblyReport(rows: Row[], filterLine: string, title = "Assembl
       { text: status, color: status === "Fully packed" ? C.green : status === PACKING_IN_PROGRESS ? C.amber : undefined },
       { text: next },
       { text: late > 0 ? `${late} d` : "", color: C.red, bold: late > 0 },
+      // Central Visibility's To Be Dispatch Date, red once past.
+      { text: day(head.final_dispatch_target_date), color: daysLate(str(head.final_dispatch_target_date).slice(0, 10)) > 0 ? C.red : undefined },
       { text: lotLines.length ? "lots" : "", lines: lotLines },
       { text: slipLines.length ? "slips" : "", lines: slipLines },
       { text: dispatch, color: dispatchColor(dispatch) },
@@ -304,7 +312,8 @@ export function assemblyReport(rows: Row[], filterLine: string, title = "Assembl
       { label: "Status", width: 78 },
       { label: "Packing plan date", width: 56 },
       { label: "Overdue", width: 40 },
-      { label: "Lots (plan · packed)", width: 202 },
+      { label: "To be dispatch", width: 54 },
+      { label: "Lots (plan · packed)", width: 148 },
       { label: "Packing slips", width: 126 },
       { label: "Dispatch", width: 64 },
     ],

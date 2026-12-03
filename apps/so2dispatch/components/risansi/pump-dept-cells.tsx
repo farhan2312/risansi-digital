@@ -107,7 +107,7 @@ export function PumpLeadGroupHeads({
       {/* Each with its Latest Lot after the numbered ones. */}
       <th colSpan={3 + lotCount} data-col="dept_planning" className={g}>{h("planning", "Planning")}</th>
       {/* Base Plate, its lots, Latest Lot and Alignment; then Wooden Box, its lots and Latest Lot. */}
-      <th colSpan={3 + lotCount} data-col="dept_assembly" className={g}>{h("assembly", "Assembly")}</th>
+      <th colSpan={5 + lotCount} data-col="dept_assembly" className={g}>{h("assembly", "Assembly")}</th>
       <th colSpan={2 + lotCount} data-col="dept_packing" className={g}>{h("packing", "Packing")}</th>
     </>
   );
@@ -136,6 +136,8 @@ export function PumpLeadSubHeads({ lotCount }: { lotCount: number }) {
       ))}
       <th className={h()}>Latest Lot</th>
       <th className={h()}>Alignment</th>
+      <th className={h()}><SortHeader label="Alignment Planned" sortKey="align_plan_date" /></th>
+      <th className={h()}><SortHeader label="Alignment Actual" sortKey="align_done_date" /></th>
       <th className={h(true)}>Wooden Box</th>
       {Array.from({ length: lotCount }, (_, i) => (
         <th key={`k${i}`} className={h()}>Lot {i + 1}</th>
@@ -470,12 +472,42 @@ function FabricationDays({ a, today }: { a: PumpSummary["alignment"]; today: str
   );
 }
 
+/**
+ * A lot's alignment day, one line per lot needing alignment: planned (red once
+ * past and not aligned) or actual (green). Lot numbers show when there are several.
+ */
+export function AlignDays({ lots, which, today }: { lots: PumpLot[]; which: "plan" | "done"; today: string }) {
+  if (!lots.length) return <span className="text-xs text-muted-foreground">—</span>;
+  const many = lots.length > 1;
+  return (
+    <span className="flex flex-col items-start gap-0.5">
+      {lots.map((l) => {
+        const d = which === "plan" ? l.alignment_plan_date : l.alignment_date;
+        const late = which === "plan" && !!d && !l.alignment_date && d < today;
+        return (
+          <span
+            key={l.n}
+            className={`whitespace-nowrap text-[12px] ${
+              !d ? "text-muted-foreground" : which === "done" ? "text-emerald-700 dark:text-emerald-400" : late ? "font-medium text-rose-600" : "text-foreground"
+            }`}
+          >
+            {many && <span className="mr-1 text-[11px] font-semibold text-muted">Lot {l.n}</span>}
+            {d ? formatDate(d) : "—"}
+            {late ? " · overdue" : ""}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 /** Assembly's cells on a pump SO: the base plate, each lot's assembly and alignment, the latest lot, the SO's alignment. */
 export function PumpAssemblyCells({ s, lotCount, today, onOpen }: { s: PumpSummary; lotCount: number; today: string; onOpen: (dept: Dept) => void }) {
   const a = s.alignment;
   const open = () => onOpen("assembly");
   const latest = latestPumpLot(s.lots);
   const al = alignmentSummary(s.lots, today);
+  const alignLots = s.lots.filter((l) => l.ecs.length > 0 && l.final_alignment === "Yes");
   return (
     <>
       {/* At Fabrication, its planned and done days under it; else the status and its day. */}
@@ -504,19 +536,15 @@ export function PumpAssemblyCells({ s, lotCount, today, onOpen }: { s: PumpSumma
           <span className="flex flex-col items-start gap-0.5">
             <Chip label={al.label} />
             {al.yes > 0 && <span className="whitespace-nowrap text-[11px] text-muted">{al.aligned}/{al.yes} lots aligned</span>}
-            {al.next && (
-              <span className={`whitespace-nowrap text-[11px] ${al.late ? "font-medium text-rose-600" : "text-muted"}`}>
-                Next plan {formatDate(al.next)}
-                {al.late ? " · overdue" : ""}
-              </span>
-            )}
-            {al.last && <span className="whitespace-nowrap text-[11px] text-emerald-700">Last aligned {formatDate(al.last)}</span>}
             {al.unsaid > 0 && al.yes > 0 && <span className="whitespace-nowrap text-[11px] text-muted-foreground">{al.unsaid} lot{al.unsaid === 1 ? "" : "s"} not set yet</span>}
           </span>
         ) : (
           <span className="text-xs text-muted-foreground">—</span>
         )
       )}
+      {/* Planned and actual, lot by lot (the lots needing alignment). */}
+      {lotTd(s, "alignPlan", false, open, <AlignDays lots={alignLots} which="plan" today={today} />)}
+      {lotTd(s, "alignDone", false, open, <AlignDays lots={alignLots} which="done" today={today} />)}
     </>
   );
 }

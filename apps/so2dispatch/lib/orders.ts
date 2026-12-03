@@ -5780,6 +5780,19 @@ const DATE_SORT_SQL = new Map<string, string>([
       ])
   ),
   ["drg_readiness_date", "o.drg_readiness_date"],
+  // A pump SO's alignment (its lots needing one): the next planned day (the
+  // last planned once all are aligned), and the last day one was aligned.
+  [
+    "align_plan_date",
+    `(SELECT COALESCE(min(al.alignment_plan_date) FILTER (WHERE al.alignment_date IS NULL), max(al.alignment_plan_date))
+        FROM order_items s JOIN order_ready_lots al ON al.item_id = s.id
+       WHERE s.order_id = o.id AND s.item_type IN ('Pump', 'ROLB') AND al.final_alignment = 'Yes')`,
+  ],
+  [
+    "align_done_date",
+    `(SELECT max(al.alignment_date) FROM order_items s JOIN order_ready_lots al ON al.item_id = s.id
+       WHERE s.order_id = o.id AND s.item_type IN ('Pump', 'ROLB') AND al.final_alignment = 'Yes')`,
+  ],
   // Central Visibility's To Be Dispatch Date (Dispatch Plan).
   ["final_dispatch_target_date", "o.final_dispatch_target_date"],
   ["qc_submitted", "(SELECT max(ql.submitted_date) FROM order_items s JOIN order_qc_doc_links ql ON ql.item_id = s.id WHERE s.order_id = o.id)"],

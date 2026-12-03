@@ -4,7 +4,9 @@ import { CalendarRange } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
 import { canSeeDispatchPlan, isCentral } from "@/lib/roles";
 import { FinalDispatchTarget } from "@/components/risansi/final-dispatch-target";
-import { DISPATCH_PLAN_DAYS, listDispatchPlan, type DispatchPlanRow, type DispatchPlanStage } from "@/lib/dispatch-plan";
+import { DISPATCH_PLAN_DAYS, type DispatchPlanRow, type DispatchPlanStage } from "@/lib/dispatch-plan";
+import { selectDispatchPlan } from "@/lib/dispatch-plan-report";
+import { ReportDialogButton } from "@/components/risansi/report-dialog";
 import { boiStatus } from "@/lib/dept-view";
 import { FINAL_LOT_PENDING } from "@/lib/order-schema";
 import { UrlSearchInput } from "@/components/risansi/url-table";
@@ -12,15 +14,12 @@ import { SortHeader } from "@/components/risansi/sort-header";
 import { DispatchPlanFilters, DispatchPlanKindToggle } from "@/components/risansi/dispatch-plan-filters";
 import {
   DP_OPTIONS,
-  applyDispatchPlanFilter,
   billModeWord,
   boiWord,
   dispatchWord,
   holdWords,
-  parseDispatchPlanFilter,
   plateWord,
   readinessWord,
-  sortDispatchPlan,
   tbdWord,
 } from "@/lib/dispatch-plan-filter";
 import { DispatchPlanCards, type DpCard, type DpSplit } from "@/components/risansi/dispatch-plan-cards";
@@ -160,15 +159,6 @@ function formatDate(value: string | null): string {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-
-
-/** What the search reads: the SO, rep, zone, PO, PIs, its ECs and models, and its BOI items. */
-const haystack = (r: DispatchPlanRow) =>
-  [r.so_no, r.reps, r.zone, r.po_no, ...r.pi_docs.map((p) => (p.pi_no == null ? null : String(p.pi_no))), ...r.ecs.flatMap((e) => [e.ec_no, e.model_no]), ...r.boi_items.map((b) => b.name)]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
 
 const TONE_TEXT = {
   done: "text-emerald-700 dark:text-emerald-300",
@@ -272,14 +262,10 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
   if (!mayOpenPage(user, "/risansi/dispatch-plan")) redirect(homeFor(user));
 
   const params = await searchParams;
-  const q = (params.q ?? "").trim().toLowerCase();
-  const now = today();
-  // The search, then the filter bar and its date range, then the sort.
-  // Pump SOs or Spare SOs (the toggle); Pump unless asked.
-  const spare = params.type === "spare";
-  const searched = (await listDispatchPlan(spare ? "spare" : "pump")).filter((r) => !q || haystack(r).includes(q));
-  const filter = parseDispatchPlanFilter((k) => params[k]);
-  const rows = sortDispatchPlan(applyDispatchPlanFilter(searched, filter, now), params.sort);
+  // Pump SOs or Spare SOs (the toggle; Pump unless asked), the search, then
+  // the filter bar and its date range, then the sort — as the report reads them.
+  const { spare, q, now, searched, rows } = await selectDispatchPlan((k) => params[k]);
+  const reportQuery = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => typeof e[1] === "string")).toString();
   // The filters' choices: what the plan holds.
   const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
   const reps = uniq(searched.map((r) => r.reps));
@@ -296,8 +282,12 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
         description={<>{spare ? "Spare" : "Pump"} SOs that can go out in the next {DISPATCH_PLAN_DAYS} days: Fully ready, Partially ready or In plan{spare ? "" : ", BOI in hand or expected"}. SOs on CV hold are left out; those on Accounts or Dispatch hold are marked. Filled in automatically.</>}
       />
 
-      <div className="mb-3">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
         <DispatchPlanKindToggle spare={spare} />
+        {/* Every SO on the plan as filtered, every column: the PDF or the Excel. */}
+        <div className="ml-auto">
+          <ReportDialogButton title={`${spare ? "Spare" : "Pump"} dispatch plan report`} href={`/risansi/dispatch-plan/report?${reportQuery}`} />
+        </div>
       </div>
 
       <div className="mb-3">
