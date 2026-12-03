@@ -89,3 +89,85 @@ export function LotCell({ lot, slips, noRemarks = false }: { lot: PumpLot | unde
     </span>
   );
 }
+
+/** A lot's alignment, under its assembly: not needed, not said yet, planned (red once past) or done. */
+export function AlignmentLine({ lot, today }: { lot: PumpLot; today: string }) {
+  if (lot.final_alignment === "No") return <span className="whitespace-nowrap text-[11px] text-muted">Alignment not needed</span>;
+  if (lot.final_alignment !== "Yes") return <span className="whitespace-nowrap text-[11px] text-muted-foreground">Alignment not set yet</span>;
+  if (lot.alignment_date) return <span className="whitespace-nowrap text-[11px] text-emerald-700">Aligned {shortDate(lot.alignment_date)}</span>;
+  const late = !!lot.alignment_plan_date && lot.alignment_plan_date < today;
+  return (
+    <span className={`whitespace-nowrap text-[11px] ${late ? "font-medium text-rose-600" : "text-muted"}`}>
+      {lot.alignment_plan_date ? `Alignment plan ${shortDate(lot.alignment_plan_date)}${late ? " · overdue" : ""}` : "Alignment: date not set"}
+    </span>
+  );
+}
+
+/** One lot's assembly on the Orders list: how many are assembled, the day (or plan), and its alignment. */
+export function AssemblyLotCell({ lot, today }: { lot: PumpLot | undefined; today: string }) {
+  if (!lot) return <span className="text-muted">—</span>;
+  const qty = lot.ecs.reduce((t, e) => t + e.qty, 0);
+  const assembled = lot.ecs.reduce((t, e) => t + e.assembled, 0);
+  const label = lot.assembled_date ? "Assembled" : assembled > 0 ? "Partially assembled" : "Assembly pending";
+  return (
+    <span className="flex flex-col items-start gap-0.5">
+      <Chip label={label} />
+      {qty > 0 && (
+        <span className="whitespace-nowrap text-[11px] text-muted">
+          Qty {qty} · Assembled {assembled}
+        </span>
+      )}
+      {lot.assembled_date ? (
+        <span className="whitespace-nowrap text-[11px] text-emerald-700">Assembled {shortDate(lot.assembled_date)}</span>
+      ) : lot.assembly_plan_date ? (
+        <span className={`whitespace-nowrap text-[11px] ${lot.assembly_plan_date < today ? "font-medium text-rose-600" : "text-muted"}`}>
+          Plan {shortDate(lot.assembly_plan_date)}
+          {lot.assembly_shift ? ` · ${lot.assembly_shift}` : ""}
+          {lot.assembly_plan_date < today ? " · overdue" : ""}
+        </span>
+      ) : null}
+      {lot.asm_remarks && (
+        <span className={`max-w-[14rem] whitespace-normal text-[11px] ${lot.assembled_date ? "text-muted" : "text-amber-700"}`}>
+          Assembly pending: {lot.asm_remarks}
+        </span>
+      )}
+      <AlignmentLine lot={lot} today={today} />
+    </span>
+  );
+}
+
+/** One lot's packing on the Orders list: packed (and on which slip) or its plan, red once past. */
+export function PackingLotCellPump({ lot, slips, today }: { lot: PumpLot | undefined; slips: Row[]; today: string }) {
+  if (!lot) return <span className="text-muted">—</span>;
+  const qty = lot.ecs.reduce((t, e) => t + e.qty, 0);
+  const label = lot.packed_date ? "Packed" : lot.pack_status || "Packing pending";
+  const late = !lot.packed_date && !!lot.packing_plan_date && lot.packing_plan_date < today;
+  return (
+    <span className="flex flex-col items-start gap-0.5">
+      <Chip label={label} />
+      {qty > 0 && (
+        <span className="whitespace-nowrap text-[11px] text-muted">
+          Qty {qty} · Packed {lot.packed_date ? qty : 0}
+        </span>
+      )}
+      {lot.packed_date ? (
+        <span className="whitespace-nowrap text-[11px] text-emerald-700">Packed {shortDate(lot.packed_date)}</span>
+      ) : lot.packing_plan_date ? (
+        <span className={`whitespace-nowrap text-[11px] ${late ? "font-medium text-rose-600" : "text-muted"}`}>
+          Plan {shortDate(lot.packing_plan_date)}
+          {lot.packing_shift ? ` · ${lot.packing_shift}` : ""}
+          {late ? " · overdue" : ""}
+        </span>
+      ) : null}
+      {lot.pack_remarks && <span className="max-w-[14rem] whitespace-normal text-[11px] text-muted">{lot.pack_remarks}</span>}
+      {lot.recheck_note && (
+        <span title={lot.recheck_note} className="rounded bg-amber-100 px-1 text-[10.5px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+          Re-check: Planning changed it
+        </span>
+      )}
+      {lot.packed_date && !lotOnSlip(lot.n, slips) && (
+        <span className="rounded bg-rose-50 px-1 text-[10.5px] font-semibold text-rose-700">No slip</span>
+      )}
+    </span>
+  );
+}

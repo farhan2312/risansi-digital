@@ -38,7 +38,7 @@ import { KpiStrip } from "./kpi-strip";
 import type { KpiCard } from "@/lib/kpis";
 import { isOrderListFiltered, ordersKind, parseOrderListFilter } from "@/lib/order-list-filter";
 import type { PumpSummary } from "@/lib/pump-summary";
-import { PumpLeadCells, PumpLeadGroupHeads, PumpLeadSubHeads, PumpTailCells } from "./pump-dept-cells";
+import { PumpAssemblyCells, PumpLeadCells, PumpLeadGroupHeads, PumpLeadSubHeads, PumpPackingCells } from "./pump-dept-cells";
 import { RetrofitLine } from "./retrofit-line";
 import { SoPpcCell } from "./so-ppc-cell";
 
@@ -176,7 +176,7 @@ function StatusText({ text, tone = "pending", line, hold = false, onClick }: {
   );
 }
 
-/** Lot 1 to n: one column each under Planning and under Assembly & Packing. */
+/** Lot 1 to n: one column each under Planning and under Packing (and on a Pump, Assembly). */
 const LOT_COLUMNS = Array.from({ length: READY_LOT_LIMIT }, (_, i) => i + 1);
 
 function LotButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
@@ -555,12 +555,12 @@ export function OrdersTable({
   );
   const pageRows = orders;
   // The Pump view: a column group per department (Drawing, Purchase, Quality,
-  // Planning, Assembly & Packing) in place of Spare's lots by department.
+  // Planning, Assembly, Packing) in place of Spare's lots by department.
   const pump = ordersKind(getParam("type")) === "pump" && !!pumpSummaries;
   // Its department columns: Drawing 4, Purchase 1, Quality 1, Planning 2 and
-  // its lots, Assembly & Packing its Alignment and its lots.
-  // Planning's and Assembly & Packing's lots, each with its Latest Lot.
-  const pumpDeptCols = 4 + 1 + 1 + 2 + LOT_COLUMNS.length + 1 + 1 + LOT_COLUMNS.length + 1;
+  // its lots; Assembly its Base Plate, lots and Alignment; Packing its Wooden
+  // Box and lots — Planning's, Assembly's and Packing's lots each with its Latest Lot.
+  const pumpDeptCols = 4 + 1 + 1 + 2 + LOT_COLUMNS.length + 1 + (1 + LOT_COLUMNS.length + 1 + 1) + (1 + LOT_COLUMNS.length + 1);
   // expand-toggle + 19 data columns (Planning and Assembly & Packing three lot
   // columns each) + open/add-on + optional delete. The Pump view has no Type,
   // Departments, Readiness or Packing Date column, and its department groups.
@@ -596,7 +596,8 @@ export function OrdersTable({
                 { key: "dept_purchase", label: "Purchase" },
                 { key: "dept_quality", label: "Quality" },
                 { key: "dept_planning", label: "Planning" },
-                { key: "dept_assembly", label: "Assembly & Packing" },
+                { key: "dept_assembly", label: "Assembly" },
+                { key: "dept_packing", label: "Packing" },
               ]
             : []),
           ...(!pump
@@ -604,7 +605,7 @@ export function OrdersTable({
                 { key: "readiness", label: "Readiness Date" },
                 { key: "packing_plan", label: "Packing Plan Date" },
                 { key: "planning_lots", label: "Planning" },
-                { key: "assembly_lots", label: "Assembly & Packing" },
+                { key: "assembly_lots", label: "Packing" },
               ]
             : []),
           { key: "packing_slips", label: "Packing Slips" },
@@ -1033,10 +1034,17 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
               )}
               {section("Planning lots", ["planning"], lotRows("planning", true, hasLots), pumpPlanningLotTds(order), "planning")}
               {section(
-                "Assembly & Packing",
+                "Assembly",
                 ["assembly"],
-                [{ label: "Alignment", dept: "assembly" }, ...lotRows("assembly", true, true)],
-                <PumpTailCells s={ps} lotCount={LOT_COLUMNS.length} onOpen={(d) => open(d)} />,
+                [{ label: "Base plate", dept: "assembly" }, ...lotRows("assembly", true, true), { label: "Alignment", dept: "assembly" }],
+                <PumpAssemblyCells s={ps} lotCount={LOT_COLUMNS.length} today={today} onOpen={(d) => open(d)} />,
+                "assembly"
+              )}
+              {section(
+                "Packing",
+                ["assembly"],
+                [{ label: "Wooden box", dept: "assembly" }, ...lotRows("assembly", true, true)],
+                <PumpPackingCells s={ps} lotCount={LOT_COLUMNS.length} today={today} onOpen={(d) => open(d)} />,
                 "assembly"
               )}
             </>
@@ -1054,7 +1062,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
               "planning"
             )}
             {section(
-              "Assembly & Packing",
+              "Packing",
               ["assembly"],
               [{ label: "Packing plan date", dept: "assembly" }, ...lotRows("assembly", false, spareLotted)],
               <>
@@ -1139,7 +1147,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
       <div className="rounded-xl border border-card-border bg-surface shadow-sm">
         {/* The header row stays under the top bar as the page scrolls (AppShell). */}
         <div className="overflow-x-auto" data-sticky-head>
-          <table ref={tableRef} className={`w-full ${split ? "min-w-[950px]" : pump ? "min-w-[2700px]" : "min-w-[2050px]"} text-sm`}>
+          <table ref={tableRef} className={`w-full ${split ? "min-w-[950px]" : pump ? "min-w-[3400px]" : "min-w-[2050px]"} text-sm`}>
             <thead className="relative z-10 bg-surface data-[stuck=1]:shadow-[0_2px_6px_-2px_rgba(0,0,0,0.18)] [&_th]:bg-surface">
               <tr className="text-left text-xs font-semibold uppercase tracking-wide text-muted">
                 {/* Split view: ECs, Chat and the departments are the portrait's. */}
@@ -1175,14 +1183,14 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                 ) : (
                   <>
                     <th data-col="readiness" rowSpan={2} className="px-4 py-3 whitespace-nowrap"><SortHeader label="Readiness Date" sortKey="readiness" /></th>
-                    {/* Assembly & Packing's planned packing date: the SO's next among its unpacked lots. */}
+                    {/* Packing's planned date: the SO's next among its unpacked lots. */}
                     <th data-col="packing_plan" rowSpan={2} className="px-4 py-3 whitespace-nowrap"><SortHeader label="Packing Plan Date" sortKey="packing" /></th>
                     {/* A Spare's readiness lots, one column each, under each department. */}
                     <th data-col="planning_lots" colSpan={LOT_COLUMNS.length} className="border-l border-card-border px-4 pt-3 pb-1 text-center">
                       <ColumnFilter column="dept:planning" label="Planning" align="center" />
                     </th>
                     <th data-col="assembly_lots" colSpan={LOT_COLUMNS.length} className="border-l border-card-border px-4 pt-3 pb-1 text-center">
-                      <ColumnFilter column="dept:assembly" label="Assembly & Packing" align="center" />
+                      <ColumnFilter column="dept:packing" label="Packing" align="center" />
                     </th>
                   </>
                 )}
@@ -1419,9 +1427,16 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                               onOpen={(d) => setPopup({ order, what: DEPT_POPUP[d] })}
                             />
                             {pumpPlanningLotTds(order)}
-                            <PumpTailCells
+                            <PumpAssemblyCells
                               s={pumpSummaries[order.id]}
                               lotCount={LOT_COLUMNS.length}
+                              today={today}
+                              onOpen={(d) => setPopup({ order, what: DEPT_POPUP[d] })}
+                            />
+                            <PumpPackingCells
+                              s={pumpSummaries[order.id]}
+                              lotCount={LOT_COLUMNS.length}
+                              today={today}
                               onOpen={(d) => setPopup({ order, what: DEPT_POPUP[d] })}
                             />
                           </>
@@ -1430,7 +1445,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                         <>
                           {readinessTd(order)}
                           {packingPlanTd(order)}
-                          {/* Planning and Assembly & Packing lot by lot for a Spare; the SO's own status otherwise. */}
+                          {/* Planning and Packing lot by lot for a Spare; the SO's own status otherwise. */}
                           {planningLotTds(order)}
                           {assemblyLotTds(order)}
                         </>

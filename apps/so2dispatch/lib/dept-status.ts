@@ -133,6 +133,33 @@ const values = (list: { value: string }[]) => list.map((o) => o.value);
 export const PUMP_ASSEMBLY_WORDS = ["Assembly pending", "Partial assembled", "Fully assembled", "Partially packed", "Fully packed"];
 /** …and for a Spare SO: its lots being packed, then partly or fully packed. */
 export const SPARE_ASSEMBLY_WORDS = ["Packing on", "Partially packed", "Fully packed"];
+/** The Orders list's Assembly on its own: a Pump SO's assembly (a Spare has none). */
+export const ASSEMBLY_ONLY_WORDS = ["Assembly pending", "Partial assembled", "Fully assembled"];
+/** …and its Packing: a Pump's not started yet, either's being packed, then partly or fully packed. */
+export const PACKING_WORDS = ["Packing pending", "Packing on", "Partially packed", "Fully packed"];
+
+/**
+ * The Orders list's departments, where Assembly and Packing are two (one
+ * team, the Assembly & Packing team, works both): its Departments filter and
+ * its column headers.
+ */
+export const LIST_DEPT_KEYS = ["drawing", "purchase", "quality", "planning", "assembly", "packing", "billing", "accounts", "dispatch"] as const;
+export type ListDeptKey = (typeof LIST_DEPT_KEYS)[number];
+export const LIST_DEPT_LABELS: Record<ListDeptKey, string> = { ...DEPT_FILTER_LABELS, assembly: "Assembly", packing: "Packing" };
+
+/**
+ * A department's statuses on the Orders list: Assembly a Pump's assembly
+ * alone (a Spare has none), Packing its own. Elsewhere (the team's pages)
+ * Assembly keeps both, as statusesFor.
+ */
+export function listStatusesFor(dept: ListDeptKey, types: string[] = []): string[] {
+  const pump = types.length === 0 || types.some((t) => /^(pump|rolb)$/i.test(t.trim()));
+  if (dept === "assembly") return pump ? [...ASSEMBLY_ONLY_WORDS] : [];
+  const spare = types.length === 0 || types.some((t) => t.trim().toLowerCase() === "spare");
+  // "Packing pending" is a Pump's word, "Packing on" a Spare's.
+  if (dept === "packing") return PACKING_WORDS.filter((w) => (w !== "Packing pending" || pump) && (w !== "Packing on" || spare));
+  return statusesFor(dept, types);
+}
 
 const DEPT_STATUSES: Record<DeptFilterKey, string[]> = {
   // The words each department's tag on the Orders list shows. Drawing: the

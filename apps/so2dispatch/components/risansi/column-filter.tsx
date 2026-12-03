@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { useUrlTable } from "./url-table";
 import { orderColumnFacetsAction } from "@/app/risansi/orders/column-filter-actions";
 import { parseDeptStatusMulti, serializeDeptStatusMulti } from "@/lib/order-list-filter";
-import { DEPT_FILTER_LABELS, type DeptFilterKey } from "@/lib/dept-status";
+import { LIST_DEPT_LABELS, type ListDeptKey } from "@/lib/dept-status";
 import type { OrderColumnKey } from "@/lib/orders";
 
 /** Where a column's pick lives in the URL — the same filter the filter bar sets. */
@@ -15,7 +15,7 @@ function picked(column: OrderColumnKey, sp: URLSearchParams): string[] {
   const list = (k: string) => (sp.get(k) ?? "").split(",").map((v) => v.trim()).filter(Boolean);
   if (column === "bill_mode") return list("bmode");
   if (column === "order_status") return list("ost");
-  return parseDeptStatusMulti(sp.get("dsm") ?? undefined)[column.slice(5) as DeptFilterKey] ?? [];
+  return parseDeptStatusMulti(sp.get("dsm") ?? undefined)[column.slice(5) as ListDeptKey] ?? [];
 }
 
 /**
@@ -75,7 +75,7 @@ export function ColumnFilter({ column, label, align = "left" }: { column: OrderC
   function apply(next: string[]) {
     if (column === "bill_mode") return setParams({ bmode: next });
     if (column === "order_status") return setParams({ ost: next });
-    const dept = column.slice(5) as DeptFilterKey;
+    const dept = column.slice(5) as ListDeptKey;
     const m = parseDeptStatusMulti(new URLSearchParams(qs).get("dsm") ?? undefined);
     setParams({ dsm: serializeDeptStatusMulti({ ...m, [dept]: next }) });
   }
@@ -83,7 +83,7 @@ export function ColumnFilter({ column, label, align = "left" }: { column: OrderC
 
   // What the column holds: values with SOs, and any already ticked.
   const shown = (facets ?? []).filter((f) => f.count > 0 || current.includes(f.value));
-  const title = column.startsWith("dept:") ? DEPT_FILTER_LABELS[column.slice(5) as DeptFilterKey] : typeof label === "string" ? label : "";
+  const title = column.startsWith("dept:") ? LIST_DEPT_LABELS[column.slice(5) as ListDeptKey] : typeof label === "string" ? label : "";
 
   return (
     <span className={`inline-flex items-center gap-1 ${align === "center" ? "justify-center" : ""}`}>

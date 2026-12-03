@@ -5,7 +5,7 @@ import type { PumpStage, PumpSummary } from "@/lib/pump-summary";
 import { latestPumpLot, type PumpLot } from "@/lib/assembly";
 import { AlignmentValue } from "./alignment-cell";
 import { SortHeader } from "./sort-header";
-import { LatestLot, LotCell } from "./lot-cell";
+import { AssemblyLotCell, Chip, LatestLot, LotCell, PackingLotCellPump } from "./lot-cell";
 import { DispatchStatusWithReason } from "./dispatch-status-pill";
 
 type Dept = "drawing" | "purchase" | "quality" | "planning" | "assembly";
@@ -88,14 +88,14 @@ function EcLines({ lines }: { lines: { ec: string; text: string; status: string;
   );
 }
 
-/** The Pump view's department heads: the group row (Drawing … Planning) — Assembly & Packing comes after the lots. */
+/** The Pump view's department heads: the group row (Drawing … Planning, then Assembly and Packing apart). */
 export function PumpLeadGroupHeads({
   lotCount,
   head,
 }: {
   lotCount: number;
   /** Each department's heading, as the caller draws it (the Orders list's filter it). */
-  head?: (dept: "drawing" | "purchase" | "quality" | "planning" | "assembly", label: string) => React.ReactNode;
+  head?: (dept: "drawing" | "purchase" | "quality" | "planning" | "assembly" | "packing", label: string) => React.ReactNode;
 }) {
   const g = "border-l border-card-border px-4 pt-3 pb-1 text-center";
   const h = (dept: Parameters<NonNullable<typeof head>>[0], label: string) => (head ? head(dept, label) : label);
@@ -106,7 +106,9 @@ export function PumpLeadGroupHeads({
       <th colSpan={1} data-col="dept_quality" className={g}>{h("quality", "Quality")}</th>
       {/* Each with its Latest Lot after the numbered ones. */}
       <th colSpan={3 + lotCount} data-col="dept_planning" className={g}>{h("planning", "Planning")}</th>
-      <th colSpan={2 + lotCount} data-col="dept_assembly" className={g}>{h("assembly", "Assembly & Packing")}</th>
+      {/* Base Plate, its lots, Latest Lot and Alignment; then Wooden Box, its lots and Latest Lot. */}
+      <th colSpan={3 + lotCount} data-col="dept_assembly" className={g}>{h("assembly", "Assembly")}</th>
+      <th colSpan={2 + lotCount} data-col="dept_packing" className={g}>{h("packing", "Packing")}</th>
     </>
   );
 }
@@ -128,9 +130,15 @@ export function PumpLeadSubHeads({ lotCount }: { lotCount: number }) {
         <th key={i} className={h()}>Lot {i + 1}</th>
       ))}
       <th className={h()}>Latest Lot</th>
-      <th className={h(true)}>Alignment</th>
+      <th className={h(true)}>Base Plate</th>
       {Array.from({ length: lotCount }, (_, i) => (
         <th key={`a${i}`} className={h()}>Lot {i + 1}</th>
+      ))}
+      <th className={h()}>Latest Lot</th>
+      <th className={h()}>Alignment</th>
+      <th className={h(true)}>Wooden Box</th>
+      {Array.from({ length: lotCount }, (_, i) => (
+        <th key={`k${i}`} className={h()}>Lot {i + 1}</th>
       ))}
       <th className={h()}>Latest Lot</th>
     </>
@@ -381,65 +389,143 @@ export function pumpAfterPlanningParts({
   ];
 }
 
-/** Assembly & Packing's cells on a pump SO: the Alignment, then each lot's assembly and packing. */
-export function PumpTailCells({ s, lotCount, onOpen }: { s: PumpSummary; lotCount: number; onOpen: (dept: Dept) => void }) {
-  const a = s.alignment;
-  // The numbered slips and the lots each carries, for a packed lot on no slip.
-  const slips = s.slips.map((p) => ({ packing_slip_no: p.no, lot_nos: p.lot_nos }));
-  const part = (name: string, yes: string | null, status: string | null, date?: string | null) =>
-    yes === "Yes" ? `${name}: ${status ?? "Pending"}${date ? ` ${formatDate(date)}` : ""}` : yes === "No" ? `${name}: No` : null;
-  const lines = [
-    part("Base plate", a.base_plate, a.base_plate_status, a.base_plate_date),
-    part("Wooden box", a.wooden_box, a.wooden_box_status, a.wooden_box_status === "Received" ? a.wooden_box_received_date : null),
-  ].filter(
-    (x): x is string => !!x
+/**
+ * The SO's alignment across its lots: done on every lot that needs it, some,
+ * or none yet — with the next planned day (red once past) and the last done.
+ */
+function alignmentSummary(lots: PumpLot[], today: string) {
+  const real = lots.filter((l) => l.ecs.length > 0);
+  const yes = real.filter((l) => l.final_alignment === "Yes");
+  const unsaid = real.filter((l) => l.final_alignment !== "Yes" && l.final_alignment !== "No");
+  const aligned = yes.filter((l) => l.alignment_date);
+  const next = yes
+    .filter((l) => !l.alignment_date && l.alignment_plan_date)
+    .map((l) => l.alignment_plan_date)
+    .sort()[0];
+  const last = aligned.map((l) => l.alignment_date).sort().at(-1) ?? null;
+  const label =
+    real.length === 0
+      ? null
+      : yes.length === 0
+        ? unsaid.length
+          ? "Not set yet"
+          : "Not needed"
+        : aligned.length === yes.length
+          ? unsaid.length
+            ? "Partially aligned"
+            : "Aligned"
+          : aligned.length > 0
+            ? "Partially aligned"
+            : "Alignment pending";
+  return { label, yes: yes.length, aligned: aligned.length, unsaid: unsaid.length, next, late: !!next && next < today, last };
+}
+
+/** A lot column's cell: Hold, the lot, or nothing yet (not sent on to Assembly & Packing). */
+function lotTd(s: PumpSummary, key: string | number, first: boolean, onOpen: () => void, node: ReactNode) {
+  return (
+    <td key={key} className={`${td(first)} whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
+      {s.held ? (
+        <span className={`text-[13px] font-medium ${TONE.hold}`}>Hold</span>
+      ) : s.sentToAssembly ? (
+        <button type="button" onClick={onOpen} title="Open" className="-m-1 rounded-md p-1 text-left hover:bg-background">
+          {node}
+        </button>
+      ) : (
+        <span className="text-xs text-muted-foreground">—</span>
+      )}
+    </td>
   );
+}
+
+/** Base plate or wooden box: Yes with its status (and date), or No. */
+function partLine(name: string, yes: string | null, status: string | null, date?: string | null): string | null {
+  return yes === "Yes" ? `${name}: ${status ?? "Pending"}${date ? ` ${formatDate(date)}` : ""}` : yes === "No" ? `${name}: No` : null;
+}
+
+function PartCell({ line, onOpen }: { line: string | null; onOpen: () => void }) {
+  return (
+    <td className={td(true)} onClick={(e) => e.stopPropagation()}>
+      <button type="button" onClick={onOpen} title="Open" className="-m-1 flex flex-col items-start rounded-md p-1 text-left transition-colors hover:bg-background">
+        {line ? <span className="whitespace-nowrap text-[12px] text-foreground">{line}</span> : <span className="text-xs text-muted-foreground">—</span>}
+      </button>
+    </td>
+  );
+}
+
+/** Assembly's cells on a pump SO: the base plate, each lot's assembly and alignment, the latest lot, the SO's alignment. */
+export function PumpAssemblyCells({ s, lotCount, today, onOpen }: { s: PumpSummary; lotCount: number; today: string; onOpen: (dept: Dept) => void }) {
+  const a = s.alignment;
+  const open = () => onOpen("assembly");
+  const latest = latestPumpLot(s.lots);
+  const al = alignmentSummary(s.lots, today);
   return (
     <>
-      <td className={td(true)} onClick={(e) => e.stopPropagation()}>
-        <button
-          type="button"
-          onClick={() => onOpen("assembly")}
-          title="Open"
-          className="-m-1 flex flex-col items-start rounded-md p-1 text-left transition-colors hover:bg-background"
-        >
-          {lines.length ? (
-            lines.map((l) => (
-              <span key={l} className="whitespace-nowrap text-[12px] text-foreground">
-                {l}
+      <PartCell line={partLine("Base plate", a.base_plate, a.base_plate_status, a.base_plate_date)} onOpen={open} />
+      {Array.from({ length: lotCount }, (_, i) => i + 1).map((n) =>
+        lotTd(s, `a${n}`, false, open, <AssemblyLotCell lot={s.lots.find((l) => l.n === n && l.ecs.length > 0)} today={today} />)
+      )}
+      {lotTd(
+        s,
+        "aLatest",
+        false,
+        open,
+        <span className="flex flex-col items-start gap-0.5">
+          {latest && <span className="text-[11px] font-semibold text-muted">Lot {latest.n}</span>}
+          <AssemblyLotCell lot={latest} today={today} />
+        </span>
+      )}
+      {lotTd(
+        s,
+        "align",
+        false,
+        open,
+        al.label ? (
+          <span className="flex flex-col items-start gap-0.5">
+            <Chip label={al.label} />
+            {al.yes > 0 && <span className="whitespace-nowrap text-[11px] text-muted">{al.aligned}/{al.yes} lots aligned</span>}
+            {al.next && (
+              <span className={`whitespace-nowrap text-[11px] ${al.late ? "font-medium text-rose-600" : "text-muted"}`}>
+                Next plan {formatDate(al.next)}
+                {al.late ? " · overdue" : ""}
               </span>
-            ))
-          ) : (
-            <span className="text-xs text-muted-foreground">—</span>
-          )}
-        </button>
-      </td>
-      {/* Lot by lot: its assembly and packing, as on Assembly & Packing's page. */}
-      {Array.from({ length: lotCount }, (_, i) => i + 1).map((n) => (
-        <td key={n} className={`${td()} whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
-          {s.held ? (
-            <span className={`text-[13px] font-medium ${TONE.hold}`}>Hold</span>
-          ) : s.sentToAssembly ? (
-            <button type="button" onClick={() => onOpen("assembly")} title="Open" className="-m-1 rounded-md p-1 text-left hover:bg-background">
-              <LotCell lot={s.lots.find((l) => l.n === n && l.ecs.length > 0)} slips={slips} />
-            </button>
-          ) : (
-            <span className="text-xs text-muted-foreground">—</span>
-          )}
-        </td>
-      ))}
-      {/* However many lots there are: the latest, whichever it is. */}
-      <td className={`${td()} whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
-        {s.held ? (
-          <span className={`text-[13px] font-medium ${TONE.hold}`}>Hold</span>
-        ) : s.sentToAssembly ? (
-          <button type="button" onClick={() => onOpen("assembly")} title="Open" className="-m-1 rounded-md p-1 text-left hover:bg-background">
-            <LatestLot lot={latestPumpLot(s.lots)} slips={slips} />
-          </button>
+            )}
+            {al.last && <span className="whitespace-nowrap text-[11px] text-emerald-700">Last aligned {formatDate(al.last)}</span>}
+            {al.unsaid > 0 && al.yes > 0 && <span className="whitespace-nowrap text-[11px] text-muted-foreground">{al.unsaid} lot{al.unsaid === 1 ? "" : "s"} not set yet</span>}
+          </span>
         ) : (
           <span className="text-xs text-muted-foreground">—</span>
-        )}
-      </td>
+        )
+      )}
+    </>
+  );
+}
+
+/** Packing's cells on a pump SO: the wooden box, each lot's packing, the latest lot. */
+export function PumpPackingCells({ s, lotCount, today, onOpen }: { s: PumpSummary; lotCount: number; today: string; onOpen: (dept: Dept) => void }) {
+  const a = s.alignment;
+  const open = () => onOpen("assembly");
+  // The numbered slips and the lots each carries, for a packed lot on no slip.
+  const slips = s.slips.map((p) => ({ packing_slip_no: p.no, lot_nos: p.lot_nos }));
+  const latest = latestPumpLot(s.lots);
+  return (
+    <>
+      <PartCell
+        line={partLine("Wooden box", a.wooden_box, a.wooden_box_status, a.wooden_box_status === "Received" ? a.wooden_box_received_date : null)}
+        onOpen={open}
+      />
+      {Array.from({ length: lotCount }, (_, i) => i + 1).map((n) =>
+        lotTd(s, `k${n}`, false, open, <PackingLotCellPump lot={s.lots.find((l) => l.n === n && l.ecs.length > 0)} slips={slips} today={today} />)
+      )}
+      {lotTd(
+        s,
+        "kLatest",
+        false,
+        open,
+        <span className="flex flex-col items-start gap-0.5">
+          {latest && <span className="text-[11px] font-semibold text-muted">Lot {latest.n}</span>}
+          <PackingLotCellPump lot={latest} slips={slips} today={today} />
+        </span>
+      )}
     </>
   );
 }

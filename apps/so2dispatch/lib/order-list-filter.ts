@@ -24,6 +24,10 @@ import {
 import {
   DEPT_FILTER_KEYS,
   DEPT_FILTER_LABELS,
+  LIST_DEPT_KEYS,
+  LIST_DEPT_LABELS,
+  listStatusesFor,
+  type ListDeptKey,
   statusesFor,
   PLANNING_PACKING_OPTIONS,
   PLANNING_PUMP_ASSEMBLY_OPTIONS,
@@ -138,7 +142,8 @@ export type OrderListFilter = {
    * The Orders list: statuses in several departments at once — any of a
    * department's ticked statuses, and every department ticked. URL `dsm`.
    */
-  deptStatusMulti: Partial<Record<DeptFilterKey, string[]>>;
+  /** The Orders list's Departments filter: Assembly and Packing apart. */
+  deptStatusMulti: Partial<Record<ListDeptKey, string[]>>;
   /** Only with a department — whose sign-off it is. */
   signOff: SignOff | null;
   dateField: OrderDateField;
@@ -431,13 +436,13 @@ export function scopeToRep<F extends { reps: string[] }>(
  * `dsm`: "planning~Fully ready,In plan;billing~Pending". A status only counts
  * when that department has it; anything else is dropped.
  */
-export function parseDeptStatusMulti(raw: string | undefined): Partial<Record<DeptFilterKey, string[]>> {
-  const out: Partial<Record<DeptFilterKey, string[]>> = {};
+export function parseDeptStatusMulti(raw: string | undefined): Partial<Record<ListDeptKey, string[]>> {
+  const out: Partial<Record<ListDeptKey, string[]>> = {};
   for (const part of (raw ?? "").split(";")) {
     const [key, list] = part.split("~");
-    if (!(DEPT_FILTER_KEYS as readonly string[]).includes(key ?? "")) continue;
-    const dept = key as DeptFilterKey;
-    const allowed = statusesFor(dept);
+    if (!(LIST_DEPT_KEYS as readonly string[]).includes(key ?? "")) continue;
+    const dept = key as ListDeptKey;
+    const allowed = listStatusesFor(dept);
     const picked = [...new Set((list ?? "").split(",").map((s) => s.trim()).filter((s) => allowed.includes(s)))];
     if (picked.length) out[dept] = picked;
   }
@@ -445,7 +450,7 @@ export function parseDeptStatusMulti(raw: string | undefined): Partial<Record<De
 }
 
 /** The URL form of the above, or null when nothing is ticked. */
-export function serializeDeptStatusMulti(m: Partial<Record<DeptFilterKey, string[]>>): string | null {
+export function serializeDeptStatusMulti(m: Partial<Record<ListDeptKey, string[]>>): string | null {
   const parts = Object.entries(m)
     .filter(([, v]) => v && v.length)
     .map(([k, v]) => `${k}~${(v as string[]).join(",")}`);
@@ -619,7 +624,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
     );
   }
   for (const [k, v] of Object.entries(f.deptStatusMulti)) {
-    if (v?.length) parts.push(`${DEPT_FILTER_LABELS[k as DeptFilterKey]}: ${v.join(" / ")}`);
+    if (v?.length) parts.push(`${LIST_DEPT_LABELS[k as ListDeptKey]}: ${v.join(" / ")}`);
   }
   if (f.from || f.to) {
     const field = ORDER_DATE_FIELDS.find((d) => d.value === f.dateField)?.label;

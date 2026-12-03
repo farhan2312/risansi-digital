@@ -22,7 +22,7 @@ const STAGE_COLOR: Record<Stage, string> = {
   "Cancelled / Diverted": "var(--viz-gray)",
 };
 
-/** The By Rep table's columns: Planning, then Assembly & Packing, then Dispatch. */
+/** The By Rep table's columns: Planning, then Packing, then Dispatch. */
 const REP_GROUPS: RepGroup<Stage>[] = [
   {
     title: "Planning",
@@ -33,7 +33,7 @@ const REP_GROUPS: RepGroup<Stage>[] = [
       { stage: "Ready, not packed", label: "Fully ready, not packed" },
     ],
   },
-  { title: "Assembly & Packing", cols: [{ stage: "Packed, to dispatch", label: "Packed, to dispatch" }], noSlip: true },
+  { title: "Packing", cols: [{ stage: "Packed, to dispatch", label: "Packed, to dispatch" }], noSlip: true },
   {
     title: "Dispatch",
     cols: [

@@ -13,6 +13,10 @@ import {
   planningPackingOptions,
   statusesFor,
   type DeptFilterKey,
+  LIST_DEPT_KEYS,
+  LIST_DEPT_LABELS,
+  listStatusesFor,
+  type ListDeptKey,
 } from "@/lib/dept-status";
 import {
   CLEARANCE_FILTER_OPTIONS,
@@ -944,17 +948,17 @@ function DeptStatusMultiFilter({
   types,
   onChange: onChangeProp,
 }: {
-  value: Partial<Record<DeptFilterKey, string[]>>;
-  /** A Spare has no drawing, bought-out items or QC documents. */
+  value: Partial<Record<ListDeptKey, string[]>>;
+  /** A Spare has no drawing, bought-out items or QC documents — nor assembly. */
   spareOnly: boolean;
   types: string[];
-  onChange: (next: Partial<Record<DeptFilterKey, string[]>>) => void;
+  onChange: (next: Partial<Record<ListDeptKey, string[]>>) => void;
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   // Ticks show at once, not when the page reloads.
   const [value, setValue] = useShownValue(valueProp, JSON.stringify(valueProp));
-  const onChange = (next: Partial<Record<DeptFilterKey, string[]>>) => {
+  const onChange = (next: Partial<Record<ListDeptKey, string[]>>) => {
     setValue(next);
     onChangeProp(next);
   };
@@ -972,18 +976,18 @@ function DeptStatusMultiFilter({
     };
   }, [open]);
 
-  const depts = DEPT_FILTER_KEYS.filter((k) => !spareOnly || !["drawing", "purchase", "quality"].includes(k));
-  const picked = Object.entries(value).filter(([, v]) => v?.length) as [DeptFilterKey, string[]][];
+  const depts = LIST_DEPT_KEYS.filter((k) => !spareOnly || !["drawing", "purchase", "quality", "assembly"].includes(k));
+  const picked = Object.entries(value).filter(([, v]) => v?.length) as [ListDeptKey, string[]][];
   // The departments opened to show their statuses: those with a status ticked, to start.
-  const [opened, setOpened] = useState<DeptFilterKey[]>(() => picked.map(([d]) => d));
-  const summary = picked.length === 0 ? "Any" : picked.map(([d, v]) => `${DEPT_FILTER_LABELS[d]}: ${v.join(", ")}`).join(" · ");
+  const [opened, setOpened] = useState<ListDeptKey[]>(() => picked.map(([d]) => d));
+  const summary = picked.length === 0 ? "Any" : picked.map(([d, v]) => `${LIST_DEPT_LABELS[d]}: ${v.join(", ")}`).join(" · ");
   const count = picked.reduce((n, [, v]) => n + v.length, 0);
-  function toggle(dept: DeptFilterKey, status: string) {
+  function toggle(dept: ListDeptKey, status: string) {
     const cur = value[dept] ?? [];
     const next = cur.includes(status) ? cur.filter((s) => s !== status) : [...cur, status];
     onChange({ ...value, [dept]: next });
   }
-  function toggleOpen(dept: DeptFilterKey) {
+  function toggleOpen(dept: ListDeptKey) {
     setOpened((o) => (o.includes(dept) ? o.filter((d) => d !== dept) : [...o, dept]));
   }
 
@@ -1029,14 +1033,14 @@ function DeptStatusMultiFilter({
                     className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-foreground"
                   >
                     <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${isOpen ? "" : "-rotate-90"}`} />
-                    <span className="flex-1">{DEPT_FILTER_LABELS[dept]}</span>
+                    <span className="flex-1">{LIST_DEPT_LABELS[dept]}</span>
                     {sel.length > 0 && (
                       <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">{sel.length}</span>
                     )}
                   </button>
                   {isOpen && (
                     <div className="flex flex-wrap gap-1.5 px-3 pb-2.5">
-                      {statusesFor(dept, types).map((status) => {
+                      {listStatusesFor(dept, types).map((status) => {
                         const on = sel.includes(status);
                         return (
                           <button

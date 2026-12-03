@@ -325,10 +325,10 @@ const READY_PART: Record<string, string> = {
 const isStatus = (c: PieCard) => !c.measure && c.key !== "all" && c.key !== "overdue" && !c.key.startsWith("hold");
 
 /**
- * Planning's and Assembly & Packing's status pies, counted as the department
+ * Planning's, Assembly's and Packing's status pies, counted as the department
  * board counts them: Planning's statuses, its Fully ready SOs by what still
- * waits on Assembly & Packing, and Assembly & Packing's assembly and packing
- * (a Spare has packing only).
+ * waits on Assembly or Packing, then the assembly and the packing (a Spare
+ * has packing only).
  */
 export function DeptStatusPies({ planning, assembly, kind }: { planning: PieCard[]; assembly: PieCard[]; kind: "spare" | "pump" }) {
   // By key, not group: the Spare board groups every card (Date awaited, In plan, Ready, Hold).
@@ -351,9 +351,9 @@ export function DeptStatusPies({ planning, assembly, kind }: { planning: PieCard
   return (
     <>
       {pie("Planning", "SOs on Planning's page, by its status", plan, "SOs")}
-      {pie("Fully ready", `${ready} Fully ready SOs: what still waits on Assembly & Packing`, readyParts, "Fully ready")}
-      {kind === "pump" && pie("Assembly", "SOs on Assembly & Packing's page, by assembly", asm, "SOs")}
-      {pie(kind === "pump" ? "Packing" : "Assembly & Packing", kind === "pump" ? "SOs on Assembly & Packing's page, by packing" : "SOs on Assembly & Packing's page, by packing", pack, "SOs")}
+      {pie("Fully ready", `${ready} Fully ready SOs: what still waits on ${kind === "pump" ? "Assembly or Packing" : "Packing"}`, readyParts, "Fully ready")}
+      {kind === "pump" && pie("Assembly", "SOs on the Assembly page, by assembly", asm, "SOs")}
+      {pie("Packing", "SOs on the Packing page, by packing", pack, "SOs")}
     </>
   );
 }

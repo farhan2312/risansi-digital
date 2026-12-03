@@ -30,7 +30,6 @@ import type { LockFacts } from "@/lib/order-lock";
 import type { SoLot } from "@/lib/ready-lots";
 import { isPurchaseDoc } from "@/lib/purchase-docs";
 import { PLANNING_PUMP_ASSEMBLY_OPTIONS, PLANNING_PUMP_PACKING_OPTIONS, PLANNING_PUMP_STAGE_STATUS,
-  DEPT_FILTER_KEYS,
   HOLD,
   isPerEcDept,
   soHoldSql,
@@ -44,6 +43,9 @@ import { PLANNING_PUMP_ASSEMBLY_OPTIONS, PLANNING_PUMP_PACKING_OPTIONS, PLANNING
   HOLD_BY_LABEL,
   holdBySql,
   type HoldBy,
+  LIST_DEPT_KEYS,
+  listStatusesFor,
+  type ListDeptKey,
 } from "@/lib/dept-status";
 import { BILL_MODE_FILTER_OPTIONS, FIELD_FILTER_FIELDS, NOT_SET, ORDER_STATUS_OPTIONS, type OrderListFilter, type SignOff } from "@/lib/order-list-filter";
 import { sharedFacets, UNASSIGNED, type OrderMakingFilter } from "@/lib/order-making-filter";
@@ -3851,6 +3853,22 @@ function deptStatusPredicate(dept: DeptFilterKey, status: string): string {
   return withCvHold(dept, status, () => ownDeptStatusPredicate(dept, status));
 }
 
+/**
+ * A status on the Orders list, where Assembly and Packing are two: Assembly a
+ * Pump SO's assembly alone (whatever its packing), Packing a Pump's packing or
+ * a Spare's lots being packed — once the SO has reached them.
+ */
+function listDeptStatusPredicate(dept: ListDeptKey, status: string): string {
+  if (dept !== "assembly" && dept !== "packing") return deptStatusPredicate(dept, status);
+  const pumpSo = `EXISTS (SELECT 1 FROM order_items ps WHERE ps.order_id = o.id AND NOT (${spareEcSql("ps", "o")}))`;
+  return withCvHold("assembly", status, () => {
+    if (dept === "assembly") return `${SO_REACHED_ASSEMBLY} AND ${pumpSo} AND ${soStageStatusSql("assembly", "o")} = ${lit(status)}`;
+    const spareWord = status === "Packing on" ? "In Progress" : status;
+    return `${SO_REACHED_ASSEMBLY} AND ((${pumpSo} AND ${soStageStatusSql("packing", "o")} = ${lit(status)})
+             OR (NOT ${pumpSo} AND ${SO_ASSEMBLY_STATUS} = ${lit(spareWord)}))`;
+  });
+}
+
 /** The SO (alias o) has an EC: until it does it reaches Drawing, Purchase, Quality and Planning not at all. */
 const HAS_EC_SQL = `EXISTS (SELECT 1 FROM order_items hi WHERE hi.order_id = o.id)`;
 
@@ -4066,8 +4084,8 @@ function orderListClauses(
   // a department, every department ticked.
   for (const [k, statuses] of Object.entries(f.deptStatusMulti ?? {})) {
     if (!statuses?.length) continue;
-    const dept = k as DeptFilterKey;
-    clauses.push(`(${statuses.map((s) => deptStatusPredicate(dept, s)).join(" OR ")})`);
+    const dept = k as ListDeptKey;
+    clauses.push(`(${statuses.map((s) => listDeptStatusPredicate(dept, s)).join(" OR ")})`);
   }
   if (f.dept && f.signOff) clauses.push(signOffPredicate(f.dept, f.signOff));
   if (f.dept && f.overdue) clauses.push(deptOverduePredicate(f.dept));
@@ -4249,7 +4267,7 @@ export const ORDER_STATUS_SQL = `(CASE
     ELSE 'Active' END)`;
 
 /** A column of the Orders list that filters from its header. */
-export type OrderColumnKey = "bill_mode" | "order_status" | `dept:${DeptFilterKey}`;
+export type OrderColumnKey = "bill_mode" | "order_status" | `dept:${ListDeptKey}`;
 
 /**
  * What a column of the Orders list holds, for its header's filter: each value
@@ -4273,13 +4291,13 @@ export async function orderListColumnFacets(
     f = { ...f, orderStatuses: [] };
     options = ORDER_STATUS_OPTIONS.map((v) => ({ value: v, sql: `${ORDER_STATUS_SQL} = ${lit(v)}` }));
   } else {
-    const dept = column.slice(5) as DeptFilterKey;
-    if (!DEPT_FILTER_KEYS.includes(dept)) return [];
+    const dept = column.slice(5) as ListDeptKey;
+    if (!LIST_DEPT_KEYS.includes(dept)) return [];
     const rest = { ...f.deptStatusMulti };
     delete rest[dept];
     f = { ...f, deptStatusMulti: rest };
     // As the Departments filter reads them: an open SO at that status.
-    options = statusesFor(dept, f.types).map((v) => ({ value: v, sql: `(${deptStatusPredicate(dept, v)}) AND ${orderOpenSql("o")}` }));
+    options = listStatusesFor(dept, f.types).map((v) => ({ value: v, sql: `(${listDeptStatusPredicate(dept, v)}) AND ${orderOpenSql("o")}` }));
   }
   const listed = orderListWhere(await withRepTeams(f));
   const where = extraRestrict
@@ -5024,11 +5042,12 @@ export function pumpOrderCards(): KpiCardDef[] {
        AND ${soStageStatusSql("packing", "o")} = 'Packing pending'`,
       "done"
     ),
-    card("Assembly & Packing", "asm_pending", "Assembly pending", `${soStageStatusSql("assembly", "o")} = '${asmPending}'`, "pending"),
-    card("Assembly & Packing", "asm_part", "Part assembled", `${soStageStatusSql("assembly", "o")} = '${asmPart}'`, "part"),
-    card("Assembly & Packing", "asm_full", "Assembled", `${soStageStatusSql("assembly", "o")} = '${asmFull}'`, "done"),
-    card("Assembly & Packing", "pkg_part", "Part packed", `${soStageStatusSql("packing", "o")} = '${pkgPart}'`, "part"),
-    card("Assembly & Packing", "pkg_full", "Packed", `${soStageStatusSql("packing", "o")} = '${pkgFull}'`, "done"),
+    // Assembly and Packing, a group each (one team works both).
+    card("Assembly", "asm_pending", "Assembly pending", `${soStageStatusSql("assembly", "o")} = '${asmPending}'`, "pending"),
+    card("Assembly", "asm_part", "Part assembled", `${soStageStatusSql("assembly", "o")} = '${asmPart}'`, "part"),
+    card("Assembly", "asm_full", "Assembled", `${soStageStatusSql("assembly", "o")} = '${asmFull}'`, "done"),
+    card("Packing", "pkg_part", "Part packed", `${soStageStatusSql("packing", "o")} = '${pkgPart}'`, "part"),
+    card("Packing", "pkg_full", "Packed", `${soStageStatusSql("packing", "o")} = '${pkgFull}'`, "done"),
     card("Dispatch", "dsp_pending", "To dispatch", deptStatusPredicate("dispatch", PENDING), "pending"),
     card("Dispatch", "dsp_lot", "Part dispatched", deptStatusPredicate("dispatch", "LOT dispatch"), "part"),
     card("Dispatch", "dsp_full", "Dispatched", deptStatusPredicate("dispatch", "Fully dispatch"), "done"),
@@ -5117,9 +5136,15 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
       `${SO_PLANNING_STATUS} = 'Fully ready'
                 AND EXISTS (SELECT 1 FROM order_items it WHERE it.order_id = o.id AND (${packingState("Not packed")})) AND ${open}`
     ),
-    card("Assembly & Packing", "assembly", "In Progress", "Packing on"),
-    card("Assembly & Packing", "assembly", "Partially packed", "Part packed"),
-    card("Assembly & Packing", "assembly", "Fully packed", "Fully packed"),
+    // A Spare is packed, never assembled: the Departments filter's Packing.
+    ...(["Packing on", "Partially packed", "Fully packed"] as const).map((status, i): KpiCardDef => ({
+      key: `packing:${status}`,
+      label: ["Packing on", "Part packed", "Fully packed"][i],
+      group: "Packing",
+      sql: `(${listDeptStatusPredicate("packing", status)}) AND ${open} AND NOT ${onlyBillingSql("o")}`,
+      params: { ...clear, dsm: `packing~${status}` },
+      tone: toneFor(status === "Packing on" ? "In Progress" : status),
+    })),
     card("Dispatch", "dispatch", PENDING, "To dispatch"),
     card("Dispatch", "dispatch", "LOT dispatch", "Part dispatched"),
     card("Dispatch", "dispatch", "Fully dispatch", "Dispatched"),
