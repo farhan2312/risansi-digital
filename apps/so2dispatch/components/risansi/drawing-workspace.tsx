@@ -241,6 +241,17 @@ export function DrawingWorkspace({
       ),
     },
     {
+      // The SO's Rep(s), its Zone under them.
+      key: "rep",
+      label: "Rep / Zone",
+      cell: (g) => (
+        <span className="block w-28 text-xs leading-snug">
+          <span className="block">{str(g.head.reps) || "—"}</span>
+          {str(g.head.zone) && <span className="block whitespace-nowrap text-[11px] text-muted">{str(g.head.zone)}</span>}
+        </span>
+      ),
+    },
+    {
       key: "target",
       label: "Drawing Target",
       head: <SortHeader label="Drawing Target" sortKey="drg_target_date" />,

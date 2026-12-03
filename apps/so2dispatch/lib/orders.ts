@@ -2999,6 +2999,8 @@ export async function listItemsForSection(
             it.gad_required,
             it.gad_remarks,
             o.client_name,
+            -- The SO's Rep(s) and Zone, beside the client.
+            o.reps, o.zone,
             o.clearance_status, o.clearance_hold_reason, o.clearance_remarks,
             ${DISPATCH_STATUS} AS so_dispatch_status,
             -- Dispatch's Hold / Final lot pending and why, under the Dispatch Status.
