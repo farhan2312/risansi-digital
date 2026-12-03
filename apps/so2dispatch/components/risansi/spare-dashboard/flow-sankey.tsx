@@ -17,7 +17,7 @@ export type FlowPhase = {
   stay: string[];
   /** What it hands on, as the next node reads ("Ready", "Assembled"…). */
   onward?: string;
-  /** The last: where the flow ends ("Fully dispatched"). */
+  /** The last: where the flow ends ("Fully dispatch"). */
   end?: string;
 };
 
@@ -32,9 +32,9 @@ export const PUMP_FLOW: FlowSpec = {
   exits: ["Cancelled / Diverted", "No EC yet", "On hold"],
   phases: [
     { title: "Planning", href: "/risansi/departments/planning?type=pump", stay: ["Date awaited", "In plan", "Partial ready"], onward: "Ready" },
-    { title: "Assembly", href: "/risansi/departments/assembly", stay: ["Ready, not assembled", "Assembly on"], onward: "Assembled" },
-    { title: "Packing", href: "/risansi/departments/packing?type=pump", stay: ["Assembled, not packed", "Packing on", "Packed, no slip yet"], onward: "At Dispatch" },
-    { title: "Dispatch", href: "/risansi/departments/dispatch", stay: ["Packed, to dispatch", "Dispatch hold", "Lot dispatched"], end: "Fully dispatched" },
+    { title: "Assembly", href: "/risansi/departments/assembly", stay: ["Fully ready, not assembled", "Partial assembled"], onward: "Assembled" },
+    { title: "Packing", href: "/risansi/departments/packing?type=pump", stay: ["Assembled, not packed", "Partially packed", "Packed, no slip yet"], onward: "At Dispatch" },
+    { title: "Dispatch", href: "/risansi/departments/dispatch", stay: ["Pending", "Dispatch hold", "LOT dispatch"], end: "Fully dispatch" },
   ],
 };
 
@@ -43,8 +43,8 @@ export const SPARE_FLOW: FlowSpec = {
   exits: ["Cancelled / Diverted", "No EC yet", "On hold"],
   phases: [
     { title: "Planning", href: "/risansi/departments/planning?type=spare", stay: ["Date awaited", "In plan", "Partial ready"], onward: "Ready" },
-    { title: "Packing", href: "/risansi/departments/packing?type=spare", stay: ["Ready, not packed", "Packed, no slip yet"], onward: "At Dispatch" },
-    { title: "Dispatch", href: "/risansi/departments/dispatch", stay: ["Packed, to dispatch", "Dispatch hold", "Lot dispatched"], end: "Fully dispatched" },
+    { title: "Packing", href: "/risansi/departments/packing?type=spare", stay: ["Fully ready, not packed", "Packed, no slip yet"], onward: "At Dispatch" },
+    { title: "Dispatch", href: "/risansi/departments/dispatch", stay: ["Pending", "Dispatch hold", "LOT dispatch"], end: "Fully dispatch" },
   ],
 };
 

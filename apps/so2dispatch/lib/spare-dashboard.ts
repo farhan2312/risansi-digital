@@ -19,13 +19,13 @@ export const STAGES = [
   "Date awaited",
   "In plan",
   "Partial ready",
-  "Ready, not packed",
+  "Fully ready, not packed",
   "Packed, no slip yet",
   "On hold",
-  "Packed, to dispatch",
+  "Pending",
   "Dispatch hold",
-  "Lot dispatched",
-  "Fully dispatched",
+  "LOT dispatch",
+  "Fully dispatch",
   "Cancelled / Diverted",
 ] as const;
 
@@ -34,12 +34,12 @@ export const STAGES = [
  * (stageByCards): a stage counts what its card counts.
  */
 const STAGE_CARDS = [
-  ["dispatch:Fully dispatch:", "Fully dispatched"],
-  ["dispatch:LOT dispatch:", "Lot dispatched"],
-  ["dispatch:LOT dispatch - Final lot pending:", "Lot dispatched"],
+  ["dispatch:Fully dispatch:", "Fully dispatch"],
+  ["dispatch:LOT dispatch:", "LOT dispatch"],
+  ["dispatch:LOT dispatch - Final lot pending:", "LOT dispatch"],
   ["dispatch:Hold:", "Dispatch hold"],
-  ["dispatch:Pending:", "Packed, to dispatch"],
-  ["planning:Fully ready:Not packed", "Ready, not packed"],
+  ["dispatch:Pending:", "Pending"],
+  ["planning:Fully ready:Not packed", "Fully ready, not packed"],
   ["planning:Partial ready:", "Partial ready"],
   ["planning:In plan:", "In plan"],
   ["planning:Date awaited:", "Date awaited"],
@@ -129,7 +129,7 @@ export type SpareDashboard = {
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const DAY = 86400000;
 const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);/** The stages Dispatch has the SO at (a numbered packing slip), or closed. */
-const DISPATCH_STAGES: readonly Stage[] = ["Fully dispatched", "Lot dispatched", "Dispatch hold", "Packed, to dispatch", "Cancelled / Diverted"];
+const DISPATCH_STAGES: readonly Stage[] = ["Fully dispatch", "LOT dispatch", "Dispatch hold", "Pending", "Cancelled / Diverted"];
 
 /** The Spare dashboard for the Orders list's filter (types pinned to Spare by the caller). */
 export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareDashboard> {
@@ -216,16 +216,16 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
   // All SOs count, cancelled and diverted included; "live" (not cancelled or
   // diverted) is what can be late, held, or still to go.
   const live = sos.filter((s) => s.stage !== "Cancelled / Diverted");
-  const open = live.filter((s) => s.stage !== "Fully dispatched");
+  const open = live.filter((s) => s.stage !== "Fully dispatch");
   const count = (list: DashboardSo[], stage: Stage) => list.filter((s) => s.stage === stage).length;
 
   // Dispatch: the SO's own status, closed ones included.
   const mix = (label: string, test: (s: DashboardSo) => boolean) => ({ label, count: sos.filter(test).length });
   const dispatchMix = [
-    mix("Fully dispatched", (s) => s.stage === "Fully dispatched"),
-    mix("Lot dispatched", (s) => s.stage === "Lot dispatched"),
+    mix("Fully dispatch", (s) => s.stage === "Fully dispatch"),
+    mix("LOT dispatch", (s) => s.stage === "LOT dispatch"),
     mix("Dispatch hold", (s) => s.stage === "Dispatch hold"),
-    mix("To dispatch", (s) => s.stage === "Packed, to dispatch"),
+    mix("Pending", (s) => s.stage === "Pending"),
     mix("Not at Dispatch yet", (s) => !DISPATCH_STAGES.includes(s.stage)),
     mix("Cancelled / Diverted", (s) => s.stage === "Cancelled / Diverted"),
   ];
@@ -248,7 +248,7 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
   const onTime = measured.filter((s) => s.first_dispatch! <= s.delivery_date!);
   // Late: went out after its delivery date, or has not gone and is past it.
   const isLate = (s: DashboardSo) =>
-    !!s.delivery_date && (s.first_dispatch ? s.first_dispatch > s.delivery_date : s.stage !== "Fully dispatched" && s.delivery_date < today);
+    !!s.delivery_date && (s.first_dispatch ? s.first_dispatch > s.delivery_date : s.stage !== "Fully dispatch" && s.delivery_date < today);
   const lateList = open
     .filter((s) => s.delivery_date && s.delivery_date < today)
     .map((s) => ({ ...s, daysLate: days(s.delivery_date!, today) }))

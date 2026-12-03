@@ -8,7 +8,7 @@ import { ASSEMBLY_STATE_SQL } from "@/lib/orders";
 import type { Bucket } from "@/lib/spare-dashboard";
 
 /** The SO's stages its ECs all share: closed, held, or at Dispatch. */
-const SO_WIDE = ["Cancelled / Diverted", "On hold", "Dispatch hold", "Fully dispatched", "Lot dispatched", "Packed, to dispatch"];
+const SO_WIDE = ["Cancelled / Diverted", "On hold", "Dispatch hold", "Fully dispatch", "LOT dispatch", "Pending"];
 
 type EcFacts = {
   order_id: string;
@@ -25,7 +25,7 @@ type EcFacts = {
 function spareEcStage(e: EcFacts): string {
   if (e.asm === "Fully packed") return "Packed, no slip yet";
   const plan = (e.plan ?? "").trim();
-  if (plan === "Fully ready") return "Ready, not packed";
+  if (plan === "Fully ready") return "Fully ready, not packed";
   if (plan === "Partial ready") return "Partial ready";
   if (plan === "In plan") return "In plan";
   return "Date awaited";
@@ -35,10 +35,10 @@ function spareEcStage(e: EcFacts): string {
 function pumpEcStage(e: EcFacts): string {
   const q = e.qty;
   if (q > 0 && e.packed >= q) return "Packed, no slip yet";
-  if (e.packed > 0) return "Packing on";
+  if (e.packed > 0) return "Partially packed";
   if (q > 0 && e.assembled >= q) return "Assembled, not packed";
-  if (e.assembled > 0) return "Assembly on";
-  if (q > 0 && e.ready >= q) return "Ready, not assembled";
+  if (e.assembled > 0) return "Partial assembled";
+  if (q > 0 && e.ready >= q) return "Fully ready, not assembled";
   if (e.ready > 0) return "Partial ready";
   if (e.has_lots || (e.plan ?? "").trim() === "In plan") return "In plan";
   return "Date awaited";
