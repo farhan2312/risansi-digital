@@ -5013,16 +5013,16 @@ export function pumpOrderCards(): KpiCardDef[] {
     },
     ...soHoldCard(clear),
     // Proforma Invoice, as on the Spare cards: raised, partly, or not yet.
-    card("Proforma Invoice", "pi_full", "PI raised", deptStatusPredicate("billing", "Fully raised"), "done"),
-    card("Proforma Invoice", "pi_part", "PI partial", deptStatusPredicate("billing", "Partially raised"), "part"),
-    card("Proforma Invoice", "pi_pending", "PI pending", deptStatusPredicate("billing", PENDING), "pending"),
+    card("Proforma Invoice", "pi_full", "Fully raised", deptStatusPredicate("billing", "Fully raised"), "done"),
+    card("Proforma Invoice", "pi_part", "Partially raised", deptStatusPredicate("billing", "Partially raised"), "part"),
+    card("Proforma Invoice", "pi_pending", "Pending", deptStatusPredicate("billing", PENDING), "pending"),
     card("Proforma Invoice", "pi_ready_awaited", "Readiness date awaited", deptStatusPredicate("billing", READINESS_AWAITED), "pending"),
-    card("Drawing", "drg_open", "Drawing open", drgOpen, "pending"),
-    card("Drawing", "drg_closed", "Drawing closed", `${pumps("TRUE")} AND NOT ${drgOpen}`, "done"),
-    card("Purchase", "boi_open", "BOI open", `o.boi = 'Yes' AND ${soPurchaseStateSql("o")} = 'Open'`, "pending"),
-    card("Purchase", "boi_closed", "BOI closed", `o.boi = 'Yes' AND ${soPurchaseStateSql("o")} = 'Closed'`, "done"),
-    card("Quality", "qc_open", "QC open", `COALESCE(o.qc_required, '') = 'Yes' AND ${soQcStateSql("o")} = 'Open'`, "pending"),
-    card("Quality", "qc_closed", "QC closed", `COALESCE(o.qc_required, '') = 'Yes' AND ${soQcStateSql("o")} = 'Closed'`, "done"),
+    card("Drawing", "drg_open", "SO Open", drgOpen, "pending"),
+    card("Drawing", "drg_closed", "SO Closed", `${pumps("TRUE")} AND NOT ${drgOpen}`, "done"),
+    card("Purchase", "boi_open", "SO Open", `o.boi = 'Yes' AND ${soPurchaseStateSql("o")} = 'Open'`, "pending"),
+    card("Purchase", "boi_closed", "SO Closed", `o.boi = 'Yes' AND ${soPurchaseStateSql("o")} = 'Closed'`, "done"),
+    card("Quality", "qc_open", "SO Open", `COALESCE(o.qc_required, '') = 'Yes' AND ${soQcStateSql("o")} = 'Open'`, "pending"),
+    card("Quality", "qc_closed", "SO Closed", `COALESCE(o.qc_required, '') = 'Yes' AND ${soQcStateSql("o")} = 'Closed'`, "done"),
     card("Planning", "pl_awaited", "Date awaited", `${SO_PLANNING_STATUS} = 'Date awaited'`, "pending"),
     card("Planning", "pl_plan", "In plan", `${SO_PLANNING_STATUS} = 'In plan'`, "part"),
     card("Planning", "pl_partial", "Partial ready", `${SO_PLANNING_STATUS} = 'Partial ready'`, "part"),
@@ -5030,22 +5030,22 @@ export function pumpOrderCards(): KpiCardDef[] {
     card(
       "Planning",
       "pl_ready_unasm",
-      "Fully ready (not assembled)",
+      "Fully ready, not assembled",
       `${SO_PLANNING_STATUS} = 'Fully ready' AND ${soStageStatusSql("assembly", "o")} = 'Assembly pending'`,
       "done"
     ),
     card(
       "Planning",
       "pl_ready_unpkd",
-      "Fully ready & assembled (not packed)",
+      "Assembled, not packed",
       `${SO_PLANNING_STATUS} = 'Fully ready' AND ${soStageStatusSql("assembly", "o")} = '${asmFull}'
        AND ${soStageStatusSql("packing", "o")} = 'Packing pending'`,
       "done"
     ),
     // Assembly and Packing, a group each (one team works both).
     card("Assembly", "asm_pending", "Assembly pending", `${soStageStatusSql("assembly", "o")} = '${asmPending}'`, "pending"),
-    card("Assembly", "asm_part", "Part assembled", `${soStageStatusSql("assembly", "o")} = '${asmPart}'`, "part"),
-    card("Assembly", "asm_full", "Assembled", `${soStageStatusSql("assembly", "o")} = '${asmFull}'`, "done"),
+    card("Assembly", "asm_part", "Partial assembled", `${soStageStatusSql("assembly", "o")} = '${asmPart}'`, "part"),
+    card("Assembly", "asm_full", "Fully assembled", `${soStageStatusSql("assembly", "o")} = '${asmFull}'`, "done"),
     // Assembled (some or all), nothing packed yet.
     card(
       "Packing",
@@ -5054,12 +5054,12 @@ export function pumpOrderCards(): KpiCardDef[] {
       `${soStageStatusSql("assembly", "o")} <> '${asmPending}' AND ${soStageStatusSql("packing", "o")} = 'Packing pending'`,
       "pending"
     ),
-    card("Packing", "pkg_part", "Part packed", `${soStageStatusSql("packing", "o")} = '${pkgPart}'`, "part"),
-    card("Packing", "pkg_full", "Packed", `${soStageStatusSql("packing", "o")} = '${pkgFull}'`, "done"),
-    card("Dispatch", "dsp_pending", "To dispatch", deptStatusPredicate("dispatch", PENDING), "pending"),
-    card("Dispatch", "dsp_lot", "Part dispatched", deptStatusPredicate("dispatch", "LOT dispatch"), "part"),
-    card("Dispatch", "dsp_final", "Final lot pending", deptStatusPredicate("dispatch", FINAL_LOT_PENDING), "part"),
-    card("Dispatch", "dsp_full", "Dispatched", deptStatusPredicate("dispatch", "Fully dispatch"), "done"),
+    card("Packing", "pkg_part", "Partially packed", `${soStageStatusSql("packing", "o")} = '${pkgPart}'`, "part"),
+    card("Packing", "pkg_full", "Fully packed", `${soStageStatusSql("packing", "o")} = '${pkgFull}'`, "done"),
+    card("Dispatch", "dsp_pending", "Pending", deptStatusPredicate("dispatch", PENDING), "pending"),
+    card("Dispatch", "dsp_lot", "LOT dispatch", deptStatusPredicate("dispatch", "LOT dispatch"), "part"),
+    card("Dispatch", "dsp_final", FINAL_LOT_PENDING, deptStatusPredicate("dispatch", FINAL_LOT_PENDING), "part"),
+    card("Dispatch", "dsp_full", "Fully dispatch", deptStatusPredicate("dispatch", "Fully dispatch"), "done"),
     card("Dispatch", "dsp_hold", "Dispatch hold", deptStatusPredicate("dispatch", "Hold"), "danger"),
   ];
 }
@@ -5129,35 +5129,35 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
       measure: `(SELECT count(*) FROM order_items s WHERE s.order_id = o.id AND ${spareEcSql("s", "o")})`,
     },
     ...soHoldCard(clear),
-    card("Proforma Invoice", "billing", "Fully raised", "PI raised"),
-    card("Proforma Invoice", "billing", "Partially raised", "PI partial"),
-    card("Proforma Invoice", "billing", PENDING, "PI pending"),
+    card("Proforma Invoice", "billing", "Fully raised", "Fully raised"),
+    card("Proforma Invoice", "billing", "Partially raised", "Partially raised"),
+    card("Proforma Invoice", "billing", PENDING, "Pending"),
     card("Proforma Invoice", "billing", READINESS_AWAITED, "Readiness date awaited"),
     card("Planning", "planning", "Date awaited", "Date awaited"),
     card("Planning", "planning", "In plan", "In plan"),
-    card("Planning", "planning", "Partial ready", "Partly ready"),
+    card("Planning", "planning", "Partial ready", "Partial ready"),
     card(
       "Planning",
       "planning",
       "Fully ready",
-      "Ready, not packed",
+      "Fully ready, not packed",
       { pack: "Not packed" },
       `${SO_PLANNING_STATUS} = 'Fully ready'
                 AND EXISTS (SELECT 1 FROM order_items it WHERE it.order_id = o.id AND (${packingState("Not packed")})) AND ${open}`
     ),
     // A Spare is packed, never assembled: the Departments filter's Packing.
-    ...(["Packing on", "Partially packed", "Fully packed"] as const).map((status, i): KpiCardDef => ({
+    ...(["Packing on", "Partially packed", "Fully packed"] as const).map((status): KpiCardDef => ({
       key: `packing:${status}`,
-      label: ["Packing on", "Part packed", "Fully packed"][i],
+      label: status,
       group: "Packing",
       sql: `(${listDeptStatusPredicate("packing", status)}) AND ${open} AND NOT ${onlyBillingSql("o")}`,
       params: { ...clear, dsm: `packing~${status}` },
       tone: toneFor(status === "Packing on" ? "In Progress" : status),
     })),
-    card("Dispatch", "dispatch", PENDING, "To dispatch"),
-    card("Dispatch", "dispatch", "LOT dispatch", "Part dispatched"),
-    card("Dispatch", "dispatch", FINAL_LOT_PENDING, "Final lot pending"),
-    card("Dispatch", "dispatch", "Fully dispatch", "Dispatched"),
+    card("Dispatch", "dispatch", PENDING, "Pending"),
+    card("Dispatch", "dispatch", "LOT dispatch", "LOT dispatch"),
+    card("Dispatch", "dispatch", FINAL_LOT_PENDING, FINAL_LOT_PENDING),
+    card("Dispatch", "dispatch", "Fully dispatch", "Fully dispatch"),
     card("Dispatch", "dispatch", "Hold", "Dispatch hold"),
   ];
 }
