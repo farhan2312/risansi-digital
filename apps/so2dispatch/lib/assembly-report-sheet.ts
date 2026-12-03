@@ -1,5 +1,6 @@
 import "server-only";
 import { C, assemblyReport, type Cell, type Report } from "@/lib/dept-report-pdf";
+import { sheetReport } from "@/lib/sheet-report";
 import { alignmentText, asmLotText, day, statusTone, type ReportSheet, type SheetCell, type Tone } from "@/lib/planning-report-sheet";
 import { PUMP_LIKE, READY_LOT_LIMIT } from "@/lib/order-schema";
 import { LOT_PACKING_PENDING, alignmentLotText, ecDone, ecReadyLots, ecStageStatus, latestPumpLot, pendingRemarks, pumpLotsFromEcs, soStatuses, type PumpLot } from "@/lib/assembly";
@@ -318,35 +319,7 @@ export function assemblyPumpSheet(rows: Row[], filterLine: string, stage?: "asse
   };
 }
 
-const TONE_RGB: Record<Tone, Cell["color"]> = { red: C.red, green: C.green, amber: C.amber, blue: C.blue } as Record<Tone, Cell["color"]>;
-
-/**
- * The Pump report's PDF, from its sheet: one line per SO, its SO columns (the
- * numbered lots left to the Excel — Latest Lot stands for them), widths
- * shared out over the A4 landscape page.
- */
+/** The Pump report's PDF, from its sheet: a line per SO, Latest Lot standing for the numbered lots. */
 export function pumpSheetReport(sheet: ReportSheet): Report {
-  const n = sheet.soColumns ?? sheet.columns.length;
-  const idx = sheet.columns.slice(0, n).flatMap((c, i) => (/^Lot \d+$/.test(c.label) ? [] : [i]));
-  const total = idx.reduce((t, i) => t + sheet.columns[i].width, 0) || 1;
-  return {
-    title: sheet.title,
-    filterLine: sheet.filterLine,
-    tiles: sheet.summary.tiles.map((t) => ({ label: t.label, value: t.value, color: t.tone ? TONE_RGB[t.tone] : undefined })),
-    breakdown: sheet.summary.counts.length ? { label: "", line: sheet.summary.counts.map((c) => `${c.label} — ${c.text}`).join("   |   ") } : undefined,
-    columns: idx.map((i) => ({ label: sheet.columns[i].label, width: (sheet.columns[i].width / total) * 770 })),
-    rows: sheet.rows
-      .filter((r) => !r.repeat)
-      .map((r) =>
-        idx.map((i): Cell => {
-          const text = r.cells[i] == null ? "" : String(r.cells[i]);
-          const color = r.tones[i] ? TONE_RGB[r.tones[i] as Tone] : undefined;
-          const parts = text.split("\n");
-          return parts.length > 1
-            ? { text, lines: parts.map((t, k) => ({ text: t, color: k === 0 ? color : undefined, small: k > 0 })), bold: r.bold[i] }
-            : { text, color, bold: r.bold[i] };
-        })
-      ),
-    empty: "No pump SO here.",
-  };
+  return sheetReport(sheet, { skip: (label) => /^Lot \d+$/.test(label), empty: "No pump SO here." });
 }
