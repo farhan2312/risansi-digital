@@ -25,6 +25,7 @@ export const dynamic = "force-dynamic";
 const reviewer = alias(users, "reviewer");
 const sender = alias(users, "sender");
 const mailer = alias(users, "mailer");
+const assignee = alias(users, "assignee");
 
 /** Per enquiry version, its quotations' lines as the saved documents print them: what was
  *  typed on the sheet when it was saved, else the ERP no. (else the portal's) and date.
@@ -166,6 +167,9 @@ export async function GET(req: Request) {
         mailedAt: projects.mailedAt,
         mailedById: projects.mailedBy,
         mailedByName: mailerName,
+        // Who the enquiry is assigned to (user, 2026-12-03).
+        assignedToName: assignee.name,
+        assignedAt: projects.assignedAt,
         operationDocs: projects.operationDocs,
         // A pump other than PCP may have no Technical Data Sheet to save.
         hasTechnical: sql<boolean>`exists (select 1 from ${techDocVersion} s where s.project_id = ${projects.id})`,
@@ -175,6 +179,7 @@ export async function GET(req: Request) {
       .leftJoin(reviewer, eq(reviewer.id, projects.reviewedBy))
       .leftJoin(sender, eq(sender.id, projects.releasedToOperationBy))
       .leftJoin(mailer, eq(mailer.id, projects.mailedBy))
+      .leftJoin(assignee, eq(assignee.id, projects.assignedTo))
       .where(where)
       // Newest enquiry first, as the Enquiries list (user, 2026-11-30); not by when it was sent.
       .orderBy(desc(projects.createdAt), desc(projects.releasedToOperationAt), desc(projects.id))
@@ -218,7 +223,7 @@ export async function GET(req: Request) {
     rows.map((r) => r.id),
     new Set(rows.filter((r) => r.links !== null).map((r) => r.id)),
   );
-  const items: OperationDoc[] = rows.map(({ version, commercialVersion, reviewedAt, sentAt, mailedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => ({
+  const items: OperationDoc[] = rows.map(({ version, commercialVersion, reviewedAt, sentAt, mailedAt, assignedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => ({
     ...r,
     mailedMigrated: mailedById === MIGRATED_BY,
     sentDocs: type === "spare" ? ["commercial"] : (operationDocKinds(operationDocs) ?? SAVED_DOC_KINDS),
@@ -229,6 +234,7 @@ export async function GET(req: Request) {
     reviewedAt: reviewedAt?.toISOString() ?? null,
     sentAt: sentAt!.toISOString(),
     mailedAt: mailedAt?.toISOString() ?? null,
+    assignedAt: assignedAt?.toISOString() ?? null,
   }));
   const out: OperationDocsList = { items, total, all, page, pageSize: OPERATION_DOCS_PAGE_SIZE, options };
   return json(out);
