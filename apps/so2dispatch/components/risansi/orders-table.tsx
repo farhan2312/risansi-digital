@@ -558,9 +558,10 @@ export function OrdersTable({
   // Planning, Assembly, Packing) in place of Spare's lots by department.
   const pump = ordersKind(getParam("type")) === "pump" && !!pumpSummaries;
   // Its department columns: Drawing 4, Purchase 1, Quality 1, Planning 2 and
-  // its lots; Assembly its Base Plate, lots and Alignment; Packing its Wooden
+  // its lots; Assembly its Base Plate, lots and Alignment (status, planned,
+  // actual); Packing its Wooden
   // Box and lots — Planning's, Assembly's and Packing's lots each with its Latest Lot.
-  const pumpDeptCols = 4 + 1 + 1 + 2 + LOT_COLUMNS.length + 1 + (1 + LOT_COLUMNS.length + 1 + 1) + (1 + LOT_COLUMNS.length + 1);
+  const pumpDeptCols = 4 + 1 + 1 + 2 + LOT_COLUMNS.length + 1 + (1 + LOT_COLUMNS.length + 1 + 3) + (1 + LOT_COLUMNS.length + 1);
   // expand-toggle + 19 data columns (Planning and Assembly & Packing three lot
   // columns each) + open/add-on + optional delete. The Pump view has no Type,
   // Departments, Readiness or Packing Date column, and its department groups.
@@ -1036,7 +1037,13 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
               {section(
                 "Assembly",
                 ["assembly"],
-                [{ label: "Base plate", dept: "assembly" }, ...lotRows("assembly", true, true), { label: "Alignment", dept: "assembly" }],
+                [
+                  { label: "Base plate", dept: "assembly" },
+                  ...lotRows("assembly", true, true),
+                  { label: "Alignment", dept: "assembly" },
+                  { label: "Alignment planned", dept: "assembly" },
+                  { label: "Alignment actual", dept: "assembly" },
+                ],
                 <PumpAssemblyCells s={ps} lotCount={LOT_COLUMNS.length} today={today} onOpen={(d) => open(d)} />,
                 "assembly"
               )}
@@ -1147,7 +1154,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
       <div className="rounded-xl border border-card-border bg-surface shadow-sm">
         {/* The header row stays under the top bar as the page scrolls (AppShell). */}
         <div className="overflow-x-auto" data-sticky-head>
-          <table ref={tableRef} className={`w-full ${split ? "min-w-[950px]" : pump ? "min-w-[3400px]" : "min-w-[2050px]"} text-sm`}>
+          <table ref={tableRef} className={`w-full ${split ? "min-w-[950px]" : pump ? "min-w-[3600px]" : "min-w-[2050px]"} text-sm`}>
             <thead className="relative z-10 bg-surface data-[stuck=1]:shadow-[0_2px_6px_-2px_rgba(0,0,0,0.18)] [&_th]:bg-surface">
               <tr className="text-left text-xs font-semibold uppercase tracking-wide text-muted">
                 {/* Split view: ECs, Chat and the departments are the portrait's. */}
