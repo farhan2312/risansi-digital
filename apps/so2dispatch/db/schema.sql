@@ -3837,3 +3837,19 @@ ALTER TABLE order_part_shortages ADD COLUMN IF NOT EXISTS remarks TEXT;
 -- read on the Shortage report — not one per part (order_part_shortages.remarks,
 -- added just before, is no longer written).
 ALTER TABLE order_planning ADD COLUMN IF NOT EXISTS shortage_remarks TEXT;
+
+-- A QAP SO's files (its QC Documents name QAP): the client-approved QAP and
+-- the technical datasheet, Central Visibility's to upload — pending with
+-- Central until both are in; Quality reads them (a red QAP tag on the SO).
+CREATE TABLE IF NOT EXISTS order_qap_files (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id    UUID        NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    kind        TEXT        NOT NULL CHECK (kind IN ('QAP', 'Technical Datasheet')),
+    file_name   TEXT        NOT NULL,
+    mime_type   TEXT,
+    file_size   INT,
+    file_data   BYTEA       NOT NULL,
+    uploaded_by UUID        REFERENCES users(id) ON DELETE SET NULL,
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS order_qap_files_order_id_idx ON order_qap_files(order_id);

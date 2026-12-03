@@ -65,6 +65,7 @@ import { soPurchaseStateSql } from "@/lib/purchase-filter";
 import { dateAwaitedLateSql, readinessOverSql } from "@/lib/spare-planning-rules";
 import { pumpAwaitedLateSql, pumpReadinessOverSql } from "@/lib/pump-planning-rules";
 import { ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
+import { qapPendingSql } from "@/lib/qap";
 import { QC_SUBMITTED as QC_FULLY_SUBMITTED } from "@/lib/qc-docs";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
 import { listTeams } from "@/lib/market-intell";
@@ -189,6 +190,11 @@ export type OrderListRow = {
   // Whether this SO has bought-out items at all: the EC form only offers the
   // BOI list when it is Yes.
   boi: string | null;
+  /** Quality required, and the QC documents it names (a QAP SO: lib/qap). */
+  qc_required?: string | null;
+  qc_documents?: string | null;
+  /** A QAP SO's files in, by kind. */
+  qap_files?: string[] | null;
   payment_status: string | null;
   // SO-level, derived from this SO's invoices (see recomputeDispatchStatus).
   dispatch_status: string | null;
@@ -4511,6 +4517,9 @@ export async function listOrdersPage(opts: {
                FROM order_invoices iv WHERE iv.order_id = o.id) AS invoiced_value,
             (SELECT sum(iv.other_value)::text FROM order_invoices iv WHERE iv.order_id = o.id) AS other_charges_value,
             o.boi,
+            -- A QAP SO (its QC Documents name QAP) and its files in.
+            o.qc_required, o.qc_documents,
+            (SELECT array_agg(DISTINCT qf.kind) FROM order_qap_files qf WHERE qf.order_id = o.id) AS qap_files,
             a.payment_status,
             ${DISPATCH_STATUS} AS dispatch_status,
             COALESCE(ic.cnt, 0)::int AS ec_count,
@@ -4677,6 +4686,9 @@ export async function listOrders(): Promise<OrderListRow[]> {
                FROM order_invoices iv WHERE iv.order_id = o.id) AS invoiced_value,
             (SELECT sum(iv.other_value)::text FROM order_invoices iv WHERE iv.order_id = o.id) AS other_charges_value,
             o.boi,
+            -- A QAP SO (its QC Documents name QAP) and its files in.
+            o.qc_required, o.qc_documents,
+            (SELECT array_agg(DISTINCT qf.kind) FROM order_qap_files qf WHERE qf.order_id = o.id) AS qap_files,
             a.payment_status,
             ${DISPATCH_STATUS} AS dispatch_status,
             COALESCE(ic.cnt, 0)::int AS ec_count,
@@ -5026,6 +5038,8 @@ export function pumpOrderCards(): KpiCardDef[] {
     card("Purchase", "boi_closed", "SO Closed", `o.boi = 'Yes' AND ${soPurchaseStateSql("o")} = 'Closed'`, "done"),
     card("Quality", "qc_open", "SO Open", `COALESCE(o.qc_required, '') = 'Yes' AND ${soQcStateSql("o")} = 'Open'`, "pending"),
     card("Quality", "qc_closed", "SO Closed", `COALESCE(o.qc_required, '') = 'Yes' AND ${soQcStateSql("o")} = 'Closed'`, "done"),
+    // A QAP SO without its QAP and technical datasheet both in: pending with Central.
+    card("Quality", "qc_qap", "QAP files pending", qapPendingSql("o"), "danger"),
     card("Planning", "pl_awaited", "Date awaited", `${SO_PLANNING_STATUS} = 'Date awaited'`, "pending"),
     card("Planning", "pl_plan", "In plan", `${SO_PLANNING_STATUS} = 'In plan'`, "part"),
     card("Planning", "pl_partial", "Partial ready", `${SO_PLANNING_STATUS} = 'Partial ready'`, "part"),

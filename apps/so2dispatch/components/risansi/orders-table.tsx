@@ -18,7 +18,9 @@ import { VersionsModal } from "./versions-modal";
 import { VersionTag } from "./version-tag";
 import { OrderInHand, OrderValueDetails } from "./order-value-details";
 import { dispatchRowTone } from "@/lib/dept-view";
-import { canAddFollowup, canMakeVersions, canManageEcs, canOpenVersions, isCentral, isReadOnlyViewer, isRep, seesOrderRefs } from "@/lib/roles";
+import { QapTag } from "./qap-tag";
+import { isQapSo } from "@/lib/qap";
+import { canAddFollowup, canEditQapFiles, canMakeVersions, canManageEcs, canOpenVersions, isCentral, isReadOnlyViewer, isRep, seesOrderRefs } from "@/lib/roles";
 import { READY_LOT_LIMIT } from "@/lib/order-schema";
 import { PACKED_FOR, PACKING_IN_PROGRESS, type SoLot } from "@/lib/ready-lots";
 import { ReadyLotHistoryButton } from "./ready-lot-history";
@@ -1295,6 +1297,12 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                           >
                             <History className="h-3 w-3" />v{Number(order.version_no ?? 0)}
                           </button>
+                        )}
+                        {/* A QAP SO: its QAP and technical datasheet, Central's to upload. */}
+                        {isQapSo(order as unknown as Record<string, unknown>) && (
+                          <div>
+                            <QapTag orderId={order.id} soLabel={order.so_no || `#${order.sl_no}`} kinds={order.qap_files} canEdit={canEditQapFiles(role)} />
+                          </div>
                         )}
                         <span onClick={(e) => e.stopPropagation()}>
                           <ClearanceBadge order={order as unknown as Record<string, unknown>} readOnly={readOnly} />

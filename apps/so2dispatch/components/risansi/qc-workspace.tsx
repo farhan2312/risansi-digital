@@ -14,6 +14,9 @@ import type { DeptCompletion } from "@/lib/dept-completion";
 import type { KpiCard } from "@/lib/kpis";
 import { saveQcLinksAction } from "@/app/risansi/orders/qc-actions";
 import { HoldBadge } from "./hold-badge";
+import { QapTag } from "./qap-tag";
+import { isQapSo } from "@/lib/qap";
+import { canEditQapFiles } from "@/lib/roles";
 import { VersionTag } from "./version-tag";
 import { SortHeader } from "./sort-header";
 import { UrlPagination, UrlSearchInput, useUrlTable } from "./url-table";
@@ -173,6 +176,12 @@ export function QcWorkspace({
           <span className="font-semibold">{str(g.head.so_no) || "—"}</span>
           <VersionTag order={g.head} />
           <HoldBadge order={g.head} />
+          {/* A QAP SO: some documents come before assembly; its QAP and datasheet from Central. */}
+          {isQapSo(g.head) && (
+            <span className="block">
+              <QapTag orderId={g.key} soLabel={str(g.head.so_no) || `#${str(g.head.sl_no)}`} kinds={g.head.qap_files} canEdit={canEditQapFiles(role)} />
+            </span>
+          )}
         </>
       ),
       list: true,

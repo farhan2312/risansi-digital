@@ -24,6 +24,7 @@ import { QC_CONTEXT_FIELDS } from "@/lib/order-schema";
 import { unreadByOrder } from "@/lib/order-messages";
 import { QcWorkspace } from "@/components/risansi/qc-workspace";
 import { listPendency } from "@/lib/pendency-db";
+import { qapKindsByOrder } from "@/lib/qap-files";
 import { listEcAssembly, listEcQuality } from "@/lib/ec-assembly";
 import { ecStageStatus } from "@/lib/assembly";
 import { RemindersPanel } from "@/components/risansi/reminders-panel";
@@ -146,11 +147,14 @@ export default async function QcWorkspacePage({
     queue.rows = queue.rows.filter((r) => qcFilter.ec.includes(ecQcStatus(r)));
   }
   const orderIds = [...new Set(queue.rows.map((o) => String(o.order_id ?? o.id)))];
-  const [completions, unreadThreads, pendency] = await Promise.all([
+  const [completions, unreadThreads, pendency, qap] = await Promise.all([
     listDeptCompletions(orderIds),
     unreadByOrder(orderIds, user),
     listPendency(orderIds, "qc"),
+    qapKindsByOrder(orderIds),
   ]);
+  // A QAP SO's files in, by kind (its red tag).
+  for (const r of queue.rows) Object.assign(r, { qap_files: qap[String(r.order_id)] ?? [] });
 
   return (
     <div className="px-4 py-6 sm:px-8 sm:py-8">
