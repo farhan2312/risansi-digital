@@ -476,7 +476,7 @@ function FabricationDays({ a, today }: { a: PumpSummary["alignment"]; today: str
  * A lot's alignment day, one line per lot needing alignment: planned (red once
  * past and not aligned) or actual (green). Lot numbers show when there are several.
  */
-function AlignDays({ lots, which, today }: { lots: PumpLot[]; which: "plan" | "done"; today: string }) {
+export function AlignDays({ lots, which, today }: { lots: PumpLot[]; which: "plan" | "done"; today: string }) {
   if (!lots.length) return <span className="text-xs text-muted-foreground">—</span>;
   const many = lots.length > 1;
   return (

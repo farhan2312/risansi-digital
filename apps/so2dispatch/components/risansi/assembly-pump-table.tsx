@@ -30,6 +30,7 @@ import { saveLotStagesAction } from "@/app/risansi/orders/assembly-actions";
 import { PackingPlanHistoryButton } from "./packing-plan-history";
 import { PackingSlipsInline } from "./packing-slips-inline";
 import { AlignmentLotsForm, AlignmentValue } from "./alignment-cell";
+import { AlignDays } from "./pump-dept-cells";
 import { dispatchRowTone } from "@/lib/dept-view";
 import { Chip, LatestLot, LotCell } from "./lot-cell";
 import { HoldBadge } from "./hold-badge";
@@ -447,6 +448,20 @@ export function AssemblyPumpTable({
             tdClass: "whitespace-nowrap border-l border-card-border",
             cell: (g) => <LotAlignment lots={g.lots} onOpen={() => setLotsFor(g.key)} />,
           },
+          // Planned and actual, lot by lot (the lots needing alignment), each sortable.
+          ...(["plan", "done"] as const).map(
+            (which): SplitCol<SoGroup> => ({
+              key: `align_${which}`,
+              label: which === "plan" ? "Alignment Planned" : "Alignment Actual",
+              head: <SortHeader label={which === "plan" ? "Planned" : "Actual"} sortKey={which === "plan" ? "align_plan_date" : "align_done_date"} />,
+              tdClass: "whitespace-nowrap",
+              cell: (g) => (
+                <button type="button" onClick={() => setLotsFor(g.key)} title="Open the lots" className="text-left hover:opacity-80">
+                  <AlignDays lots={g.lots.filter((l) => l.ecs.length > 0 && l.final_alignment === "Yes")} which={which} today={todayIso()} />
+                </button>
+              ),
+            })
+          ),
         ];
   // The wooden box is Packing's: beside its status and plan, before the Lots button.
   const packShown = stage === "assembly" ? [] : [...packCols.filter((c) => c.key !== "lots"), ...alignCols.filter((c) => c.key === "wooden_box"), ...packCols.filter((c) => c.key === "lots")];
