@@ -194,13 +194,8 @@ function PlanDate({ st, now }: { st: DispatchPlanStage; now: string }) {
   );
 }
 
-/** The SO's base plate and wooden box: No, not set, or each one's status with its day. */
-function Alignment({ a }: { a: DispatchPlanRow["alignment"] }) {
-  const line = (label: string, body: React.ReactNode) => (
-    <div className="whitespace-nowrap text-xs">
-      <span className="font-semibold text-foreground">{label}</span> {body}
-    </div>
-  );
+/** The SO's base plate: No, not set, or its status with its day (and the steps before it). */
+function BasePlate({ a }: { a: DispatchPlanRow["alignment"] }) {
   const plate =
     a.base_plate === "Yes" ? (
       <>
@@ -216,6 +211,11 @@ function Alignment({ a }: { a: DispatchPlanRow["alignment"] }) {
     ) : (
       <span className="text-muted">{a.base_plate === "No" ? "No" : "—"}</span>
     );
+  return <div className="whitespace-nowrap text-xs">{plate}</div>;
+}
+
+/** The SO's wooden box: No, not set, or each source's status, quantities and day. */
+function WoodenBox({ a }: { a: DispatchPlanRow["alignment"] }) {
   const boxes = a.wooden_box === "Yes" ? a.wooden_boxes ?? [] : [];
   const box =
     a.wooden_box === "Yes" ? (
@@ -236,12 +236,7 @@ function Alignment({ a }: { a: DispatchPlanRow["alignment"] }) {
     ) : (
       <span className="text-muted">{a.wooden_box === "No" ? "No" : "—"}</span>
     );
-  return (
-    <div className="space-y-1.5">
-      {line("Base plate", plate)}
-      {line("Wooden box", box)}
-    </div>
-  );
+  return <div className="whitespace-nowrap text-xs">{box}</div>;
 }
 
 function Chip({ tone, children }: { tone: "done" | "part" | "pending" | "danger"; children: React.ReactNode }) {
@@ -313,7 +308,7 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-card-border bg-surface shadow-sm">
-          <table className={`w-full ${spare ? "min-w-[1450px]" : "min-w-[2150px]"} text-sm`}>
+          <table className={`w-full ${spare ? "min-w-[1450px]" : "min-w-[2250px]"} text-sm`}>
             <thead>
               <tr className="border-b border-card-border text-left text-xs font-semibold uppercase tracking-wide text-muted">
                 {/* Sl. and SO stay put while the rest scrolls sideways. */}
@@ -330,7 +325,8 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                 {/* A spare has no alignment or assembly: only packing. */}
                 {!spare && (
                   <>
-                    <th className="px-4 py-3">Alignment</th>
+                    <th className="whitespace-nowrap px-4 py-3">Base Plate</th>
+                    <th className="whitespace-nowrap px-4 py-3">Wooden Box</th>
                     <th className="px-4 py-3"><SortHeader label="Assembly" sortKey="asm" /></th>
                     <th className="whitespace-nowrap px-4 py-3"><SortHeader label="Assembly Plan Date" sortKey="asm_plan" /></th>
                   </>
@@ -458,7 +454,10 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                     {!spare && (
                       <>
                         <td className="px-4 py-3">
-                          <Alignment a={r.alignment} />
+                          <BasePlate a={r.alignment} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <WoodenBox a={r.alignment} />
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <Stage st={r.assembly} />
