@@ -4,7 +4,7 @@
 
 import { query } from "@/lib/db";
 import { spareEcSql, boiReceivedSql, boiStatus, orderStatusSql } from "@/lib/dept-view";
-import { linksFromRows, qcDocsStatus, requiredQcDocs } from "@/lib/qc-docs";
+import { QC_SUBMITTED, linksFromRows, qcDocsStatus, requiredQcDocs } from "@/lib/qc-docs";
 import { basePlateStepsSql, pumpLotsFromEcs, type PumpLot } from "@/lib/assembly";
 import { curveStatusSql, ecDrawingDoneSql, ecGadStatusSql, partStatusSql } from "@/lib/drawing-filter";
 import { soPurchaseStateSql } from "@/lib/purchase-filter";
@@ -288,7 +288,7 @@ export async function listPumpSummaries(orderIds: string[]): Promise<Record<stri
         required: qcNeeded,
         state: x.qc_state,
         docs: x.qc_documents,
-        submitted: x.qc.filter((s) => s === "Submitted").length,
+        submitted: x.qc.filter((s) => s === QC_SUBMITTED).length,
         total: x.qc.length,
         ecs: (x.qc_ecs ?? []).map((e) => {
           const links = linksFromRows(e.links);

@@ -169,7 +169,7 @@ const DEPT_STATUSES: Record<DeptFilterKey, string[]> = {
   // Open until every bought-out item is in hand, as Purchase's page says.
   purchase: ["Open", "Closed", NOT_APPLICABLE],
   // The EC's QC documents, as Quality's page reads them.
-  quality: ["Awaiting alignment", PENDING, "Overdue", "Submitted", NOT_APPLICABLE],
+  quality: ["Awaiting alignment", PENDING, "Partially submitted", "Fully submitted", "Overdue", NOT_APPLICABLE],
   // Whichever of pump/spare/free-text status the EC carries.
   // No Pending: a Spare starts at Date awaited, a Pump at its first status.
   // The SO's own Planning status (an SO is planned as one).

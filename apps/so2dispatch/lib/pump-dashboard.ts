@@ -17,6 +17,7 @@ import {
 } from "@/lib/orders";
 import { listPumpSummaries, type PumpSummary } from "@/lib/pump-summary";
 import { ecQcStatusSql } from "@/lib/qc-filter";
+import { QC_SUBMITTED } from "@/lib/qc-docs";
 import type { KpiCard } from "@/lib/kpis";
 import type { OrderListFilter } from "@/lib/order-list-filter";
 import { CLOSED } from "@/lib/order-row-view";
@@ -272,7 +273,7 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
               (SELECT count(*)::int FROM order_items s WHERE s.order_id = o.id AND s.item_type IN ('Pump', 'ROLB')) AS ecs,
               (SELECT COALESCE(sum(s.quantity), 0)::int FROM order_items s WHERE s.order_id = o.id AND s.item_type IN ('Pump', 'ROLB')) AS pumps,
               ${qcEcs("")} AS qc_asm,
-              ${qcEcs(` AND ${ecQcStatusSql("s", "o")} = 'Submitted'`)} AS qc_asm_sub
+              ${qcEcs(` AND ${ecQcStatusSql("s", "o")} = '${QC_SUBMITTED}'`)} AS qc_asm_sub
          FROM orders o WHERE o.id = ANY($1::uuid[])`,
       [ids]
     );

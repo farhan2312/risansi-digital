@@ -2,16 +2,16 @@
 // status — the same words in the browser (qcDocsStatus) and in SQL here, so a
 // filter matches what the table shows.
 
-import { QC_AWAITING, QC_DOC_TYPES, QC_OVERDUE, linksFromRows, qcDocsStatus, requiredQcDocs } from "@/lib/qc-docs";
+import { QC_AWAITING, QC_DOC_TYPES, QC_OVERDUE, QC_PARTIAL, QC_SUBMITTED, linksFromRows, qcDocsStatus, requiredQcDocs } from "@/lib/qc-docs";
 import { inListNotHeld } from "@/lib/dept-status";
 
 export const QC_SO_STATES = ["Open", "Closed"];
 /**
  * An EC on Quality's page: Awaiting alignment until all of it is aligned;
- * then Pending for the 24 hours its documents are due in, Overdue after;
- * Submitted once every document is in.
+ * then Pending, Partially submitted once some of its documents are in, Fully
+ * submitted once all are; Overdue past the 24 hours they are due in.
  */
-export const QC_EC_STATUSES = [QC_AWAITING, "Pending", QC_OVERDUE, "Submitted"];
+export const QC_EC_STATUSES = [QC_AWAITING, "Pending", QC_PARTIAL, QC_SUBMITTED, QC_OVERDUE];
 /** How far Assembly has got with an EC Quality sees. */
 export const QC_ASSEMBLY_STATES = ["Partially assembled", "Assembled"];
 
@@ -43,12 +43,12 @@ type Row = Record<string, unknown>;
 /** An EC's status as the table shows it: the server's (qc_status, ecQcStatusSql), else by its documents alone. */
 export function ecQcStatus(r: Row): string {
   if (r.qc_status) return String(r.qc_status);
-  return qcDocsStatus(requiredQcDocs(r), linksFromRows(r.qc_links)).label === "Submitted" ? "Submitted" : "Pending";
+  return qcDocsStatus(requiredQcDocs(r), linksFromRows(r.qc_links)).label;
 }
 
 /** The SO is Closed once every EC on it has all its documents submitted; Open until then. */
 export function soQcState(ecs: Row[]): string {
-  return ecs.length > 0 && ecs.every((r) => ecQcStatus(r) === "Submitted") ? "Closed" : "Open";
+  return ecs.length > 0 && ecs.every((r) => ecQcStatus(r) === QC_SUBMITTED) ? "Closed" : "Open";
 }
 
 // ---- SQL: the same rules over an EC alias and its SO's alias.
@@ -91,11 +91,13 @@ export function ecQcStatusSql(it: string, o: string): string {
   const pump = `(${it}.item_type IN ('Pump', 'ROLB'))`;
   // Documents are mandatory where Quality is required: none named reads Pending.
   // A pump EC waits for its last lot's alignment; then 24 hours, then Overdue.
-  return `(CASE WHEN ${total} > 0 AND ${done} >= ${total} THEN 'Submitted'
-                WHEN NOT ${pump} THEN 'Pending'
+  // Some documents in (not all): Partially submitted, unless Overdue.
+  const partial = `(CASE WHEN ${done} > 0 THEN ${lit(QC_PARTIAL)} ELSE 'Pending' END)`;
+  return `(CASE WHEN ${total} > 0 AND ${done} >= ${total} THEN ${lit(QC_SUBMITTED)}
+                WHEN NOT ${pump} THEN ${partial}
                 WHEN ${qcReadySql(it)} IS NULL THEN ${lit(QC_AWAITING)}
                 WHEN ${TODAY_IST} > ${qcTargetSql(it)} THEN ${lit(QC_OVERDUE)}
-                ELSE 'Pending' END)`;
+                ELSE ${partial} END)`;
 }
 
 /** The EC's (alias it) assembly — Assembled once all of its qty is, else Partially assembled — the words its chip shows. */
@@ -109,7 +111,7 @@ function ecAssemblySql(it: string): string {
 export function soQcStateSql(o: string): string {
   return `(CASE WHEN EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = ${o}.id)
                  AND NOT EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = ${o}.id
-                                   AND ${ecQcStatusSql("s", o)} <> 'Submitted')
+                                   AND ${ecQcStatusSql("s", o)} <> ${lit(QC_SUBMITTED)})
                 THEN 'Closed' ELSE 'Open' END)`;
 }
 

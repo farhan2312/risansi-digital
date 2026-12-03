@@ -2,6 +2,7 @@ import { query } from "@/lib/db";
 import { assemblyDueSql, orderOpenSql, orderStatusSql, onlyBillingSql, releasedSql, spareEcSql } from "@/lib/dept-view";
 import { ecDrawingSentSql } from "@/lib/drawing-filter";
 import { ecQcStatusSql, qcTargetSql } from "@/lib/qc-filter";
+import { QC_PARTIAL } from "@/lib/qc-docs";
 import { soPurchaseStateSql } from "@/lib/purchase-filter";
 import { isCentral, reminderDeptForRole, type ReminderDept } from "@/lib/roles";
 
@@ -100,7 +101,7 @@ const REMINDERS_SQL = `
       SELECT min(${qcTargetSql("it")}) AS due
         FROM order_items it
        WHERE it.order_id = o.id
-         AND ${ecQcStatusSql("it", "o")} IN ('Pending', 'Overdue')
+         AND ${ecQcStatusSql("it", "o")} IN ('Pending', '${QC_PARTIAL}', 'Overdue')
     ) r ON r.due IS NOT NULL
    WHERE o.qc_required = 'Yes'
 

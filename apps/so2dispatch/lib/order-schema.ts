@@ -737,15 +737,7 @@ export const ORDER_SECTIONS: OrderSection[] = [
         dependsOn: [{ column: "boi", value: "Yes" }],
         group: "Target Dates",
       },
-      // QC target date is only relevant when QC is needed for this order.
-      {
-        column: "qc_doc_target_date",
-        label: "Quality Target Date",
-        type: "date",
-        readOnly: true,
-        dependsOn: [{ column: "qc_required", value: "Yes" }],
-        group: "Target Dates",
-      },
+      // No Quality Target Date: Quality's target is each EC's own (its last lot aligned + 24 hours).
       {
         column: "dispatch_team_target_date",
         label: "Target Date for Packing Team",
@@ -2041,11 +2033,10 @@ export const DRAWING_CONTEXT_FIELDS: OrderField[] = [
   { column: "model_no", label: "Model No.", type: "text", from: "order_items" },
 ];
 
-// QC target date — SO-level, in Purchase Order Details. Shown read-only in
-// the QC workspace.
+// What the QC workspace reads of the SO and the EC. (Quality's target is each
+// EC's own: its last lot aligned + 24 hours, not an SO date.)
 export const QC_CONTEXT_FIELDS: OrderField[] = [
   ...SO_CONTEXT_FIELDS,
-  { column: "qc_doc_target_date", label: "Quality Target Date", type: "date" },
   // Which documents the SO needs, and the EC itself.
   ...QC_DOC_FIELDS,
   { column: "ec_date", label: "EC Date", type: "date", from: "order_items" },

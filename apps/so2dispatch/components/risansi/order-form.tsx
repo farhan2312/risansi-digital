@@ -222,12 +222,6 @@ const SECTIONS: Section[] = [
         dependsOn: { name: "boi", value: "Yes" },
       },
       {
-        name: "qc_doc_target_date",
-        label: "Quality Target Date",
-        type: "date",
-        dependsOn: { name: "qc_required", value: "Yes" },
-      },
-      {
         name: "dispatch_team_target_date",
         label: "Target Date for Packing Team",
         type: "date",

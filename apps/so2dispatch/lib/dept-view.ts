@@ -200,7 +200,7 @@ export const DEPT_VIEWS: Record<DeptKey, DeptView> = {
       !same(r.qc_required, "yes")
         ? NOT_APPLICABLE
         : r.qc_submitted
-          ? "Submitted"
+          ? "Fully submitted"
           : PENDING,
     done: (r) => same(r.qc_required, "yes") && r.qc_submitted,
     na: (r) => !same(r.qc_required, "yes"),

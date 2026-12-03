@@ -65,6 +65,7 @@ import { soPurchaseStateSql } from "@/lib/purchase-filter";
 import { dateAwaitedLateSql, readinessOverSql } from "@/lib/spare-planning-rules";
 import { pumpAwaitedLateSql, pumpReadinessOverSql } from "@/lib/pump-planning-rules";
 import { ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
+import { QC_SUBMITTED as QC_FULLY_SUBMITTED } from "@/lib/qc-docs";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
 import { listTeams } from "@/lib/market-intell";
 import { assignableSql } from "@/lib/so-assignment";
@@ -6275,8 +6276,8 @@ export async function listOrderDeptStatuses(orderIds: string[]): Promise<Map<str
       quality:
         String(r.qc_required ?? "") !== "Yes"
           ? NA
-          : r.qc === "Submitted"
-            ? done("Submitted")
+          : r.qc === QC_FULLY_SUBMITTED
+            ? done(QC_FULLY_SUBMITTED)
             : pending(r.qc || "Pending"),
       // A Spare starts at Date awaited, not "Pending".
       // A pump SO is done with Planning once Fully ready; until then its
