@@ -320,6 +320,16 @@ export function canEditQcRequirementDocs(role: string): boolean {
   return isCentral(role);
 }
 
+/** A QAP SO's documents (lib/qap): Central Visibility gives their SharePoint links. */
+export function canEditQapFiles(role: string): boolean {
+  return isCentral(role);
+}
+
+/** …and whoever sees Quality's page reads them. */
+export function canSeeQapFiles(role: string): boolean {
+  return isCentral(role) || canViewDepartment(role, "order_qc");
+}
+
 // Departments that work to a target date and therefore get deadline reminders
 // (7 days / 72h / 24h out). Billing and Accounts have no such date. Planning
 // has no target date of its own, so it borrows the order's Dispatch Target

@@ -8,7 +8,7 @@ import { subjectForItem } from "@/lib/audit-subject";
 import { emitNotification } from "@/lib/notifications";
 import { getOrderLabel } from "@/lib/orders";
 import { canEditQcDocuments } from "@/lib/roles";
-import { QC_DOC_TYPES, cleanLink, qcDocsStatus, requiredQcDocs, linksFromRows, type QcLink } from "@/lib/qc-docs";
+import { QC_DOC_TYPES, QC_SUBMITTED, cleanLink, qcDocsStatus, requiredQcDocs, linksFromRows, type QcLink } from "@/lib/qc-docs";
 
 export type QcResult = { ok: true } | { ok: false; error: string };
 
@@ -64,7 +64,7 @@ export async function saveQcLinksAction(itemId: string, sent: QcLink[]): Promise
     const now = qcDocsStatus(required, after);
     // The EC's submission date follows its documents.
     const last =
-      now.label === "Submitted"
+      now.label === QC_SUBMITTED
         ? after
             .filter((l) => (required as string[]).includes(l.doc_type))
             .map((l) => l.submitted_date || new Date().toISOString().slice(0, 10))

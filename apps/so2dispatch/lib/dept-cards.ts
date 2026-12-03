@@ -8,8 +8,8 @@ import { HOLD_BY, HOLD_BY_LABEL, holdBySql } from "@/lib/dept-status";
 import { toneFor, type KpiCardDef } from "@/lib/kpis";
 import { CURVE_STATUSES, drawingFilterSql, ecStatusCountSql, GAD_STATUSES, NOT_REQUIRED, PART_STATUSES, SO_STATES } from "@/lib/drawing-filter";
 import { BOI_STATUSES, PURCHASE_STATES, boiCountSql, ecCountSql, purchaseFilterSql } from "@/lib/purchase-filter";
-import { QC_EC_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql, qcHasEcSql, qcPumpCountSql } from "@/lib/qc-filter";
-import { QC_AWAITING, QC_OVERDUE } from "@/lib/qc-docs";
+import { QC_EC_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql } from "@/lib/qc-filter";
+import { QC_PARTIAL } from "@/lib/qc-docs";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, soStageStatusSql } from "@/lib/assembly";
 
 /** Central Visibility holds the SO (alias o): its cards say how many, the hold a badge. */
@@ -151,24 +151,14 @@ export function purchaseCards(purchaseFilter: { vendor: string[]; item: string[]
 }
 
 /**
- * Quality's cards: its SOs Open and Closed and on each hold; then the PDIs —
- * SOs with an EC Pending (aligned, documents due within 24 hours) or Overdue
- * (past them), each with its ECs and pumps; then the ECs by status.
+ * Quality's cards: its SOs Open and Closed and on each hold; then its ECs by
+ * status — Awaiting alignment, Pending, Partially submitted, Fully submitted
+ * and Overdue — each a count of ECs that filters to them.
  */
 export function qcCards(): KpiCardDef[] {
   const clear = { qc_so: null, qc_ec: null, overdue: null, hold: null, dstatus: null } as Record<string, string | null>;
-  const due = (status: string, note: string): KpiCardDef => ({
-    key: `pdi:${status}`,
-    label: status,
-    group: "PDI",
-    note,
-    sql: qcHasEcSql("o", status),
-    params: { ...clear, qc_ec: status },
-    held: CV_HELD,
-    tone: status === QC_OVERDUE ? "danger" : "pending",
-    also: { label: "ECs", measure: qcEcCountSql("o", status) },
-    also2: { label: "pumps", measure: qcPumpCountSql("o", status) },
-  });
+  // "Partially submitted" reads part-way, not done.
+  const ecTone = (st: string) => (st === QC_PARTIAL ? ("part" as const) : toneFor(st));
   return [
     { key: "all", label: "All SOs", group: "SO", sql: null, params: { ...clear }, tone: "neutral" },
     ...QC_SO_STATES.map((st) => ({
@@ -183,10 +173,8 @@ export function qcCards(): KpiCardDef[] {
     })),
     // Its SOs on each hold, so a held one can wait its turn.
     ...holdCards(clear, "SO"),
-    due("Pending", "Aligned; documents due within 24 hours"),
-    due(QC_OVERDUE, "Aligned over 24 hours ago; documents not all in"),
     { key: "ecs", label: "ECs", group: "EC", sql: null, params: {}, tone: "neutral", measure: qcEcCountSql("o") },
-    ...QC_EC_STATUSES.filter((st) => st === QC_AWAITING || st === "Submitted").map((st) => ({
+    ...QC_EC_STATUSES.map((st) => ({
       key: `ec:${st}`,
       label: st,
       group: "EC",
@@ -194,7 +182,7 @@ export function qcCards(): KpiCardDef[] {
       params: { ...clear, qc_ec: st },
       // How many of them Central Visibility holds (a badge: they count here).
       held: CV_HELD,
-      tone: toneFor(st),
+      tone: ecTone(st),
       measure: qcEcCountSql("o", st),
     })),
   ];

@@ -45,25 +45,30 @@ export type QcTone = "done" | "part" | "pending" | "na" | "late";
 export const QC_AWAITING = "Awaiting alignment";
 /** Aligned, documents not all in, more than 24 hours on: past its Quality target. */
 export const QC_OVERDUE = "Overdue";
+/** Some of its documents in, not all. */
+export const QC_PARTIAL = "Partially submitted";
+/** Every document it needs in. */
+export const QC_SUBMITTED = "Fully submitted";
 
 /** An EC's Quality status as a chip's tone. */
 export function qcStatusTone(label: string): QcTone {
-  if (label === "Submitted") return "done";
+  if (label === QC_SUBMITTED) return "done";
+  if (label === QC_PARTIAL) return "part";
   if (label === QC_OVERDUE) return "late";
   if (label === QC_AWAITING) return "na";
   return "pending";
 }
 
 /**
- * Where an EC's documents stand, by the documents alone: Submitted once
+ * Where an EC's documents stand, by the documents alone: Fully submitted once
  * every needed one is in, Partially submitted between, else Pending. (The
  * EC's status on Quality's page also reads its alignment: qc-filter.)
  */
 export function qcDocsStatus(required: QcDocType[], links: QcLink[]): { label: string; tone: QcTone; done: number; total: number } {
   const total = required.length;
   const done = required.filter((d) => given(links.find((l) => l.doc_type === d))).length;
-  if (total > 0 && done === total) return { label: "Submitted", tone: "done", done, total };
-  if (done > 0) return { label: "Partially submitted", tone: "part", done, total };
+  if (total > 0 && done === total) return { label: QC_SUBMITTED, tone: "done", done, total };
+  if (done > 0) return { label: QC_PARTIAL, tone: "part", done, total };
   return { label: "Pending", tone: "pending", done, total };
 }
 
