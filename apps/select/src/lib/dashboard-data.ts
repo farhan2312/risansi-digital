@@ -283,7 +283,6 @@ export async function getDashboardData({
 type MixRow = { market: string | null; zone: string | null; rep: string | null; status: string | null };
 
 const NOT_SET = "Not set";
-const MAX_REPS = 10;
 
 /** Groups values by filterKey, labelled with each group's most used spelling. */
 function grouper() {
@@ -333,13 +332,14 @@ function clientMix(rows: MixRow[]): DashboardData["mix"] {
     cell.set(`${p}|${z}`, (cell.get(`${p}|${z}`) ?? 0) + 1);
   }
   const plain = (g: ReturnType<typeof grouper>) => g.counts().map(({ label, count }) => ({ label, count }));
-  const topReps = rep.counts().slice(0, MAX_REPS);
+  // Every rep, so the cards add up to the enquiries in scope (user, 2026-12-04; was the top 10).
+  const allReps = rep.counts();
   const zones = zone.counts();
   return {
     markets: plain(market),
     zones: zones.map(({ label, count }) => ({ label, count })),
-    reps: topReps.map((r) => ({ label: r.label, total: r.count, ...repStatus.get(r.key)! })),
-    repZone: topReps.flatMap((r) =>
+    reps: allReps.map((r) => ({ label: r.label, total: r.count, ...repStatus.get(r.key)! })),
+    repZone: allReps.flatMap((r) =>
       zones.map((z) => ({ rep: r.label, zone: z.label, count: cell.get(`${r.key}|${z.key}`) ?? 0 })),
     ),
   };
