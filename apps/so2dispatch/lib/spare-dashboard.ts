@@ -9,12 +9,14 @@ import { isTestSo, listOrdersPage, orderListKpiCards, type OrderListOptions, typ
 import type { KpiCard } from "@/lib/kpis";
 import type { OrderListFilter } from "@/lib/order-list-filter";
 import { CLOSED } from "@/lib/order-row-view";
+import { isOnlyBilling } from "@/lib/order-schema";
 import { stageByCards } from "@/lib/dashboard-stages";
 import { ecFlowStages } from "@/lib/ec-flow";
 import { dashboardDeptCards, dashboardMoneyLanes, type MoneyLane } from "@/lib/dept-board";
 
 /** Where an SO stands, earliest first: the pipeline's stages. */
 export const STAGES = [
+  "Only Billing",
   "No EC yet",
   "Date awaited",
   "In plan",
@@ -45,9 +47,11 @@ const STAGE_CARDS = [
   ["planning:Date awaited:", "Date awaited"],
 ] as const;
 
-/** An SO no stage card takes: closed, with no EC yet, on hold, or none of these (packed, no slip yet). */
-function restStage(o: OrderListRow): "Cancelled / Diverted" | "No EC yet" | "On hold" | "Packed, no slip yet" {
+/** An SO no stage card takes: closed, Only Billing, with no EC yet, on hold, or none of these (packed, no slip yet). */
+function restStage(o: OrderListRow): "Cancelled / Diverted" | "Only Billing" | "No EC yet" | "On hold" | "Packed, no slip yet" {
   if (CLOSED.includes(o.dispatch_status ?? "")) return "Cancelled / Diverted";
+  // Billed from Order Making alone: no department has it, and no EC ever.
+  if (isOnlyBilling(o)) return "Only Billing";
   if (Number(o.ec_count ?? 0) === 0) return "No EC yet";
   // A work hold: Order Making's, Dispatch's or Accounts' (Central Visibility's is a badge; the SO stays at its stage).
   if (o.om_status === "Hold" || o.dispatch_status === "Hold" || o.accounts_hold_status === "Hold") return "On hold";

@@ -8,6 +8,7 @@ import { IntakeCard, Metric, RepCard, WatchHoldCards, ZoneClientCards, dispatchD
 
 /** Each open stage's colour: the pipeline as one blue ramp, earliest lightest; a hold in orange. */
 const STAGE_COLOR: Record<Stage, string> = {
+  "Only Billing": "var(--viz-gray)",
   "No EC yet": "var(--viz-gray)",
   "Date awaited": "var(--viz-seq-1)",
   "In plan": "var(--viz-seq-2)",

@@ -22,14 +22,14 @@ export type FlowPhase = {
 };
 
 export type FlowSpec = {
-  /** Where an SO leaves before any department: cancelled, no EC yet, held. */
+  /** Where an SO leaves before any department: cancelled, Only Billing, no EC yet, held. */
   exits: string[];
   phases: FlowPhase[];
 };
 
 /** The departments a Pump SO passes, in order: Planning, Assembly, Packing, Dispatch. */
 export const PUMP_FLOW: FlowSpec = {
-  exits: ["Cancelled / Diverted", "No EC yet", "On hold"],
+  exits: ["Cancelled / Diverted", "Only Billing", "No EC yet", "On hold"],
   phases: [
     { title: "Planning", href: "/risansi/departments/planning?type=pump", stay: ["Date awaited", "In plan", "Partial ready"], onward: "Ready" },
     { title: "Assembly", href: "/risansi/departments/assembly", stay: ["Fully ready, not assembled", "Partial assembled"], onward: "Assembled" },
@@ -40,7 +40,7 @@ export const PUMP_FLOW: FlowSpec = {
 
 /** A Spare SO's: Planning, Packing, Dispatch (no Drawing, Purchase, Quality or Assembly). */
 export const SPARE_FLOW: FlowSpec = {
-  exits: ["Cancelled / Diverted", "No EC yet", "On hold"],
+  exits: ["Cancelled / Diverted", "Only Billing", "No EC yet", "On hold"],
   phases: [
     { title: "Planning", href: "/risansi/departments/planning?type=spare", stay: ["Date awaited", "In plan", "Partial ready"], onward: "Ready" },
     { title: "Packing", href: "/risansi/departments/packing?type=spare", stay: ["Fully ready, not packed", "Packed, no slip yet"], onward: "At Dispatch" },

@@ -24,13 +24,14 @@ import { stageByCards } from "@/lib/dashboard-stages";
 import { ecFlowStages } from "@/lib/ec-flow";
 import { dashboardDeptCards, dashboardMoneyLanes, type MoneyLane } from "@/lib/dept-board";
 import type { Bucket, RepRow } from "@/lib/spare-dashboard";
-import { PUMP_TYPE_OPTIONS } from "@/lib/order-schema";
+import { isOnlyBilling, PUMP_TYPE_OPTIONS } from "@/lib/order-schema";
 
 /** One Pump Type on the SOs in view (cancelled and diverted left out): its SOs, ECs and pumps. */
 export type PumpTypeRow = { label: string; sos: number; ecs: number; pumps: number; open: number };
 
 /** Where a pump SO stands, earliest first: Planning, then Assembly, Packing and Dispatch. */
 export const PUMP_STAGES = [
+  "Only Billing",
   "No EC yet",
   "Date awaited",
   "In plan",
@@ -205,9 +206,11 @@ const STAGE_CARDS = [
 /** The stages Dispatch has the SO at (a numbered packing slip), or closed. */
 const DISPATCH_STAGES: readonly PumpStage[] = ["Fully dispatch", "LOT dispatch", "Dispatch hold", "Pending", "Cancelled / Diverted"];
 
-/** An SO no stage card takes: closed, with no EC yet, on hold, or none of these (packed, no slip yet). */
-function restStage(o: OrderListRow): "Cancelled / Diverted" | "No EC yet" | "On hold" | "Packed, no slip yet" {
+/** An SO no stage card takes: closed, Only Billing, with no EC yet, on hold, or none of these (packed, no slip yet). */
+function restStage(o: OrderListRow): "Cancelled / Diverted" | "Only Billing" | "No EC yet" | "On hold" | "Packed, no slip yet" {
   if (CLOSED.includes(o.dispatch_status ?? "")) return "Cancelled / Diverted";
+  // Billed from Order Making alone: no department has it, and no EC ever.
+  if (isOnlyBilling(o)) return "Only Billing";
   if (Number(o.ec_count ?? 0) === 0) return "No EC yet";
   // A work hold: Order Making's, Dispatch's or Accounts' (Central Visibility's is a badge; the SO stays at its stage).
   if (o.om_status === "Hold" || o.dispatch_status === "Hold" || o.accounts_hold_status === "Hold") return "On hold";
