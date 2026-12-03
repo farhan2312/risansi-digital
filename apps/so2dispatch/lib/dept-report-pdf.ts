@@ -280,6 +280,8 @@ export function assemblyReport(rows: Row[], filterLine: string, title = "Assembl
       { text: status, color: status === "Fully packed" ? C.green : status === PACKING_IN_PROGRESS ? C.amber : undefined },
       { text: next },
       { text: late > 0 ? `${late} d` : "", color: C.red, bold: late > 0 },
+      // Central Visibility's To Be Dispatch Date, red once past.
+      { text: day(head.final_dispatch_target_date), color: daysLate(str(head.final_dispatch_target_date).slice(0, 10)) > 0 ? C.red : undefined },
       { text: lotLines.length ? "lots" : "", lines: lotLines },
       { text: slipLines.length ? "slips" : "", lines: slipLines },
       { text: dispatch, color: dispatchColor(dispatch) },
@@ -310,7 +312,8 @@ export function assemblyReport(rows: Row[], filterLine: string, title = "Assembl
       { label: "Status", width: 78 },
       { label: "Packing plan date", width: 56 },
       { label: "Overdue", width: 40 },
-      { label: "Lots (plan · packed)", width: 202 },
+      { label: "To be dispatch", width: 54 },
+      { label: "Lots (plan · packed)", width: 148 },
       { label: "Packing slips", width: 126 },
       { label: "Dispatch", width: 64 },
     ],

@@ -300,6 +300,18 @@ export function AssemblyPumpTable({
       ),
       list: true,
     },
+    // Central Visibility's To Be Dispatch Date (set on the Dispatch Plan): red once past.
+    {
+      key: "tbd",
+      label: "To Be Dispatch Date",
+      head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
+      tdClass: "whitespace-nowrap",
+      cell: (g) => {
+        const d = str(g.head.final_dispatch_target_date).slice(0, 10);
+        return <span className={d && d < todayIso() ? "font-medium text-rose-700 dark:text-rose-300" : d ? "" : "text-muted"}>{d ? shortDate(d) : "—"}</span>;
+      },
+      list: true,
+    },
   ];
   const lotsCols: SplitCol<SoGroup>[] = [
     // Each lot's work, a column per lot.
