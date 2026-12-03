@@ -112,7 +112,7 @@ function KpiSplit({
         <div className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{label}</div>
         <span className={`flex size-7 shrink-0 items-center justify-center rounded-md [&_svg]:size-3.5 ${TONE_CHIP[tone]}`}>{icon}</span>
       </div>
-      <div className={`grid flex-1 gap-1.5 ${cells.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+      <div className={`grid flex-1 gap-1.5 ${cells.length > 2 ? "grid-cols-3" : cells.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
         {cells.map((c) => {
           const inner = (
             <>
@@ -295,6 +295,17 @@ const DashboardPage = () => {
   // always on Pump or Spare: a spare has no tags or approvals, so its figures differ.
   const [filters, setFilters] = useState<EnquiryFilters>({ orderType: ["Pump"] });
   const isSpare = filters.orderType?.[0] === "Spare";
+  // Pump | Spare, the dashboard's first choice (user, 2026-12-03): each its own
+  // figures - a pump by its Technical and Commercial status, with tags and
+  // approvals; a spare by its one status. The other type's filters leave with it.
+  const setOrderType = (t: "Pump" | "Spare") =>
+    setFilters((f) => ({
+      ...f,
+      orderType: [t],
+      ...(t === "Spare"
+        ? { status: undefined, commercialStatus: undefined, statusMatch: undefined, pumpType: undefined }
+        : { spareStatus: undefined, spareType: undefined }),
+    }));
   // Rep / Rep Manager: only their own enquiries (scoped by the API); a manager
   // can narrow to one rep.
   const isRep = isRepRole(user?.role);
@@ -343,13 +354,15 @@ const DashboardPage = () => {
   // The KPI list open in the modal (null = closed).
   const [listTarget, setListTarget] = useState<DashboardListTarget | null>(null);
   const scopeText = scope === "mine" ? "Assigned to me" : "All enquiries";
-  const openList = (kind: DashboardListTarget["kind"], status: DashboardListTarget["status"], title: string) => () =>
-    setListTarget({ kind, status, title });
+  const openList = (kind: DashboardListTarget["kind"], status: DashboardListTarget["status"], title: string, side?: DashboardListTarget["side"]) => () =>
+    setListTarget({ kind, status, title, side });
 
   const k = data?.kpis;
   const pct = (n: number) => (k && k.tags ? Math.round((n / k.tags) * 100) : 0);
   // Enquiries by rolled-up status (same rule as the Enquiries list).
   const enqCount = (label: string) => data?.enquiryStatus.find((s) => s.label === label)?.count ?? 0;
+  // A pump's Commercial status (a spare has only the one above).
+  const comCount = (label: string) => data?.commercialStatus?.find((s) => s.label === label)?.count ?? 0;
   const enqPct = (n: number) => (k && k.enquiries ? Math.round((n / k.enquiries) * 100) : 0);
   const now = new Date();
   const firstName = user?.name?.split(" ")[0] || "there";
@@ -377,6 +390,12 @@ const DashboardPage = () => {
       {/* Filters (the greeting is the top bar's heading) */}
       <Card>
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+          <Tabs value={isSpare ? "Spare" : "Pump"} onValueChange={(v) => setOrderType(v === "Spare" ? "Spare" : "Pump")}>
+            <TabsList aria-label="Pump or spare dashboard">
+              <TabsTrigger value="Pump">Pump dashboard</TabsTrigger>
+              <TabsTrigger value="Spare">Spare dashboard</TabsTrigger>
+            </TabsList>
+          </Tabs>
           {isRep ? (
             <RepPicker value={rep} onChange={setRep} />
           ) : (
@@ -395,7 +414,7 @@ const DashboardPage = () => {
           </Button>
         </div>
         <div className="border-t border-border bg-muted/40 px-4 py-2.5">
-          <EnquiryFilterBar value={filters} onChange={setFilters} orderTypeRequired />
+          <EnquiryFilterBar value={filters} onChange={setFilters} orderTypeRequired hideOrderType />
         </div>
       </Card>
 
@@ -409,113 +428,195 @@ const DashboardPage = () => {
       {/* Everything below the filters dims while a reload (scope / period) is loading. */}
       <div className={`transition-opacity ${isLoading && data ? "pointer-events-none opacity-60" : ""}`} aria-busy={isLoading || undefined}>
       {/* KPIs */}
-      <div className={`mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 ${isSpare ? "lg:grid-cols-3 2xl:grid-cols-7" : "lg:grid-cols-3 xl:grid-cols-5"}`}>
-        {isLoading && !data
-          ? Array.from({ length: isSpare ? 7 : 5 }, (_, i) => <div key={i} className="h-[124px] animate-pulse rounded-lg border border-border bg-card" />)
-          : k &&
-            (isSpare ? (
-              <>
-                <KpiSplit
-                  label="Enquiries"
-                  cells={[{ label: "Enquiries", value: fmtNum(k.enquiries), sub: windowLabel, onClick: openList("enquiries", "all", "All spare enquiries"), hint: "Show the enquiries" }]}
-                  icon={<FolderOpen />}
-                  tone="primary"
-                />
-                {(
+      {isLoading && !data ? (
+        <div className={`mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 ${isSpare ? "lg:grid-cols-3 2xl:grid-cols-7" : "lg:grid-cols-4"}`}>
+          {Array.from({ length: isSpare ? 7 : 4 }, (_, i) => (
+            <div key={i} className="h-[124px] animate-pulse rounded-lg border border-border bg-card" />
+          ))}
+        </div>
+      ) : (
+        k &&
+        (isSpare ? (
+          // A spare: its one status (no Technical / Commercial), and Sent to operation.
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-7">
+            <KpiSplit
+              label="Enquiries"
+              cells={[{ label: "Enquiries", value: fmtNum(k.enquiries), sub: windowLabel, onClick: openList("enquiries", "all", "All spare enquiries"), hint: "Show the enquiries" }]}
+              icon={<FolderOpen />}
+              tone="primary"
+            />
+            {(
+              [
+                ["Pending", "Pending", <Clock key="i" />],
+                ["In progress", "In Progress", <Activity key="i" />],
+                ["Completed", "Completed", <CircleCheck key="i" />],
+              ] as const
+            ).map(([label, status, icon]) => (
+              <KpiSplit
+                key={status}
+                label={label}
+                cells={[
+                  {
+                    label: "Enquiries",
+                    value: fmtNum(enqCount(status)),
+                    sub: `${enqPct(enqCount(status))}% of all`,
+                    onClick: openList("enquiries", status, `${label} spare enquiries`),
+                    hint: `Show the ${label.toLowerCase()} enquiries`,
+                  },
+                ]}
+                icon={icon}
+                tone={statusOf(status).tone}
+              />
+            ))}
+            <KpiSplit
+              label="Sent to operation"
+              cells={[
+                {
+                  label: "Enquiries",
+                  value: fmtNum(k.sentToOperation),
+                  sub: `${enqPct(k.sentToOperation)}% of all`,
+                  onClick: openList("enquiries", "operation", "Spare enquiries sent to operation"),
+                  hint: "Show the enquiries sent to operation",
+                },
+              ]}
+              icon={<FileText />}
+              tone="primary"
+            />
+            {(
+              [
+                ["Not quoted", "Not Quoted"],
+                ["Regret", "Regret"],
+              ] as const
+            ).map(([label, status]) => (
+              <KpiSplit
+                key={status}
+                label={label}
+                cells={[
+                  {
+                    label: "Enquiries",
+                    value: fmtNum(enqCount(status)),
+                    sub: `${enqPct(enqCount(status))}% of all`,
+                    onClick: openList("enquiries", status, `${label} spare enquiries`),
+                    hint: `Show the ${label.toLowerCase()} enquiries`,
+                  },
+                ]}
+                icon={<CircleAlert />}
+                tone={statusOf(status).tone}
+              />
+            ))}
+          </div>
+        ) : (
+          // A pump: totals, Sent to operation, Not quoted / Regret and approvals on
+          // the first row; then each status by Technical, Commercial and tags.
+          <>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <KpiSplit
+                label="Enquiries & Tags"
+                cells={[
+                  { label: "Enquiries", value: fmtNum(k.enquiries), sub: windowLabel, onClick: openList("enquiries", "all", "All enquiries"), hint: "Show the enquiries" },
+                  { label: "Tags", value: fmtNum(k.tags), sub: windowLabel, onClick: openList("tags", "all", "All tags"), hint: "Show the tags" },
+                ]}
+                icon={<FolderOpen />}
+                tone="primary"
+              />
+              <KpiSplit
+                label="Sent to operation"
+                cells={[
+                  {
+                    label: "Enquiries",
+                    value: fmtNum(k.sentToOperation),
+                    sub: `${enqPct(k.sentToOperation)}% of enquiries`,
+                    onClick: openList("enquiries", "operation", "Enquiries sent to operation"),
+                    hint: "Show the enquiries sent to operation",
+                  },
+                ]}
+                icon={<FileText />}
+                tone="primary"
+              />
+              <KpiSplit
+                label="Not quoted / Regret"
+                cells={(
                   [
-                    ["Pending", "Pending", <Clock key="i" />],
-                    ["In progress", "In Progress", <Activity key="i" />],
-                    ["Completed", "Completed", <CircleCheck key="i" />],
-                    ["Sent to client", "Sent to client", <FileText key="i" />],
-                    ["Not quoted", "Not Quoted", <CircleAlert key="i" />],
-                    ["Regret", "Regret", <CircleAlert key="i" />],
+                    ["Not quoted", "Not Quoted"],
+                    ["Regret", "Regret"],
                   ] as const
-                ).map(([label, status, icon]) => (
-                  <KpiSplit
-                    key={status}
-                    label={label}
-                    cells={[
-                      {
-                        label: "Enquiries",
-                        value: fmtNum(enqCount(status)),
-                        sub: `${enqPct(enqCount(status))}% of all`,
-                        onClick: openList("enquiries", status, `${label} spare enquiries`),
-                        hint: `Show the ${label.toLowerCase()} enquiries`,
-                      },
-                    ]}
-                    icon={icon}
-                    tone={statusOf(status).tone}
-                  />
-                ))}
-              </>
-            ) : (
-              <>
+                ).map(([label, status]) => ({
+                  label,
+                  value: fmtNum(enqCount(status)),
+                  sub: `${enqPct(enqCount(status))}% of enquiries`,
+                  onClick: openList("enquiries", status, `${label} enquiries`),
+                  hint: `Show the ${label.toLowerCase()} enquiries`,
+                }))}
+                icon={<CircleAlert />}
+                tone="danger"
+              />
+              <KpiSplit
+                label="Awaiting approval"
+                cells={[
+                  {
+                    label: "Tags",
+                    value: fmtNum(k.awaitingTags),
+                    sub: "with steps sent",
+                    onClick: openList("tags", "awaiting", "Tags awaiting approval"),
+                    hint: "Show the tags awaiting approval",
+                  },
+                  {
+                    label: "Steps",
+                    value: fmtNum(k.awaitingApproval),
+                    sub: "awaiting a decision",
+                    onClick: openList("tags", "awaiting", "Tags awaiting approval"),
+                    hint: "Show the tags awaiting approval",
+                  },
+                ]}
+                icon={<ShieldCheck />}
+                tone="warning"
+              />
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
+              {(
+                [
+                  ["Pending", "Pending", k.pending, <Clock key="i" />],
+                  ["In progress", "In Progress", k.inProgress, <Activity key="i" />],
+                  ["Completed", "Completed", k.completed, <CircleCheck key="i" />],
+                ] as const
+              ).map(([label, status, tagCount, icon]) => (
                 <KpiSplit
-                  label="Enquiries & Tags"
+                  key={status}
+                  label={label}
                   cells={[
-                    { label: "Enquiries", value: fmtNum(k.enquiries), sub: windowLabel, onClick: openList("enquiries", "all", "All enquiries"), hint: "Show the enquiries" },
-                    { label: "Tags", value: fmtNum(k.tags), sub: windowLabel, onClick: openList("tags", "all", "All tags"), hint: "Show the tags" },
-                  ]}
-                  icon={<FolderOpen />}
-                  tone="primary"
-                />
-                {(
-                  [
-                    ["Pending", "Pending", k.pending, <Clock key="i" />],
-                    ["In progress", "In Progress", k.inProgress, <Activity key="i" />],
-                    ["Completed", "Completed", k.completed, <CircleCheck key="i" />],
-                  ] as const
-                ).map(([label, status, tagCount, icon]) => (
-                  <KpiSplit
-                    key={status}
-                    label={label}
-                    cells={[
-                      {
-                        label: "Enquiries",
-                        value: fmtNum(enqCount(status)),
-                        sub: `${enqPct(enqCount(status))}% of all`,
-                        onClick: openList("enquiries", status, `${label} enquiries`),
-                        hint: `Show the ${label.toLowerCase()} enquiries`,
-                      },
-                      {
-                        label: "Tags",
-                        value: fmtNum(tagCount),
-                        sub:
-                          status === "Completed"
-                            ? `${pct(tagCount)}% of all · ${fmtNum(k.reports)} report${k.reports === 1 ? "" : "s"}`
-                            : `${pct(tagCount)}% of all`,
-                        onClick: openList("tags", status, `${label} tags`),
-                        hint: `Show the ${label.toLowerCase()} tags`,
-                      },
-                    ]}
-                    icon={icon}
-                    tone={statusOf(status).tone}
-                  />
-                ))}
-                <KpiSplit
-                  label="Awaiting approval"
-                  cells={[
+                    {
+                      label: "Technical",
+                      value: fmtNum(enqCount(status)),
+                      sub: `${enqPct(enqCount(status))}% of enquiries`,
+                      onClick: openList("enquiries", status, `${label} enquiries · Technical status`),
+                      hint: `Show the enquiries whose Technical status is ${label.toLowerCase()}`,
+                    },
+                    {
+                      label: "Commercial",
+                      value: fmtNum(comCount(status)),
+                      sub: `${enqPct(comCount(status))}% of enquiries`,
+                      onClick: openList("enquiries", status, `${label} enquiries · Commercial status`, "commercial"),
+                      hint: `Show the enquiries whose Commercial status is ${label.toLowerCase()}`,
+                    },
                     {
                       label: "Tags",
-                      value: fmtNum(k.awaitingTags),
-                      sub: "with steps sent",
-                      onClick: openList("tags", "awaiting", "Tags awaiting approval"),
-                      hint: "Show the tags awaiting approval",
-                    },
-                    {
-                      label: "Steps",
-                      value: fmtNum(k.awaitingApproval),
-                      sub: "awaiting a decision",
-                      onClick: openList("tags", "awaiting", "Tags awaiting approval"),
-                      hint: "Show the tags awaiting approval",
+                      value: fmtNum(tagCount),
+                      sub:
+                        status === "Completed"
+                          ? `${pct(tagCount)}% · ${fmtNum(k.reports)} report${k.reports === 1 ? "" : "s"}`
+                          : `${pct(tagCount)}% of tags`,
+                      onClick: openList("tags", status, `${label} tags`),
+                      hint: `Show the ${label.toLowerCase()} tags`,
                     },
                   ]}
-                  icon={<ShieldCheck />}
-                  tone="warning"
+                  icon={icon}
+                  tone={statusOf(status).tone}
                 />
-              </>
-            ))}
-      </div>
+              ))}
+            </div>
+          </>
+        ))
+      )}
 
       {data && (
         <>
@@ -572,11 +673,23 @@ const DashboardPage = () => {
                   centerLabel="tags"
                   colors={STATUS_COLORS}
                 />
-                <div className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-3 text-center">
-                  {data.enquiryStatus.map((s) => (
-                    <div key={s.label} className="rounded-md bg-muted/60 px-2 py-2">
-                      <div className="font-mono text-[17px] font-semibold text-foreground tabular-nums">{s.count}</div>
-                      <div className="text-[10.5px] text-muted-foreground">{s.label} enquiries</div>
+                <div className="mt-4 space-y-3 border-t border-border pt-3">
+                  {(
+                    [
+                      ["Technical", data.enquiryStatus],
+                      ["Commercial", data.commercialStatus ?? []],
+                    ] as const
+                  ).map(([side, rows]) => (
+                    <div key={side}>
+                      <div className="mb-1.5 text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">Enquiries · {side} status</div>
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        {rows.map((s) => (
+                          <div key={s.label} className="rounded-md bg-muted/60 px-2 py-1.5">
+                            <div className="font-mono text-[15px] font-semibold text-foreground tabular-nums">{s.count}</div>
+                            <div className="text-[10.5px] text-muted-foreground">{s.label}</div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   ))}
                 </div>

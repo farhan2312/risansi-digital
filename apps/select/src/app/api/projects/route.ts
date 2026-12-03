@@ -8,8 +8,8 @@ import { logAudit } from "@/lib/audit";
 import { projects, quotation, users } from "@/lib/db/schema";
 import { findAssignee } from "@/lib/enquiry-access";
 import type { ClearanceNow } from "@/lib/clearance";
-import { filtersFromParams, sortFromParam, type EnquirySortKey } from "@/lib/enquiry-filters";
-import { enquiryFilterSql, enquiryStatusColumns, enquiryStatusFields } from "@/lib/enquiry-filters-server";
+import { KPI_FILTER_KEYS, filtersFromParams, sortFromParam, type EnquiryKpis, type EnquirySortKey } from "@/lib/enquiry-filters";
+import { commercialStatusSql, enquiryFilterSql, enquiryStatusColumns, enquiryStatusFields, enquiryStatusSql } from "@/lib/enquiry-filters-server";
 import { repScope } from "@/lib/rep-scope";
 import { orderSubtypeLabel, orderTypeLabel } from "@/lib/roles";
 import { PROJECT_REMARKS_REQUIRED, clientDetailsFrom, enquiryCategoryFrom, orderSubtypeFrom, orderTypeFrom } from "@/lib/enquiry-fields";
@@ -80,8 +80,9 @@ export async function GET(req: Request) {
     if (windowFrom) conditions.push(sql`${projects.enquiryDate} >= ${istDay(windowFrom)}`);
     if (windowTo) conditions.push(sql`${projects.enquiryDate} <= ${istDay(windowTo)}`);
   }
-  // Client / reps / zone / market / industry / status (shared with the Dashboard).
-  conditions.push(...enquiryFilterSql(filtersFromParams(params)));
+  // Client / reps / zone / market / industry / status (shared with the Dashboard) - added
+  // below, once the KPI cards have taken the rest.
+  const filters = filtersFromParams(params);
   // A Rep / Rep Manager sees only their own enquiries (`rep` = one of a
   // manager's reps, or themselves).
   const repCond = caller ? await repScope(caller, params.get("rep")) : null;
@@ -91,6 +92,11 @@ export async function GET(req: Request) {
   if (params.get("mine") === "1") {
     conditions.push(caller ? eq(projects.assignedTo, caller.sub) : sql`false`);
   }
+  // The KPI cards count with every filter but the ones they set themselves.
+  const kpiFilters = { ...filters };
+  for (const k of KPI_FILTER_KEYS) delete kpiFilters[k];
+  const kpiWhere = and(...conditions, ...enquiryFilterSql(kpiFilters));
+  conditions.push(...enquiryFilterSql(filters));
   const where = conditions.length ? and(...conditions) : undefined;
 
   const pageRaw = params.get("page");
@@ -143,10 +149,41 @@ export async function GET(req: Request) {
 
   if (!paginated) return json(items);
 
-  const [{ total }] = await db
-    .select({ total: sql<number>`count(*)::int` })
-    .from(projects)
-    .where(where);
+  const [[{ total }], kpiRows] = await Promise.all([
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(projects)
+      .where(where),
+    // The Enquiries page KPI cards: each enquiry once, by type and both statuses.
+    db.execute<{ spare: boolean; technical: string; commercial: string; n: number; op: number }>(sql`
+      SELECT spare, technical, commercial, count(*)::int AS n, count(*) FILTER (WHERE op)::int AS op
+      FROM (
+        SELECT coalesce(projects.order_type = 'spare', false) AS spare,
+               ${enquiryStatusSql} AS technical,
+               ${commercialStatusSql} AS commercial,
+               projects.released_to_operation_at IS NOT NULL AS op
+        FROM ${projects} WHERE ${kpiWhere}
+      ) per
+      GROUP BY spare, technical, commercial
+    `),
+  ]);
+  const kpis: EnquiryKpis = { pumps: 0, spares: 0, technical: {}, commercial: {}, spare: {}, sentToOperation: { pump: 0, spare: 0 } };
+  const add = (m: Record<string, number>, k: string | null, n: number) => {
+    if (k) m[k] = (m[k] ?? 0) + n;
+  };
+  for (const r of kpiRows.rows) {
+    if (r.spare) {
+      kpis.spares += r.n;
+      kpis.sentToOperation.spare += r.op;
+      // A spare's one status (what the Spare status filter matches).
+      add(kpis.spare, r.commercial, r.n);
+    } else {
+      kpis.pumps += r.n;
+      kpis.sentToOperation.pump += r.op;
+      add(kpis.technical, r.technical, r.n);
+      add(kpis.commercial, r.commercial, r.n);
+    }
+  }
 
   return json({
     items,
@@ -154,6 +191,7 @@ export async function GET(req: Request) {
     page,
     pageSize,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    kpis,
   });
 }
 

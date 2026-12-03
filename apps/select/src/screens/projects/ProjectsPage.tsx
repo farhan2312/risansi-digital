@@ -15,9 +15,10 @@ import { holdReasonText } from "../../lib/clearance";
 import EnquiryVersionsModal from "../../components/projects/EnquiryVersionsModal";
 import EnquiryFilterBar from "../../components/projects/EnquiryFilterBar";
 import AssigneeKpis from "../../components/projects/AssigneeKpis";
+import EnquiryKpiCards from "../../components/projects/EnquiryKpiCards";
 import EnquiryReportPanel from "../../components/projects/EnquiryReportPanel";
 import { usePageTitle } from "../../components/layout/PageTitle";
-import { hasEnquiryFilters, type EnquiryFilters, type EnquirySort, type EnquirySortKey } from "../../lib/enquiry-filters";
+import { hasEnquiryFilters, type EnquiryFilters, type EnquiryKpis, type EnquirySort, type EnquirySortKey } from "../../lib/enquiry-filters";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
 import { ASSIGNABLE_ROLES, canManageEnquiries, canWorkOn, editsStatusOnly, isRepRole, isView360Role, isViewOnlyRole, orderSubtypeLabel, orderTypeLabel, worksOnAnyEnquiry } from "../../lib/roles";
 import RepPicker from "../../components/projects/RepPicker";
@@ -203,6 +204,8 @@ const ProjectsPage = () => {
   const [dateField, setDateField] = useState<"enquiry" | "assigned">("enquiry");
   const dateWindow = dates.window;
   const [pageInfo, setPageInfo] = useState({ total: 0, totalPages: 1 });
+  // The KPI cards: enquiries only, across every page the filters match.
+  const [kpis, setKpis] = useState<EnquiryKpis>();
   // "All enquiries" / "Assigned to me" — filtered on the server.
   const [scope, setScope] = useState<"all" | "mine">("all");
   // Reps / zone / market / industry / status (the same filters as the Dashboard).
@@ -299,6 +302,7 @@ const ProjectsPage = () => {
         if (seq !== loadSeq.current) return;
         setProjects(res.items);
         setPageInfo({ total: res.total, totalPages: res.totalPages });
+        setKpis(res.kpis);
         // Deleting the last row on the last page can strand us past the end;
         // step back rather than showing an empty table.
         if (res.items.length === 0 && res.page > 1 && res.total > 0) {
@@ -756,6 +760,16 @@ const ProjectsPage = () => {
           />
         </div>
       </Card>
+
+      {/* Enquiry-level KPI cards (user, 2026-12-03): no tags. A figure picked filters the list. */}
+      <EnquiryKpiCards
+        kpis={kpis}
+        filters={adv}
+        onFilter={(next) => {
+          setAdv(next);
+          setPage(1);
+        }}
+      />
 
       {/* User-Master / system admins: who has what (one card per person);
           a worker sees their own card. */}
