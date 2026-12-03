@@ -81,6 +81,9 @@ export type OperationDoc = {
   quotations: string[];
   /** On its View buttons, never beside the enquiry no. */
   version: number;
+  /** Who the enquiry is assigned to, and when (user, 2026-12-03). */
+  assignedToName: string | null;
+  assignedAt: string | null;
   reviewedAt: string | null;
   reviewedByName: string | null;
   sentAt: string;

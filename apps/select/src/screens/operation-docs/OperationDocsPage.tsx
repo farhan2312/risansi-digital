@@ -321,6 +321,7 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
                 <th className={th}>Quotation No. / Date</th>
                 <th className={th}>Client Name / Code</th>
                 <th className={th}>Reps / Zone</th>
+                <th className={th}>Assigned to</th>
                 <th className={th}>Reviewed by</th>
                 <th className={th}>Sent to Operation / Date</th>
                 {docColumns.map((c) => (
@@ -361,6 +362,9 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
                     </td>
                     <td className={td}>
                       <TwoLines top={reps || "—"} below={r.zone || "—"} />
+                    </td>
+                    <td className={td}>
+                      <TwoLines top={r.assignedToName || "—"} below={r.assignedAt ? fmtDay(r.assignedAt) : null} />
                     </td>
                     <td className={td}>
                       <TwoLines top={r.reviewedByName || "—"} below={r.reviewedAt ? fmtDay(r.reviewedAt) : null} />
