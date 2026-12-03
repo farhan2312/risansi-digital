@@ -372,7 +372,8 @@ export function QcWorkspace({
         return <Day v={a && a.qty > 0 && a.assembled >= a.qty ? a.lastAssembled : null} strong />;
       },
     },
-    // Its base plate, lot by lot, as on Assembly & Packing; at Fabrication, its plan and actual days.
+    // Its base plate, lot by lot, as on Assembly & Packing: the stage and its
+    // day; at Fabrication, its plan and actual days instead.
     {
       key: "base_plate",
       label: "Base Plate",
@@ -380,18 +381,32 @@ export function QcWorkspace({
       cell: (row) => {
         const id = str(row.id);
         const al = assembly[id]?.alignment;
-        const fab = alignmentLotsOf(((al ?? {}) as Row).lots).filter(
-          (l) => l.ecs.some((e) => e.item_id === id) && l.base_plate === "Yes" && l.base_plate_status === "Fabrication"
-        );
+        const lots = alignmentLotsOf(((al ?? {}) as Row).lots).filter((l) => l.ecs.some((e) => e.item_id === id));
+        // No alignment lot with it: the SO's own base plate.
+        if (lots.length === 0) return <EcBasePlate alignment={al} ecId={id} />;
         return (
           <span className="flex flex-col items-start gap-1">
-            <EcBasePlate alignment={al} ecId={id} />
-            {fab.map((l) => (
-              <span key={l.id} className="flex flex-col">
-                {fab.length > 1 && <span className="text-[11px] font-semibold text-muted">Lot {l.n}</span>}
-                <Days exp={l.fabrication_plan_date || null} act={l.fabrication_done_date || null} />
-              </span>
-            ))}
+            {lots.map((l) => {
+              if (l.base_plate !== "Yes") return <span key={l.id} className="text-xs text-muted">{l.base_plate === "No" ? "No" : "—"}</span>;
+              const st = l.base_plate_status || "Pending";
+              return (
+                <span key={l.id} className="flex flex-col items-start gap-0.5">
+                  {lots.length > 1 && <span className="text-[11px] font-semibold text-muted">Lot {l.n}</span>}
+                  <span
+                    className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      st === "Manufactured" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                    }`}
+                  >
+                    {st}
+                  </span>
+                  {st === "Fabrication" ? (
+                    <Days exp={l.fabrication_plan_date || null} act={l.fabrication_done_date || null} />
+                  ) : (
+                    l.base_plate_date && <span className="text-[11px] text-muted">{formatDate(l.base_plate_date)}</span>
+                  )}
+                </span>
+              );
+            })}
           </span>
         );
       },
