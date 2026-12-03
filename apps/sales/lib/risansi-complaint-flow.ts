@@ -458,7 +458,31 @@ export const PAGES: ComplaintPage[] = [
     ],
   },
   {
-    id: 4, slug: 'investigation', title: 'Investigation & Root Cause', owner: 'QC for a pump problem · Complaint Team otherwise',
+    id: 3, slug: 'risk', title: 'Risk & Criticality', owner: 'Complaint Team · QC for a pump problem',
+    departments: ['Complaint Team', 'QC'],
+    fields: [
+      ...RISK_FIELDS.map(f => ({
+        name: f.key as string, label: f.label, type: 'bool' as FieldType, required: f.required,
+        hint: 'One Yes here makes the complaint High criticality.',
+      })),
+      // Named "(internal)" because page 5 asks its own "CAPA required from
+      // vendor" and the two were indistinguishable on screen. They are
+      // different columns and the quality team's filter reads this one.
+      { name: 'capa_needed', label: 'CAPA required (internal)', type: 'bool', hint: 'Does this need a corrective and preventive action raised here? Yes routes it to the departments below. The CAPA asked of a vendor is a separate question, in the CAPA half of page 5.' },
+      // Several may be ticked, and that is the point: a BOI failure is QC's to
+      // investigate and Purchase's to take up with the vendor, and making one
+      // of them the single owner is how the other one stops reading it.
+      //
+      // QC and Purchase only, as asked. They are also the two that can actually
+      // be reached — Quotation and Billing have no members in user_departments,
+      // so a CAPA sent there would have notified nobody.
+      { name: 'capa_departments', label: 'CAPA with', type: 'multi', options: ['QC', 'Purchase'],
+        showWhen: { field: 'capa_needed', equals: [true] },
+        hint: 'Every department the CAPA belongs to. Not one owner.' },
+    ],
+  },
+  {
+    id: 4, slug: 'investigation', title: 'Containment Action / Action Register', owner: 'QC for a pump problem · Complaint Team otherwise',
     departments: ['Complaint Team', 'QC'],
     fields: [
       // Analysis Required, Investigation Assigned To and the two dates are
@@ -479,32 +503,13 @@ export const PAGES: ComplaintPage[] = [
     ],
   },
   {
-    id: 3, slug: 'risk', title: 'Risk & Criticality', owner: 'Complaint Team · QC for a pump problem',
-    departments: ['Complaint Team', 'QC'],
-    fields: [
-      ...RISK_FIELDS.map(f => ({
-        name: f.key as string, label: f.label, type: 'bool' as FieldType, required: f.required,
-        hint: 'One Yes here makes the complaint High criticality.',
-      })),
-      // Named "(internal)" because page 6 asks its own "CAPA required from
-      // vendor" and the two were indistinguishable on screen. They are
-      // different columns and the quality team's filter reads this one.
-      { name: 'capa_needed', label: 'CAPA required (internal)', type: 'bool', hint: 'Does this need a corrective and preventive action raised here? Yes routes it to the departments below. The CAPA asked of a vendor is a separate question, on page 6.' },
-      // Several may be ticked, and that is the point: a BOI failure is QC's to
-      // investigate and Purchase's to take up with the vendor, and making one
-      // of them the single owner is how the other one stops reading it.
-      //
-      // QC and Purchase only, as asked. They are also the two that can actually
-      // be reached — Quotation and Billing have no members in user_departments,
-      // so a CAPA sent there would have notified nobody.
-      { name: 'capa_departments', label: 'CAPA with', type: 'multi', options: ['QC', 'Purchase'],
-        showWhen: { field: 'capa_needed', equals: [true] },
-        hint: 'Every department the CAPA belongs to. Not one owner.' },
-    ],
-  },
-  {
-    id: 5, slug: 'action', title: 'Corrective Action & Resolution', owner: 'Complaint Team · the assignee',
-    departments: ['Complaint Team', 'QC', 'Quotation Team', 'Billing Team'], repsMayEdit: true,
+    id: 5, slug: 'action', title: 'Corrective Action / CAPA',
+    owner: 'Complaint Team · the assignee · QC · Purchase',
+    // Vendor CAPA & Documents was a tab of its own and is the second half of
+    // this one now. Its departments join this list rather than replace it:
+    // merging two tabs merges who may edit them, and Purchase has to keep
+    // reaching the vendor fields it has always filled in.
+    departments: ['Complaint Team', 'QC', 'Quotation Team', 'Billing Team', 'Purchase'], repsMayEdit: true,
     fields: [
       { name: 'action_against', label: 'Action against complaint', type: 'long', required: true },
       // Several at once: a complaint is often answered with a free
@@ -547,19 +552,19 @@ export const PAGES: ComplaintPage[] = [
       // 7). It was a field the client could not fill and the team filled on
       // their behalf, so it only ever stood between a finished complaint and
       // being marked finished. The Complaint Team closes manually instead.
-    ],
-  },
-  {
-    id: 6, slug: 'capa', title: 'Vendor CAPA & Documents', owner: 'Complaint Team · QC · Purchase',
-    departments: ['Complaint Team', 'QC', 'Purchase'],
-    fields: [
+
+      // ── Vendor CAPA & documents ─────────────────────────────────
+      // Was page 6. The in-house corrective action above and the vendor's
+      // CAPA below are two halves of one answer to the same complaint, and
+      // asking for them on separate tabs meant the second was filled in by
+      // whoever happened to open it.
       { name: 'boi_involved', label: 'BOI involved', type: 'bool' },
       { name: 'vendor_name', label: 'Vendor name', type: 'text', showWhen: { field: 'boi_involved', equals: [true] } },
       { name: 'vendor_recovery', label: 'Vendor recovery', type: 'bool', showWhen: { field: 'boi_involved', equals: [true] } },
       // Still asked, no longer compulsory (decision 12). Most complaints never
       // reach a vendor at all, and a mandatory Yes/No about one was holding up
       // the page for a question that did not apply.
-      { name: 'capa_required', label: 'CAPA required from vendor', type: 'bool', hint: 'Asked of the vendor. The internal corrective action is a separate question, on page 3.' },
+      { name: 'capa_required', label: 'CAPA required from vendor', type: 'bool', hint: 'Asked of the vendor. The internal corrective action is a separate question, on page 4.' },
       { name: 'capa_received_date', label: 'CAPA received date', type: 'date', showWhen: { field: 'capa_required', equals: [true] } },
       // The two halves of a CAPA in words: what was done about this complaint,
       // and what stops the next one. Kept apart because they are written by
@@ -571,7 +576,7 @@ export const PAGES: ComplaintPage[] = [
     ],
   },
   {
-    id: 7, slug: 'returnable', title: 'Returnable Material & Follow-up', owner: 'Complaint Team · QC · Billing',
+    id: 6, slug: 'returnable', title: 'Returnable Material & Follow-up', owner: 'Complaint Team · QC · Billing',
     departments: ['Complaint Team', 'QC', 'Billing Team'],
     fields: [
       { name: 'material_returnable', label: 'Material to be returned', type: 'bool', required: true },
@@ -593,7 +598,7 @@ export const PAGES: ComplaintPage[] = [
     ],
   },
   {
-    id: 8, slug: 'closure', title: 'Closure & Management Review', owner: 'Complaint Team · QC',
+    id: 7, slug: 'closure', title: 'Closure & Management Review', owner: 'Complaint Team · QC',
     departments: ['Complaint Team', 'QC'],
     fields: [
       { name: 'closure_summary', label: 'Final resolution summary', type: 'long', required: true },
@@ -831,7 +836,7 @@ export function canEditPage(user: Editor, c: ComplaintForAccess, page: Complaint
   if (uid != null) {
     if (page.id === 4 && c.investigation_assigned_to === uid) return true;
     if (page.id === 5 && c.action_assigned_to === uid) return true;
-    if (page.id === 7 && c.returnable_owner === uid) return true;
+    if (page.id === 6 && c.returnable_owner === uid) return true;
   }
   if (page.repsMayEdit && (user.role === 'rep' || user.role === 'manager') && (c.worksClient || c.rep_user_id === uid || c.reported_by_user === uid)) return true;
   // Risk and Investigation belong to whoever owns the category: a pump problem
@@ -938,7 +943,7 @@ export function gateFor(from: string, to: ComplaintStatus, ctx: GateContext): st
     }
   }
   if (to === 'Closed') {
-    need.push(...missing(8));
+    need.push(...missing(7));
     if (sev === 'High' && !ctx.hasCapaDocument) need.push('CAPA document attached (page 6)');
     if (v.material_returnable === true && v.returnable_status && !['Received', 'Closed'].includes(String(v.returnable_status))) {
       need.push(`Returnable material is still ${v.returnable_status}`);

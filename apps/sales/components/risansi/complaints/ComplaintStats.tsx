@@ -292,7 +292,7 @@ function Capa({ s, href, hrefPatch, sel }: {
   sel: Record<string, string | undefined>;
 }) {
   // The internal corrective action of page 3 — the quality team's pile — not
-  // the vendor CAPA of page 6, which this panel used to count and which is
+  // the vendor CAPA of page 5, which this panel used to count and which is
   // true on two complaints. The top row is the whole Yes pile and the two
   // under it are slices of it. Each link writes the same two params the
   // filter bar writes, so a tile clicked here lights up in the bar.
@@ -322,7 +322,7 @@ function Capa({ s, href, hrefPatch, sel }: {
       {s.capa.vendor > 0 && (
         <div style={{ ...ROW, cursor: 'default', fontSize: 11, color: 'var(--fg-3)' }}
           title="Page 6 asks separately whether a CAPA is wanted from the vendor. Counted here so the figure is not lost, but it is not what the CAPA filter selects.">
-          <span style={{ ...LBL, flex: 1, color: 'var(--fg-3)' }}>Asked of a vendor (page 6)</span>
+          <span style={{ ...LBL, flex: 1, color: 'var(--fg-3)' }}>Asked of a vendor (page 5)</span>
           <span style={{ ...NUM, color: 'var(--fg-3)' }}>{s.capa.vendor}</span>
         </div>
       )}

@@ -125,8 +125,8 @@ check('staff with no department edits nothing', F.PAGES.every(pg => !F.canEditPa
 check('admin edits everything', F.PAGES.every(pg => F.canEditPage(admin, live, pg)), true);
 check('a legacy record is read-only for the team', F.canEditPage(team, { ...live, schema_version: 1 }, p(1)), false);
 check('a closed record is read-only for the team', F.canEditPage(team, { ...live, status: 'Closed' }, p(8)), false);
-check('Purchase edits CAPA & documents', F.canEditPage({ id: 9, role: 'staff', departments: ['Purchase'] }, live, p(6)), true);
-check('Billing edits returnable', F.canEditPage({ id: 9, role: 'staff', departments: ['Billing Team'] }, live, p(7)), true);
+check('Purchase edits CAPA & documents', F.canEditPage({ id: 9, role: 'staff', departments: ['Purchase'] }, live, p(5)), true);
+check('Billing edits returnable', F.canEditPage({ id: 9, role: 'staff', departments: ['Billing Team'] }, live, p(6)), true);
 
 console.log('\nLifecycle:');
 const log = [
@@ -286,6 +286,29 @@ check('override false behaves as off',      F.canEditPage({ ...staff, override: 
 // rule and the override must not touch it, or a closed complaint could be
 // reopened by anyone while the switch is on.
 check('override does not grant status moves', F.canMove({ ...staff, override: true }, closed), false);
+
+console.log('\nPage list:');
+// Reordering the tabs broke three checks above and the page list itself was
+// asserted nowhere, so a wrong order could only ever surface as somebody else's
+// test failing for a reason that looked unrelated. It is asserted outright now.
+// Ids run 1..7 in display order; a tab that moves has to be moved here too.
+const EXPECTED_PAGES = [
+  [1, 'registration',  'Registration'],
+  [2, 'order',         'Order & Pump'],
+  [3, 'risk',          'Risk & Criticality'],
+  [4, 'investigation', 'Containment Action / Action Register'],
+  [5, 'action',        'Corrective Action / CAPA'],
+  [6, 'returnable',    'Returnable Material & Follow-up'],
+  [7, 'closure',       'Closure & Management Review'],
+];
+check('seven pages', F.PAGES.length, EXPECTED_PAGES.length);
+EXPECTED_PAGES.forEach((want, i) => {
+  const pg = F.PAGES[i];
+  check('position ' + (i + 1) + ' is ' + want[1],
+    pg ? pg.id + '|' + pg.slug + '|' + pg.title : '(missing)',
+    want[0] + '|' + want[1] + '|' + want[2]);
+  check('position ' + (i + 1) + ' id equals its step', pg ? F.pageStep(pg) : -1, i + 1);
+});
 
 console.log(bad ? `\n${bad} FAILURE(S)` : '\nevery rule behaves');
 process.exit(bad ? 1 : 0);

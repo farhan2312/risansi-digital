@@ -367,7 +367,7 @@ export async function saveComplaintPage(id: number, pageId: number, input: Recor
       ? 'This is a legacy complaint, shown as it was recorded. It cannot be edited.'
       : row.status === 'Closed'
         ? 'This complaint is closed. Use “Edit this closed complaint” to correct it, or reopen it from Closure & Review if there is more work to do.'
-        : `${page.title} is edited by ${page.owner}${page.id === 4 || page.id === 5 || page.id === 7 ? ', or whoever it is assigned to' : ''}. Ask the Complaint Team.`);
+        : `${page.title} is edited by ${page.owner}${page.id === 4 || page.id === 5 || page.id === 6 ? ', or whoever it is assigned to' : ''}. Ask the Complaint Team.`);
   }
 
   // The full current record, so showWhen and the severity can be judged.
@@ -422,7 +422,7 @@ export async function saveComplaintPage(id: number, pageId: number, input: Recor
   if (page.id === 3) {
     changed.severity = severityOf(values as Parameters<typeof severityOf>[0]);
   }
-  if (page.id === 8 && changed.repeat_complaint === undefined && cur.repeat_complaint == null) {
+  if (page.id === 7 && changed.repeat_complaint === undefined && cur.repeat_complaint == null) {
     changed.repeat_complaint = await isRepeat(id);
   }
   // Cost impact decides itself, here and not only in the form. The UI shows it
@@ -637,8 +637,8 @@ export async function deleteComplaintAttachment(attachmentId: number): Promise<S
   if (!att) return fail('That file is already gone.');
   const a = await loadAccess(att.complaint_id);
   if (!a || !a.canSee) return fail('This complaint is not one you can see.');
-  const page = pageById(att.category === 'capa' ? 6 : 1)!;
-  if (!canEditPage(await editor(a.user, att.complaint_id), { ...a.row, worksClient: a.worksClient }, page) && !canEditPage(await editor(a.user, att.complaint_id), { ...a.row, worksClient: a.worksClient }, pageById(6)!)) {
+  const page = pageById(att.category === 'capa' ? 5 : 1)!;
+  if (!canEditPage(await editor(a.user, att.complaint_id), { ...a.row, worksClient: a.worksClient }, page) && !canEditPage(await editor(a.user, att.complaint_id), { ...a.row, worksClient: a.worksClient }, pageById(5)!)) {
     return fail('Only somebody who can edit this complaint can remove its files.');
   }
   await risansiPool.query('DELETE FROM complaint_attachments WHERE id = $1', [attachmentId]);

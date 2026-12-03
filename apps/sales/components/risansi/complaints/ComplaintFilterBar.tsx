@@ -149,11 +149,11 @@ export function ComplaintFilterBar({ value, options, basePath }: {
           {/* CAPA is two questions, like Status above it. Quality works the
               Yes pile, so Yes/No is asked first and on its own; still-open or
               finished narrows it afterwards. This is the internal CAPA of
-              page 3, not the vendor one of page 6 — see capaFilter. */}
+              page 4, not the vendor one of page 5 — see capaFilter. */}
           <Sel label="CAPA" v={capa.needed == null ? undefined : capa.needed ? 'yes' : 'no'}
             onChange={v => set({ capa: v, capastage: v === 'yes' ? value.capastage : undefined })}
             opts={[['yes', 'CAPA — yes'], ['no', 'CAPA — no']]}
-            title="Whether a corrective action was raised on this complaint (page 3), not the CAPA asked of a vendor on page 6" />
+            title="Whether a corrective action was raised on this complaint (page 4), not the CAPA asked of a vendor on page 5" />
           {capa.needed === true && (
             <Sel label="CAPA state" v={capa.progress ?? undefined}
               onChange={v => set({ capa: 'yes', capastage: v })}

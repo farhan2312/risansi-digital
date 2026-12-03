@@ -6,7 +6,7 @@ import { Topbar } from '@/components/risansi';
 import risansiPool from '@/lib/db-risansi';
 import { getCurrentUser, canAccessComplaint, canViewClient, hasRole } from '@/lib/risansi-auth';
 import {
-  PAGES, pageStep, pageBySlug, NEXT, canEditPage, canMove, gateFor, dwells, isOpenStatus,
+  PAGES, pageStep, pageBySlug, pageById, NEXT, canEditPage, canMove, gateFor, dwells, isOpenStatus,
   IMMEDIATE_RISK_FIELDS,
   SEVERITY_LABEL, SEVERITY_TONE, SEVERITY_REQUIRES, STATUS_TONE, missingOnPage,
   type ComplaintStatus, type ComplaintValues, type Severity,
@@ -158,7 +158,7 @@ export default async function ComplaintPage({ params, searchParams }: {
     : `${page.title} is edited by ${page.owner}${[4, 5, 7].includes(page.id) ? ', or whoever it is assigned to' : ''}.`;
   const pageHref = (s: string) => `/risansi/complaints/${id}?page=${s}`;
   const canEditFiles = canEditPage(editor, access, PAGES[0]);
-  const canEditCapa = canEditPage(editor, access, PAGES[5]);
+  const canEditCapa = canEditPage(editor, access, pageById(5)!);
   const overdueTarget = c.target_completion_date && isOpenStatus(c.status) && String(c.target_completion_date).slice(0, 10) < nowIso.slice(0, 10);
   // Which of the four put this complaint at High. Under the S-grade there was
   // a separate Severe pill here saying the fact a second time, which with two
@@ -296,7 +296,7 @@ export default async function ComplaintPage({ params, searchParams }: {
             )}
             <ComplaintPageForm key={page.id} complaintId={id} clientId={c.client_id} page={page} initial={c} oems={oems}
               lookups={lookups} cascades={cascades} parts={partRows} users={userRows} canEdit={canEditThis} whyNot={whyNot} />
-            {page.id === 6 && (
+            {page.id === 5 && (
               <div style={{ marginTop: 16 }}>
                 <div style={LBL}>Documents & attachments</div>
                 <ComplaintAttachments complaintId={id} files={files} canEdit={canEditFiles} canEditCapa={canEditCapa} only={['capa', 'customer', 'other', 'complaint']} />

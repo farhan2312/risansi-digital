@@ -28,7 +28,7 @@ export function ComplaintAttachments({ complaintId, files, canEdit, canEditCapa,
   files: AttachmentMeta[];
   canEdit: boolean;
   canEditCapa: boolean;
-  /** Restrict to these slots (page 1 shows complaint files; page 6 shows all). */
+  /** Restrict to these slots (page 1 shows photos; page 5 shows the rest). */
   only?: string[];
 }) {
   const router = useRouter();

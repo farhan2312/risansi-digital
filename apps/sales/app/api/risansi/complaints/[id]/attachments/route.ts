@@ -24,7 +24,7 @@ const ALLOWED = /^(image\/(jpeg|png|webp|heic|heif)|video\/(mp4|quicktime|webm|3
 // Upload one file to a complaint: multipart with `file`, `category`, optional `caption`.
 //
 // The CAPA report goes here as category 'capa' — that is the closure gate for
-// an S1 or S2 complaint, so who may attach it follows page 6's edit rule; the
+// an S1 or S2 complaint, so who may attach it follows page 5's edit rule; the
 // rest follow page 1's. Files are bytes in the row, like the photos before
 // them, because the portal has no blob store and 20 MB of PDF in Postgres is
 // fine at this volume.
@@ -50,7 +50,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }>(`SELECT status, schema_version, complaint_type, investigation_assigned_to, action_assigned_to, returnable_owner, rep_user_id, reported_by_user
           FROM complaints WHERE id = $1`, [cid]);
     if (!c) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    const page = pageById(category === 'capa' ? 6 : 1)!;
+    const page = pageById(category === 'capa' ? 5 : 1)!;
     const may = hasRole(user.role, 'admin')
       || canEditPage({ id: user.id, role: user.role, departments: user.departments, override: await complaintEditOverride() },
                      { ...c, worksClient: true }, page);
