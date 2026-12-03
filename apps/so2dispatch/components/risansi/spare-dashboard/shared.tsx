@@ -27,14 +27,14 @@ export function money(n: number): string {
 
 /** Dispatch's statuses, ordered so no two neighbours are hard to tell apart (validated). */
 export const DISPATCH_COLOR: Record<string, string> = {
-  "Fully dispatched": "var(--viz-aqua)",
+  "Fully dispatch": "var(--viz-aqua)",
   "Dispatch hold": "var(--viz-orange)",
-  "Lot dispatched": "var(--viz-blue)",
-  "To dispatch": "var(--viz-yellow)",
+  "LOT dispatch": "var(--viz-blue)",
+  "Pending": "var(--viz-yellow)",
   "Not at Dispatch yet": "var(--viz-seq-2)",
   "Cancelled / Diverted": "var(--viz-gray)",
 };
-export const DISPATCH_ORDER = ["Fully dispatched", "Dispatch hold", "Lot dispatched", "To dispatch", "Not at Dispatch yet", "Cancelled / Diverted"];
+export const DISPATCH_ORDER = ["Fully dispatch", "Dispatch hold", "LOT dispatch", "Pending", "Not at Dispatch yet", "Cancelled / Diverted"];
 
 /** The dispatch mix as the donut draws it. */
 export function dispatchData(mix: Bucket[]): Datum[] {

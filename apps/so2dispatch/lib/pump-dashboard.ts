@@ -35,16 +35,16 @@ export const PUMP_STAGES = [
   "Date awaited",
   "In plan",
   "Partial ready",
-  "Ready, not assembled",
-  "Assembly on",
+  "Fully ready, not assembled",
+  "Partial assembled",
   "Assembled, not packed",
-  "Packing on",
+  "Partially packed",
   "Packed, no slip yet",
   "On hold",
-  "Packed, to dispatch",
+  "Pending",
   "Dispatch hold",
-  "Lot dispatched",
-  "Fully dispatched",
+  "LOT dispatch",
+  "Fully dispatch",
   "Cancelled / Diverted",
 ] as const;
 export type PumpStage = (typeof PUMP_STAGES)[number];
@@ -137,14 +137,14 @@ export function stageOf(dispatchStatus: string, s: PumpSummary | undefined): Pum
   if (CLOSED.includes(dispatch)) return "Cancelled / Diverted";
   // Held by Central Visibility: Hold in every department, Dispatch's too.
   if (dispatch === "Hold" || s?.held) return "Dispatch hold";
-  if (dispatch === "Fully dispatch") return "Fully dispatched";
-  if (dispatch.startsWith("LOT dispatch")) return "Lot dispatched";
+  if (dispatch === "Fully dispatch") return "Fully dispatch";
+  if (dispatch.startsWith("LOT dispatch")) return "LOT dispatch";
   if (!s) return "Date awaited";
-  if (s.packing.status === "Fully packed") return "Packed, to dispatch";
-  if (s.packing.status === "Partially packed") return "Packing on";
+  if (s.packing.status === "Fully packed") return "Pending";
+  if (s.packing.status === "Partially packed") return "Partially packed";
   if (s.assembly.status === "Fully assembled") return "Assembled, not packed";
-  if (s.assembly.status === "Partial assembled") return "Assembly on";
-  if (s.planning.status === "Fully ready") return "Ready, not assembled";
+  if (s.assembly.status === "Partial assembled") return "Partial assembled";
+  if (s.planning.status === "Fully ready") return "Fully ready, not assembled";
   if (s.planning.status === "Partial ready") return "Partial ready";
   if (s.planning.status === "In plan") return "In plan";
   return "Date awaited";
@@ -188,22 +188,22 @@ const DEPTS: { key: string; label: string; href: string }[] = [
  * first (stageByCards): a stage counts what its card counts.
  */
 const STAGE_CARDS = [
-  ["dsp_full", "Fully dispatched"],
-  ["dsp_lot", "Lot dispatched"],
-  ["dsp_final", "Lot dispatched"],
+  ["dsp_full", "Fully dispatch"],
+  ["dsp_lot", "LOT dispatch"],
+  ["dsp_final", "LOT dispatch"],
   ["dsp_hold", "Dispatch hold"],
-  ["dsp_pending", "Packed, to dispatch"],
-  ["pkg_part", "Packing on"],
+  ["dsp_pending", "Pending"],
+  ["pkg_part", "Partially packed"],
   ["pl_ready_unpkd", "Assembled, not packed"],
-  ["asm_part", "Assembly on"],
-  ["pl_ready_unasm", "Ready, not assembled"],
+  ["asm_part", "Partial assembled"],
+  ["pl_ready_unasm", "Fully ready, not assembled"],
   ["pl_partial", "Partial ready"],
   ["pl_plan", "In plan"],
   ["pl_awaited", "Date awaited"],
 ] as const;
 
 /** The stages Dispatch has the SO at (a numbered packing slip), or closed. */
-const DISPATCH_STAGES: readonly PumpStage[] = ["Fully dispatched", "Lot dispatched", "Dispatch hold", "Packed, to dispatch", "Cancelled / Diverted"];
+const DISPATCH_STAGES: readonly PumpStage[] = ["Fully dispatch", "LOT dispatch", "Dispatch hold", "Pending", "Cancelled / Diverted"];
 
 /** An SO no stage card takes: closed, with no EC yet, on hold, or none of these (packed, no slip yet). */
 function restStage(o: OrderListRow): "Cancelled / Diverted" | "No EC yet" | "On hold" | "Packed, no slip yet" {
@@ -304,15 +304,15 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
   });
 
   const live = sos.filter((s) => s.stage !== "Cancelled / Diverted");
-  const open = live.filter((s) => s.stage !== "Fully dispatched");
+  const open = live.filter((s) => s.stage !== "Fully dispatch");
   const count = (list: PumpSo[], stage: PumpStage) => list.filter((s) => s.stage === stage).length;
 
   const mix = (label: string, test: (s: PumpSo) => boolean) => ({ label, count: sos.filter(test).length });
   const dispatchMix = [
-    mix("Fully dispatched", (s) => s.stage === "Fully dispatched"),
-    mix("Lot dispatched", (s) => s.stage === "Lot dispatched"),
+    mix("Fully dispatch", (s) => s.stage === "Fully dispatch"),
+    mix("LOT dispatch", (s) => s.stage === "LOT dispatch"),
     mix("Dispatch hold", (s) => s.stage === "Dispatch hold"),
-    mix("To dispatch", (s) => s.stage === "Packed, to dispatch"),
+    mix("Pending", (s) => s.stage === "Pending"),
     mix("Not at Dispatch yet", (s) => !DISPATCH_STAGES.includes(s.stage)),
     mix("Cancelled / Diverted", (s) => s.stage === "Cancelled / Diverted"),
   ];
@@ -334,7 +334,7 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
   const measured = live.filter((s) => s.first_dispatch && s.delivery_date);
   const onTime = measured.filter((s) => s.first_dispatch! <= s.delivery_date!);
   const isLate = (s: PumpSo) =>
-    !!s.delivery_date && (s.first_dispatch ? s.first_dispatch > s.delivery_date : s.stage !== "Fully dispatched" && s.delivery_date < today);
+    !!s.delivery_date && (s.first_dispatch ? s.first_dispatch > s.delivery_date : s.stage !== "Fully dispatch" && s.delivery_date < today);
   const lateList = open
     .filter((s) => s.delivery_date && s.delivery_date < today)
     .map((s) => ({ ...s, daysLate: days(s.delivery_date!, today) }))
