@@ -57,6 +57,10 @@ export type PumpSummary = {
     base_plate_date: string | null;
     /** Each step it reached, with its day. */
     base_plate_steps?: { status: string; date: string | null }[];
+    /** Fabrication across its lots: the earliest day planned, the last done, and how many lots are still at it. */
+    fabrication_plan?: string | null;
+    fabrication_done?: string | null;
+    fabrication_open?: number;
     wooden_box: string | null;
     wooden_box_status: string | null;
     wooden_box_received_date: string | null;
@@ -128,6 +132,9 @@ type Raw = {
   base_plate_status: string | null;
   base_plate_date: string | null;
   base_plate_steps: { status: string; date: string | null }[] | null;
+  fabrication_plan: string | null;
+  fabrication_done: string | null;
+  fabrication_open: number;
   wooden_box: string | null;
   wooden_box_status: string | null;
   wooden_box_received_date: string | null;
@@ -204,6 +211,13 @@ export async function listPumpSummaries(orderIds: string[]): Promise<Record<stri
             (SELECT to_char(max(rl.packed_date), 'YYYY-MM-DD') ${lots}) AS packing_last,
             ${basePlateSql("o")} AS base_plate, o.base_plate_status, to_char(o.base_plate_date, 'YYYY-MM-DD') AS base_plate_date,
             ${basePlateStepsSql("o")} AS base_plate_steps,
+            (SELECT to_char(min(al.fabrication_plan_date), 'YYYY-MM-DD') FROM order_alignment_lots al
+              WHERE al.order_id = o.id AND al.base_plate = 'Yes' AND al.base_plate_status = 'Fabrication') AS fabrication_plan,
+            (SELECT to_char(max(al.fabrication_done_date), 'YYYY-MM-DD') FROM order_alignment_lots al
+              WHERE al.order_id = o.id AND al.base_plate = 'Yes' AND al.base_plate_status = 'Fabrication') AS fabrication_done,
+            (SELECT count(*)::int FROM order_alignment_lots al
+              WHERE al.order_id = o.id AND al.base_plate = 'Yes' AND al.base_plate_status = 'Fabrication'
+                AND al.fabrication_done_date IS NULL) AS fabrication_open,
             ${woodenBoxSql("o")} AS wooden_box, ${woodenBoxStatusSql("o")} AS wooden_box_status,
             ${woodenBoxReceivedSql("o")} AS wooden_box_received_date,
             (SELECT jsonb_agg(jsonb_build_object('source', wb.source, 'required_qty', wb.required_qty,
@@ -298,6 +312,9 @@ export async function listPumpSummaries(orderIds: string[]): Promise<Record<stri
         base_plate_status: x.base_plate_status,
         base_plate_date: x.base_plate_date,
         base_plate_steps: x.base_plate_steps ?? [],
+        fabrication_plan: x.fabrication_plan,
+        fabrication_done: x.fabrication_done,
+        fabrication_open: x.fabrication_open ?? 0,
         wooden_box: x.wooden_box,
         wooden_box_status: x.wooden_box_status,
         wooden_box_received_date: x.wooden_box_received_date,

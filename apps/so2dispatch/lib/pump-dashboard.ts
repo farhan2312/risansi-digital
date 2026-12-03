@@ -190,6 +190,7 @@ const DEPTS: { key: string; label: string; href: string }[] = [
 const STAGE_CARDS = [
   ["dsp_full", "Fully dispatched"],
   ["dsp_lot", "Lot dispatched"],
+  ["dsp_final", "Lot dispatched"],
   ["dsp_hold", "Dispatch hold"],
   ["dsp_pending", "Packed, to dispatch"],
   ["pkg_part", "Packing on"],

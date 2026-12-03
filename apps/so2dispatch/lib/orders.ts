@@ -5046,10 +5046,19 @@ export function pumpOrderCards(): KpiCardDef[] {
     card("Assembly", "asm_pending", "Assembly pending", `${soStageStatusSql("assembly", "o")} = '${asmPending}'`, "pending"),
     card("Assembly", "asm_part", "Part assembled", `${soStageStatusSql("assembly", "o")} = '${asmPart}'`, "part"),
     card("Assembly", "asm_full", "Assembled", `${soStageStatusSql("assembly", "o")} = '${asmFull}'`, "done"),
+    // Assembled (some or all), nothing packed yet.
+    card(
+      "Packing",
+      "pkg_pending",
+      "Packing pending",
+      `${soStageStatusSql("assembly", "o")} <> '${asmPending}' AND ${soStageStatusSql("packing", "o")} = 'Packing pending'`,
+      "pending"
+    ),
     card("Packing", "pkg_part", "Part packed", `${soStageStatusSql("packing", "o")} = '${pkgPart}'`, "part"),
     card("Packing", "pkg_full", "Packed", `${soStageStatusSql("packing", "o")} = '${pkgFull}'`, "done"),
     card("Dispatch", "dsp_pending", "To dispatch", deptStatusPredicate("dispatch", PENDING), "pending"),
     card("Dispatch", "dsp_lot", "Part dispatched", deptStatusPredicate("dispatch", "LOT dispatch"), "part"),
+    card("Dispatch", "dsp_final", "Final lot pending", deptStatusPredicate("dispatch", FINAL_LOT_PENDING), "part"),
     card("Dispatch", "dsp_full", "Dispatched", deptStatusPredicate("dispatch", "Fully dispatch"), "done"),
     card("Dispatch", "dsp_hold", "Dispatch hold", deptStatusPredicate("dispatch", "Hold"), "danger"),
   ];
@@ -5147,6 +5156,7 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
     })),
     card("Dispatch", "dispatch", PENDING, "To dispatch"),
     card("Dispatch", "dispatch", "LOT dispatch", "Part dispatched"),
+    card("Dispatch", "dispatch", FINAL_LOT_PENDING, "Final lot pending"),
     card("Dispatch", "dispatch", "Fully dispatch", "Dispatched"),
     card("Dispatch", "dispatch", "Hold", "Dispatch hold"),
   ];

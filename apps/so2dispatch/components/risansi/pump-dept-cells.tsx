@@ -442,13 +442,31 @@ function partLine(name: string, yes: string | null, status: string | null, date?
   return yes === "Yes" ? `${name}: ${status ?? "Pending"}${date ? ` ${formatDate(date)}` : ""}` : yes === "No" ? `${name}: No` : null;
 }
 
-function PartCell({ line, onOpen }: { line: string | null; onOpen: () => void }) {
+function PartCell({ line, onOpen, children }: { line: string | null; onOpen: () => void; children?: ReactNode }) {
   return (
     <td className={td(true)} onClick={(e) => e.stopPropagation()}>
       <button type="button" onClick={onOpen} title="Open" className="-m-1 flex flex-col items-start rounded-md p-1 text-left transition-colors hover:bg-background">
         {line ? <span className="whitespace-nowrap text-[12px] text-foreground">{line}</span> : <span className="text-xs text-muted-foreground">—</span>}
+        {children}
       </button>
     </td>
+  );
+}
+
+/** A base plate at Fabrication: the day planned (red once past, not done) and the day done. */
+function FabricationDays({ a, today }: { a: PumpSummary["alignment"]; today: string }) {
+  if (a.base_plate !== "Yes" || a.base_plate_status !== "Fabrication") return null;
+  const late = !!a.fabrication_plan && (a.fabrication_open ?? 0) > 0 && a.fabrication_plan < today;
+  return (
+    <>
+      <span className={`whitespace-nowrap text-[11px] ${late ? "font-medium text-rose-600" : "text-muted"}`}>
+        Planned {a.fabrication_plan ? formatDate(a.fabrication_plan) : "—"}
+        {late ? " · overdue" : ""}
+      </span>
+      <span className={`whitespace-nowrap text-[11px] ${a.fabrication_done ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>
+        Done {a.fabrication_done ? formatDate(a.fabrication_done) : "—"}
+      </span>
+    </>
   );
 }
 
@@ -460,7 +478,10 @@ export function PumpAssemblyCells({ s, lotCount, today, onOpen }: { s: PumpSumma
   const al = alignmentSummary(s.lots, today);
   return (
     <>
-      <PartCell line={partLine("Base plate", a.base_plate, a.base_plate_status, a.base_plate_date)} onOpen={open} />
+      {/* At Fabrication, its planned and done days under it; else the status and its day. */}
+      <PartCell line={partLine("Base plate", a.base_plate, a.base_plate_status, a.base_plate_status === "Fabrication" ? null : a.base_plate_date)} onOpen={open}>
+        <FabricationDays a={a} today={today} />
+      </PartCell>
       {Array.from({ length: lotCount }, (_, i) => i + 1).map((n) =>
         lotTd(s, `a${n}`, false, open, <AssemblyLotCell lot={s.lots.find((l) => l.n === n && l.ecs.length > 0)} today={today} />)
       )}

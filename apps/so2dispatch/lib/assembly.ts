@@ -442,7 +442,10 @@ export function otherStageKeys(stage: "assembly" | "packing", drawingKeys: strin
 }
 export const ALIGNMENT_NOT_REQUIRED = "Not required";
 /** What each filter offers: not needed on the SO, else where it stands. */
-export const BASE_PLATE_FILTER = [ALIGNMENT_NOT_REQUIRED, ...BASE_PLATE_STATUSES];
+/** Fabrication split by its days: a lot planned and not done yet, or done (still at Fabrication). */
+export const FABRICATION_PLANNED = "Fabrication · planned";
+export const FABRICATION_DONE = "Fabrication · done";
+export const BASE_PLATE_FILTER = [ALIGNMENT_NOT_REQUIRED, "Pending", "Fabrication", FABRICATION_PLANNED, FABRICATION_DONE, "Manufactured"];
 export const WOODEN_BOX_FILTER = [ALIGNMENT_NOT_REQUIRED, ...WOODEN_BOX_STATUSES];
 
 /** The SO's (alias o) base plate as the filter reads it: Not required, else its stage (Pending when none set). */
@@ -465,8 +468,18 @@ export function pickAlignment(get: (key: string) => string | undefined): { baseP
 /** Those filters as a condition on the SO (alias o); TRUE with neither set. */
 export function alignmentRestrict(f: { basePlate: string[]; woodenBox: string[] }, o = "o"): string {
   const inList = (vals: string[]) => vals.map((s) => `'${s.replace(/'/g, "''")}'`).join(", ");
+  // Fabrication's planned / done read its lots' days (at Fabrication, needing a base plate).
+  const fab = (done: boolean) => `(${basePlateStageSql(o)} = 'Fabrication' AND EXISTS (SELECT 1 FROM order_alignment_lots fl
+                     WHERE fl.order_id = ${o}.id AND fl.base_plate = 'Yes' AND fl.base_plate_status = 'Fabrication'
+                       AND ${done ? "fl.fabrication_done_date IS NOT NULL" : "fl.fabrication_plan_date IS NOT NULL AND fl.fabrication_done_date IS NULL"}))`;
+  const stages = f.basePlate.filter((s) => s !== FABRICATION_PLANNED && s !== FABRICATION_DONE);
+  const plate = [
+    ...(stages.length ? [`${basePlateStageSql(o)} IN (${inList(stages)})`] : []),
+    ...(f.basePlate.includes(FABRICATION_PLANNED) ? [fab(false)] : []),
+    ...(f.basePlate.includes(FABRICATION_DONE) ? [fab(true)] : []),
+  ];
   return [
-    f.basePlate.length ? `${basePlateStageSql(o)} IN (${inList(f.basePlate)})` : "TRUE",
+    plate.length ? `(${plate.join(" OR ")})` : "TRUE",
     f.woodenBox.length ? `${woodenBoxStageSql(o)} IN (${inList(f.woodenBox)})` : "TRUE",
   ].join(" AND ");
 }
