@@ -24,7 +24,7 @@ import { QC_CONTEXT_FIELDS } from "@/lib/order-schema";
 import { unreadByOrder } from "@/lib/order-messages";
 import { QcWorkspace } from "@/components/risansi/qc-workspace";
 import { listPendency } from "@/lib/pendency-db";
-import { qapKindsByOrder } from "@/lib/qap-files";
+import { qapKindsByOrder } from "@/lib/qap-links";
 import { listEcAssembly, listEcQuality } from "@/lib/ec-assembly";
 import { ecStageStatus } from "@/lib/assembly";
 import { RemindersPanel } from "@/components/risansi/reminders-panel";

@@ -176,7 +176,7 @@ export function QcWorkspace({
           <span className="font-semibold">{str(g.head.so_no) || "—"}</span>
           <VersionTag order={g.head} />
           <HoldBadge order={g.head} />
-          {/* A QAP SO: some documents come before assembly; its QAP and datasheet from Central. */}
+          {/* A QAP SO: some documents come before assembly; its QAP and datasheet links from Central. */}
           {isQapSo(g.head) && (
             <span className="block">
               <QapTag orderId={g.key} soLabel={str(g.head.so_no) || `#${str(g.head.sl_no)}`} kinds={g.head.qap_files} canEdit={canEditQapFiles(role)} />

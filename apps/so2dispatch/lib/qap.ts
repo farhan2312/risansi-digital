@@ -1,6 +1,6 @@
-// A QAP SO: its QC Documents name QAP. Central Visibility uploads two files
-// for it — the client-approved QAP and the technical datasheet — and it is
-// pending with Central until both are in; Quality reads them, the SO tagged
+// A QAP SO: its QC Documents name QAP. Central Visibility gives two
+// documents for it as SharePoint links — the client-approved QAP and the
+// technical datasheet — and it is pending with Central until both are in; Quality reads them, the SO tagged
 // QAP in red (some of its documents come before assembly). Shared by the
 // browser and the server.
 
@@ -9,7 +9,7 @@ import { requiredQcDocs } from "@/lib/qc-docs";
 export const QAP_KINDS = ["QAP", "Technical Datasheet"] as const;
 export type QapKind = (typeof QAP_KINDS)[number];
 
-/** What each file is, as Central and Quality read it. */
+/** What each document is, as Central and Quality read it. */
 export const QAP_KIND_LABEL: Record<QapKind, string> = {
   QAP: "Client-approved QAP",
   "Technical Datasheet": "Technical Datasheet",
@@ -25,7 +25,7 @@ export function isQapSo(order: Record<string, unknown>): boolean {
   return requiredQcDocs(order).includes("QAP");
 }
 
-/** Of the two files, those not in yet (`kinds`: the kinds it has). */
+/** Of the two documents, those not in yet (`kinds`: the kinds it has a link for). */
 export function qapMissing(kinds: unknown): QapKind[] {
   const have = Array.isArray(kinds) ? kinds.map(String) : [];
   return QAP_KINDS.filter((k) => !have.includes(k));
@@ -37,7 +37,7 @@ export function qapSoSql(o: string): string {
            AND 'qap' IN (SELECT lower(btrim(x)) FROM unnest(string_to_array(COALESCE(${o}.qc_documents, ''), ',')) x))`;
 }
 
-/** A QAP SO (alias o) without both its files: pending with Central. */
+/** A QAP SO (alias o) without both its links: pending with Central. */
 export function qapPendingSql(o: string): string {
-  return `(${qapSoSql(o)} AND (SELECT count(DISTINCT qf.kind) FROM order_qap_files qf WHERE qf.order_id = ${o}.id) < ${QAP_KINDS.length})`;
+  return `(${qapSoSql(o)} AND (SELECT count(*) FROM order_qap_links ql WHERE ql.order_id = ${o}.id AND btrim(ql.link) <> '') < ${QAP_KINDS.length})`;
 }

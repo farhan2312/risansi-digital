@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Download, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
-import { deleteQapFileAction, listQapFilesAction, uploadQapFilesAction } from "@/app/risansi/orders/qap-actions";
-import { QAP_KINDS, QAP_KIND_LABEL, qapMissing, type QapKind } from "@/lib/qap";
-import type { QapFileMeta } from "@/lib/qap-files";
+import { ExternalLink, Link2, Loader2, X } from "lucide-react";
+import { listQapLinksAction, saveQapLinksAction } from "@/app/risansi/orders/qap-actions";
+import { QAP_KINDS, QAP_KIND_LABEL, qapMissing } from "@/lib/qap";
+import { isWebLink, splitLinks } from "@/lib/doc-links";
+import type { QapLink } from "@/lib/qap-links";
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -14,9 +15,9 @@ function formatDate(iso: string): string {
 }
 
 /**
- * A QAP SO's red tag: its two files (client-approved QAP, technical
- * datasheet) in a pop-up — Central uploads them; until both are in, the tag
- * says how many are pending.
+ * A QAP SO's red tag: its two documents (client-approved QAP, technical
+ * datasheet) as SharePoint links in a pop-up — Central gives them; until
+ * both are in, the tag says how many are.
  */
 export function QapTag({ orderId, soLabel, kinds, canEdit }: { orderId: string; soLabel: string; kinds: unknown; canEdit: boolean }) {
   const [open, setOpen] = useState(false);
@@ -35,61 +36,55 @@ export function QapTag({ orderId, soLabel, kinds, canEdit }: { orderId: string; 
         QAP
         {missing.length > 0 && (
           <span className="rounded bg-white/25 px-1 text-[10px] font-semibold">
-            {QAP_KINDS.length - missing.length}/{QAP_KINDS.length} files
+            {QAP_KINDS.length - missing.length}/{QAP_KINDS.length} docs
           </span>
         )}
       </button>
-      {open && <QapFilesModal orderId={orderId} soLabel={soLabel} canEdit={canEdit} onClose={() => setOpen(false)} />}
+      {open && <QapLinksModal orderId={orderId} soLabel={soLabel} canEdit={canEdit} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function QapFilesModal({ orderId, soLabel, canEdit, onClose }: { orderId: string; soLabel: string; canEdit: boolean; onClose: () => void }) {
-  const router = useRouter();
-  const [files, setFiles] = useState<QapFileMeta[] | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const inputs = useRef<Record<string, HTMLInputElement | null>>({});
+const input =
+  "w-full rounded-lg border border-input-border bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20 disabled:bg-background disabled:text-muted";
 
-  async function reload() {
-    setFiles(await listQapFilesAction(orderId));
-  }
+function QapLinksModal({ orderId, soLabel, canEdit, onClose }: { orderId: string; soLabel: string; canEdit: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const [saved, setSaved] = useState<QapLink[] | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
-    listQapFilesAction(orderId).then(setFiles);
+    listQapLinksAction(orderId).then((rows) => {
+      setSaved(rows);
+      setDraft(Object.fromEntries(rows.map((r) => [r.kind, r.link])));
+    });
   }, [orderId]);
 
-  async function upload(kind: QapKind, list: FileList | null) {
-    if (!list || list.length === 0) return;
-    const fd = new FormData();
-    for (const f of Array.from(list)) fd.append("files", f);
-    setBusy(kind);
-    setError(null);
-    const res = await uploadQapFilesAction(orderId, kind, fd);
-    setBusy(null);
-    if (!res.ok) setError(res.error);
-    await reload();
-    router.refresh();
-  }
+  const dirty = !!saved && saved.some((r) => (draft[r.kind] ?? "") !== r.link);
 
-  async function remove(f: QapFileMeta) {
-    if (!window.confirm(`Remove "${f.file_name}"?`)) return;
-    setBusy(f.id);
+  async function save() {
+    setSaving(true);
     setError(null);
-    const res = await deleteQapFileAction(f.id);
-    setBusy(null);
-    if (!res.ok) setError(res.error);
-    await reload();
+    const res = await saveQapLinksAction(orderId, draft);
+    setSaving(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
     router.refresh();
+    onClose();
   }
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="QAP files" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label="QAP documents" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-surface p-5 shadow-xl sm:rounded-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg font-semibold text-foreground">QAP files · {soLabel}</h2>
+            <h2 className="font-display text-lg font-semibold text-foreground">QAP documents · {soLabel}</h2>
             <p className="text-xs text-muted">
-              {canEdit ? "Upload the client-approved QAP and the technical datasheet; Quality reads them." : "Uploaded by Central Visibility."}
+              {canEdit ? "Give the client-approved QAP and the technical datasheet as SharePoint links; Quality reads them." : "Given by Central Visibility."}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground">
@@ -97,79 +92,71 @@ function QapFilesModal({ orderId, soLabel, canEdit, onClose }: { orderId: string
           </button>
         </div>
 
-        {files === null ? (
+        {saved === null ? (
           <p className="flex items-center gap-2 py-6 text-sm text-muted">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading…
           </p>
         ) : (
           <div className="space-y-3">
-            {QAP_KINDS.map((kind) => {
-              const mine = files.filter((f) => f.kind === kind);
+            {saved.map((r) => {
+              const opens = splitLinks(r.link).filter(isWebLink);
               return (
-                <section key={kind} className={`rounded-xl border p-4 ${mine.length ? "border-emerald-200 bg-emerald-50/30" : "border-rose-200 bg-rose-50/30"}`}>
+                <section key={r.kind} className={`rounded-xl border p-4 ${opens.length ? "border-emerald-200 bg-emerald-50/30" : "border-rose-200 bg-rose-50/30"}`}>
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <FileText className="h-4 w-4 text-primary" />
-                      {QAP_KIND_LABEL[kind]}
+                      <Link2 className="h-4 w-4 text-primary" />
+                      {QAP_KIND_LABEL[r.kind]}
                     </p>
-                    {mine.length ? (
-                      <span className="text-xs font-semibold text-emerald-700">In</span>
+                    {opens.length > 0 ? (
+                      <span className="flex flex-wrap justify-end gap-x-3 gap-y-1">
+                        {opens.map((href, k) => (
+                          <a key={k} href={href} target="_blank" rel="noopener noreferrer" title={href} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                            {opens.length > 1 ? `Link ${k + 1}` : "Open"} <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        ))}
+                      </span>
                     ) : (
                       <span className="text-xs font-semibold text-rose-700">Pending with Central</span>
                     )}
                   </div>
-                  {mine.length > 0 && (
-                    <ul className="mb-2 space-y-1">
-                      {mine.map((f) => (
-                        <li key={f.id} className="flex items-center justify-between gap-2 text-sm">
-                          <a href={`/api/orders/qap-files/${f.id}`} className="inline-flex min-w-0 items-center gap-1.5 font-medium text-primary hover:underline">
-                            <Download className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">{f.file_name}</span>
-                          </a>
-                          <span className="flex shrink-0 items-center gap-2 text-[11px] text-muted">
-                            {formatDate(f.uploaded_at)}
-                            {f.uploaded_by ? ` · ${f.uploaded_by}` : ""}
-                            {canEdit && (
-                              <button type="button" onClick={() => remove(f)} disabled={busy !== null} aria-label="Remove" className="rounded p-1 hover:bg-background hover:text-rose-600 disabled:opacity-50">
-                                {busy === f.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                              </button>
-                            )}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
                   {canEdit && (
-                    <>
-                      <input
-                        ref={(el) => {
-                          inputs.current[kind] = el;
-                        }}
-                        type="file"
-                        multiple
-                        className="hidden"
-                        onChange={(e) => {
-                          upload(kind, e.target.files);
-                          e.target.value = "";
-                        }}
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-medium text-muted-foreground">SharePoint Links, one on each line</span>
+                      <textarea
+                        value={draft[r.kind] ?? ""}
+                        rows={2}
+                        onChange={(e) => setDraft((d) => ({ ...d, [r.kind]: e.target.value }))}
+                        placeholder="https://…sharepoint.com/…"
+                        className={input}
                       />
-                      <button
-                        type="button"
-                        onClick={() => inputs.current[kind]?.click()}
-                        disabled={busy !== null}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground disabled:opacity-50"
-                      >
-                        {busy === kind ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                        Upload
-                      </button>
-                    </>
+                    </label>
+                  )}
+                  {r.updated_at && (
+                    <p className="mt-1 text-[11px] text-muted">
+                      Given {formatDate(r.updated_at)}
+                      {r.updated_by ? ` · ${r.updated_by}` : ""}
+                    </p>
                   )}
                 </section>
               );
             })}
           </div>
         )}
-        {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
+
+        {canEdit && saved !== null && (
+          <div className="mt-4 flex items-center justify-end gap-3">
+            {error && <span className="text-sm text-rose-600">{error}</span>}
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving || !dirty}
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+            >
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              Save
+            </button>
+          </div>
+        )}
       </div>
     </div>,
     document.body

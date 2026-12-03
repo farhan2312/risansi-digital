@@ -1298,7 +1298,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                             <History className="h-3 w-3" />v{Number(order.version_no ?? 0)}
                           </button>
                         )}
-                        {/* A QAP SO: its QAP and technical datasheet, Central's to upload. */}
+                        {/* A QAP SO: its QAP and technical datasheet, Central's to give as SharePoint links. */}
                         {isQapSo(order as unknown as Record<string, unknown>) && (
                           <div>
                             <QapTag orderId={order.id} soLabel={order.so_no || `#${order.sl_no}`} kinds={order.qap_files} canEdit={canEditQapFiles(role)} />

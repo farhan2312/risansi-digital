@@ -193,7 +193,7 @@ export type OrderListRow = {
   /** Quality required, and the QC documents it names (a QAP SO: lib/qap). */
   qc_required?: string | null;
   qc_documents?: string | null;
-  /** A QAP SO's files in, by kind. */
+  /** A QAP SO's documents in (a link given), by kind. */
   qap_files?: string[] | null;
   payment_status: string | null;
   // SO-level, derived from this SO's invoices (see recomputeDispatchStatus).
@@ -4517,9 +4517,9 @@ export async function listOrdersPage(opts: {
                FROM order_invoices iv WHERE iv.order_id = o.id) AS invoiced_value,
             (SELECT sum(iv.other_value)::text FROM order_invoices iv WHERE iv.order_id = o.id) AS other_charges_value,
             o.boi,
-            -- A QAP SO (its QC Documents name QAP) and its files in.
+            -- A QAP SO (its QC Documents name QAP) and its documents in.
             o.qc_required, o.qc_documents,
-            (SELECT array_agg(DISTINCT qf.kind) FROM order_qap_files qf WHERE qf.order_id = o.id) AS qap_files,
+            (SELECT array_agg(ql.kind) FROM order_qap_links ql WHERE ql.order_id = o.id AND btrim(ql.link) <> '') AS qap_files,
             a.payment_status,
             ${DISPATCH_STATUS} AS dispatch_status,
             COALESCE(ic.cnt, 0)::int AS ec_count,
@@ -4686,9 +4686,9 @@ export async function listOrders(): Promise<OrderListRow[]> {
                FROM order_invoices iv WHERE iv.order_id = o.id) AS invoiced_value,
             (SELECT sum(iv.other_value)::text FROM order_invoices iv WHERE iv.order_id = o.id) AS other_charges_value,
             o.boi,
-            -- A QAP SO (its QC Documents name QAP) and its files in.
+            -- A QAP SO (its QC Documents name QAP) and its documents in.
             o.qc_required, o.qc_documents,
-            (SELECT array_agg(DISTINCT qf.kind) FROM order_qap_files qf WHERE qf.order_id = o.id) AS qap_files,
+            (SELECT array_agg(ql.kind) FROM order_qap_links ql WHERE ql.order_id = o.id AND btrim(ql.link) <> '') AS qap_files,
             a.payment_status,
             ${DISPATCH_STATUS} AS dispatch_status,
             COALESCE(ic.cnt, 0)::int AS ec_count,
@@ -5039,7 +5039,7 @@ export function pumpOrderCards(): KpiCardDef[] {
     card("Quality", "qc_open", "SO Open", `COALESCE(o.qc_required, '') = 'Yes' AND ${soQcStateSql("o")} = 'Open'`, "pending"),
     card("Quality", "qc_closed", "SO Closed", `COALESCE(o.qc_required, '') = 'Yes' AND ${soQcStateSql("o")} = 'Closed'`, "done"),
     // A QAP SO without its QAP and technical datasheet both in: pending with Central.
-    card("Quality", "qc_qap", "QAP files pending", qapPendingSql("o"), "danger"),
+    card("Quality", "qc_qap", "QAP docs pending", qapPendingSql("o"), "danger"),
     card("Planning", "pl_awaited", "Date awaited", `${SO_PLANNING_STATUS} = 'Date awaited'`, "pending"),
     card("Planning", "pl_plan", "In plan", `${SO_PLANNING_STATUS} = 'In plan'`, "part"),
     card("Planning", "pl_partial", "Partial ready", `${SO_PLANNING_STATUS} = 'Partial ready'`, "part"),

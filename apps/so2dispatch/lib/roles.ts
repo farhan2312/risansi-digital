@@ -320,7 +320,7 @@ export function canEditQcRequirementDocs(role: string): boolean {
   return isCentral(role);
 }
 
-/** A QAP SO's files (lib/qap): Central Visibility uploads and removes them. */
+/** A QAP SO's documents (lib/qap): Central Visibility gives their SharePoint links. */
 export function canEditQapFiles(role: string): boolean {
   return isCentral(role);
 }
