@@ -40,7 +40,7 @@ export const PUMP_STAGES = [
   "Partial assembled",
   "Assembled, not packed",
   "Partially packed",
-  "Packed, no slip yet",
+  "Fully packed",
   "On hold",
   "Pending",
   "Dispatch hold",
@@ -195,6 +195,7 @@ const STAGE_CARDS = [
   ["dsp_hold", "Dispatch hold"],
   ["dsp_pending", "Pending"],
   ["pkg_part", "Partially packed"],
+  ["pkg_full", "Fully packed"],
   ["pl_ready_unpkd", "Assembled, not packed"],
   ["asm_part", "Partial assembled"],
   ["pl_ready_unasm", "Fully ready, not assembled"],
@@ -206,15 +207,15 @@ const STAGE_CARDS = [
 /** The stages Dispatch has the SO at (a numbered packing slip), or closed. */
 const DISPATCH_STAGES: readonly PumpStage[] = ["Fully dispatch", "LOT dispatch", "Dispatch hold", "Pending", "Cancelled / Diverted"];
 
-/** An SO no stage card takes: closed, Only Billing, with no EC yet, on hold, or none of these (packed, no slip yet). */
-function restStage(o: OrderListRow): "Cancelled / Diverted" | "Only Billing" | "No EC yet" | "On hold" | "Packed, no slip yet" {
+/** An SO no stage card takes: closed, Only Billing, with no EC yet, on hold, or none of these (fully packed, not at Dispatch yet). */
+function restStage(o: OrderListRow): "Cancelled / Diverted" | "Only Billing" | "No EC yet" | "On hold" | "Fully packed" {
   if (CLOSED.includes(o.dispatch_status ?? "")) return "Cancelled / Diverted";
   // Billed from Order Making alone: no department has it, and no EC ever.
   if (isOnlyBilling(o)) return "Only Billing";
   if (Number(o.ec_count ?? 0) === 0) return "No EC yet";
   // A work hold: Order Making's, Dispatch's or Accounts' (Central Visibility's is a badge; the SO stays at its stage).
   if (o.om_status === "Hold" || o.dispatch_status === "Hold" || o.accounts_hold_status === "Hold") return "On hold";
-  return "Packed, no slip yet";
+  return "Fully packed";
 }
 
 /** The Pump dashboard for the Orders list's filter (types pinned to Pump / ROLB by the caller). */

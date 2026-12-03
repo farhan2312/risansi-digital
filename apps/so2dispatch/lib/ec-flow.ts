@@ -23,7 +23,7 @@ type EcFacts = {
 
 /** A Spare EC's own stage: its planning status, then its packing. */
 function spareEcStage(e: EcFacts): string {
-  if (e.asm === "Fully packed") return "Packed, no slip yet";
+  if (e.asm === "Fully packed") return "Fully packed";
   const plan = (e.plan ?? "").trim();
   if (plan === "Fully ready") return "Fully ready, not packed";
   if (plan === "Partial ready") return "Partial ready";
@@ -34,7 +34,7 @@ function spareEcStage(e: EcFacts): string {
 /** A pump EC's own stage: how much of it is packed, assembled, ready — against its quantity. */
 function pumpEcStage(e: EcFacts): string {
   const q = e.qty;
-  if (q > 0 && e.packed >= q) return "Packed, no slip yet";
+  if (q > 0 && e.packed >= q) return "Fully packed";
   if (e.packed > 0) return "Partially packed";
   if (q > 0 && e.assembled >= q) return "Assembled, not packed";
   if (e.assembled > 0) return "Partial assembled";

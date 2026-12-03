@@ -293,7 +293,7 @@ function pumpOwnCells(s: PumpSummary, today: string): Partial<Record<Key, Line[]
 const PUMP_REP_LABEL: Record<PumpStage, string | null> = {
   "Only Billing": null,
   "No EC yet": null,
-  "Packed, no slip yet": null,
+  "Fully packed": null,
   "On hold": null,
   "Date awaited": "Date awaited",
   "In plan": "In plan",

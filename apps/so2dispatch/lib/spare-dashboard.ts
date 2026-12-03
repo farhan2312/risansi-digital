@@ -22,7 +22,7 @@ export const STAGES = [
   "In plan",
   "Partial ready",
   "Fully ready, not packed",
-  "Packed, no slip yet",
+  "Fully packed",
   "On hold",
   "Pending",
   "Dispatch hold",
@@ -41,21 +41,22 @@ const STAGE_CARDS = [
   ["dispatch:LOT dispatch - Final lot pending:", "LOT dispatch"],
   ["dispatch:Hold:", "Dispatch hold"],
   ["dispatch:Pending:", "Pending"],
+  ["packing:Fully packed", "Fully packed"],
   ["planning:Fully ready:Not packed", "Fully ready, not packed"],
   ["planning:Partial ready:", "Partial ready"],
   ["planning:In plan:", "In plan"],
   ["planning:Date awaited:", "Date awaited"],
 ] as const;
 
-/** An SO no stage card takes: closed, Only Billing, with no EC yet, on hold, or none of these (packed, no slip yet). */
-function restStage(o: OrderListRow): "Cancelled / Diverted" | "Only Billing" | "No EC yet" | "On hold" | "Packed, no slip yet" {
+/** An SO no stage card takes: closed, Only Billing, with no EC yet, on hold, or none of these (fully packed, not at Dispatch yet). */
+function restStage(o: OrderListRow): "Cancelled / Diverted" | "Only Billing" | "No EC yet" | "On hold" | "Fully packed" {
   if (CLOSED.includes(o.dispatch_status ?? "")) return "Cancelled / Diverted";
   // Billed from Order Making alone: no department has it, and no EC ever.
   if (isOnlyBilling(o)) return "Only Billing";
   if (Number(o.ec_count ?? 0) === 0) return "No EC yet";
   // A work hold: Order Making's, Dispatch's or Accounts' (Central Visibility's is a badge; the SO stays at its stage).
   if (o.om_status === "Hold" || o.dispatch_status === "Hold" || o.accounts_hold_status === "Hold") return "On hold";
-  return "Packed, no slip yet";
+  return "Fully packed";
 }
 export type Stage = (typeof STAGES)[number];
 
