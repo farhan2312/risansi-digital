@@ -101,7 +101,7 @@ type Raw = {
   id: string;
   ec_nos: string[];
   boi_list: Record<string, unknown>[] | null;
-  qc_ecs: { ec: string | null; links: unknown; not_assembled?: boolean }[] | null;
+  qc_ecs: { ec: string | null; links: unknown; status?: string | null }[] | null;
   lot_ecs: Record<string, unknown>[] | null;
   gad: string[];
   curve: string[];
@@ -161,8 +161,7 @@ export async function listPumpSummaries(orderIds: string[]): Promise<Record<stri
               WHERE s.order_id = o.id AND NOT (${spareEcSql("s", "o")})) AS boi_list,
             -- Quality's documents, EC by EC.
             (SELECT jsonb_agg(jsonb_build_object('ec', s.ec_no,
-                      'not_assembled', (s.item_type IN ('Pump', 'ROLB') AND NOT EXISTS (
-                         SELECT 1 FROM order_lot_assembly qa WHERE qa.item_id = s.id AND qa.assembled_date IS NOT NULL AND COALESCE(qa.qty, 0) > 0)),
+                      'status', ${ecQcStatusSql("s", "o")},
                       'links',
                       COALESCE((SELECT jsonb_agg(jsonb_build_object('doc_type', ql.doc_type, 'link', ql.link,
                                   'submitted_date', to_char(ql.submitted_date, 'YYYY-MM-DD')))
@@ -279,11 +278,11 @@ export async function listPumpSummaries(orderIds: string[]): Promise<Record<stri
         total: x.qc.length,
         ecs: (x.qc_ecs ?? []).map((e) => {
           const links = linksFromRows(e.links);
-          const st = qcDocsStatus(needed, links, e.not_assembled === true);
+          const st = qcDocsStatus(needed, links);
           const days = links.map((l) => l.submitted_date).filter(Boolean).sort();
           return {
             ec: ecShort(e.ec),
-            label: st.label,
+            label: e.status || st.label,
             done: st.done,
             total: st.total,
             last: days[days.length - 1] ?? null,

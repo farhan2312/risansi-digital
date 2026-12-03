@@ -1,7 +1,7 @@
 import { query } from "@/lib/db";
 import { assemblyDueSql, orderOpenSql, orderStatusSql, onlyBillingSql, releasedSql, spareEcSql } from "@/lib/dept-view";
 import { ecDrawingSentSql } from "@/lib/drawing-filter";
-import { ecQcStatusSql } from "@/lib/qc-filter";
+import { ecQcStatusSql, qcTargetSql } from "@/lib/qc-filter";
 import { soPurchaseStateSql } from "@/lib/purchase-filter";
 import { isCentral, reminderDeptForRole, type ReminderDept } from "@/lib/roles";
 
@@ -89,21 +89,20 @@ const REMINDERS_SQL = `
      AND ${soPurchaseStateSql("o")} = 'Open'
 
   UNION ALL
-  -- QC docs due to be submitted (SO-level target).
+  -- QC docs due: an EC aligned with its documents not all in (Pending, or
+  -- Overdue past its 24 hours), by the SO's earliest such Quality target.
   SELECT o.id, o.sl_no::int, o.so_no, NULL::text AS ec_no, o.client_name,
          'qc'::text, 'Quality'::text,
-         to_char(o.qc_doc_target_date, 'YYYY-MM-DD'),
-         (o.qc_doc_target_date - ${TODAY_IST})::int
+         to_char(r.due, 'YYYY-MM-DD'),
+         (r.due - ${TODAY_IST})::int
     FROM orders o
-   WHERE o.qc_doc_target_date >= ${TODAY_IST}
-     AND o.qc_doc_target_date <= ${TODAY_IST} + 7
-     AND o.qc_required = 'Yes'
-     -- An EC with its documents not all in.
-     AND EXISTS (
-       SELECT 1 FROM order_items it
-        WHERE it.order_id = o.id
-          AND ${ecQcStatusSql("it", "o")} NOT IN ('Submitted', 'EC not assembled')
-     )
+    JOIN LATERAL (
+      SELECT min(${qcTargetSql("it")}) AS due
+        FROM order_items it
+       WHERE it.order_id = o.id
+         AND ${ecQcStatusSql("it", "o")} IN ('Pending', 'Overdue')
+    ) r ON r.due IS NOT NULL
+   WHERE o.qc_required = 'Yes'
 
   UNION ALL
   -- Planning works to its own readiness date, one per SO (Planning edits an

@@ -35,27 +35,35 @@ export function linksFromRows(rows: unknown): QcLink[] {
 export const given = (l: QcLink | undefined) =>
   !!l && (/^https?:\/\//i.test(l.link.trim()) || !!l.submitted_date.trim());
 
-export type QcTone = "done" | "part" | "pending" | "na";
-
-/** A pump EC Assembly has not assembled any of yet: not Quality's pending. */
-export const QC_NOT_ASSEMBLED = "EC not assembled";
+export type QcTone = "done" | "part" | "pending" | "na" | "late";
 
 /**
- * Where an EC's documents stand. Quality sees only SOs that need it, whose
- * documents are always named (a mandatory field): Pending until one is in; Submitted once every needed one is; Partially
- * submitted between. A pump EC none of which is assembled yet, with no document
- * in, is EC not assembled — Quality has nothing to inspect.
+ * A pump EC Quality has nothing to inspect yet: not all of it aligned (or,
+ * where a lot needs no alignment, assembled). Its documents go once, after
+ * its last lot.
  */
-export function qcDocsStatus(
-  required: QcDocType[],
-  links: QcLink[],
-  notAssembled = false
-): { label: string; tone: QcTone; done: number; total: number } {
+export const QC_AWAITING = "Awaiting alignment";
+/** Aligned, documents not all in, more than 24 hours on: past its Quality target. */
+export const QC_OVERDUE = "Overdue";
+
+/** An EC's Quality status as a chip's tone. */
+export function qcStatusTone(label: string): QcTone {
+  if (label === "Submitted") return "done";
+  if (label === QC_OVERDUE) return "late";
+  if (label === QC_AWAITING) return "na";
+  return "pending";
+}
+
+/**
+ * Where an EC's documents stand, by the documents alone: Submitted once
+ * every needed one is in, Partially submitted between, else Pending. (The
+ * EC's status on Quality's page also reads its alignment: qc-filter.)
+ */
+export function qcDocsStatus(required: QcDocType[], links: QcLink[]): { label: string; tone: QcTone; done: number; total: number } {
   const total = required.length;
   const done = required.filter((d) => given(links.find((l) => l.doc_type === d))).length;
   if (total > 0 && done === total) return { label: "Submitted", tone: "done", done, total };
   if (done > 0) return { label: "Partially submitted", tone: "part", done, total };
-  if (notAssembled) return { label: QC_NOT_ASSEMBLED, tone: "na", done, total };
   return { label: "Pending", tone: "pending", done, total };
 }
 

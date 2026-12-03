@@ -24,7 +24,7 @@ import { QC_CONTEXT_FIELDS } from "@/lib/order-schema";
 import { unreadByOrder } from "@/lib/order-messages";
 import { QcWorkspace } from "@/components/risansi/qc-workspace";
 import { listPendency } from "@/lib/pendency-db";
-import { listEcAssembly } from "@/lib/ec-assembly";
+import { listEcAssembly, listEcQuality } from "@/lib/ec-assembly";
 import { ecStageStatus } from "@/lib/assembly";
 import { RemindersPanel } from "@/components/risansi/reminders-panel";
 import { cardBaseGet, type KpiCardDef } from "@/lib/kpis";
@@ -120,11 +120,12 @@ export default async function QcWorkspacePage({
   // Every EC of an SO that needs Quality, assembled or not; its assembly shown beside it.
   // Who the client is never reaches this department (lib/client-visibility).
   queue.rows = queue.rows.map((r) => withoutClient(r, user.role));
-  const assembly = await listEcAssembly(queue.rows.map((r) => String(r.id)));
-  // A pump EC none of which is assembled reads EC not assembled, not Pending.
+  const ecIds = queue.rows.map((r) => String(r.id));
+  const [assembly, quality] = await Promise.all([listEcAssembly(ecIds), listEcQuality(ecIds)]);
+  // Each EC's status (Awaiting alignment, Pending, Overdue, Submitted) and its trail to the Quality target.
   for (const r of queue.rows) {
-    const a = assembly[String(r.id)];
-    Object.assign(r, { qc_not_assembled: !!a && a.assembled <= 0 });
+    const q = quality[String(r.id)];
+    Object.assign(r, { qc_status: q?.status ?? null, qc_trail: q ?? null });
   }
   {
     const byOrder = new Map<string, typeof queue.rows>();
@@ -156,7 +157,7 @@ export default async function QcWorkspacePage({
       <PageHeading
         icon={<ClipboardCheck />}
         title="Quality"
-        description="The QC documents each SO needs (MTC, IIR, Test Report, QAP and the rest) are set on the order. Give each one per EC as a SharePoint link; the EC is submitted once all are in."
+        description="The QC documents each SO needs are set on the order. Give them per EC, once its last lot is aligned: within 24 hours (its Quality target), after which it is Overdue."
       />
 
       <RemindersPanel reminders={reminders.map((r) => withoutClient(r, user.role))} showClient={false} focusInQueue />

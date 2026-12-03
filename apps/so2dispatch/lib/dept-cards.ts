@@ -8,7 +8,8 @@ import { HOLD_BY, HOLD_BY_LABEL, holdBySql } from "@/lib/dept-status";
 import { toneFor, type KpiCardDef } from "@/lib/kpis";
 import { CURVE_STATUSES, drawingFilterSql, ecStatusCountSql, GAD_STATUSES, NOT_REQUIRED, PART_STATUSES, SO_STATES } from "@/lib/drawing-filter";
 import { BOI_STATUSES, PURCHASE_STATES, boiCountSql, ecCountSql, purchaseFilterSql } from "@/lib/purchase-filter";
-import { QC_EC_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql } from "@/lib/qc-filter";
+import { QC_EC_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql, qcHasEcSql, qcPumpCountSql } from "@/lib/qc-filter";
+import { QC_AWAITING, QC_OVERDUE } from "@/lib/qc-docs";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, soStageStatusSql } from "@/lib/assembly";
 
 /** Central Visibility holds the SO (alias o): its cards say how many, the hold a badge. */
@@ -149,9 +150,25 @@ export function purchaseCards(purchaseFilter: { vendor: string[]; item: string[]
   ];
 }
 
+/**
+ * Quality's cards: its SOs Open and Closed and on each hold; then the PDIs —
+ * SOs with an EC Pending (aligned, documents due within 24 hours) or Overdue
+ * (past them), each with its ECs and pumps; then the ECs by status.
+ */
 export function qcCards(): KpiCardDef[] {
   const clear = { qc_so: null, qc_ec: null, overdue: null, hold: null, dstatus: null } as Record<string, string | null>;
-  const overdue = deptKpiCards("quality", [], DEPT_VIEWS.quality.hasTarget).find((c) => c.key === "overdue");
+  const due = (status: string, note: string): KpiCardDef => ({
+    key: `pdi:${status}`,
+    label: status,
+    group: "PDI",
+    note,
+    sql: qcHasEcSql("o", status),
+    params: { ...clear, qc_ec: status },
+    held: CV_HELD,
+    tone: status === QC_OVERDUE ? "danger" : "pending",
+    also: { label: "ECs", measure: qcEcCountSql("o", status) },
+    also2: { label: "pumps", measure: qcPumpCountSql("o", status) },
+  });
   return [
     { key: "all", label: "All SOs", group: "SO", sql: null, params: { ...clear }, tone: "neutral" },
     ...QC_SO_STATES.map((st) => ({
@@ -164,11 +181,12 @@ export function qcCards(): KpiCardDef[] {
       held: CV_HELD,
       tone: st === "Closed" ? ("done" as const) : ("pending" as const),
     })),
-    ...(overdue ? [{ ...overdue, group: "SO", params: { ...clear, overdue: "1" } }] : []),
-    // Its SOs on any hold.
-    ...totalHoldCard("quality", clear, "SO"),
+    // Its SOs on each hold, so a held one can wait its turn.
+    ...holdCards(clear, "SO"),
+    due("Pending", "Aligned; documents due within 24 hours"),
+    due(QC_OVERDUE, "Aligned over 24 hours ago; documents not all in"),
     { key: "ecs", label: "ECs", group: "EC", sql: null, params: {}, tone: "neutral", measure: qcEcCountSql("o") },
-    ...QC_EC_STATUSES.map((st) => ({
+    ...QC_EC_STATUSES.filter((st) => st === QC_AWAITING || st === "Submitted").map((st) => ({
       key: `ec:${st}`,
       label: st,
       group: "EC",

@@ -63,6 +63,12 @@ function CountFigures({ c, className }: { c: KpiCard; className: string }) {
         {c.also.count}
         <span className="ml-0.5 text-[10px] font-semibold text-muted">{c.also.label}</span>
       </span>
+      {c.also2 && (
+        <span className="text-[0.8em]">
+          {c.also2.count}
+          <span className="ml-0.5 text-[10px] font-semibold text-muted">{c.also2.label}</span>
+        </span>
+      )}
     </span>
   );
 }
@@ -155,6 +161,7 @@ export function KpiStrip({
                     const body = (
                       <>
                         <span className="block whitespace-nowrap text-[11.5px] font-medium text-muted">{c.label}</span>
+                        {c.note && <span className="block max-w-[11rem] text-[10px] leading-tight text-muted">{c.note}</span>}
                         <Count c={c} reserve={reserve} className={`mt-1 font-sans text-[1.3rem] font-semibold leading-none tracking-tight tabular-nums ${TEXT[tone]}`} />
                       </>
                     );

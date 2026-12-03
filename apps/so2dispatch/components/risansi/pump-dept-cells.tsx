@@ -72,7 +72,7 @@ const td = (first = false) => `px-4 py-3 align-top ${first ? "border-l border-ca
 const DONE_WORDS = /^(approved|issued|fully|submitted|closed)/i;
 const PART_WORDS = /^(partial|sent|order placed)/i;
 const lineTone = (status: string) =>
-  status === "Resubmit" ? TONE.rework : DONE_WORDS.test(status) ? TONE.done : PART_WORDS.test(status) ? TONE.part : "text-foreground";
+  status === "Overdue" ? "text-rose-600" : status === "Resubmit" ? TONE.rework : DONE_WORDS.test(status) ? TONE.done : PART_WORDS.test(status) ? TONE.part : "text-foreground";
 
 /** EC by EC under a department's cell: "40266 · Approved by client". */
 function EcLines({ lines }: { lines: { ec: string; text: string; status: string; title?: string }[] }) {

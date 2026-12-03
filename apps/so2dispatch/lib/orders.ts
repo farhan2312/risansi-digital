@@ -3792,6 +3792,11 @@ function deptOverdueOwn(dept: DeptFilterKey): string {
   if (dept === "purchase") {
     return `(o.purchase_target_date < ${TODAY_IST} AND ${soPurchaseStateSql("o")} = 'Open')`;
   }
+  // Quality is late on an EC aligned more than 24 hours ago with its documents not all in.
+  if (dept === "quality") {
+    return `(NOT (${NO_QC}) AND EXISTS (SELECT 1 FROM order_items it
+                                       WHERE it.order_id = o.id AND ${ecQcStatusSql("it", "o")} = 'Overdue'))`;
+  }
   const column = DEPT_TARGET_COLUMN[dept];
   if (!column) return "FALSE";
   const outstanding = isPerEcDept(dept)
@@ -4887,6 +4892,7 @@ async function countKpis(
         : `count(*)::int AS k${i}`,
     // The card's second figure, summed over the same SOs.
     ...(c.also ? [`COALESCE(sum(${c.also.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}, 0)::int AS a${i}`] : []),
+    ...(c.also2 ? [`COALESCE(sum(${c.also2.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}, 0)::int AS b${i}`] : []),
     // How many of the card's SOs Central Visibility holds (still counted in it: the hold is a badge).
     ...(c.held
       ? [
@@ -4910,6 +4916,8 @@ async function countKpis(
       ...(c.money ? { money: true } : {}),
       count: Number(row[`k${i}`] ?? 0),
       ...(c.also ? { also: { label: c.also.label, count: Number(row[`a${i}`] ?? 0), ...(c.also.under ? { under: true } : {}) } } : {}),
+      ...(c.also2 ? { also2: { label: c.also2.label, count: Number(row[`b${i}`] ?? 0) } } : {}),
+      ...(c.note ? { note: c.note } : {}),
       ...(c.held ? { heldCount: Number(row[`h${i}`] ?? 0) } : {}),
     }));
   } catch (error) {

@@ -22,6 +22,10 @@ export type KpiCardDef = {
   group?: string;
   /** A second figure over the card's SOs, beside the count (Planning's Pump view: the pumps they hold). */
   also?: { label: string; measure: string; under?: boolean };
+  /** A third figure beside the second (Quality's Pending / Overdue: the ECs, then the pumps). */
+  also2?: { label: string; measure: string };
+  /** The card's rule in a line, shown small under its label. */
+  note?: string;
   /** SQL over o: how many of the card's SOs are on Central Visibility's hold, shown small under its count. */
   held?: string;
 };
@@ -60,7 +64,12 @@ export function cardBaseGet(get: (key: string) => string | undefined): (key: str
 }
 
 /** A card as shown: its count (and its second figure, when it has one). */
-export type KpiCard = Omit<KpiCardDef, "sql" | "also" | "held"> & { count: number; also?: { label: string; count: number; under?: boolean }; heldCount?: number };
+export type KpiCard = Omit<KpiCardDef, "sql" | "also" | "also2" | "held"> & {
+  count: number;
+  also?: { label: string; count: number; under?: boolean };
+  also2?: { label: string; count: number };
+  heldCount?: number;
+};
 
 /** What counts the cards: the queue's own condition, and the cards. */
 export type KpiRequest = { restrict: string; cards: KpiCardDef[] };
@@ -68,7 +77,7 @@ export type KpiRequest = { restrict: string; cards: KpiCardDef[] };
 /** A tone for a status word, so the cards read at a glance. */
 export function toneFor(status: string): KpiTone {
   const s = status.toLowerCase();
-  if (/^ec not assembled$/.test(s)) return "neutral";
+  if (/^(ec not assembled|awaiting alignment)$/.test(s)) return "neutral";
   if (/(fully|closed|approved|issued to planning|received|packed$|^packed|complete|dispatched|assembled$|^assembled|submitted|paid|clear)/.test(s)) return "done";
   if (/(partial|partly|in plan|sent|lot|progress|resubmit|order placed)/.test(s)) return "part";
   if (/(overdue|hold|late|short)/.test(s)) return "danger";

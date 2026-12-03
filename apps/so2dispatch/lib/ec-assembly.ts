@@ -5,6 +5,53 @@ import "server-only";
 
 import { query } from "@/lib/db";
 import { alignmentLotsSql, basePlateSql, basePlateStepsSql } from "@/lib/assembly";
+import { ecQcStatusSql, qcReadySql, qcTargetSql } from "@/lib/qc-filter";
+
+/**
+ * An EC as Quality follows it: its status (qc-filter) and Quality target; the
+ * day Planning had all of it ready; Assembly's next (else last) planned day;
+ * and its alignment — the next (else last) planned day, how many of its
+ * pumps need it, are aligned or need none, and the last day aligned.
+ */
+export type EcQuality = {
+  status: string;
+  pdi_ready: string | null;
+  target: string | null;
+  fully_ready: string | null;
+  asm_plan: string | null;
+  align_plan: string | null;
+  align: { yes: number; no: number; aligned: number; last: string | null };
+};
+
+/** Every EC's Quality trail, by EC id (a Spare's has only its status). */
+export async function listEcQuality(itemIds: string[]): Promise<Record<string, EcQuality>> {
+  if (!itemIds.length) return {};
+  const r = await query<EcQuality & { id: string }>(
+    `SELECT it.id,
+            ${ecQcStatusSql("it", "o")} AS status,
+            to_char(${qcReadySql("it")}, 'YYYY-MM-DD') AS pdi_ready,
+            to_char(${qcTargetSql("it")}, 'YYYY-MM-DD') AS target,
+            (SELECT CASE WHEN COALESCE(it.quantity, 0) > 0
+                          AND COALESCE(sum(rl.qty) FILTER (WHERE rl.status = 'Fully ready'), 0) >= it.quantity
+                     THEN to_char(max(rl.ready_date) FILTER (WHERE rl.status = 'Fully ready'), 'YYYY-MM-DD') END
+               FROM order_ready_lots rl WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0) AS fully_ready,
+            (SELECT to_char(COALESCE(min(la.plan_date) FILTER (WHERE la.assembled_date IS NULL), max(la.plan_date)), 'YYYY-MM-DD')
+               FROM order_lot_assembly la WHERE la.item_id = it.id) AS asm_plan,
+            (SELECT to_char(COALESCE(min(rl.alignment_plan_date) FILTER (WHERE rl.alignment_date IS NULL), max(rl.alignment_plan_date)), 'YYYY-MM-DD')
+               FROM order_ready_lots rl
+              WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0 AND rl.final_alignment = 'Yes') AS align_plan,
+            (SELECT jsonb_build_object(
+                      'yes', COALESCE(sum(rl.qty) FILTER (WHERE rl.final_alignment = 'Yes'), 0),
+                      'no', COALESCE(sum(rl.qty) FILTER (WHERE rl.final_alignment = 'No'), 0),
+                      'aligned', COALESCE(sum(rl.qty) FILTER (WHERE rl.final_alignment = 'Yes' AND rl.alignment_date IS NOT NULL), 0),
+                      'last', to_char(max(rl.alignment_date) FILTER (WHERE rl.final_alignment = 'Yes'), 'YYYY-MM-DD'))
+               FROM order_ready_lots rl WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0) AS align
+       FROM order_items it JOIN orders o ON o.id = it.order_id
+      WHERE it.id = ANY($1::uuid[])`,
+    [itemIds]
+  );
+  return Object.fromEntries(r.rows.map(({ id, ...q }) => [id, q]));
+}
 
 export type EcAssembly = { qty: number; ready: number; assembled: number; lastAssembled: string | null; alignment: unknown };
 

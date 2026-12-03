@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, ExternalLink, FileCheck2, Link2, Loader2, MessageSquare, X } from "lucide-react";
 import { DEPT_VIEWS, dispatchRowTone } from "@/lib/dept-view";
 import { isWebLink, splitLinks } from "@/lib/doc-links";
-import { given, linksFromRows, qcDocsStatus, requiredQcDocs, type QcLink, type QcTone } from "@/lib/qc-docs";
+import { given, linksFromRows, qcDocsStatus, qcStatusTone, requiredQcDocs, QC_OVERDUE, type QcLink, type QcTone } from "@/lib/qc-docs";
+import type { EcQuality } from "@/lib/ec-assembly";
 import type { OrderListOptions } from "@/lib/orders";
 import type { PageResult } from "@/lib/pagination";
 import type { DeptCompletion } from "@/lib/dept-completion";
@@ -24,7 +25,7 @@ import { PartDrawingCell, PartDrawingView } from "./part-drawing";
 import { completionFor, DeptCompleteCheck } from "./dept-complete-check";
 import { KpiStrip } from "./kpi-strip";
 import { MultiSelectFilter } from "./multi-select-filter";
-import { QC_ASSEMBLY_STATES, QC_EC_STATUSES, QC_FILTER_KEYS, QC_SO_STATES, soQcState } from "@/lib/qc-filter";
+import { QC_ASSEMBLY_STATES, QC_EC_STATUSES, QC_FILTER_KEYS, QC_SO_STATES, ecQcStatus, soQcState } from "@/lib/qc-filter";
 import { ecStageStatus } from "@/lib/assembly";
 import { PendencyCell } from "./pendency-cell";
 import type { Pendency } from "@/lib/pendency";
@@ -57,7 +58,19 @@ const TONE: Record<QcTone, string> = {
   part: "bg-sky-50 text-sky-700 ring-sky-200",
   pending: "bg-amber-50 text-amber-700 ring-amber-200",
   na: "bg-slate-100 text-slate-600 ring-slate-200",
+  late: "bg-rose-50 text-rose-700 ring-rose-200",
 };
+
+/** Expected over actual, each with its word: the trail's two days in one cell. */
+function Days({ exp, act, actText }: { exp: string | null; act: string | null; actText?: string }) {
+  return (
+    <span className="flex flex-col text-[11px] leading-tight">
+      <span className="text-muted">Exp {exp ? formatDate(exp) : "—"}</span>
+      <span className={act ? "font-semibold text-foreground" : "text-muted"}>Act {act ? formatDate(act) : actText || "—"}</span>
+    </span>
+  );
+}
+const trailOf = (row: Row) => (row.qc_trail ?? null) as EcQuality | null;
 function Chip({ label, tone }: { label: string; tone: QcTone }) {
   return (
     <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${TONE[tone]}`}>
@@ -190,12 +203,17 @@ export function QcWorkspace({
       ),
     },
     {
+      // The earliest Quality target among its ECs not yet submitted (each EC's: its last lot aligned + 24 hours).
       key: "target",
       label: "Quality Target",
-      head: <SortHeader label="Quality Target" sortKey="qc_doc_target_date" />,
       thClass: "whitespace-nowrap",
-      tdClass: "whitespace-nowrap text-muted",
-      cell: (g) => formatDate(g.head.qc_doc_target_date),
+      tdClass: "whitespace-nowrap",
+      cell: (g) => {
+        const open = g.ecs.filter((r) => ecQcStatus(r) !== "Submitted");
+        const next = open.map((r) => trailOf(r)?.target ?? "").filter(Boolean).sort()[0];
+        const late = open.some((r) => ecQcStatus(r) === QC_OVERDUE);
+        return next ? <span className={late ? "font-semibold text-rose-600" : ""}>{formatDate(next)}</span> : <span className="text-muted">—</span>;
+      },
       list: true,
     },
     {
@@ -274,7 +292,11 @@ export function QcWorkspace({
     },
   ];
   // The documents each EC needs are the SO's (every EC row carries them).
-  const docsStatus = (row: Row) => qcDocsStatus(requiredQcDocs(row), linksFromRows(row.qc_links), row.qc_not_assembled === true);
+  const docsStatus = (row: Row) => {
+    const docs = qcDocsStatus(requiredQcDocs(row), linksFromRows(row.qc_links));
+    const label = ecQcStatus(row);
+    return { ...docs, label, tone: qcStatusTone(label) };
+  };
   const ecCols: EcCol[] = [
     {
       key: "ec",
@@ -314,30 +336,14 @@ export function QcWorkspace({
           <PartDrawingCell required={row.part_drawing} parts={[]} />
         ),
     },
-    // Where Assembly has got with the EC, and the last day it assembled any.
+    // The EC's way to its PDI: Planning's Fully ready, Assembly's expected and
+    // actual, the alignment's expected and actual, then the Quality target.
     {
       key: "qty",
       label: "Qty",
       tdClass: "tabular-nums",
-      join: (row) => (assembly[str(row.id)] ? null : 5),
+      join: (row) => (assembly[str(row.id)] ? null : 6),
       cell: (row) => assembly[str(row.id)]?.qty || "—",
-    },
-    { key: "ready", label: "Ready", tdClass: "tabular-nums", cell: (row) => assembly[str(row.id)]?.ready ?? "—" },
-    { key: "assembled", label: "Assembled", tdClass: "tabular-nums", cell: (row) => assembly[str(row.id)]?.assembled ?? "—" },
-    {
-      key: "assembly",
-      label: "Assembly",
-      tdClass: "whitespace-nowrap",
-      cell: (row) => {
-        const a = assembly[str(row.id)];
-        if (!a) return "—";
-        return (
-          <>
-            <AssemblyChip label={ecStageStatus(a.assembled, a.qty, "assembly")} />
-            {a.lastAssembled && <span className="block text-[11px] text-muted">{formatDate(a.lastAssembled)}</span>}
-          </>
-        );
-      },
     },
     // Its base plate, lot by lot, as on Assembly & Packing.
     {
@@ -345,6 +351,57 @@ export function QcWorkspace({
       label: "Base Plate",
       tdClass: "whitespace-nowrap",
       cell: (row) => <EcBasePlate alignment={assembly[str(row.id)]?.alignment} ecId={str(row.id)} />,
+    },
+    {
+      key: "fully_ready",
+      label: "Fully Ready",
+      thClass: "whitespace-nowrap",
+      tdClass: "whitespace-nowrap",
+      cell: (row) => {
+        const a = assembly[str(row.id)];
+        const day = trailOf(row)?.fully_ready;
+        return day ? formatDate(day) : <span className="text-[11px] text-muted">{a ? `${a.ready}/${a.qty} ready` : "—"}</span>;
+      },
+    },
+    {
+      key: "assembly",
+      label: "Assembly",
+      tdClass: "whitespace-nowrap",
+      cell: (row) => {
+        const a = assembly[str(row.id)];
+        if (!a) return "—";
+        const full = a.qty > 0 && a.assembled >= a.qty;
+        return (
+          <span className="flex flex-col items-start gap-0.5">
+            <AssemblyChip label={ecStageStatus(a.assembled, a.qty, "assembly")} />
+            <Days exp={trailOf(row)?.asm_plan ?? null} act={full ? a.lastAssembled : null} actText={a.assembled > 0 ? `${a.assembled}/${a.qty}` : ""} />
+          </span>
+        );
+      },
+    },
+    {
+      key: "alignment",
+      label: "Alignment",
+      tdClass: "whitespace-nowrap",
+      cell: (row) => {
+        const t = trailOf(row);
+        if (!t) return "—";
+        const { yes, no, aligned, last } = t.align;
+        if (yes === 0) return <span className="text-[11px] text-muted">{no > 0 ? "Not needed" : "Not set yet"}</span>;
+        return <Days exp={t.align_plan} act={aligned >= yes ? last : null} actText={aligned > 0 ? `${aligned}/${yes}` : ""} />;
+      },
+    },
+    {
+      // Its last lot aligned (or assembled, where none needs aligning) + 24 hours; blank till then.
+      key: "qc_target",
+      label: "Quality Target",
+      thClass: "whitespace-nowrap",
+      tdClass: "whitespace-nowrap",
+      cell: (row) => {
+        const target = trailOf(row)?.target;
+        if (!target) return <span className="text-[11px] text-muted">After last lot aligned</span>;
+        return <span className={ecQcStatus(row) === QC_OVERDUE ? "font-semibold text-rose-600" : ""}>{formatDate(target)}</span>;
+      },
     },
     {
       key: "docs",
@@ -629,7 +686,10 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dirty = JSON.stringify(links) !== JSON.stringify(initial());
-  const st = qcDocsStatus(needed, links, ec.qc_not_assembled === true);
+  const docs = qcDocsStatus(needed, links);
+  // The EC's status: once its documents are all in, Submitted; else as the page reads it.
+  const label = docs.label === "Submitted" ? "Submitted" : ecQcStatus({ ...ec, qc_links: links });
+  const st = { ...docs, label, tone: qcStatusTone(label) };
   const ro = !canEdit;
   const set = (i: number, patch: Partial<QcLink>) => setLinks((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
 
