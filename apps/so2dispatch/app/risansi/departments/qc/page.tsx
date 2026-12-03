@@ -26,7 +26,7 @@ import { QcWorkspace } from "@/components/risansi/qc-workspace";
 import { listPendency } from "@/lib/pendency-db";
 import { qapKindsByOrder } from "@/lib/qap-links";
 import { listEcAssembly, listEcQuality } from "@/lib/ec-assembly";
-import { ecStageStatus } from "@/lib/assembly";
+import { alignmentRestrict, ecAlignStatus, ecStageStatus, pickAlignment } from "@/lib/assembly";
 import { RemindersPanel } from "@/components/risansi/reminders-panel";
 import { cardBaseGet, type KpiCardDef } from "@/lib/kpis";
 import {
@@ -79,6 +79,7 @@ export default async function QcWorkspacePage({
   const canEdit = canEditQcDocuments(user.role);
   // Quality's own filters: the SO's Open / Closed and each EC's documents status.
   const qcFilter = parseQcFilter((key) => params[key]);
+  const { alignment } = pickAlignment((key) => params[key]);
   // The cards: SOs open and closed (and overdue), then the ECs by documents
   // status — those count ECs, and filter like the rest.
   const qcKpiCards = (): KpiCardDef[] => qcCards();
@@ -101,8 +102,9 @@ export default async function QcWorkspacePage({
         filter,
         sort: parseQueueSort(params.sort),
         kpis: qcKpiCards(),
-        extraRestrict: qcFilterSql(qcFilter),
-        kpiRestrict: qcFilterSql(parseQcFilter(cardGet)),
+        // …and its pump ECs' alignment.
+        extraRestrict: `${qcFilterSql(qcFilter)} AND ${alignmentRestrict({ basePlate: [], woodenBox: [], alignment })}`,
+        kpiRestrict: `${qcFilterSql(parseQcFilter(cardGet))} AND ${alignmentRestrict({ basePlate: [], woodenBox: [], alignment: pickAlignment(cardGet).alignment })}`,
       }
     ),
     isRep(user.role) ? Promise.resolve([]) : listRemindersForDepartment(reminderDeptForTable(TABLE)!),
@@ -141,6 +143,13 @@ export default async function QcWorkspacePage({
     queue.rows = queue.rows.filter((r) => {
       const a = assembly[String(r.id)];
       return !!a && qcFilter.asm.includes(ecStageStatus(a.assembled, a.qty, "assembly"));
+    });
+  }
+  // An alignment asked: only the pump ECs at it.
+  if (alignment.length) {
+    queue.rows = queue.rows.filter((r) => {
+      const q = quality[String(r.id)];
+      return !!assembly[String(r.id)] && !!q && alignment.includes(ecAlignStatus(q.align));
     });
   }
   if (qcFilterActive(qcFilter) && qcFilter.ec.length) {

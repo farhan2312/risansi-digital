@@ -11,6 +11,8 @@ import { MultiSelectFilter } from "./multi-select-filter";
 import {
   ASSEMBLY_STATUS_KEY,
   BASE_PLATE_FILTER,
+  ALIGNMENT_KEY,
+  ALIGNMENT_STATUSES,
   BASE_PLATE_KEY,
   PACKING_STATUS_KEY,
   SO_ASSEMBLY_STATUSES,
@@ -1529,6 +1531,7 @@ export function DepartmentWorkspace({
               ...(assemblyPump && stage !== "packing" ? [ASSEMBLY_STATUS_KEY] : []),
               ...(assemblyPump && stage !== "assembly" ? [PACKING_STATUS_KEY] : []),
               ...(alignmentFilters && stage !== "packing" ? [BASE_PLATE_KEY] : []),
+              ...(assemblyPump && stage !== "packing" ? [ALIGNMENT_KEY] : []),
               ...(alignmentFilters && stage !== "assembly" ? [WOODEN_BOX_KEY] : []),
               ...(planningPump ? [PURCHASE_FILTER_KEYS.item, PURCHASE_FILTER_KEYS.boi] : []),
               ...(planningPump || (assemblyPump && stage !== "packing") ? [DRAWING_FILTER_KEYS.gad, DRAWING_FILTER_KEYS.part] : []),
@@ -1567,6 +1570,16 @@ export function DepartmentWorkspace({
                     options={BASE_PLATE_FILTER}
                     selected={getList(BASE_PLATE_KEY)}
                     onChange={(next) => setParams({ [BASE_PLATE_KEY]: next })}
+                  />
+                  )}
+                  {/* Assembly: its pump ECs' alignment (Not needed … Aligned). */}
+                  {assemblyPump && stage !== "packing" && (
+                  <MultiSelectFilter
+                    label="Alignment"
+                    allLabel="Any alignment"
+                    options={ALIGNMENT_STATUSES}
+                    selected={getList(ALIGNMENT_KEY)}
+                    onChange={(next) => setParams({ [ALIGNMENT_KEY]: next })}
                   />
                   )}
                   {!(assemblyPump && stage === "assembly") && (

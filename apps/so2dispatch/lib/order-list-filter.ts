@@ -56,6 +56,9 @@ export const ORDER_DATE_FIELDS = [
   // Assembly & Packing's own: when it plans to assemble a pump lot, and to pack a lot.
   { value: "assembly_plan", label: "Assembly plan date" },
   { value: "packing", label: "Packing plan date" },
+  // A pump lot's alignment: the day planned, and the day it was aligned.
+  { value: "alignment_plan", label: "Alignment plan date" },
+  { value: "alignment_actual", label: "Alignment actual date" },
   // Accounts', Dispatch's and Proforma Invoice's: when a payment was confirmed (a PI, a term line or the SO).
   { value: "payment_confirmed", label: "Payment confirmed date" },
   { value: "dispatch_target", label: "Dispatch target" },
@@ -210,9 +213,10 @@ export type OrderListFilter = {
   dispatchStatuses: string[];
   /** Dispatch's queue: the SO's stage in Invoice → Dispatch → Docket & LR. */
   dispatchStages: string[];
-  /** The Orders list (Pump): the SO's base plate and wooden box stage (URL `bp`, `wb`). */
+  /** The Orders list (Pump): the SO's base plate and wooden box stage, its pump ECs' alignment (URL `bp`, `wb`, `aln`). */
   basePlate?: string[];
   woodenBox?: string[];
+  alignment?: string[];
   /** Dispatch's queue: Proforma Invoice's status on the SO (URL `pist`). */
   piStatuses?: string[];
   /** Dispatch's queue: Accounts' status on the SO (URL `acst`, "|"-separated). */
@@ -308,6 +312,8 @@ export function parseOrderListFilter(
           ? (dept ? "so_date" : fallbackDate)
         : dateFieldRaw === "assembly_plan" && dept && dept !== "assembly"
           ? "so_date"
+        : (dateFieldRaw === "alignment_plan" || dateFieldRaw === "alignment_actual") && dept && !["assembly", "quality"].includes(dept)
+          ? "so_date"
         : dateFieldRaw === "drg_readiness" && dept && dept !== "drawing"
           ? "so_date"
         : dateFieldRaw === "boi_expected" && dept && dept !== "purchase"
@@ -381,7 +387,7 @@ export function parseOrderListFilter(
         ? list(get("dispst")).filter((v) => statusesFor("dispatch").includes(v))
         : [],
     dispatchStages: queue === "dispatch" ? list(get("dstage")).filter((v) => DISPATCH_STAGES.includes(v)) : [],
-    ...(!queue ? pickAlignment(get) : { basePlate: [], woodenBox: [] }),
+    ...(!queue ? pickAlignment(get) : { basePlate: [], woodenBox: [], alignment: [] }),
     piStatuses: queue === "dispatch" ? list(get("pist")).filter((v) => statusesFor("billing").includes(v)) : [],
     // "|": an Accounts status can hold a comma.
     accountsStatuses:
@@ -476,6 +482,7 @@ export function isOrderListFiltered(f: OrderListFilter): boolean {
     f.piStatuses?.length ||
     f.basePlate?.length ||
     f.woodenBox?.length ||
+    f.alignment?.length ||
     f.accountsStatuses?.length ||
     Object.keys(f.deptStatusMulti).length ||
     f.packingStatuses.length ||
@@ -546,6 +553,7 @@ export function orderListFilterParams(f: OrderListFilter): URLSearchParams {
   if (f.piStatuses?.length) p.set("pist", f.piStatuses.join(","));
   if (f.basePlate?.length) p.set("bp", f.basePlate.join(","));
   if (f.woodenBox?.length) p.set("wb", f.woodenBox.join(","));
+  if (f.alignment?.length) p.set("aln", f.alignment.join(","));
   if (f.accountsStatuses?.length) p.set("acst", f.accountsStatuses.join("|"));
   if (f.packingStatuses.length) p.set("pack", f.packingStatuses.join(","));
   if (f.pumpTypes.length) p.set("ptype", f.pumpTypes.join("|"));
@@ -603,6 +611,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.piStatuses?.length) parts.push(`PI status: ${f.piStatuses.join(", ")}`);
   if (f.basePlate?.length) parts.push(`Base plate: ${f.basePlate.join(", ")}`);
   if (f.woodenBox?.length) parts.push(`Wooden box: ${f.woodenBox.join(", ")}`);
+  if (f.alignment?.length) parts.push(`Alignment: ${f.alignment.join(", ")}`);
   if (f.accountsStatuses?.length) parts.push(`Accounts status: ${f.accountsStatuses.join(", ")}`);
   if (f.packingStatuses.length) parts.push(`Packing: ${f.packingStatuses.join(", ")}`);
   if (f.pumpTypes.length) parts.push(`Pump type: ${f.pumpTypes.join(", ")}`);

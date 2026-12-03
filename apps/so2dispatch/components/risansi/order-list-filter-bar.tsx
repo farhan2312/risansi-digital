@@ -44,7 +44,7 @@ import type { OrderListOptions } from "@/lib/orders";
 import { SIGN_OFF_ENABLED } from "@/lib/dept-completion";
 import { DISPATCH_STAGES } from "@/lib/dispatch-steps";
 import { DISPATCH_HOLD_REASONS } from "@/lib/order-schema";
-import { BASE_PLATE_FILTER, WOODEN_BOX_FILTER } from "@/lib/assembly";
+import { ALIGNMENT_STATUSES, BASE_PLATE_FILTER, WOODEN_BOX_FILTER } from "@/lib/assembly";
 
 /** Where Central Visibility's hold reason is a filter. */
 const CV_HOLD_REASON_FILTER_DEPTS: readonly string[] = ["planning", "purchase", "drawing", "assembly", "dispatch", "accounts", "billing", "quality"];
@@ -57,6 +57,7 @@ const FILTER_KEYS = [
   "q",
   "bp",
   "wb",
+  "aln",
   "pist",
   "acst",
   "pq",
@@ -499,6 +500,13 @@ export function OrderListFilterBar({
               selected={filter.woodenBox ?? []}
               onChange={(next) => setParams({ wb: next })}
             />
+            <MultiSelectFilter
+              label="Alignment"
+              allLabel="Any alignment"
+              options={ALIGNMENT_STATUSES}
+              selected={filter.alignment ?? []}
+              onChange={(next) => setParams({ aln: next })}
+            />
           </>
         )}
         {/* Dispatch: where Proforma Invoice and Accounts have got to on the SO. */}
@@ -846,6 +854,8 @@ export function OrderListFilterBar({
               return !dept || ["planning", "assembly", "billing", "dispatch"].includes(activeDept ?? "");
             // Assembly & Packing's planned assembly date (pump lots).
             if (f.value === "assembly_plan") return !dept || activeDept === "assembly";
+            // A pump lot's alignment days: Assembly & Packing's and Quality's.
+            if (f.value === "alignment_plan" || f.value === "alignment_actual") return !dept || ["assembly", "quality"].includes(activeDept ?? "");
             // Assembly & Packing's planned packing date.
             if (f.value === "packing") return !dept || ["planning", "assembly", "dispatch"].includes(activeDept ?? "");
             // Drawing's own readiness date.

@@ -427,9 +427,34 @@ export function latestPumpLot(lots: PumpLot[]): PumpLot | undefined {
   return withEcs[withEcs.length - 1] ?? lots[lots.length - 1];
 }
 
-/** The URL params the Pump view's Base plate and Wooden box filters live under. */
+/** The URL params the Pump view's Base plate, Wooden box and Alignment filters live under. */
 export const BASE_PLATE_KEY = "bp";
 export const WOODEN_BOX_KEY = "wb";
+export const ALIGNMENT_KEY = "aln";
+
+/**
+ * A pump EC's alignment, from its ready lots: Not needed (none of it needs
+ * aligning), Not set yet (no lot says), Pending, Partially aligned, Aligned.
+ */
+export const ALIGNMENT_STATUSES = ["Not needed", "Not set yet", "Pending", "Partially aligned", "Aligned"];
+
+/** The EC's alignment from its pumps: needing it (yes), not (no), and aligned. */
+export function ecAlignStatus(a: { yes: number; no: number; aligned: number }): string {
+  if (a.yes === 0) return a.no > 0 ? "Not needed" : "Not set yet";
+  if (a.aligned >= a.yes) return "Aligned";
+  return a.aligned > 0 ? "Partially aligned" : "Pending";
+}
+
+/** …and in SQL, over an EC (alias it). */
+export function ecAlignStatusSql(it: string): string {
+  const yes = "COALESCE(sum(rl.qty) FILTER (WHERE rl.final_alignment = 'Yes'), 0)";
+  const no = "COALESCE(sum(rl.qty) FILTER (WHERE rl.final_alignment = 'No'), 0)";
+  const aligned = "COALESCE(sum(rl.qty) FILTER (WHERE rl.final_alignment = 'Yes' AND rl.alignment_date IS NOT NULL), 0)";
+  return `(SELECT CASE WHEN ${yes} = 0 THEN CASE WHEN ${no} > 0 THEN 'Not needed' ELSE 'Not set yet' END
+                     WHEN ${aligned} >= ${yes} THEN 'Aligned'
+                     WHEN ${aligned} > 0 THEN 'Partially aligned' ELSE 'Pending' END
+             FROM order_ready_lots rl WHERE rl.item_id = ${it}.id AND COALESCE(rl.qty, 0) > 0)`;
+}
 
 /**
  * The filters one page has and the other has not (Assembly: assembly status,
@@ -438,7 +463,7 @@ export const WOODEN_BOX_KEY = "wb";
  * `drawingKeys`: the drawing filters' params (lib/drawing-filter), Assembly's.
  */
 export function otherStageKeys(stage: "assembly" | "packing", drawingKeys: string[]): string[] {
-  return stage === "assembly" ? [PACKING_STATUS_KEY, WOODEN_BOX_KEY] : [ASSEMBLY_STATUS_KEY, BASE_PLATE_KEY, ...drawingKeys];
+  return stage === "assembly" ? [PACKING_STATUS_KEY, WOODEN_BOX_KEY] : [ASSEMBLY_STATUS_KEY, BASE_PLATE_KEY, ALIGNMENT_KEY, ...drawingKeys];
 }
 export const ALIGNMENT_NOT_REQUIRED = "Not required";
 /** What each filter offers: not needed on the SO, else where it stands. */
@@ -455,18 +480,22 @@ const basePlateStageSql = (o: string) =>
 const woodenBoxStageSql = (o: string) =>
   `(CASE WHEN ${woodenBoxSql(o)} = 'Yes' THEN COALESCE(${woodenBoxStatusSql(o)}, 'Pending') ELSE '${ALIGNMENT_NOT_REQUIRED}' END)`;
 
-/** The Base plate and Wooden box filters as asked in the URL, keeping only what each offers. */
-export function pickAlignment(get: (key: string) => string | undefined): { basePlate: string[]; woodenBox: string[] } {
+/** The Base plate, Wooden box and Alignment filters as asked in the URL, keeping only what each offers. */
+export function pickAlignment(get: (key: string) => string | undefined): { basePlate: string[]; woodenBox: string[]; alignment: string[] } {
   const pick = (key: string, allowed: string[]) =>
     (get(key) ?? "")
       .split(",")
       .map((v) => v.trim())
       .filter((v) => allowed.includes(v));
-  return { basePlate: pick(BASE_PLATE_KEY, BASE_PLATE_FILTER), woodenBox: pick(WOODEN_BOX_KEY, WOODEN_BOX_FILTER) };
+  return {
+    basePlate: pick(BASE_PLATE_KEY, BASE_PLATE_FILTER),
+    woodenBox: pick(WOODEN_BOX_KEY, WOODEN_BOX_FILTER),
+    alignment: pick(ALIGNMENT_KEY, ALIGNMENT_STATUSES),
+  };
 }
 
 /** Those filters as a condition on the SO (alias o); TRUE with neither set. */
-export function alignmentRestrict(f: { basePlate: string[]; woodenBox: string[] }, o = "o"): string {
+export function alignmentRestrict(f: { basePlate: string[]; woodenBox: string[]; alignment?: string[] }, o = "o"): string {
   const inList = (vals: string[]) => vals.map((s) => `'${s.replace(/'/g, "''")}'`).join(", ");
   // Fabrication's planned / done read its lots' days (at Fabrication, needing a base plate).
   const fab = (done: boolean) => `(${basePlateStageSql(o)} = 'Fabrication' AND EXISTS (SELECT 1 FROM order_alignment_lots fl
@@ -481,12 +510,21 @@ export function alignmentRestrict(f: { basePlate: string[]; woodenBox: string[] 
   return [
     plate.length ? `(${plate.join(" OR ")})` : "TRUE",
     f.woodenBox.length ? `${woodenBoxStageSql(o)} IN (${inList(f.woodenBox)})` : "TRUE",
+    // Alignment: a pump EC of the SO at a status asked.
+    f.alignment?.length
+      ? `EXISTS (SELECT 1 FROM order_items ali WHERE ali.order_id = ${o}.id AND ali.item_type IN ('Pump', 'ROLB')
+                  AND ${ecAlignStatusSql("ali")} IN (${inList(f.alignment)}))`
+      : "TRUE",
   ].join(" AND ");
 }
 
 /** …and as the report's filter line says them. */
-export function alignmentLine(f: { basePlate: string[]; woodenBox: string[] }): string {
-  return [f.basePlate.length && `Base plate: ${f.basePlate.join(", ")}`, f.woodenBox.length && `Wooden box: ${f.woodenBox.join(", ")}`]
+export function alignmentLine(f: { basePlate: string[]; woodenBox: string[]; alignment?: string[] }): string {
+  return [
+    f.basePlate.length && `Base plate: ${f.basePlate.join(", ")}`,
+    f.woodenBox.length && `Wooden box: ${f.woodenBox.join(", ")}`,
+    f.alignment?.length && `Alignment: ${f.alignment.join(", ")}`,
+  ]
     .filter(Boolean)
     .join("  ·  ");
 }

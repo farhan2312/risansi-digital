@@ -4038,7 +4038,8 @@ function orderListClauses(
   // at Dispatch (a numbered packing slip); Not at Dispatch yet before that.
   if (f.dispatchStatuses.length) clauses.push(`(${f.dispatchStatuses.map((st) => soState("dispatch", st)).join(" OR ")})`);
   // The Orders list (Pump): the SO's base plate and wooden box stage.
-  if (f.basePlate?.length || f.woodenBox?.length) clauses.push(alignmentRestrict({ basePlate: f.basePlate ?? [], woodenBox: f.woodenBox ?? [] }));
+  if (f.basePlate?.length || f.woodenBox?.length || f.alignment?.length)
+    clauses.push(alignmentRestrict({ basePlate: f.basePlate ?? [], woodenBox: f.woodenBox ?? [], alignment: f.alignment ?? [] }));
   // Dispatch's queue: where Proforma Invoice and Accounts have got to on the SO.
   if (f.piStatuses?.length) clauses.push(`(${f.piStatuses.map((st) => soState("billing", st)).join(" OR ")})`);
   if (f.accountsStatuses?.length) clauses.push(`(${f.accountsStatuses.map((st) => soState("accounts", st)).join(" OR ")})`);
@@ -4170,6 +4171,11 @@ function orderListClauses(
       // Assembly & Packing's planned packing date on any of the SO's lots.
       clauses.push(`EXISTS (SELECT 1 FROM order_items s JOIN order_ready_lots prl ON prl.item_id = s.id
                              WHERE s.order_id = o.id AND ${range("prl.packing_plan_date")})`);
+    } else if (f.dateField === "alignment_plan" || f.dateField === "alignment_actual") {
+      // A pump lot needing alignment: its planned day, or the day it was aligned.
+      const col = f.dateField === "alignment_plan" ? "arl.alignment_plan_date" : "arl.alignment_date";
+      clauses.push(`EXISTS (SELECT 1 FROM order_items s JOIN order_ready_lots arl ON arl.item_id = s.id
+                             WHERE s.order_id = o.id AND arl.final_alignment = 'Yes' AND ${range(col)})`);
     } else if (f.dateField === "drg_readiness") clauses.push(range("o.drg_readiness_date"));
     else if (f.dateField === "po_date") clauses.push(range("o.customer_po_date"));
     else if (f.dateField === "complaint_date") clauses.push(range("o.complaint_date"));
@@ -7032,6 +7038,12 @@ function pipelineRowWhere(f: OrderListFilter): { where: string; params: unknown[
     else if (f.dateField === "packing") {
       clauses.push(`EXISTS (SELECT 1 FROM order_ready_lots prl
                              WHERE prl.item_id = it.id AND ${range("prl.packing_plan_date")})`);
+    }
+    else if (f.dateField === "alignment_plan" || f.dateField === "alignment_actual") {
+      // The EC's lots needing alignment: their planned day, or the day aligned.
+      const col = f.dateField === "alignment_plan" ? "arl.alignment_plan_date" : "arl.alignment_date";
+      clauses.push(`EXISTS (SELECT 1 FROM order_ready_lots arl
+                             WHERE arl.item_id = it.id AND arl.final_alignment = 'Yes' AND ${range(col)})`);
     }
     else {
       // Completed on: the chosen department's sign-off on this row, or with

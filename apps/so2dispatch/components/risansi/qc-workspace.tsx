@@ -29,7 +29,7 @@ import { completionFor, DeptCompleteCheck } from "./dept-complete-check";
 import { KpiStrip } from "./kpi-strip";
 import { MultiSelectFilter } from "./multi-select-filter";
 import { QC_ASSEMBLY_STATES, QC_EC_STATUSES, QC_FILTER_KEYS, QC_SO_STATES, ecQcStatus, soQcState } from "@/lib/qc-filter";
-import { alignmentLotsOf } from "@/lib/assembly";
+import { ALIGNMENT_KEY, ALIGNMENT_STATUSES, alignmentLotsOf, ecAlignStatus } from "@/lib/assembly";
 import { PendencyCell } from "./pendency-cell";
 import type { Pendency } from "@/lib/pendency";
 import type { EcAssembly } from "@/lib/ec-assembly";
@@ -83,12 +83,7 @@ function Count({ n, of }: { n: number | undefined; of: number | undefined }) {
   return <span className={of && n >= of ? "font-semibold text-emerald-700" : ""}>{n}</span>;
 }
 /** The EC's alignment: Not needed (none of it needs aligning), Not set yet, Pending, Partially aligned or Aligned. */
-function alignStatus(t: EcQuality): string {
-  const { yes, no, aligned } = t.align;
-  if (yes === 0) return no > 0 ? "Not needed" : "Not set yet";
-  if (aligned >= yes) return "Aligned";
-  return aligned > 0 ? "Partially aligned" : "Pending";
-}
+const alignStatus = (t: EcQuality) => ecAlignStatus(t.align);
 const trailOf = (row: Row) => (row.qc_trail ?? null) as EcQuality | null;
 function Chip({ label, tone }: { label: string; tone: QcTone }) {
   return (
@@ -572,7 +567,7 @@ export function QcWorkspace({
             searchPlaceholder="Search SO, EC…"
             noTypeFilter
             noStatusFilter
-            extraKeys={Object.values(QC_FILTER_KEYS)}
+            extraKeys={[...Object.values(QC_FILTER_KEYS), ALIGNMENT_KEY]}
             extraFilters={
               <>
                 <MultiSelectFilter
@@ -595,6 +590,13 @@ export function QcWorkspace({
                   options={QC_ASSEMBLY_STATES}
                   selected={getList(QC_FILTER_KEYS.asm)}
                   onChange={(next) => setParams({ [QC_FILTER_KEYS.asm]: next })}
+                />
+                <MultiSelectFilter
+                  label="Alignment"
+                  allLabel="Any"
+                  options={ALIGNMENT_STATUSES}
+                  selected={getList(ALIGNMENT_KEY)}
+                  onChange={(next) => setParams({ [ALIGNMENT_KEY]: next })}
                 />
               </>
             }
