@@ -154,6 +154,7 @@ export default function EnquiryFilterBar({
   onChange,
   showClient = true,
   orderTypeRequired = false,
+  hideOrderType = false,
 }: {
   value: EnquiryFilters;
   onChange: (next: EnquiryFilters) => void;
@@ -161,6 +162,8 @@ export default function EnquiryFilterBar({
   showClient?: boolean;
   /** The Dashboard: always Pump or Spare, no All, and only that type's dropdowns. */
   orderTypeRequired?: boolean;
+  /** The Dashboard picks Pump or Spare with its own switch (user, 2026-12-03). */
+  hideOrderType?: boolean;
 }) {
   const [opts, setOpts] = useState<EnquiryFilterOptions | null>(null);
   useEffect(() => {
@@ -211,7 +214,7 @@ export default function EnquiryFilterBar({
           />
         </label>
       )}
-      <div className="inline-flex h-8 items-center rounded-md bg-muted p-0.5 ring-1 ring-border ring-inset" role="radiogroup" aria-label="Order type">
+      <div className={`${hideOrderType ? "hidden" : "inline-flex"} h-8 items-center rounded-md bg-muted p-0.5 ring-1 ring-border ring-inset`} role="radiogroup" aria-label="Order type">
         {(orderTypeRequired ? ORDER_TYPE_LABELS : ["All", ...ORDER_TYPE_LABELS]).map((label) => {
           const on = label === "All" ? value.orderType?.length !== 1 : value.orderType?.length === 1 && value.orderType[0] === label;
           return (

@@ -34,6 +34,8 @@ export interface DashboardEnquiry {
 export interface DashboardData {
   kpis: {
     enquiries: number;
+    /** Enquiries released to Operation (user, 2026-12-03), pump or spare. */
+    sentToOperation: number;
     tags: number;
     pending: number;
     inProgress: number;
@@ -46,7 +48,10 @@ export interface DashboardData {
   };
   /** IST days, zero-filled, capped to the last 92. */
   trend: { day: string; enquiries: number; tags: number; completed: number }[];
+  /** Enquiries by status: a pump's Technical status, a spare's one status. */
   enquiryStatus: { label: string; count: number }[];
+  /** A pump's Commercial status (user, 2026-12-03); a spare has only enquiryStatus. */
+  commercialStatus: { label: string; count: number }[];
   industries: { label: string; count: number }[];
   /** Client mix of the enquiries in scope (same filters / period). Values
    *  that differ only in case, spaces or punctuation count as one, shown in
@@ -66,12 +71,15 @@ export interface DashboardData {
 // --- GET /api/dashboard/list: the list behind a KPI card ----------------------
 
 export type DashboardListKind = "enquiries" | "tags";
-/** Enquiry (rolled-up) or tag status; "awaiting" = tags with a step awaiting approval. */
-export type DashboardListStatus = "all" | "Pending" | "In Progress" | "Completed" | "Not Quoted" | "Regret" | "Sent to client" | "awaiting";
+/** Enquiry (rolled-up) or tag status; "awaiting" = tags with a step awaiting approval;
+ *  "operation" = enquiries released to Operation. */
+export type DashboardListStatus = "all" | "Pending" | "In Progress" | "Completed" | "Not Quoted" | "Regret" | "Sent to client" | "awaiting" | "operation";
 
 export interface DashboardListQuery {
   kind: DashboardListKind;
   status: DashboardListStatus;
+  /** Enquiries of a pump by its Commercial status instead of the Technical one. */
+  side?: "technical" | "commercial";
   q?: string;
   offset?: number;
   limit?: number;

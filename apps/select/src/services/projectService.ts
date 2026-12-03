@@ -5,7 +5,7 @@ import type { OrderSubtype, OrderType } from "../lib/roles";
 import type { EnquiryCategory } from "../lib/enquiry-fields";
 import type { DocLinks } from "../lib/doc-links";
 import type { AssignmentEntry } from "../lib/assignment-history";
-import { filterParams, type EnquiryFilters, sortParam, type EnquirySort } from "../lib/enquiry-filters";
+import { filterParams, type EnquiryFilters, type EnquiryKpis, sortParam, type EnquirySort } from "../lib/enquiry-filters";
 
 // Matches projectToDict() in lib/api.ts — raw snake_case columns plus the
 // joined creator display name.
@@ -91,6 +91,8 @@ export type ProjectPage = {
   page: number;
   pageSize: number;
   totalPages: number;
+  /** The KPI cards above the list (lib/enquiry-filters EnquiryKpis). */
+  kpis?: EnquiryKpis;
 };
 
 /** One page of enquiries, filtered and counted server-side. Filtering has to

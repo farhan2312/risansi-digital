@@ -36,7 +36,23 @@ export type EnquiryFilters = {
 /** The Sent to operation filter's values: sent, or not sent yet (no review step since 2026-11-25). */
 export const OPERATION_STATES = ["Sent to operation", "Not sent"] as const;
 
-export const MULTI_FILTER_KEYS = ["orderType", "pumpType", "spareType", "primaryRep", "secondaryRep", "zone", "market", "industry", "status", "commercialStatus", "spareStatus", "assignee", "operation"] as const;
+/** The Enquiries page's KPI cards (user, 2026-12-03): enquiries only, no tags. Pumps by
+ *  their Technical and Commercial status, spares by their one status, each as
+ *  { status: count }. Counted with every filter but the status and Sent to operation ones,
+ *  so a card picked as a filter keeps its figures. */
+export type EnquiryKpis = {
+  pumps: number;
+  spares: number;
+  technical: Record<string, number>;
+  commercial: Record<string, number>;
+  spare: Record<string, number>;
+  sentToOperation: { pump: number; spare: number };
+};
+
+/** The filters the KPI cards set: the status and Sent to operation ones. */
+export const KPI_FILTER_KEYS = ["status", "commercialStatus", "statusMatch", "spareStatus", "operation"] as const;
+
+export const MULTI_FILTER_KEYS =["orderType", "pumpType", "spareType", "primaryRep", "secondaryRep", "zone", "market", "industry", "status", "commercialStatus", "spareStatus", "assignee", "operation"] as const;
 export type MultiFilterKey = (typeof MULTI_FILTER_KEYS)[number];
 
 /** Not Quoted, Regret and Sent to client are only ever picked by hand on the Edit form

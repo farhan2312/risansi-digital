@@ -4,19 +4,21 @@ import { db } from "@/lib/db";
 import { enquiryTags, generalInfoInput, projects, stepApproval, users } from "@/lib/db/schema";
 import type { DashboardListPage, DashboardListQuery } from "@/lib/dashboard-shared";
 import type { EnquiryFilters } from "@/lib/enquiry-filters";
-import { enquiryFilterSql, enquiryStatusSql } from "@/lib/enquiry-filters-server";
+import { commercialStatusSql, enquiryFilterSql, enquiryStatusSql } from "@/lib/enquiry-filters-server";
 
 // The lists behind the Dashboard's KPI cards (GET /api/dashboard/list). Same
 // filters as getDashboardData, so a list always adds up to its card:
 //   since / until : bound the enquiry's (or tag's) created_at
 //   mineUserId    : only enquiries assigned to that user
-// Enquiry status is the Technical status, the same as the dashboard and Enquiries list.
+// Enquiry status is the Technical status, the same as the dashboard and Enquiries list;
+// side "commercial" lists (and shows) a pump's Commercial status instead.
 
 const LIMIT_MAX = 50;
 
 export async function getDashboardList({
   kind,
   status,
+  side,
   q,
   offset,
   limit,
@@ -44,13 +46,17 @@ export async function getDashboardList({
   const words = (q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 6);
   const like = (w: string) => `%${w.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
 
-  const rollup = enquiryStatusSql;
+  const rollup = side === "commercial" ? commercialStatusSql : enquiryStatusSql;
 
   if (kind === "enquiries") {
     const where = and(
       ...created(projects.createdAt),
       ...scope,
-      ...(status && status !== "all" ? [sql`${rollup} = ${status}`] : []),
+      ...(status === "operation"
+        ? [sql`${projects.releasedToOperationAt} IS NOT NULL`]
+        : status && status !== "all"
+          ? [sql`${rollup} = ${status}`]
+          : []),
       ...words.map(
         (w) =>
           or(

@@ -44,6 +44,7 @@ export const getDashboardList = async (
     params: {
       kind: query.kind,
       status: query.status,
+      side: query.side === "commercial" ? "commercial" : undefined,
       q: query.q?.trim() || undefined,
       offset: query.offset ?? 0,
       limit: query.limit ?? 20,

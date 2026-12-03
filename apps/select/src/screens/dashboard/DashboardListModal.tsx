@@ -20,6 +20,8 @@ import {
 export interface DashboardListTarget {
   kind: DashboardListKind;
   status: DashboardListStatus;
+  /** A pump's enquiries by their Commercial status (default: Technical). */
+  side?: "technical" | "commercial";
   title: string;
 }
 
@@ -104,6 +106,7 @@ export default function DashboardListModal({
       getDashboardList({
         kind: target.kind,
         status: target.status,
+        side: target.side,
         q,
         offset,
         limit: BATCH,
@@ -129,7 +132,7 @@ export default function DashboardListModal({
           if (id === reqId.current) setLoading(false);
         });
     },
-    [target.kind, target.status, q, period.from, period.to, mine, filters, rep],
+    [target.kind, target.status, target.side, q, period.from, period.to, mine, filters, rep],
   );
 
   // First batch - again whenever the search (or list) changes, from the top.

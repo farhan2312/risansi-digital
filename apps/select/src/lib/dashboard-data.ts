@@ -11,7 +11,7 @@ import {
 } from "@/lib/db/schema";
 import { IST_OFFSET_MS } from "@/lib/ist";
 import type { EnquiryFilters } from "@/lib/enquiry-filters";
-import { enquiryFilterSql, enquiryStatusSql } from "@/lib/enquiry-filters-server";
+import { commercialStatusSql, enquiryFilterSql, enquiryStatusSql } from "@/lib/enquiry-filters-server";
 import { filterKey } from "@/lib/enquiry-filters";
 import type { DashboardData, DashboardEnquiry } from "@/lib/dashboard-shared";
 
@@ -20,8 +20,9 @@ import type { DashboardData, DashboardEnquiry } from "@/lib/dashboard-shared";
 //   since / until : bound the enquiry's (or tag's) created_at; either may be null
 //   mineUserId    : only enquiries assigned to that user ("Assigned to me")
 //
-// Days are IST. Enquiry status is the Technical status, the same as GET
-// /api/projects (lib/enquiry-filters-server.ts).
+// Days are IST. Enquiry status is the Technical status (a spare's one status), the
+// same as GET /api/projects (lib/enquiry-filters-server.ts); a pump's Commercial
+// status is counted beside it.
 
 const RECENT_LIMIT = 8;
 const MAX_DAYS = 92;
@@ -66,7 +67,14 @@ export async function getDashboardData({
     tagDays,
     recentRows,
   ] = await Promise.all([
-    db.select({ enquiries: sql<number>`count(*)::int` }).from(projects).where(projectWhere),
+    db
+      .select({
+        enquiries: sql<number>`count(*)::int`,
+        // Released to Operation (their Pump / Spare Docs), as the Sent to operation filter.
+        sentToOperation: sql<number>`count(${projects.releasedToOperationAt})::int`,
+      })
+      .from(projects)
+      .where(projectWhere),
 
     db
       .select({
@@ -94,7 +102,7 @@ export async function getDashboardData({
 
     // Per-enquiry rollup, counted below (grouping by the correlated subquery
     // itself isn't allowed).
-    db.select({ status: rollup }).from(projects).where(projectWhere),
+    db.select({ status: rollup, commercial: commercialStatusSql }).from(projects).where(projectWhere),
 
     db
       .select({
@@ -241,6 +249,7 @@ export async function getDashboardData({
   const data: DashboardData = {
     kpis: {
       enquiries: projectCounts?.enquiries ?? 0,
+      sentToOperation: projectCounts?.sentToOperation ?? 0,
       tags: tagCounts?.tags ?? 0,
       pending: tagCounts?.pending ?? 0,
       inProgress: tagCounts?.inProgress ?? 0,
@@ -252,6 +261,9 @@ export async function getDashboardData({
     trend,
     enquiryStatus: order
       .map((label) => ({ label, count: statusRows.filter((r) => r.status === label).length }))
+      .filter((s) => s.count > 0),
+    commercialStatus: order
+      .map((label) => ({ label, count: statusRows.filter((r) => r.commercial === label).length }))
       .filter((s) => s.count > 0),
     industries: industryRows,
     mix: clientMix(mixRows),
