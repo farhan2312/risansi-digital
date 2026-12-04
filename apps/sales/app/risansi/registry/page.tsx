@@ -4,7 +4,7 @@ import { Topbar, MultiSelectFilter, ActiveFilterBar } from '@/components/risansi
 import { DateRangeFilter } from '@/components/risansi/DateRangeFilter';
 import { ActionQueueRow, type QueueTask } from '@/components/risansi/ActionQueueRow';
 import risansiPool from '@/lib/db-risansi';
-import { getCurrentUser, getSession, hasRole, isRegistry } from '@/lib/risansi-auth';
+import { getCurrentUser, getSession, hasRole, isRegistry, isView360 } from '@/lib/risansi-auth';
 import {
   buildTasksQuery, buildTasksCountQuery, buildTasksStatsQuery, TASK_DUE_BUCKETS,
   RESP_EXTERNAL, type TaskFilters,
@@ -36,7 +36,10 @@ export default async function ActionRegistryPage({
   // `registry` role, which exists for exactly this board: see everything,
   // raise anything, change only what is yours. The "change only yours" half is
   // enforced in app/actions/risansi-tasks.ts, not here — this page is a read.
-  const seesAll = hasRole(user.role, 'admin') || isRegistry(user.role);
+  // 360° View joins them for the read half only. The "change only yours" half
+  // is in app/actions/risansi-tasks.ts and answers no for a role that raises
+  // nothing and is assigned nothing.
+  const seesAll = hasRole(user.role, 'admin') || isRegistry(user.role) || isView360(user.role);
 
   // Resolve the user's users.id for the scoped query (sessions usually carry it).
   let repId: number | null = user.id;

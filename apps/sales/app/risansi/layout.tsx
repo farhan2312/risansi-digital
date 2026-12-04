@@ -1,8 +1,8 @@
 import { IBM_Plex_Sans, IBM_Plex_Mono, Instrument_Serif } from 'next/font/google';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
-import { getCurrentUser, getSession, hasRole } from '@/lib/risansi-auth';
-import { mayOpen, narrowSurface } from '@/lib/risansi-role-paths';
+import { getCurrentUser, getSession, hasRole, isView360 } from '@/lib/risansi-auth';
+import { mayOpen, narrowSurface, surfaceFor, surfaceMayOpen } from '@/lib/risansi-role-paths';
 import { cache } from 'react';
 import { Sidebar } from '@/components/risansi';
 import type { SidebarRole } from '@/components/risansi/Sidebar';
@@ -90,6 +90,12 @@ export default async function RisansiLayout({ children }: { children: React.Reac
     redirect('/api/auth/signup/pending');
   }
 
+  // 360° View's surface is per account — the pages a sysadmin ticked for this
+  // person — so it is built from the session's ticks rather than from the role
+  // alone. Null for every other role, whose surface is already a list and is
+  // enforced by `mayOpen` just below.
+  const surface = isView360(current.role) ? surfaceFor(current.role, current.viewPages) : null;
+
   // The two path rules proxy.ts applies, applied again here from the role this
   // layout actually resolved.
   //
@@ -117,6 +123,15 @@ export default async function RisansiLayout({ children }: { children: React.Reac
     // bounced out of the print view the proxy had just let them into.
     if (!mayOpen(current.role, pathname)) {
       redirect(narrowSurface(current.role)?.home ?? '/risansi');
+    }
+    // And for 360° View, the second, narrower half of the same rule: the check
+    // above is the role-wide bound, which is all proxy.ts can apply on the edge
+    // with no database to read the ticks from. This is the account's own list.
+    //
+    // Deliberately after it rather than instead of it: the bound refuses an
+    // address no 360° View account could ever hold, before a row is read.
+    if (surface && !surfaceMayOpen(surface, pathname)) {
+      redirect(surface.home);
     }
   }
 
@@ -171,6 +186,7 @@ export default async function RisansiLayout({ children }: { children: React.Reac
     >
       <Sidebar
         role={toSidebarRole(role)}
+        viewPages={current.viewPages}
         pendingCount={pendingCount}
         user={{
           name:     session.user.name ?? email,
@@ -188,6 +204,7 @@ export default async function RisansiLayout({ children }: { children: React.Reac
       {/* Mobile-only bottom navigation (hidden ≥768px) */}
       <BottomNav
         role={toSidebarRole(role)}
+        viewPages={current.viewPages}
         user={{ name: session.user.name ?? email, email }}
       />
 

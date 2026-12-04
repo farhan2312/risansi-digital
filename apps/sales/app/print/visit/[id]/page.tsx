@@ -1,9 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { probabilityPctSql } from '@/lib/risansi-probability-codes';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import risansiPool from '@/lib/db-risansi';
 import { OWN_OPEN, canViewClient, clientScopeSql, getCurrentUser, getSession } from '@/lib/risansi-auth';
+import { requireViewPage } from '@/lib/risansi-view-guard';
 import { AutoPrint } from '@/components/risansi/AutoPrint';
 import {
   PRINT_CSS, ROOT, C, Section, Facts, TextBlock, TH, TD, DocHeader, RowFacts,
@@ -53,6 +52,10 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
   // Visibility guard — viewer must be able to SEE this visit, or (fallback) the
   // client it belongs to, so the Client-360 timeline PDF links always open.
   const viewer  = await getCurrentUser();
+  // 360° View: only with Field Activity ticked. clientScopeSql returns null for
+  // them — they read every visit — so the guard below is the whole of their
+  // narrowing here, and /print is outside app/risansi/layout.tsx.
+  await requireViewPage('/risansi/field');
   const ownPred = clientScopeSql(viewer, 'v.client_id', OWN_OPEN.visit('v'));
   if (ownPred) {
     const { rows } = await risansiPool.query<{ ok: boolean }>(

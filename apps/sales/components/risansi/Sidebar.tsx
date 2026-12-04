@@ -5,12 +5,12 @@ import { usePathname } from 'next/navigation';
 import type { CSSProperties } from 'react';
 import { UserMenu } from './UserMenu';
 
-import { narrowSurface } from '@/lib/risansi-role-paths';
+import { surfaceFor } from '@/lib/risansi-role-paths';
 
 // ── Types ─────────────────────────────────────────────────────
 
 export type SidebarRole =
-  | 'staff' | 'viewer' | 'registry'
+  | 'staff' | 'viewer' | 'registry' | 'view_360'
   | 'rep' | 'manager' | 'exec' | 'admin' | 'sysadmin';
 
 export interface SidebarUser {
@@ -32,6 +32,9 @@ export interface SidebarProps {
   user: SidebarUser;
   alerts?: SidebarAlerts;
   pendingCount?: number;
+  /** 360° View only: the pages ticked for this account. Its menu is built from
+   *  them, so the sidebar and the door cannot disagree. */
+  viewPages?: readonly string[];
 }
 
 // ── Nav item definitions ───────────────────────────────────────
@@ -134,7 +137,7 @@ function deriveActive(pathname: string): string {
 
 // ── Component ─────────────────────────────────────────────────
 
-export function Sidebar({ active, role, user, alerts = {}, pendingCount = 0 }: SidebarProps) {
+export function Sidebar({ active, role, user, alerts = {}, pendingCount = 0, viewPages }: SidebarProps) {
   const pathname = usePathname();
   const resolvedActive = active ?? deriveActive(pathname);
 
@@ -149,7 +152,7 @@ export function Sidebar({ active, role, user, alerts = {}, pendingCount = 0 }: S
   // in. Ordered by navIds rather than by SALES_NAV, so the registry role opens
   // on Action Registry and the viewer on Client 360 — their landing page is
   // the first item in their own menu.
-  const surface = narrowSurface(role);
+  const surface = surfaceFor(role, viewPages);
   const salesNav = surface
     ? surface.navIds
         .map(id => SALES_NAV.find(i => i.id === id))

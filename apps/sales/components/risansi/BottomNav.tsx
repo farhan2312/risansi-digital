@@ -11,10 +11,10 @@ import {
   Store, BarChart3, Wallet, Bug,
 } from 'lucide-react';
 
-import { mayOpen, narrowSurface } from '@/lib/risansi-role-paths';
+import { surfaceFor, surfaceMayOpen } from '@/lib/risansi-role-paths';
 
 export type BottomNavRole =
-  | 'staff' | 'viewer' | 'registry'
+  | 'staff' | 'viewer' | 'registry' | 'view_360'
   | 'rep' | 'manager' | 'exec' | 'admin' | 'sysadmin';
 
 interface Item { href: string; label: string; Icon: React.ComponentType<{ size?: number }>; }
@@ -65,9 +65,12 @@ function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(href + '/');
 }
 
-export function BottomNav({ role, user }: {
+export function BottomNav({ role, user, viewPages }: {
   role: BottomNavRole;
   user: { name: string; email: string };
+  /** 360° View only: the pages ticked for this account. The tab bar is built
+   *  from them, so no tab bounces back. */
+  viewPages?: readonly string[];
 }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -96,13 +99,13 @@ export function BottomNav({ role, user }: {
   // register for `registry`, complaints for `staff`, clients for `viewer`.
   // Previously this was a hardcoded pair that only `staff` could match, and
   // the role never reached it — the layout was collapsing staff to `rep`.
-  const narrow = narrowSurface(role);
+  const narrow = surfaceFor(role, viewPages);
   const tabs = narrow
     ? [...TABS, ...MORE_SALES]
-        .filter(i => mayOpen(role, i.href))
+        .filter(i => surfaceMayOpen(narrow, i.href))
         .sort((a, b) => (a.href === narrow.home ? -1 : b.href === narrow.home ? 1 : 0))
     : TABS;
-  const moreSales = narrow ? MORE_SALES.filter(i => mayOpen(role, i.href) && !tabs.includes(i)) : MORE_SALES;
+  const moreSales = narrow ? MORE_SALES.filter(i => surfaceMayOpen(narrow, i.href) && !tabs.includes(i)) : MORE_SALES;
   // Every group is included, so opening a sub-page still lights the More tab.
   const moreActive = [...MORE_SALES, ...MORE_REVIEW, ...MORE_ADMIN, ...MORE_SYSADMIN]
     .some(i => isActive(pathname, i.href));

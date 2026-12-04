@@ -18,6 +18,7 @@ const ROLE_LABELS: Record<string, string> = {
   staff:    'Complaints + Client 360',
   viewer:   'Client 360 View',
   registry: 'Action Register',
+  view_360: '360° View',
   rep:      'Sales Representative',
   manager:  'Sales Manager',
   admin:    'Admin',

@@ -1,8 +1,7 @@
 import { redirect } from 'next/navigation';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import risansiPool from '@/lib/db-risansi';
 import { OWN_OPEN, clientScopeSql, getCurrentUser, getSession } from '@/lib/risansi-auth';
+import { requireViewPage } from '@/lib/risansi-view-guard';
 import { AutoPrint } from '@/components/risansi/AutoPrint';
 import { C, TH, TD, DocHeader } from '@/components/risansi/print-shared';
 
@@ -47,6 +46,9 @@ export default async function PlannedVisitsPrint({ searchParams }: {
   const session = await getSession();
   if (!session?.user?.email) redirect('/api/auth/signin');
   const viewer = await getCurrentUser();
+  // 360° View: only with Field Activity ticked. See the note in
+  // lib/risansi-view-guard.ts — /print is outside app/risansi/layout.tsx.
+  await requireViewPage('/risansi/field');
 
   const today = new Date();
   const valid = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);

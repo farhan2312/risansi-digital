@@ -1,9 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { probabilityPctSql } from '@/lib/risansi-probability-codes';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import risansiPool from '@/lib/db-risansi';
-import { canViewClient, getCurrentUser, getSession } from '@/lib/risansi-auth';
+import { canReadClient, getCurrentUser, getSession } from '@/lib/risansi-auth';
+import { requireViewPage } from '@/lib/risansi-view-guard';
 import { formatRev, fmtCr, formatLastVisit } from '@/lib/risansi-utils';
 import { clientStatusLabel } from '@/lib/risansi-client-status';
 import { AutoPrint } from '@/components/risansi/AutoPrint';
@@ -71,7 +70,16 @@ export default async function ClientPrintPage({ params }: { params: Promise<{ id
   if (!client) notFound();
 
   const currentUser = await getCurrentUser();
-  if (!(await canViewClient(currentUser, Number(client.id)))) notFound();
+  // canReadClient, not canViewClient. The two answer different questions and
+  // this one is the read: "may this person open this client's 360", which is
+  // what a print of that page is. canViewClient answers "is this account
+  // yours", and every role that reads every client owns none of them — so this
+  // view 404ed for `viewer`, whose own migration promised the page "read-only,
+  // and the Excel export", and would have 404ed for 360° View too.
+  if (!(await canReadClient(currentUser, Number(client.id)))) notFound();
+  // And for 360° View, only if Client 360 is one of their ticked pages: /print
+  // is outside app/risansi/layout.tsx, so nothing else narrows it per account.
+  await requireViewPage('/risansi/clients');
 
   const [contacts, clientRevByFY, compRow, visits, allOpps, clientPumps, comments] = await Promise.all([
     q(async () => (await risansiPool.query<Record<string, unknown>>(

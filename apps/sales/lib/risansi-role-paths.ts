@@ -13,7 +13,7 @@
  * designed for. The cost is that adding a page for them is two lines rather
  * than none, and that cost is the feature.
  *
- * ── Why this file has no imports ────────────────────────────────
+ * ── Why this file imports almost nothing ────────────────────────
  *
  * It is read by both `proxy.ts`, which runs on the edge, and
  * `app/risansi/layout.tsx`, which runs on the server. Importing anything from
@@ -22,13 +22,29 @@
  * once in each file, which is how `staff` ended up with a sidebar listing ten
  * screens it is redirected away from.
  *
+ * The one import is lib/risansi-view-pages.ts, which is import-free for the
+ * same reason and holds 360° View's page list.
+ *
  * `/print/client` is on every list that includes Client 360: it is the same
  * client data, laid out for paper.
  */
 
+import {
+  ALL_VIEW_PATHS, NO_PAGES_HREF, VIEW_360, VIEW_PAGES,
+  homeFor, isView360, mayOpenPath, pathsFor, pickedPages,
+} from './risansi-view-pages';
+
 export interface RoleSurface {
   /** Page prefixes this role may open. Exact match, or a sub-path. */
   paths: string[];
+  /**
+   * Paths matched EXACTLY, sub-routes excluded.
+   *
+   * For the portal's own root, `/risansi`, and nothing else so far: it is the
+   * prefix of every page in the app, so putting it in `paths` would grant all
+   * of them — the admin screens included — to anybody allowed the dashboard.
+   */
+  exactPaths?: string[];
   /** Where to send them when they ask for anything else, and their home. */
   home: string;
   /** The sidebar heading, since "Sales" is not what any of them is doing. */
@@ -64,6 +80,25 @@ export const NARROW_ROLES: Record<string, RoleSurface> = {
     navLabel: 'Actions',
     navIds: ['registry', 'client360'],
   },
+
+  // 360° View. The one surface that is DATA rather than a list written here:
+  // which pages this account sees is ticked per person on Users & Access
+  // (lib/risansi-view-pages.ts). What stands here is the outer bound — every
+  // page that CAN be ticked — because this file is also read by proxy.ts on
+  // the edge, where there is no database and so no way to know which of them
+  // were. `surfaceFor` below narrows it to the account's own ticks in the
+  // layout, once the row has been read.
+  //
+  // So the edge refuses anything no 360° View account could ever open, and the
+  // layout refuses everything this one in particular cannot. Both fail closed:
+  // an unreadable tick list is no pages, never all of them.
+  [VIEW_360]: {
+    paths: ALL_VIEW_PATHS.prefix,
+    exactPaths: ALL_VIEW_PATHS.exact,
+    home: NO_PAGES_HREF,
+    navLabel: '360° View',
+    navIds: VIEW_PAGES.map(p => p.navId),
+  },
 };
 
 /** The role's surface, or null for anybody on the ordinary ladder. */
@@ -72,14 +107,50 @@ export function narrowSurface(role: string | null | undefined): RoleSurface | nu
 }
 
 /**
+ * The surface this PERSON has, not just their role.
+ *
+ * Identical to `narrowSurface` for every role but 360° View, whose pages are
+ * per account. Pass the ticks wherever they are known — the layout, the sidebar,
+ * the phone tab bar — and the menu, the landing page and the door all come from
+ * the same answer.
+ *
+ * Called with no ticks for a 360° View account, it hands back a surface of
+ * nothing but the no-pages page. That is the safe direction, and it is also
+ * correct: somebody nobody has ticked a box for sees nothing.
+ */
+export function surfaceFor(
+  role: string | null | undefined,
+  viewPages?: readonly string[] | null,
+): RoleSurface | null {
+  const base = narrowSurface(role);
+  if (!base || !isView360(role)) return base;
+  const paths = pathsFor(viewPages);
+  return {
+    paths: paths.prefix,
+    exactPaths: paths.exact,
+    home: homeFor(viewPages),
+    navLabel: base.navLabel,
+    navIds: pickedPages(viewPages).map(p => p.navId),
+  };
+}
+
+/** May this surface open this path? A null surface is somebody on the ordinary
+ *  ladder, who is not answered by an allowlist at all. */
+export function surfaceMayOpen(surface: RoleSurface | null, pathname: string): boolean {
+  if (!surface) return true;
+  return mayOpenPath({ prefix: surface.paths, exact: surface.exactPaths ?? [] }, pathname);
+}
+
+/**
  * May this role open this path?
  *
  * True for every role that is not narrow — this answers the allowlist question
  * only, and says nothing about the admin gates, which are a separate test on
  * both ends.
+ *
+ * For 360° View this is the role-wide bound, not the person's: see the note on
+ * its entry above. The per-account answer is `surfaceMayOpen(surfaceFor(...))`.
  */
 export function mayOpen(role: string | null | undefined, pathname: string): boolean {
-  const surface = narrowSurface(role);
-  if (!surface) return true;
-  return surface.paths.some(p => pathname === p || pathname.startsWith(`${p}/`));
+  return surfaceMayOpen(narrowSurface(role), pathname);
 }

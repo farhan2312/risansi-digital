@@ -15,6 +15,8 @@
 import { redirect } from 'next/navigation';
 import { getSession, hasRole } from '@/lib/risansi-auth';
 import { Topbar } from '@/components/risansi';
+import { ViewPagesEditor } from '@/components/risansi/ViewPagesEditor';
+import { listViewPagesPeople } from '@/lib/risansi-view-pages-db';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +28,18 @@ export default async function AdminPage() {
 
   if (!session?.user?.email || !hasRole(role, 'sysadmin')) {
     redirect('/risansi');
+  }
+
+  // The one thing on this page that is still this portal's own. Best-effort:
+  // the page's whole job is to say where user management went, and it has to
+  // keep saying it if the tick list cannot be read.
+  let viewers: Awaited<ReturnType<typeof listViewPagesPeople>> = [];
+  let viewersError = false;
+  try {
+    viewers = await listViewPagesPeople();
+  } catch (err) {
+    console.error('[view-360] could not list the 360° View accounts', err);
+    viewersError = true;
   }
 
   return (
@@ -42,7 +56,9 @@ export default async function AdminPage() {
         </p>
         <p style={{ marginTop: 12, color: 'var(--fg-2)', lineHeight: 1.6 }}>
           Sales roles are still sales roles — rep, manager, staff, admin,
-          sysadmin. They are chosen there, from the same list that was here.
+          sysadmin, and the read-only ones. They are chosen there, from the same
+          list that was here. Which pages a <strong>360° View</strong> account
+          sees is picked below.
         </p>
         <p style={{ marginTop: 12, color: 'var(--fg-2)', lineHeight: 1.6 }}>
           Reps and managers, tours and targets have not moved. They are this
@@ -65,6 +81,29 @@ export default async function AdminPage() {
           there, ask an approver to add you — it is one row on their People tab.
         </p>
       </div>
+
+      {/* 360° View: which pages each such account sees. This portal's own
+          data, like reps and tours, so it stays here. */}
+      <section style={{ maxWidth: 940, padding: '0 28px 56px' }}>
+        <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--title)', margin: 0 }}>
+          360° View pages
+        </h2>
+        <p style={{ maxWidth: 680, marginTop: 8, color: 'var(--fg-2)', fontSize: 13, lineHeight: 1.6 }}>
+          A <strong>360° View</strong> account reads the whole company and
+          changes nothing, on the pages ticked here. The sidebar shows only
+          those, and anything else sends them back to the first of theirs. Tick
+          nothing and they see a page telling them to ask you.
+        </p>
+        <div style={{ marginTop: 14 }}>
+          {viewersError ? (
+            <p style={{ fontSize: 13, color: 'var(--neg-strong)', margin: 0 }}>
+              The 360° View accounts could not be read just now. Reload the page.
+            </p>
+          ) : (
+            <ViewPagesEditor people={viewers} />
+          )}
+        </div>
+      </section>
     </>
   );
 }

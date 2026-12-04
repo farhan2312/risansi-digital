@@ -212,7 +212,10 @@ export function submitReadiness(ex: {
 export function exhibitionVisibilitySql(
   role: string | null | undefined, userId: number | null, alias = 'e',
 ): string | null {
-  if (role === 'admin' || role === 'sysadmin') return null;
+  // 360° View reads every exhibition, as an admin does. Involvement is the
+  // scope for everybody else, and a 360 reader is on no team and approves
+  // nothing, so the predicate would answer none of them.
+  if (role === 'admin' || role === 'sysadmin' || role === 'view_360') return null;
   const uid = Number(userId);
   if (!Number.isInteger(uid)) return 'FALSE';
   return `(${alias}.created_by = ${uid}

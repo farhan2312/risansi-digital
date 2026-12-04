@@ -6,10 +6,13 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import risansiPool from '@/lib/db-risansi';
 import identityPool from '@/lib/db-identity';
 import { readSharedSession } from '@/lib/risansi-shared-session';
+import { isView360 } from '@/lib/risansi-view-pages';
+
+export { isView360 };
 
 export type RisansiRole =
-  | 'staff' | 'viewer' | 'registry'      // narrow, functional, level 0
-  | 'rep' | 'manager' | 'admin' | 'sysadmin';   // the ladder
+  | 'staff' | 'viewer' | 'registry' | 'view_360'   // narrow, functional, level 0
+  | 'rep' | 'manager' | 'admin' | 'sysadmin';      // the ladder
 
 /** The complaint-module functions a person can work in, as the specification
  *  names them (migration 0075). Flat: none of these outranks another, and a
@@ -36,6 +39,7 @@ const ROLE_LEVEL: Record<RisansiRole, number> = {
   staff:    0,
   viewer:   0,
   registry: 0,
+  view_360: 0,
   rep:      1,
   manager:  2,
   admin:    3,
@@ -84,6 +88,30 @@ export function isRegistry(role: string | null | undefined): boolean {
  */
 export function readsEveryClient(role: string | null | undefined): boolean {
   return isStaff(role) || isViewer(role) || isRegistry(role);
+}
+
+/**
+ * Reads the whole company. Writes nothing.
+ *
+ * `readsEveryClient` above opens the CLIENT list to its three roles and then
+ * shuts the records: `clientScopeSql` answers FALSE for them, so a Client 360
+ * viewer sees an account's details and none of its visits, opportunities or
+ * actions. That is right for a role whose job is to look a phone number up.
+ *
+ * 360° View is the opposite shape — the whole book, every record on it, and a
+ * sysadmin decides which pages they get to look at it through — so it needs the
+ * admin answer to the read predicates rather than the narrow one. Hence a
+ * second helper rather than a fourth name in the first: the two groups want
+ * opposite answers from the same functions.
+ *
+ * Reads ONLY. It is wired into the six predicates that scope reading and into
+ * nothing else, and the role satisfies no `hasRole` test, so there is no write
+ * path for it to reach. Do not add this to `canViewClient`,
+ * `whyCannotWorkClient` or `canEditVisitReport`: those answer "is this account
+ * yours to work", and the answer for somebody who owns nothing is no.
+ */
+function unscopedRead(user: CurrentUser): boolean {
+  return hasRole(user.role, 'admin') || isView360(user.role);
 }
 
 /**
@@ -347,11 +375,37 @@ export interface CurrentUser {
    * returnableOnlyUserIds). Narrows; never widens. Nobody by default.
    */
   returnableOnly?: boolean;
+  /**
+   * 360° View only: the pages a sysadmin has ticked for this account
+   * (`user_view_pages`). Undefined for every other role, and an empty array for
+   * a 360° View account nobody has ticked a box for — which is not the same
+   * thing, and the difference is why this is not `string[]` with a default.
+   */
+  viewPages?: string[];
 }
 
 /** A caller with no identity and no privileges. Every scope helper below turns
  *  this into 'FALSE', and every route that tests `user.email` returns 401. */
 const SIGNED_OUT: CurrentUser = { id: null, email: null, role: 'rep', departments: [] };
+
+/**
+ * A 360° View account's ticked pages, or none.
+ *
+ * Imported lazily so the only role that has them is the only one that loads the
+ * module, and swallowed so an unreadable tick list cannot break the portal for
+ * somebody. The failure direction matters: no pages sends them to the page that
+ * says so, which is visibly wrong and reports itself. Every page would be a
+ * silent grant.
+ */
+async function viewPagesOrNone(userId: number): Promise<string[]> {
+  try {
+    const { viewPagesFor } = await import('@/lib/risansi-view-pages-db');
+    return await viewPagesFor(userId);
+  } catch (err) {
+    console.error('[view-360] could not read the ticked pages for user', userId, err);
+    return [];
+  }
+}
 
 /**
  * Resolve the signed-in user from the session. role defaults to 'rep'.
@@ -371,10 +425,14 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser> => {
   // until the token expired. Both reads are cache()d, so a page that asks
   // eight times pays for one query.
   const restricted = id == null ? [] : await returnableOnlyUserIds();
+  const role = ((session?.user?.role as RisansiRole) ?? 'rep');
   return {
     id,
     email: session?.user?.email ?? null,
-    role:  ((session?.user?.role as RisansiRole) ?? 'rep'),
+    role,
+    // Only for the one role that has them, so nobody else pays for the query.
+    // Fails narrow: if the ticks cannot be read, no pages — never every page.
+    viewPages: isView360(role) && id != null ? await viewPagesOrNone(id) : undefined,
     // Filtered rather than trusted: the list arrives through a JWT, and an
     // unrecognised value would otherwise reach a stage-permission check.
     departments: Array.isArray(raw) ? raw.filter(isDepartment) : [],
@@ -465,7 +523,11 @@ function clientRuleSql(uid: number, clientIdCol: string): string {
 export function clientScopeSql(
   user: CurrentUser, clientIdCol: string, ownOpen?: string,
 ): string | null {
-  if (hasRole(user.role, 'admin')) return null;
+  // Admin, and 360° View: no predicate at all. For 360° View this is the whole
+  // point of the role — the records are what the pages are made of, and a
+  // Field Activity or Opportunities tick that showed nothing would be a tick
+  // for an empty screen.
+  if (unscopedRead(user)) return null;
   // Staff have no sales records of their own and no business seeing anybody
   // else's. Their read of Client 360 is granted by clientVisibilitySql below;
   // this helper scopes VISITS, OPPORTUNITIES and ACTIONS, and for staff the
@@ -513,7 +575,7 @@ export function ownedOnlySql(user: CurrentUser, clientIdCol: string): string | n
 
 /** The same rule against a `clients` query aliased `alias`. */
 export function clientVisibilitySql(user: CurrentUser, alias = 'c'): string | null {
-  if (hasRole(user.role, 'admin')) return null;
+  if (unscopedRead(user)) return null;
   // Staff read every client. A complaint arrives against any account in the
   // book, and a quality engineer who can only see the accounts they own — none —
   // could not open the client a complaint is about. Read-only: nothing in the
@@ -580,7 +642,7 @@ export async function canViewClient(user: CurrentUser, clientId: number): Promis
  * list worked and nothing in it opened.
  */
 export async function canReadClient(user: CurrentUser, clientId: number): Promise<boolean> {
-  if (readsEveryClient(user.role)) return true;
+  if (readsEveryClient(user.role) || unscopedRead(user)) return true;
   return canViewClient(user, clientId);
 }
 
@@ -772,7 +834,7 @@ export async function canAccessComplaint(user: CurrentUser, complaintId: number)
       'SELECT material_returnable AS returnable FROM complaints WHERE id = $1', [complaintId]);
     return rows[0]?.returnable === true;
   }
-  if (hasRole(user.role, 'admin')) return true;
+  if (unscopedRead(user)) return true;
   // The module's staff, and anyone in a complaint department, see every
   // complaint — the workflow hands one record between them (matches
   // complaintVisibilitySql, which returns null for the same people).
@@ -799,7 +861,7 @@ export function complaintVisibilitySql(user: CurrentUser, alias = 'cm'): string 
   // on the way past the one place it was meant to stop is not a rule. Somebody
   // whose whole job is the returnable material sees the returnable material.
   if (user.returnableOnly) return `${alias}.material_returnable IS TRUE`;
-  if (hasRole(user.role, 'admin')) return null;
+  if (unscopedRead(user)) return null;
   // The module staff exist to work. Every complaint, because the workflow hands
   // one record between departments and a stores clerk cannot be shown only the
   // complaints they happen to be named on before they are named on them. The
@@ -866,7 +928,9 @@ export async function getManagerAssignableReps(managerRepId: number): Promise<nu
  * no access rather than as unrestricted.
  */
 export async function getReviewableRepIds(user: CurrentUser): Promise<number[] | null> {
-  if (hasRole(user.role, 'admin')) return null;
+  // 360° View with the Executive Review ticked gets every TSM, as an admin
+  // does. Their own id would be a review of nobody: they own no accounts.
+  if (unscopedRead(user)) return null;
   const uid = intOrNull(user.id);
   if (uid == null) return [];
   if (user.role === 'manager') return getManagerAssignableReps(uid);

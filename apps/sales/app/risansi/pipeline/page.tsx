@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { Topbar, MultiSelectFilter, ActiveFilterBar } from '@/components/risansi';
 import risansiPool from '@/lib/db-risansi';
-import { OWN_OPEN, clientScopeSql, getCurrentUser, getSession, hasRole, ownedOnlySql } from '@/lib/risansi-auth';
+import { OWN_OPEN, clientScopeSql, getCurrentUser, getSession, hasRole, isView360, ownedOnlySql } from '@/lib/risansi-auth';
 import { creditedRepNameSql, CREDITED_REP_JOIN } from '@/lib/risansi-attribution';
 import { getCurrentFY, fmtCr, fmtUsdFromCr } from '@/lib/risansi-utils';
 import { getUsdRate } from '@/lib/risansi-settings';
@@ -633,7 +633,10 @@ export default async function PipelinePage({
       // the same list Field Activity offers, so the two pages agree on who
       // a manager may narrow the board to (19 Sep: a manager was offered all
       // nineteen names here).
-      const teamOnly = !hasRole(role, 'admin') && currentRepId != null;
+      // 360° View with the board ticked is looking at every rep's opportunities,
+      // so the filter has to offer every rep. Narrowing it to "themselves and
+      // their team" would offer one name owning no clients, i.e. none.
+      const teamOnly = !hasRole(role, 'admin') && !isView360(role) && currentRepId != null;
       const { rows } = await risansiPool.query<{ name: string }>(
         `SELECT DISTINCT u.name FROM users u
           WHERE u.is_active = TRUE
