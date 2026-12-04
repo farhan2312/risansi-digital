@@ -1,7 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { CalendarDays, CircleCheck, FileText, Info, Loader2, Trash2, TriangleAlert } from "lucide-react";
+import NativeSelect from "@/components/ui/NativeSelect";
+import { Button } from "@/components/shadcn/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
+import { Input } from "@/components/shadcn/input";
+import { cn } from "@/lib/utils";
 import { createCalendarEvent, listCalendarEcOptions, listCalendarRequisitionOptions, updateCalendarEvent } from "@/services/calendarService";
 import { getRequisition, listPumpModels } from "@/services/testingService";
 import { formatDate, targetDateFor } from "@/lib/formUtils";
@@ -63,13 +69,13 @@ const RequisitionSummary = ({ r }: { r: TestRequisition }) => {
     ["Remarks", dash(r.general_remarks)],
   ];
   return (
-    <div className="mt-3 rounded-lg border border-border bg-bg-sunk p-3.5">
-      <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.1em] text-text-muted">Requisition details</div>
+    <div className="mt-1 rounded-lg border border-border bg-secondary/60 p-3.5">
+      <div className="mb-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Requisition details</div>
       <dl className="m-0 grid grid-cols-[1fr_1.2fr] gap-x-3 gap-y-1.5 text-[12.5px]">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-text-muted">{label}</dt>
-            <dd className="m-0 min-w-0 break-words font-semibold text-text-h">{value}</dd>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="m-0 min-w-0 font-semibold break-words text-text-h">{value}</dd>
           </div>
         ))}
       </dl>
@@ -77,9 +83,21 @@ const RequisitionSummary = ({ r }: { r: TestRequisition }) => {
   );
 };
 
-const inputClasses =
-  "h-11 w-full min-w-0 rounded-lg border border-border bg-bg-app px-3.5 text-[15px] text-text-h outline-none focus:border-accent focus:ring-2 focus:ring-accent-line disabled:cursor-not-allowed disabled:opacity-70";
-const labelClasses = "mt-3.5 mb-1.5 block text-[13px] font-semibold text-text";
+const INPUT = "h-10 bg-card disabled:opacity-70";
+const TEXTAREA =
+  "w-full min-w-0 resize-none rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-70";
+
+/** A label over its control, with an "optional" note or a required star. */
+const Field = ({ label, htmlFor, optional, required, children }: { label: string; htmlFor: string; optional?: boolean; required?: boolean; children: ReactNode }) => (
+  <div className="flex min-w-0 flex-col gap-1.5">
+    <label htmlFor={htmlFor} className="text-[13px] font-semibold text-foreground">
+      {label}
+      {required && <span className="text-neg"> *</span>}
+      {optional && <span className="ml-1 text-xs font-normal text-text-faint">(optional)</span>}
+    </label>
+    {children}
+  </div>
+);
 
 /** Create/edit/view for one Testing Calendar event. `canManage` means "may edit this form": an admin for an
  * existing event, an admin or testing-team member for a new one. Anyone else sees the same layout read-only, since the calendar itself is visible to
@@ -233,55 +251,51 @@ const CalendarEventModal = ({ event, defaultDate, canManage, onClose, onSaved, o
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50" onClick={onClose}>
-      <div
-        className="max-h-[92vh] w-[480px] max-w-[92vw] overflow-y-auto rounded-2xl bg-surface p-6 pb-6.5 text-text shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="calendar-event-title"
-      >
-        <div className="mb-4.5 flex items-center justify-between">
-          <h3 id="calendar-event-title" className="m-0 text-xl text-text-h">
-            {canManage ? (event ? "Edit Event" : "New Event") : "Event Details"}
-          </h3>
-          <button type="button" className="border-none bg-none text-base text-text-muted" onClick={onClose} aria-label="Close">
-            &#10005;
-          </button>
-        </div>
+  const heading = canManage ? (event ? "Edit Event" : "New Event") : "Event Details";
 
-        <form onSubmit={handleSubmit} noValidate>
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[92vh] gap-0 overflow-y-auto bg-card p-0 sm:max-w-[520px]">
+        <DialogHeader className="border-b border-border px-6 py-4 text-left">
+          <DialogTitle className="flex items-center gap-2.5 text-lg font-bold text-text-h">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-accent-soft text-accent" aria-hidden="true">
+              <CalendarDays className="size-4" />
+            </span>
+            {heading}
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            {canManage ? "Tests need a requisition; meetings and calibrations don't." : "View only -- the testing team and admins maintain this calendar."}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 px-6 py-5">
           {formError && (
-            <div className="mb-1.5 rounded-md border border-neg bg-neg-soft px-3.5 py-2.5 text-[13px] text-neg-strong" role="alert">
+            <div className="flex items-start gap-2 rounded-lg border border-neg/30 bg-neg-soft px-3.5 py-2.5 text-[13px] font-medium text-neg-strong" role="alert">
+              <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
               {formError}
             </div>
           )}
 
-          <label htmlFor="cal-event-type" className={labelClasses}>
-            Event type
-          </label>
-          <select id="cal-event-type" value={eventType} onChange={(e) => setEventType(e.target.value as CalendarEventType)} disabled={!canManage} className={inputClasses}>
-            {CALENDAR_EVENT_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t === "Test" ? "Test (needs a requisition)" : t}
-              </option>
-            ))}
-          </select>
+          <Field label="Event type" htmlFor="cal-event-type">
+            <NativeSelect id="cal-event-type" value={eventType} onChange={(e) => setEventType(e.target.value as CalendarEventType)} disabled={!canManage}>
+              {CALENDAR_EVENT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t === "Test" ? "Test (needs a requisition)" : t}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
 
           {canManage && isTest && (
-            <>
-              <label htmlFor="cal-event-req" className={labelClasses}>
-                Requisition No. *
-              </label>
-              <input
+            <Field label="Requisition No." htmlFor="cal-event-req" required>
+              <Input
                 id="cal-event-req"
                 type="text"
                 value={reqNo}
                 onChange={(e) => handleReqChange(e.target.value)}
                 list="cal-event-req-options"
                 autoComplete="off"
-                className={inputClasses}
+                className={INPUT}
                 placeholder="Search or type, e.g. REQ-000035"
               />
               <datalist id="cal-event-req-options">
@@ -293,108 +307,113 @@ const CalendarEventModal = ({ event, defaultDate, canManage, onClose, onSaved, o
                 ))}
               </datalist>
               {reqNo.trim() && !reqMatch(reqNo) && reqOptions.length > 0 && (
-                <p className="mt-1.5 text-xs text-text-muted">No requisition with this number yet. Keep typing or pick one from the list.</p>
+                <p className="m-0 text-xs text-muted-foreground">No requisition with this number yet. Keep typing or pick one from the list.</p>
               )}
-              {reqLoading && <p className="mt-1.5 text-xs text-text-muted">Loading requisition…</p>}
+              {reqLoading && (
+                <p className="m-0 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                  Loading requisition…
+                </p>
+              )}
               {reqDetails && <RequisitionSummary r={reqDetails} />}
               {linkedNo && (
-                <p className="mt-1.5 text-xs text-text-muted">
+                <p className={cn("m-0 flex items-start gap-1.5 text-xs", reportFiled ? "text-pos-strong" : "text-muted-foreground")}>
+                  {reportFiled ? <CircleCheck className="mt-px size-3.5 shrink-0" aria-hidden="true" /> : <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />}
                   {reportFiled
-                    ? "✓ The test report for this requisition is filed, so the test can be marked Completed."
+                    ? "The test report for this requisition is filed, so the test can be marked Completed."
                     : "A test is completed by filing its report. Until it is filed this event can't be marked Completed."}
                 </p>
               )}
-            </>
+            </Field>
           )}
 
-          <label htmlFor="cal-event-title" className={labelClasses}>
-            Title
-          </label>
-          <input id="cal-event-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} disabled={!canManage} className={inputClasses} placeholder="e.g. H40 retest, panel calibration" />
+          <Field label="Title" htmlFor="cal-event-title">
+            <Input id="cal-event-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} disabled={!canManage} className={INPUT} placeholder="e.g. H40 retest, panel calibration" />
+          </Field>
 
-          <label htmlFor="cal-event-ec" className={labelClasses}>
-            EC / Quotation No. (optional)
-          </label>
-          <input
-            id="cal-event-ec"
-            type="text"
-            list="cal-event-ec-options"
-            value={ecNo}
-            onChange={(e) => handleEcChange(e.target.value)}
-            disabled={!canManage}
-            className={inputClasses}
-            placeholder="Search by EC or quotation number..."
-            autoComplete="off"
-          />
-          <datalist id="cal-event-ec-options">
-            {ecOptions.map((o) => (
-              <option key={o.ec_quotation_no} value={o.ec_quotation_no}>
-                {o.model ?? ""}
-              </option>
-            ))}
-          </datalist>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="EC / Quotation No." htmlFor="cal-event-ec" optional>
+              <Input
+                id="cal-event-ec"
+                type="text"
+                list="cal-event-ec-options"
+                value={ecNo}
+                onChange={(e) => handleEcChange(e.target.value)}
+                disabled={!canManage}
+                className={INPUT}
+                placeholder="Search EC or quotation no."
+                autoComplete="off"
+              />
+              <datalist id="cal-event-ec-options">
+                {ecOptions.map((o) => (
+                  <option key={o.ec_quotation_no} value={o.ec_quotation_no}>
+                    {o.model ?? ""}
+                  </option>
+                ))}
+              </datalist>
+            </Field>
 
-          <label htmlFor="cal-event-model" className={labelClasses}>
-            Model (optional)
-          </label>
-          <input
-            id="cal-event-model"
-            type="text"
-            list="cal-event-model-options"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            disabled={!canManage}
-            className={inputClasses}
-            placeholder="Which pump this is about, if any"
-          />
-          <datalist id="cal-event-model-options">
-            {modelOptions.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
+            <Field label="Model" htmlFor="cal-event-model" optional>
+              <Input
+                id="cal-event-model"
+                type="text"
+                list="cal-event-model-options"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                disabled={!canManage}
+                className={INPUT}
+                placeholder="Which pump, if any"
+              />
+              <datalist id="cal-event-model-options">
+                {modelOptions.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+            </Field>
+          </div>
 
           {needsReport && (
-            <div className="mb-3 rounded-lg border border-warn bg-warn-soft px-3.5 py-3 text-[13px] text-text-h" role="alert">
-              <strong>Fill the completion report first.</strong> To mark {linkedNo} Completed, the test report has to be filed.
-              <div className="mt-2">
-                <Link href={`/requisitions/${linkedNo}/report`} className="inline-block rounded-lg bg-accent px-3.5 py-1.5 text-[13px] font-semibold text-white no-underline hover:brightness-95">
-                  Fill the report →
+            <div className="rounded-lg border border-warn/40 bg-warn-soft px-3.5 py-3 text-[13px] text-text-h" role="alert">
+              <p className="m-0 flex items-start gap-2">
+                <TriangleAlert className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
+                <span>
+                  <strong>Fill the completion report first.</strong> To mark {linkedNo} Completed, the test report has to be filed.
+                </span>
+              </p>
+              <Button asChild size="sm" className="mt-2.5 ml-6">
+                <Link href={`/requisitions/${linkedNo}/report`}>
+                  <FileText />
+                  Fill the report
                 </Link>
-              </div>
+              </Button>
             </div>
           )}
 
-          <div className="flex gap-3">
-            <div className="min-w-0 flex-1">
-              <label htmlFor="cal-event-person" className={labelClasses}>
-                Assigned to
-              </label>
-              <select id="cal-event-person" value={person} onChange={(e) => setPerson(e.target.value)} disabled={!canManage} className={inputClasses}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Assigned to" htmlFor="cal-event-person">
+              <NativeSelect id="cal-event-person" value={person} onChange={(e) => setPerson(e.target.value)} disabled={!canManage}>
                 {RESPONSIBLE_PERSONS.map((p) => (
                   <option key={p} value={p}>
                     {p}
                   </option>
                 ))}
-              </select>
-            </div>
-            <div className="min-w-0 flex-1">
-              <label htmlFor="cal-event-status" className={labelClasses}>
-                Status
-              </label>
-              <select id="cal-event-status" value={status} onChange={(e) => setStatus(e.target.value as CalendarEventStatus)} disabled={!canManage} className={inputClasses}>
+              </NativeSelect>
+            </Field>
+            <Field label="Status" htmlFor="cal-event-status">
+              <NativeSelect id="cal-event-status" value={status} onChange={(e) => setStatus(e.target.value as CalendarEventStatus)} disabled={!canManage}>
                 {CALENDAR_EVENT_STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {s === "Failed" ? "Failed (needs a reason)" : s}
                   </option>
                 ))}
-              </select>
-            </div>
+              </NativeSelect>
+            </Field>
           </div>
 
           {isFailed && (
-            <div className="mt-3.5 rounded-lg border border-neg bg-neg-soft px-3.5 py-3">
-              <label htmlFor="cal-event-failure" className="mb-1.5 block text-[13px] font-semibold text-neg-strong">
-                Failure reason *
+            <div className="flex flex-col gap-1.5 rounded-lg border border-neg/30 bg-neg-soft px-3.5 py-3">
+              <label htmlFor="cal-event-failure" className="text-[13px] font-semibold text-neg-strong">
+                Failure reason <span aria-hidden="true">*</span>
               </label>
               <textarea
                 id="cal-event-failure"
@@ -404,78 +423,59 @@ const CalendarEventModal = ({ event, defaultDate, canManage, onClose, onSaved, o
                 required
                 rows={3}
                 placeholder="Why did this test fail? e.g. head not achieved, seal leakage, motor tripped"
-                className="w-full resize-none rounded-lg border border-neg/40 bg-bg-app px-3.5 py-2.5 text-[15px] text-text-h outline-none focus:border-neg focus:ring-2 focus:ring-neg/30 disabled:cursor-not-allowed disabled:opacity-70"
+                className={cn(TEXTAREA, "border-neg/40 focus-visible:border-neg focus-visible:ring-neg/25")}
               />
-              {canManage && <p className="mt-1.5 mb-0 text-xs text-neg-strong">Required -- this event will show on the calendar as a failed testing event.</p>}
+              {canManage && <p className="m-0 text-xs text-neg-strong">Required -- this event will show on the calendar as a failed testing event.</p>}
             </div>
           )}
 
-          <div className="flex gap-3">
-            <div className="min-w-0 flex-1">
-              <label htmlFor="cal-event-date" className={labelClasses}>
-                Date
-              </label>
-              <input id="cal-event-date" type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} disabled={!canManage} className={inputClasses} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <label htmlFor="cal-event-start" className={labelClasses}>
-                Start (optional)
-              </label>
-              <input id="cal-event-start" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} disabled={!canManage} className={inputClasses} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <label htmlFor="cal-event-end" className={labelClasses}>
-                End (optional)
-              </label>
-              <input id="cal-event-end" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} disabled={!canManage} className={inputClasses} />
-            </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Date" htmlFor="cal-event-date">
+              <Input id="cal-event-date" type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} disabled={!canManage} className={INPUT} />
+            </Field>
+            <Field label="Start" htmlFor="cal-event-start" optional>
+              <Input id="cal-event-start" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} disabled={!canManage} className={INPUT} />
+            </Field>
+            <Field label="End" htmlFor="cal-event-end" optional>
+              <Input id="cal-event-end" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} disabled={!canManage} className={INPUT} />
+            </Field>
           </div>
 
-          <label htmlFor="cal-event-notes" className={labelClasses}>
-            Notes (optional)
-          </label>
-          <textarea
-            id="cal-event-notes"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            disabled={!canManage}
-            rows={3}
-            className="w-full resize-none rounded-lg border border-border bg-bg-app px-3.5 py-2.5 text-[15px] text-text-h outline-none focus:border-accent focus:ring-2 focus:ring-accent-line disabled:cursor-not-allowed disabled:opacity-70"
-          />
+          <Field label="Notes" htmlFor="cal-event-notes" optional>
+            <textarea id="cal-event-notes" value={notes} onChange={(e) => setNotes(e.target.value)} disabled={!canManage} rows={3} className={TEXTAREA} />
+          </Field>
 
           {event && (
-            <p className="mt-3 text-[12px] text-text-faint">
+            <p className="m-0 text-xs text-text-faint">
               Added by {event.created_by_name}
               {event.updated_at !== event.created_at ? " · edited since" : ""}
             </p>
           )}
 
-          <div className="mt-5 flex items-center justify-between gap-2">
+          <div className="-mx-6 -mb-5 mt-1 flex items-center justify-between gap-2 border-t border-border bg-secondary/40 px-6 py-3.5">
             <div>
               {canManage && event && (
-                <button
-                  type="button"
-                  onClick={() => onRequestDelete(event)}
-                  className="rounded-lg border border-neg/30 bg-neg-soft px-3.5 py-2 text-[13px] font-semibold text-neg-strong hover:border-neg hover:bg-neg hover:text-white"
-                >
+                <Button type="button" variant="outline" className="border-neg/30 bg-neg-soft text-neg-strong hover:bg-neg hover:text-white" onClick={() => onRequestDelete(event)}>
+                  <Trash2 />
                   Delete
-                </button>
+                </Button>
               )}
             </div>
             <div className="flex gap-2">
-              <button type="button" onClick={onClose} className="rounded-lg border border-border bg-surface px-4 py-2 text-[13px] font-semibold text-text hover:bg-surface-hover">
+              <Button type="button" variant="outline" className="bg-card" onClick={onClose}>
                 {canManage ? "Cancel" : "Close"}
-              </button>
+              </Button>
               {canManage && (
-                <button type="submit" disabled={isSubmitting || needsReport} title={needsReport ? "File the test report first" : undefined} className="rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white hover:brightness-95 disabled:opacity-60">
+                <Button type="submit" disabled={isSubmitting || needsReport} title={needsReport ? "File the test report first" : undefined}>
+                  {isSubmitting && <Loader2 className="animate-spin" />}
                   {isSubmitting ? "Saving…" : event ? "Save Changes" : "Create Event"}
-                </button>
+                </Button>
               )}
             </div>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };
 
