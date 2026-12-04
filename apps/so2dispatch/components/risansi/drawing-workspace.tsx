@@ -101,6 +101,7 @@ export function DrawingWorkspace({
   pendency = {},
   readinessReasons = {},
   assignees = {},
+  checkers = {},
   members = [],
   split: splitView = false,
 }: {
@@ -114,6 +115,8 @@ export function DrawingWorkspace({
   readinessReasons?: Record<string, string>;
   /** Who in Drawing has each SO. */
   assignees?: Record<string, DrawingAssignee>;
+  /** Who checks each SO's drawings. */
+  checkers?: Record<string, DrawingAssignee>;
   /** Who an SO can be assigned to. */
   members?: DrawingMember[];
   /** Inside a pop-up (the Orders list's): one SO's rows — no filter bar, cards or paging. */
@@ -336,6 +339,17 @@ export function DrawingWorkspace({
       // The Drawing member who has the SO.
       cell: (g) => (
         <DrawingAssignCell orderId={str(g.head.order_id)} assignee={assignees[str(g.head.order_id)]} members={members} canEdit={canEdit} />
+      ),
+      list: true,
+    },
+    {
+      key: "checker",
+      label: "Checked by",
+      thClass: "whitespace-nowrap",
+      tdClass: "whitespace-nowrap",
+      // The Drawing member who checks the SO's drawings.
+      cell: (g) => (
+        <DrawingAssignCell role="checker" orderId={str(g.head.order_id)} assignee={checkers[str(g.head.order_id)]} members={members} canEdit={canEdit} />
       ),
       list: true,
     },

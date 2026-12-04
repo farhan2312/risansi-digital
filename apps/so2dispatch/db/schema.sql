@@ -3851,3 +3851,9 @@ CREATE TABLE IF NOT EXISTS order_qap_links (
     PRIMARY KEY (order_id, kind)
 );
 DROP TABLE IF EXISTS order_qap_files;
+
+-- Drawing's Checked by: the Drawing member who checks the SO's drawings,
+-- beside the one they are assigned to.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS drg_checker_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS drg_checker_at TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS drg_checker_by UUID REFERENCES users(id) ON DELETE SET NULL;
