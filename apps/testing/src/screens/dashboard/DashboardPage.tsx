@@ -7,6 +7,7 @@ import "./DashboardPage.css";
 import { formatDate, targetDateFor } from "@/lib/formUtils";
 import { deleteRequisition, getRequisitionFilterOptions, listRequisitions, updateRequisition } from "@/services/testingService";
 import { canDeleteRequisition } from "@/lib/requisitionPermissions";
+import { CFT_GROUP_LABEL } from "@/lib/categoryGroups";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { SkeletonTableRows } from "@/components/ui/Skeleton";
@@ -130,7 +131,9 @@ const DashboardPage = () => {
   // Overview drill-downs (/dashboard?category=...&from=...&to=...) land here
   // pre-filtered. Only values the dropdowns actually offer are accepted, so a
   // stale or hand-edited link can never leave a select showing a blank value.
-  const [categoryFilter, setCategoryFilter] = useState(() => fromQuery(searchParams.get("category"), [...REQUISITION_CATEGORIES, "none"]));
+  const [categoryFilter, setCategoryFilter] = useState(() =>
+    fromQuery(searchParams.get("category"), [...REQUISITION_CATEGORIES, "none", CFT_GROUP_LABEL])
+  );
   const [sourceTeamFilter, setSourceTeamFilter] = useState(() => fromQuery(searchParams.get("source_team"), [...SOURCE_TEAMS, "none"]));
   // Who raised it: a Source Team account, a Testing Team account, or anyone else.
   const [raisedByFilter, setRaisedByFilter] = useState(() => fromQuery(searchParams.get("raised_by"), RAISED_BY_GROUPS));
@@ -438,6 +441,8 @@ const DashboardPage = () => {
                 </option>
               ))}
               <option value="none">No category</option>
+              {/* The Overview's combined row (every category but Quotation Test / EC Based, plus no category). */}
+              <option value={CFT_GROUP_LABEL}>{CFT_GROUP_LABEL} (combined)</option>
             </select>
           </FilterChip>
           <FilterChip label="Raised by" active={raisedByFilter !== ALL}>

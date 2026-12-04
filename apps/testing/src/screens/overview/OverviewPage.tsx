@@ -490,7 +490,7 @@ const OverviewPage = () => {
                       <td className="py-2.5 pr-3 font-medium text-text">{c.label}</td>
                       <td className="py-2.5 pr-3 text-right text-text" style={{ fontVariantNumeric: "tabular-nums" }}>
                         <Link
-                          href={summaryHref({ category: c.label === "Uncategorised" ? "none" : c.label })}
+                          href={summaryHref({ category: c.label })}
                           className="font-semibold text-text hover:text-accent hover:underline"
                           title={`${c.requisitions} requisition${c.requisitions === 1 ? "" : "s"} + ${c.reports} report${c.reports === 1 ? "" : "s"}. Click to open this category's requisitions.`}
                         >
@@ -499,7 +499,7 @@ const OverviewPage = () => {
                       </td>
                       <td className="py-2.5 pr-3 text-right" style={{ fontVariantNumeric: "tabular-nums" }}>
                         <Link
-                          href={summaryHref({ category: c.label === "Uncategorised" ? "none" : c.label, status: "Closed", view: "completed" })}
+                          href={summaryHref({ category: c.label, status: "Closed", view: "completed" })}
                           className="inline-flex rounded-md bg-pos-soft px-2 py-0.5 font-semibold text-pos-strong hover:underline"
                           title={`Closed requisitions + every report (a filed report is finished testing): ${c.completed - c.reports} closed requisition${c.completed - c.reports === 1 ? "" : "s"} + ${c.reports} report${c.reports === 1 ? "" : "s"}. Click to list them.`}
                         >
@@ -508,7 +508,7 @@ const OverviewPage = () => {
                       </td>
                       <td className="py-2.5 text-right" style={{ fontVariantNumeric: "tabular-nums" }}>
                         <Link
-                          href={summaryHref({ category: c.label === "Uncategorised" ? "none" : c.label, scope: "open" })}
+                          href={summaryHref({ category: c.label, scope: "open" })}
                           className={`inline-flex rounded-md px-2 py-0.5 font-semibold hover:underline ${c.pending > 0 ? "bg-neg-soft text-neg-strong" : "bg-bg-sunk text-text-muted"}`}
                           title="Open requisitions in this category (Pending + In Testing + Retest Needed): everything raised here that is not Closed yet"
                         >

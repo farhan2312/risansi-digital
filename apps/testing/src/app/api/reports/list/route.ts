@@ -5,6 +5,7 @@ import { AuthError, decodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pumpTestReports } from "@/lib/db/schema";
 import { normalizeModelKey } from "@/lib/modelKey";
+import { CFT_GROUP_REPORT_KEYS, isCftGroup } from "@/lib/categoryGroups";
 import { isReportCategoryKey } from "@/lib/reportCategory";
 import { enrichReports } from "@/lib/reportEnrichment";
 
@@ -36,7 +37,12 @@ export async function GET(req: Request) {
   const fromDay = dayParam("from");
   const toDay = dayParam("to");
   const categoryParam = searchParams.get("category");
-  const categoryFilter = isReportCategoryKey(categoryParam) ? categoryParam : null;
+  // One category key, or the Overview's combined "CFT R&D based testing" row (all of its member keys).
+  const categoryFilter = isCftGroup(categoryParam)
+    ? CFT_GROUP_REPORT_KEYS
+    : isReportCategoryKey(categoryParam)
+      ? [categoryParam]
+      : null;
   const reportResultParam = searchParams.get("report_result");
   const reportResultFilter = reportResultParam === "green" || reportResultParam === "red" ? reportResultParam : null;
   const modelParam = searchParams.get("model")?.trim();
@@ -55,7 +61,7 @@ export async function GET(req: Request) {
       (r) =>
         (!fromDay || reportDay(r) >= fromDay) &&
         (!toDay || reportDay(r) <= toDay) &&
-        (!categoryFilter || r.report_category === categoryFilter) &&
+        (!categoryFilter || categoryFilter.includes(r.report_category)) &&
         (!modelKey || normalizeModelKey(r.model) === modelKey) &&
         (!statusParam || statusParam === "Closed") &&
         (!reportResultFilter ||
