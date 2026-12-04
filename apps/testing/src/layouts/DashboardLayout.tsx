@@ -1,31 +1,103 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import {
+  AlarmClock,
+  Archive,
+  Bell,
+  BookOpen,
+  Bug,
+  CalendarDays,
+  ChevronsUpDown,
+  ClipboardList,
+  Eye,
+  FilePlus2,
+  Gauge,
+  Inbox,
+  KeyRound,
+  Layers,
+  LayoutDashboard,
+  ListChecks,
+  LogOut,
+  Moon,
+  RefreshCw,
+  ScrollText,
+  Sun,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import "./DashboardLayout.css";
 import "@/styles/polish.css"; // shared visual polish for every signed-in screen
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import EditPasswordModal from "@/components/ui/EditPasswordModal";
 import ReportBugModal from "@/components/ui/ReportBugModal";
+import { Avatar, AvatarFallback } from "@/components/shadcn/avatar";
+import { Badge } from "@/components/shadcn/badge";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/shadcn/breadcrumb";
+import { Button } from "@/components/shadcn/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/shadcn/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/shadcn/popover";
+import { Separator } from "@/components/shadcn/separator";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/shadcn/sidebar";
 import { getBugNotifications, getUnreadBugReportCount, listPendingUsers, markBugNotificationsRead } from "@/services/adminService";
 import { logout as logoutRequest } from "@/services/authService";
 import { recordPageView } from "@/services/auditService";
 import { getTargetDateAlerts } from "@/services/testingService";
 import { formatDate } from "@/lib/formUtils";
+import { cn } from "@/lib/utils";
 import type { BugNotification, TargetDateAlertItem } from "@/types/testing";
 
 const PENDING_REQUESTS_POLL_MS = 30000;
 
-const NAV_ITEMS: { href: string; label: string; hideFor?: string[] }[] = [
-  { href: "/overview", label: "Dashboard" },
-  { href: "/requisitions/new", label: "New Requisition", hideFor: ["view_360"] },
-  { href: "/dashboard", label: "Testing Summary" },
-  { href: "/pumps", label: "Report Compilation" },
-  { href: "/reports", label: "Report Archive" },
-  { href: "/performance", label: "VE & ME Performance" },
-  { href: "/calendar", label: "Testing Calendar" },
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  hideFor?: string[];
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { href: "/overview", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/requisitions/new", label: "New Requisition", icon: FilePlus2, hideFor: ["view_360"] },
+  { href: "/dashboard", label: "Testing Summary", icon: ClipboardList },
+  { href: "/pumps", label: "Report Compilation", icon: Layers },
+  { href: "/reports", label: "Report Archive", icon: Archive },
+  { href: "/performance", label: "VE & ME Performance", icon: Gauge },
+  { href: "/calendar", label: "Testing Calendar", icon: CalendarDays },
 ];
 
 /** The pages that create or change something: raise / edit a requisition, fill /
@@ -140,21 +212,55 @@ const pageTrail = (pathname: string): Crumb[] => {
   return [{ label: "Pump Testing Portal" }];
 };
 
+/** The nav entry a page belongs to: itself, or for a nested page (a report's
+ * detail, a requisition's edit form) the section its breadcrumb starts from. */
+const activeNavHref = (pathname: string): string => pageTrail(pathname)[0]?.href ?? pathname;
+
+/** A red count on a nav entry or a top-bar icon. */
+const CountBadge = ({ count, className }: { count: number; className?: string }) =>
+  count > 0 ? (
+    <span
+      className={cn(
+        "pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-neg px-1 text-[10px] leading-none font-bold text-white ring-2 ring-surface",
+        className
+      )}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  ) : null;
+
+/** Logo chip at the top of the sidebar; a compact mark once it is collapsed to icons. */
+const SidebarBrand = () => {
+  const { state } = useSidebar();
+  return (
+    <Link href="/overview" className="block" aria-label="Pump Testing Portal - Dashboard">
+      {state === "collapsed" ? (
+        <span className="flex size-8 items-center justify-center rounded-md bg-white text-sm font-black text-[#0a3d8f]">R</span>
+      ) : (
+        <span className="flex flex-col items-center gap-1.5 rounded-xl bg-white px-3 py-2.5 shadow-[0_10px_24px_-14px_rgba(0,0,0,0.7)]">
+          <img src="/logo.png" alt="Risansi Industries" className="h-auto w-[110px] object-contain" />
+          <span className="text-[10px] font-semibold tracking-[0.14em] text-[#0a3d8f] uppercase">Pump Testing Portal</span>
+        </span>
+      )}
+    </Link>
+  );
+};
+
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   // 360° View reads every Admin page and the Action Registry too (view only), so
   // the Admin nav, its counts and the bug bell follow seesAdmin, not admin alone.
   const { user, seesAdmin: isAdmin, canAssignRetest, isView360: view360, refresh, clear } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const role = user?.role ?? "testing";
   const navItems = NAV_ITEMS.filter((item) => !item.hideFor?.includes(role));
+  const activeHref = activeNavHref(pathname);
   // Derived directly from context on every render rather than mirrored into
   // local state -- there's nothing to go stale, since `user` is always the
   // latest verified /auth/me result.
   const mustChangePassword = user?.must_change_password ?? false;
 
-  const [menuOpen, setMenuOpen] = useState(false);
   const [showEditPassword, setShowEditPassword] = useState(false);
   const [showReportBug, setShowReportBug] = useState(false);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
@@ -162,13 +268,10 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const [targetDateAlerts, setTargetDateAlerts] = useState<TargetDateAlertItem[]>([]);
   const [showAlertsPanel, setShowAlertsPanel] = useState(false);
   const [isRefreshingAlerts, setIsRefreshingAlerts] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const alertsRef = useRef<HTMLDivElement>(null);
   // "Your bug report's status changed" notifications -- for whoever reported the bug, any role.
   const [bugNotes, setBugNotes] = useState<BugNotification[]>([]);
   const [bugNotesUnread, setBugNotesUnread] = useState(0);
   const [showBugNotes, setShowBugNotes] = useState(false);
-  const bugNotesRef = useRef<HTMLDivElement>(null);
 
   // Polls for pending access requests so admins see a live badge on the nav
   // item without having to open the Access Requests page to find out.
@@ -260,8 +363,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
 
   // Opening the panel is what "seeing" them means: the badge clears at once, while the entries keep their
   // "new" highlight until the panel is closed.
-  const toggleBugNotes = () => {
-    const opening = !showBugNotes;
+  const handleBugNotesOpenChange = (opening: boolean) => {
     setShowBugNotes(opening);
     if (opening && bugNotesUnread > 0) {
       setBugNotesUnread(0);
@@ -288,22 +390,6 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  useEffect(() => {
-    const onClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-      if (alertsRef.current && !alertsRef.current.contains(e.target as Node)) {
-        setShowAlertsPanel(false);
-      }
-      if (bugNotesRef.current && !bugNotesRef.current.contains(e.target as Node)) {
-        setShowBugNotes(false);
-      }
-    };
-    document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
-  }, []);
-
   // Records a page view on every route change, for the Audit Log's Usage &
   // Time tab -- fire-and-forget, never blocks navigation. Only fires once a
   // user is actually known (AuthGuard guarantees this by the time this
@@ -320,253 +406,300 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
 
   const displayName = user?.name ?? user?.email ?? "Tester";
   const initial = displayName.charAt(0).toUpperCase();
+  const roleLabel = ROLE_LABELS[user?.role ?? "testing"] ?? "Tester";
+
+  const navLink = (href: string, label: string, Icon: LucideIcon, badge?: number) => (
+    <SidebarMenuItem key={href}>
+      <SidebarMenuButton
+        asChild
+        isActive={activeHref === href}
+        tooltip={label}
+        className="h-9 data-[active=true]:bg-sidebar-primary data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_10px_22px_-12px_rgba(26,92,184,0.9)]"
+      >
+        <Link href={href}>
+          <Icon />
+          <span>{label}</span>
+        </Link>
+      </SidebarMenuButton>
+      {badge ? <SidebarMenuBadge className="bg-neg text-white peer-data-[active=true]/menu-button:text-white">{badge}</SidebarMenuBadge> : null}
+    </SidebarMenuItem>
+  );
+
+  const trail = pageTrail(pathname);
 
   return (
-    <div className="testing-layout">
-      <aside className="testing-sidebar">
-        <div className="testing-sidebar-logo">
-          <img src="/logo.png" alt="Risansi Industries" />
-        </div>
+    <SidebarProvider className="testing-layout h-svh min-h-0 overflow-hidden">
+      <Sidebar collapsible="icon" className="testing-sidebar border-r-0">
+        <SidebarHeader className="p-3 group-data-[collapsible=icon]:p-2">
+          <SidebarBrand />
+        </SidebarHeader>
 
-        <nav className="testing-nav">
-          <p className="testing-nav-group-label">Testing</p>
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={pathname === item.href ? "active" : ""}
-            >
-              {item.label}
-            </Link>
-          ))}
-
-          {/* Lives in the Testing group, not Admin -- Action Registry entries
-           * come out of Testing's own Assign Retest flow, and Central Admin
-           * (who doesn't get the rest of the Admin section, see CLAUDE.md)
-           * still needs a way in since they can Assign Retest too. */}
-          {(canAssignRetest || view360) && (
-            <Link
-              href="/admin/action-registry"
-              className={pathname === "/admin/action-registry" ? "active" : ""}
-            >
-              Action Registry
-            </Link>
-          )}
+        <SidebarContent className="[scrollbar-color:rgba(255,255,255,0.18)_transparent] [scrollbar-width:thin]">
+          <SidebarGroup>
+            <SidebarGroupLabel className="text-[10px] font-semibold tracking-[0.16em] text-[var(--sidebar-accent)] uppercase">
+              Testing
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {navItems.map((item) => navLink(item.href, item.label, item.icon))}
+                {/* Lives in the Testing group, not Admin -- Action Registry entries
+                 * come out of Testing's own Assign Retest flow, and Central Admin
+                 * (who doesn't get the rest of the Admin section, see CLAUDE.md)
+                 * still needs a way in since they can Assign Retest too. */}
+                {(canAssignRetest || view360) && navLink("/admin/action-registry", "Action Registry", ListChecks)}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
 
           {isAdmin && (
-            <>
-              <p className="testing-nav-group-label">Admin</p>
-              <Link
-                href="/admin/users"
-                className={pathname === "/admin/users" ? "active" : ""}
-              >
-                Users &amp; Access
-                {pendingRequestCount > 0 && (
-                  <span className="nav-badge">{pendingRequestCount}</span>
-                )}
-              </Link>
-              <Link
-                href="/admin/bug-reports"
-                className={pathname === "/admin/bug-reports" ? "active" : ""}
-              >
-                Bug Reports
-              </Link>
-              <Link
-                href="/admin/audit-log"
-                className={pathname === "/admin/audit-log" ? "active" : ""}
-              >
-                Audit Log
-              </Link>
-              <Link
-                href="/admin/documentation"
-                className={pathname === "/admin/documentation" ? "active" : ""}
-              >
-                Documentation
-              </Link>
-            </>
+            <SidebarGroup>
+              <SidebarGroupLabel className="text-[10px] font-semibold tracking-[0.16em] text-[var(--sidebar-accent)] uppercase">
+                Admin
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {navLink("/admin/users", "Users & Access", Users, pendingRequestCount)}
+                  {navLink("/admin/bug-reports", "Bug Reports", Bug, unreadBugCount)}
+                  {navLink("/admin/audit-log", "Audit Log", ScrollText)}
+                  {navLink("/admin/documentation", "Documentation", BookOpen)}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
           )}
-        </nav>
+        </SidebarContent>
 
-        <div className="sidebar-profile" ref={menuRef}>
-          {menuOpen && (
-            <div className="sidebar-profile-menu">
-              <div className="sidebar-profile-menu-header">
-                <strong>{user?.name ?? "Tester"}</strong>
-                <span>{user?.email ?? ""}</span>
-              </div>
+        <SidebarFooter className="border-t border-sidebar-border">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <SidebarMenuButton
+                    size="lg"
+                    tooltip={displayName}
+                    className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                  >
+                    <Avatar className="size-8 rounded-lg">
+                      <AvatarFallback className="rounded-lg bg-[var(--sidebar-accent)] text-sm font-semibold text-white">{initial}</AvatarFallback>
+                    </Avatar>
+                    <span className="grid flex-1 text-left leading-tight">
+                      <span className="truncate text-[13px] font-semibold text-white">{displayName}</span>
+                      <span className="truncate text-xs">{roleLabel}</span>
+                    </span>
+                    <ChevronsUpDown className="ml-auto size-4" />
+                  </SidebarMenuButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-(--radix-dropdown-menu-trigger-width) min-w-60">
+                  <DropdownMenuLabel className="flex flex-col gap-0.5 font-normal">
+                    <span className="text-sm font-semibold text-foreground">{user?.name ?? "Tester"}</span>
+                    <span className="truncate text-xs text-muted-foreground">{user?.email ?? ""}</span>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {/* preventDefault keeps the menu open, so the switch can be flipped back without reopening it. */}
+                  <DropdownMenuItem
+                    onSelect={(e) => {
+                      e.preventDefault();
+                      toggleTheme();
+                    }}
+                  >
+                    {theme === "dark" ? <Moon /> : <Sun />}
+                    <span className="flex-1">{theme === "dark" ? "Dark mode" : "Light mode"}</span>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "relative h-5 w-9 rounded-full border transition-colors",
+                        theme === "dark" ? "border-primary bg-primary" : "border-input bg-secondary"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "absolute top-0.5 left-0.5 size-3.5 rounded-full transition-transform",
+                          theme === "dark" ? "translate-x-4 bg-white" : "bg-muted-foreground"
+                        )}
+                      />
+                    </span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setShowEditPassword(true)}>
+                    <KeyRound />
+                    Change Password
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
+                    <LogOut />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
 
-              <button type="button" className="sidebar-profile-menu-item" onClick={toggleTheme}>
-                <span>{theme === "dark" ? "Dark mode" : "Light mode"}</span>
-                <span className={`theme-switch ${theme === "dark" ? "on" : ""}`}>
-                  <span className="theme-switch-knob" />
-                </span>
-              </button>
+      <SidebarInset className="testing-content min-h-0 min-w-0 overflow-hidden bg-background">
+        <header className="testing-topbar sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface/85 px-4 backdrop-blur-md">
+          <SidebarTrigger className="-ml-1 text-muted-foreground hover:text-foreground" />
+          <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-5" />
 
-              <button
-                type="button"
-                className="sidebar-profile-menu-item"
-                onClick={() => {
-                  setShowEditPassword(true);
-                  setMenuOpen(false);
-                }}
-              >
-                Change Password
-              </button>
+          <Breadcrumb className="min-w-0">
+            <BreadcrumbList className="flex-nowrap text-[13px]">
+              <BreadcrumbItem className="hidden sm:inline-flex">
+                <BreadcrumbLink asChild>
+                  <Link href="/overview" className="font-medium">
+                    Risansi
+                  </Link>
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              {trail.map((crumb, i) => (
+                <Fragment key={crumb.href ?? crumb.label}>
+                  <BreadcrumbSeparator className={i === 0 ? "hidden sm:block" : undefined} />
+                  <BreadcrumbItem className="min-w-0">
+                    {crumb.href && i < trail.length - 1 ? (
+                      <BreadcrumbLink asChild>
+                        <Link href={crumb.href} className="truncate font-medium">
+                          {crumb.label}
+                        </Link>
+                      </BreadcrumbLink>
+                    ) : (
+                      <BreadcrumbPage className="truncate rounded-full bg-accent-soft px-2.5 py-0.5 font-semibold text-accent">
+                        {crumb.label}
+                      </BreadcrumbPage>
+                    )}
+                  </BreadcrumbItem>
+                </Fragment>
+              ))}
+            </BreadcrumbList>
+          </Breadcrumb>
 
-              <button type="button" className="sidebar-profile-menu-item danger" onClick={handleLogout}>
-                Sign out
-              </button>
-            </div>
-          )}
-
-          <button type="button" className="sidebar-profile-trigger" onClick={() => setMenuOpen((v) => !v)}>
-            <span className="sidebar-avatar">{initial}</span>
-            <span className="sidebar-profile-text">
-              <strong>{displayName}</strong>
-              <span>{ROLE_LABELS[user?.role ?? "testing"] ?? "Tester"}</span>
-            </span>
-            <span className={`sidebar-chevron ${menuOpen ? "open" : ""}`}>&#9662;</span>
-          </button>
-        </div>
-      </aside>
-
-      <div className="testing-content">
-        <div className="testing-topbar">
-          <nav className="topbar-breadcrumb" aria-label="Breadcrumb">
-            <Link href="/overview">Risansi</Link>
-            {pageTrail(pathname).map((crumb, i, trail) => (
-              <Fragment key={crumb.href ?? crumb.label}>
-                <span className="topbar-breadcrumb-sep">&rsaquo;</span>
-                {crumb.href && i < trail.length - 1 ? (
-                  <Link href={crumb.href}>{crumb.label}</Link>
-                ) : (
-                  <span className="topbar-breadcrumb-current">{crumb.label}</span>
-                )}
-              </Fragment>
-            ))}
-          </nav>
-          <div className="topbar-actions">
-          <button
-  type="button"
-  className="topbar-report-bug-btn"
-  onClick={handleRefreshAlerts}
-  disabled={isRefreshingAlerts}
-  aria-label="Refresh notifications"
-  title="Refresh notifications"
->
-  <span
-    className={`topbar-refresh-icon ${
-      isRefreshingAlerts ? "spinning" : ""
-    }`}
-  >
-    ↻
-  </span>
-
-  <span className="topbar-refresh-text pl-1">
-    {isRefreshingAlerts ? "Refreshing..." : "Refresh"}
-  </span>
-</button>
-            <div className="topbar-alerts-wrap" ref={alertsRef}>
-              <button
-                type="button"
-                className="topbar-bell-btn"
-                onClick={() => setShowAlertsPanel((v) => !v)}
-                aria-label={`Target date alerts${targetDateAlerts.length > 0 ? ` (${targetDateAlerts.length})` : ""}`}
-                title="Requisitions approaching their target date"
-              >
-                ⏰
-                {targetDateAlerts.length > 0 && (
-                  <span className="topbar-bell-badge">
-                    {targetDateAlerts.length > 99 ? "99+" : targetDateAlerts.length}
-                  </span>
-                )}
-              </button>
-              {showAlertsPanel && (
-                <div className="topbar-alerts-panel">
-                  <div className="topbar-alerts-panel-header">Approaching target date</div>
-                  {targetDateAlerts.length === 0 ? (
-                    <p className="topbar-alerts-empty">Nothing due in the next 5 days.</p>
-                  ) : (
-                    <ul className="topbar-alerts-list">
-                      {targetDateAlerts.map((item) => (
-                        <li key={item.id}>
-                          <Link href={`/requisitions/${item.requisition_no ?? item.id}`} onClick={() => setShowAlertsPanel(false)}>
-                            <span className="topbar-alerts-model">{item.model}</span>
-                            <span className="topbar-alerts-meta">
-                              {item.status} &middot; due {formatDate(item.target_date)}
-                            </span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="topbar-alerts-wrap" ref={bugNotesRef}>
-              <button
-                type="button"
-                className="topbar-bell-btn"
-                onClick={toggleBugNotes}
-                aria-label={`Updates on your bug reports${bugNotesUnread > 0 ? ` (${bugNotesUnread} new)` : ""}`}
-                title="Updates on the bugs you reported"
-              >
-                📬
-                {bugNotesUnread > 0 && <span className="topbar-bell-badge">{bugNotesUnread > 99 ? "99+" : bugNotesUnread}</span>}
-              </button>
-              {showBugNotes && (
-                <div className="topbar-alerts-panel">
-                  <div className="topbar-alerts-panel-header">Your bug reports</div>
-                  {bugNotes.length === 0 ? (
-                    <p className="topbar-alerts-empty">No updates on your bug reports yet.</p>
-                  ) : (
-                    <ul className="topbar-alerts-list">
-                      {bugNotes.map((n) => (
-                        <li key={n.id} className={n.is_read ? "" : "topbar-note-new"}>
-                          <div className="topbar-note">
-                            <span className="topbar-alerts-model">{n.bug_title}</span>
-                            <span className="topbar-alerts-meta">
-                              {n.old_status ? `${n.old_status} → ` : "Now "}
-                              <strong>{n.new_status}</strong>
-                              {n.changed_by_name ? ` · by ${n.changed_by_name}` : ""} ·{" "}
-                              {new Date(n.created_at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
-                            </span>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             {view360 && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-[12px] font-semibold text-accent"
+              <Badge
+                variant="outline"
+                className="hidden gap-1 rounded-full border-border px-2.5 py-1 text-[12px] font-semibold text-accent md:inline-flex"
                 title="360° View: you can see everything in the portal, but not change anything."
               >
-                👁 360° View · view only
-              </span>
+                <Eye />
+                360° View · view only
+              </Badge>
             )}
-            <button type="button" className="topbar-report-bug-btn" onClick={() => setShowReportBug(true)}>
-              🐛 Report a Bug
-            </button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={handleRefreshAlerts}
+              disabled={isRefreshingAlerts}
+              aria-label="Refresh notifications"
+              title="Refresh notifications"
+            >
+              <RefreshCw className={cn(isRefreshingAlerts && "animate-spin")} />
+              <span className="hidden md:inline">{isRefreshingAlerts ? "Refreshing..." : "Refresh"}</span>
+            </Button>
+
+            <Popover open={showAlertsPanel} onOpenChange={setShowAlertsPanel}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="relative rounded-full text-muted-foreground hover:text-foreground"
+                  aria-label={`Target date alerts${targetDateAlerts.length > 0 ? ` (${targetDateAlerts.length})` : ""}`}
+                  title="Requisitions approaching their target date"
+                >
+                  <AlarmClock />
+                  <CountBadge count={targetDateAlerts.length} />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-80 p-0">
+                <div className="border-b border-border px-4 py-3 text-xs font-bold tracking-wide text-text-h uppercase">
+                  Approaching target date
+                </div>
+                {targetDateAlerts.length === 0 ? (
+                  <p className="m-0 px-4 py-6 text-center text-sm text-muted-foreground">Nothing due in the next 5 days.</p>
+                ) : (
+                  <ul className="m-0 max-h-80 list-none overflow-y-auto p-1.5">
+                    {targetDateAlerts.map((item) => (
+                      <li key={item.id}>
+                        <Link
+                          href={`/requisitions/${item.requisition_no ?? item.id}`}
+                          onClick={() => setShowAlertsPanel(false)}
+                          className="flex flex-col gap-0.5 rounded-md px-2.5 py-2 no-underline hover:bg-muted"
+                        >
+                          <span className="text-[13px] font-semibold text-text-h">{item.model}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {item.status} &middot; due {formatDate(item.target_date)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </PopoverContent>
+            </Popover>
+
+            <Popover open={showBugNotes} onOpenChange={handleBugNotesOpenChange}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="relative rounded-full text-muted-foreground hover:text-foreground"
+                  aria-label={`Updates on your bug reports${bugNotesUnread > 0 ? ` (${bugNotesUnread} new)` : ""}`}
+                  title="Updates on the bugs you reported"
+                >
+                  <Inbox />
+                  <CountBadge count={bugNotesUnread} />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-80 p-0">
+                <div className="border-b border-border px-4 py-3 text-xs font-bold tracking-wide text-text-h uppercase">Your bug reports</div>
+                {bugNotes.length === 0 ? (
+                  <p className="m-0 px-4 py-6 text-center text-sm text-muted-foreground">No updates on your bug reports yet.</p>
+                ) : (
+                  <ul className="m-0 max-h-80 list-none overflow-y-auto p-1.5">
+                    {bugNotes.map((n) => (
+                      <li
+                        key={n.id}
+                        className={cn(
+                          "flex flex-col gap-0.5 rounded-md px-2.5 py-2",
+                          !n.is_read && "bg-muted shadow-[inset_3px_0_0_var(--accent)]"
+                        )}
+                      >
+                        <span className="text-[13px] font-semibold text-text-h">{n.bug_title}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {n.old_status ? `${n.old_status} → ` : "Now "}
+                          <strong className="text-foreground">{n.new_status}</strong>
+                          {n.changed_by_name ? ` · by ${n.changed_by_name}` : ""} ·{" "}
+                          {new Date(n.created_at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </PopoverContent>
+            </Popover>
+
             {isAdmin && (
-              <button
-                type="button"
-                className="topbar-bell-btn"
+              <Button
+                variant="ghost"
+                size="icon"
+                className="relative rounded-full text-muted-foreground hover:text-foreground"
                 onClick={() => router.push("/admin/bug-reports")}
                 aria-label={`Bug report notifications${unreadBugCount > 0 ? ` (${unreadBugCount} unread)` : ""}`}
                 title="Bug report notifications"
               >
-                🔔
-                {unreadBugCount > 0 && (
-                  <span className="topbar-bell-badge">{unreadBugCount > 99 ? "99+" : unreadBugCount}</span>
-                )}
-              </button>
+                <Bell />
+                <CountBadge count={unreadBugCount} />
+              </Button>
             )}
+
+            <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+
+            <Button variant="outline" size="sm" className="rounded-full" onClick={() => setShowReportBug(true)}>
+              <Bug />
+              <span className="hidden md:inline">Report a Bug</span>
+            </Button>
           </div>
-        </div>
-        <main className="testing-main">
+        </header>
+
+        <div className="testing-main">
           {view360 && pathname && isFormPage(pathname) ? (
             <div className="tw-reset mx-auto max-w-xl p-10">
               <p className="rounded-lg border border-border bg-surface px-5 py-4 text-sm text-text">
@@ -577,8 +710,8 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           ) : (
             children
           )}
-        </main>
-      </div>
+        </div>
+      </SidebarInset>
 
       {showReportBug && <ReportBugModal onClose={() => setShowReportBug(false)} />}
 
@@ -587,7 +720,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
       ) : (
         showEditPassword && <EditPasswordModal onClose={() => setShowEditPassword(false)} />
       )}
-    </div>
+    </SidebarProvider>
   );
 };
 
