@@ -182,6 +182,8 @@ export async function AssemblyPackingPage({
             title={`${kindLabel} ${stage} report`}
             href={reportHref}
           />
+          {/* Planning's Shortage report, for this page's ECs: the parts each is short of. */}
+          <ReportDialogButton title="Shortage report" href={`${reportHref}&report=shortage`} />
         </div>
       </div>
 

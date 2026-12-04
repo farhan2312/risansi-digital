@@ -2,15 +2,16 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { mayOpenPage } from "@/lib/view-pages";
 import { canSeeClient, canViewDepartment } from "@/lib/roles";
-import { listItemsForSectionPage, parseQueueSort } from "@/lib/orders";
+import { listItemsForSection, listItemsForSectionPage, parseQueueSort } from "@/lib/orders";
 import { parseQuery } from "@/lib/pagination";
 import { describeOrderListFilter, parseDeptFilter, scopeToRep } from "@/lib/order-list-filter";
-import { ASSEMBLY_CONTEXT_FIELDS } from "@/lib/order-schema";
+import { ASSEMBLY_CONTEXT_FIELDS, PLANNING_CONTEXT_FIELDS } from "@/lib/order-schema";
 import { alignmentLine, alignmentRestrict, otherStageKeys, pickAlignment, pickStageStatuses, pumpViewRestrict } from "@/lib/assembly";
 import { DRAWING_FILTER_KEYS, ecDrawingLine, ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
 import { buildAssemblyReportPdf, buildReportPdf } from "@/lib/dept-report-pdf";
 import { buildPlanningReportXlsx } from "@/lib/planning-report-xlsx";
 import { assemblyPumpSheet, assemblySpareSheet, pumpSheetReport } from "@/lib/assembly-report-sheet";
+import { shortageEcs, shortageReport, shortageSheet } from "@/lib/shortage-report";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -62,6 +63,39 @@ export async function GET(request: Request) {
     .filter(Boolean)
     .join("  ·  ");
   const stamp = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+  // Planning's Shortage report over this page's ECs: the parts each is short
+  // of, read off Planning's rows for them.
+  if (get("report") === "shortage") {
+    const ecIds = new Set(queue.rows.map((r) => String(r.id)));
+    const planning = await listItemsForSection(
+      "order_planning",
+      PLANNING_CONTEXT_FIELDS.map((f) => ({ column: f.column, type: f.type, from: f.from ?? ("orders" as const) })),
+      [...new Set(queue.rows.map((r) => String(r.order_id)))]
+    );
+    const ecs = shortageEcs(planning.filter((r) => ecIds.has(String(r.id))));
+    const fmt = get("format");
+    if (fmt === "xlsx" || fmt === "json") {
+      const sheet = shortageSheet(ecs, filterLine, kind);
+      if (fmt === "json") return NextResponse.json(sheet, { headers: { "Cache-Control": "no-store" } });
+      const xlsx = await buildPlanningReportXlsx(sheet);
+      return new NextResponse(xlsx as unknown as ArrayBuffer, {
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${kind}-shortage-report-${stamp}.xlsx"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+    const pdf = await buildReportPdf(shortageReport(ecs, filterLine, kind));
+    return new NextResponse(pdf as unknown as ArrayBuffer, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `${get("download") === "1" ? "attachment" : "inline"}; filename="${kind}-shortage-report-${stamp}.pdf"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
 
   const format = get("format");
   if (format === "xlsx" || format === "json") {
