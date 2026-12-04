@@ -87,6 +87,14 @@
   cursor: not-allowed;
 }
 
+/* Links on a utility-built screen: no browser underline or visited purple.
+ * Opt-in (`tw-links` on the root) because older screens rely on the default
+ * link look; zero specificity, so hover:underline / text-* classes still win. */
+:where(.tw-links) :where(a) {
+  color: inherit;
+  text-decoration: none;
+}
+
 /* Same idea for lists: without Preflight a <ul> keeps its bullets and 40px
  * indent, which shows up as stray dots beside every legend row. */
 :where(.tw-reset) :where(ul, ol) {
