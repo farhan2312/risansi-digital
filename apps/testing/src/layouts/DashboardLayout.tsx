@@ -7,7 +7,6 @@ import {
   AlarmClock,
   Archive,
   Bell,
-  BookOpen,
   Bug,
   CalendarDays,
   ChevronsUpDown,
@@ -464,7 +463,6 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   {navLink("/admin/users", "Users & Access", Users, pendingRequestCount)}
                   {navLink("/admin/bug-reports", "Bug Reports", Bug, unreadBugCount)}
                   {navLink("/admin/audit-log", "Audit Log", ScrollText)}
-                  {navLink("/admin/documentation", "Documentation", BookOpen)}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
