@@ -369,7 +369,7 @@ export function parseOrderListFilter(
     await24: get("await24") === "1" && dept === "planning",
     pumpAwait3: get("pawait") === "1" && dept === "planning",
     pumpOver: get("pover") === "1" && dept === "planning",
-    packedUndispatched: get("pkd") === "1" && dept === "planning",
+    packedUndispatched: get("pkd") === "1" && (dept === "planning" || dept === "assembly"),
     ready: get("ready") === "1",
     noSlip: get("noslip") === "1" && (!dept || dept === "planning" || dept === "assembly"),
     onHold: get("hold") === "1" || listHold(get("hold"), dept),
@@ -599,7 +599,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.await24) parts.push("Date awaited over 24 hours");
   if (f.pumpAwait3) parts.push("Date awaited over 3 days");
   if (f.pumpOver) parts.push("Readiness past 3 weeks (6 Non Standard)");
-  if (f.packedUndispatched) parts.push("Fully ready, packed, not dispatched");
+  if (f.packedUndispatched) parts.push(f.dept === "assembly" ? "Fully packed, not dispatched" : "Fully ready, packed, not dispatched");
   if (f.ready) parts.push("Ready to dispatch");
   if (f.noSlip) parts.push("Packed, no slip");
   if (f.onHold) parts.push(f.holdBy ? HOLD_BY_LABEL[f.holdBy] : "On hold");

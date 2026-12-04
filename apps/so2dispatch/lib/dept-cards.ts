@@ -2,7 +2,7 @@
 // Assembly & Packing's Pump view), shared with the Orders page's department
 // board so both count exactly the same. Plain module.
 
-import { deptKpiCards, totalHoldCard } from "@/lib/orders";
+import { deptKpiCards, packedUndispatchedSql, totalHoldCard } from "@/lib/orders";
 import { DEPT_VIEWS, orderOpenSql, spareEcSql } from "@/lib/dept-view";
 import { HOLD_BY, HOLD_BY_LABEL, holdBySql } from "@/lib/dept-status";
 import { toneFor, type KpiCardDef } from "@/lib/kpis";
@@ -190,7 +190,7 @@ export function qcCards(): KpiCardDef[] {
 
 /** `stage`: the Assembly page's cards (assembly statuses) or the Packing page's (packing); both when not given. */
 export function assemblyPumpCards(stage?: "assembly" | "packing"): KpiCardDef[] {
-  const clear = { asm: null, pkg: null, dstatus: null, overdue: null, hold: null } as Record<string, string | null>;
+  const clear = { asm: null, pkg: null, dstatus: null, overdue: null, hold: null, pkd: null } as Record<string, string | null>;
   const pumpQty =
     "(SELECT COALESCE(sum(s.quantity), 0) FROM order_items s WHERE s.order_id = o.id AND s.item_type IN ('Pump', 'ROLB'))";
   const cards: KpiCardDef[] = [
@@ -213,6 +213,17 @@ export function assemblyPumpCards(stage?: "assembly" | "packing"): KpiCardDef[] 
       // How many of them Central Visibility holds (a badge: they count here).
       held: "COALESCE(o.clearance_status, '') = 'Hold'",
     })),
+    // Assembly: of the Fully assembled, those with nothing packed yet.
+    ...(stage === "packing"
+      ? []
+      : [{
+          key: "a:full_unpacked",
+          label: "Fully assembled, not packed",
+          sql: `${soStageStatusSql("assembly", "o")} = 'Fully assembled' AND ${soStageStatusSql("packing", "o")} = 'Packing pending'`,
+          params: { ...clear, asm: "Fully assembled", pkg: "Packing pending" },
+          tone: "part" as const,
+          held: "COALESCE(o.clearance_status, '') = 'Hold'",
+        }]),
     ...(stage === "assembly" ? [] : SO_PACKING_STATUSES).map((st) => ({
       key: `p:${st}`,
       label: st,
@@ -221,6 +232,17 @@ export function assemblyPumpCards(stage?: "assembly" | "packing"): KpiCardDef[] 
       tone: toneFor(st),
       held: "COALESCE(o.clearance_status, '') = 'Hold'",
     })),
+    // Packing: of the Fully packed, those not Fully dispatch yet.
+    ...(stage === "assembly"
+      ? []
+      : [{
+          key: "pkd",
+          label: "Fully packed, not dispatched",
+          sql: `${soStageStatusSql("packing", "o")} = 'Fully packed' AND ${packedUndispatchedSql()}`,
+          params: { ...clear, pkd: "1" },
+          tone: "part" as const,
+          held: "COALESCE(o.clearance_status, '') = 'Hold'",
+        }]),
     // Its SOs on any hold.
     ...totalHoldCard("assembly", clear),
   ];

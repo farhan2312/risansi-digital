@@ -3846,6 +3846,14 @@ const SPARE_PACKED_UNDISPATCHED_SQL = `(${SO_PLANNING_STATUS} = 'Fully ready'
                         AND ${ASSEMBLY_STATE_SQL("it")} IS DISTINCT FROM 'Fully packed')
        AND lower(${orderStatusSql("o")}) <> 'fully dispatch')`;
 
+/**
+ * Packing: the SO (alias o) Fully packed — a Pump's packing, a Spare's lots —
+ * and not Fully dispatch yet.
+ */
+export function packedUndispatchedSql(): string {
+  return `(${ownDeptStatusPredicate("assembly", "Fully packed")} AND lower(${orderStatusSql("o")}) <> 'fully dispatch')`;
+}
+
 /** Central Visibility (Mitali) holds the SO. */
 const CV_HOLD_SQL = `COALESCE(o.clearance_status, '') = 'Hold'`;
 
@@ -4108,6 +4116,7 @@ function orderListClauses(
   if (f.dept === "planning" && f.pumpAwait3) clauses.push(PUMP_AWAITED_LATE_SQL);
   if (f.dept === "planning" && f.pumpOver) clauses.push(PUMP_OVER_SQL);
   if (f.dept === "planning" && f.packedUndispatched) clauses.push(SPARE_PACKED_UNDISPATCHED_SQL);
+  if (f.dept === "assembly" && f.packedUndispatched) clauses.push(packedUndispatchedSql());
   // A cancelled or diverted SO has no department work left: a department's
   // status (or overdue) never matches it, whatever its status was left at.
   if (
@@ -5229,6 +5238,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     overdue: null,
     hold: null,
     ...(planning ? { pack: null, over5: null, await24: null, pkd: null, pawait: null, pover: null } : {}),
+    ...(dept === "assembly" ? { pkd: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
   const spare = types.some((t) => t.toLowerCase() === "spare");
@@ -5258,6 +5268,18 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
         params: { ...clear, dstatus: st },
         tone: toneFor(st),
       },
+      // Packing's Spare view, after Fully packed: those not Fully dispatch yet.
+      ...(dept === "assembly" && spare && !pump && st === "Fully packed"
+        ? [
+            {
+              key: "pkd",
+              label: "Fully packed, not dispatched",
+              sql: `${packedUndispatchedSql()} AND ${orderOpenSql("o")}`,
+              params: { ...clear, pkd: "1" },
+              tone: "part" as const,
+            },
+          ]
+        : []),
       // Planning's Spare view, under Date awaited: SOs still without a readiness date 24 hours after the SO Sent to PPC Date.
       ...(planning && spare && !pump && st === "Date awaited"
         ? [
