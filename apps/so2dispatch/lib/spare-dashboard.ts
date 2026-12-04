@@ -12,7 +12,7 @@ import { CLOSED } from "@/lib/order-row-view";
 import { isOnlyBilling } from "@/lib/order-schema";
 import { stageByCards } from "@/lib/dashboard-stages";
 import { ecFlowStages } from "@/lib/ec-flow";
-import { dashboardDeptCards, dashboardMoneyLanes, type MoneyLane } from "@/lib/dept-board";
+import { dashboardDeptCards, dashboardMoneyLanes, repStagesByCards, type MoneyLane, type RepCardStage } from "@/lib/dept-board";
 
 /** Where an SO stands, earliest first: the pipeline's stages. */
 export const STAGES = [
@@ -135,6 +135,15 @@ const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim
 const DAY = 86400000;
 const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);/** The stages Dispatch has the SO at (a numbered packing slip), or closed. */
 const DISPATCH_STAGES: readonly Stage[] = ["Fully dispatch", "LOT dispatch", "Dispatch hold", "Pending", "Cancelled / Diverted"];
+
+/** By Rep's Planning and Packing columns: each department's own card. */
+const REP_CARDS: RepCardStage<Stage>[] = [
+  { dept: "planning", card: "Date awaited", stage: "Date awaited" },
+  { dept: "planning", card: "In plan", stage: "In plan" },
+  { dept: "planning", card: "Partial ready", stage: "Partial ready" },
+  { dept: "planning", card: "Fully ready, not packed", stage: "Fully ready, not packed" },
+  { dept: "packing", card: "Fully packed", stage: "Fully packed", beforeDispatch: true },
+];
 
 /** The Spare dashboard for the Orders list's filter (types pinned to Spare by the caller). */
 export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareDashboard> {
@@ -277,7 +286,9 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
     return [...m.values()];
   };
 
-  // Each Rep's book: their open SOs by stage, and how their dispatches went.
+  // Each Rep's book: their SOs by stage — Planning and Packing as those
+  // pages' cards count them — and how their dispatches went.
+  const repStages = await repStagesByCards(ids, "spare", REP_CARDS, DISPATCH_STAGES);
   const repMap = new Map<string, RepRow>();
   for (const s of sos) {
     for (const rep of s.reps.length ? s.reps : ["No Rep"]) {
@@ -296,8 +307,10 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
           late: 0,
           lateValue: 0,
         } satisfies RepRow);
-      r.stages[s.stage]++;
-      r.stageValues[s.stage] += s.value_inr;
+      for (const st of repStages(s)) {
+        r.stages[st]++;
+        r.stageValues[st] += s.value_inr;
+      }
       r.sos++;
       r.value += s.value_inr;
       if (isLate(s)) {

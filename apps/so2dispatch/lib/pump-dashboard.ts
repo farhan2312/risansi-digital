@@ -23,7 +23,7 @@ import type { OrderListFilter } from "@/lib/order-list-filter";
 import { CLOSED } from "@/lib/order-row-view";
 import { stageByCards } from "@/lib/dashboard-stages";
 import { ecFlowStages } from "@/lib/ec-flow";
-import { dashboardDeptCards, dashboardMoneyLanes, type MoneyLane } from "@/lib/dept-board";
+import { dashboardDeptCards, dashboardMoneyLanes, repStagesByCards, type MoneyLane, type RepCardStage } from "@/lib/dept-board";
 import type { Bucket, RepRow } from "@/lib/spare-dashboard";
 import { isOnlyBilling, PUMP_TYPE_OPTIONS } from "@/lib/order-schema";
 
@@ -208,6 +208,18 @@ const STAGE_CARDS = [
 /** The stages Dispatch has the SO at (a numbered packing slip), or closed. */
 const DISPATCH_STAGES: readonly PumpStage[] = ["Fully dispatch", "LOT dispatch", "Dispatch hold", "Pending", "Cancelled / Diverted"];
 
+/** By Rep's Planning, Assembly and Packing columns: each department's own card. */
+const REP_CARDS: RepCardStage<PumpStage>[] = [
+  { dept: "planning", card: "Date awaited", stage: "Date awaited" },
+  { dept: "planning", card: "In plan", stage: "In plan" },
+  { dept: "planning", card: "Partial ready", stage: "Partial ready" },
+  { dept: "planning", card: "Fully ready, not assembled", stage: "Fully ready, not assembled" },
+  { dept: "assembly", card: "Partial assembled", stage: "Partial assembled" },
+  { dept: "assembly", card: "Fully assembled", stage: "Assembled, not packed", beforeDispatch: true },
+  { dept: "packing", card: "Partially packed", stage: "Partially packed" },
+  { dept: "packing", card: "Fully packed", stage: "Fully packed", beforeDispatch: true },
+];
+
 /** An SO no stage card takes: closed, Only Billing, with no EC yet, on hold, or none of these (fully packed, not at Dispatch yet). */
 function restStage(o: OrderListRow): "Cancelled / Diverted" | "Only Billing" | "No EC yet" | "On hold" | "Fully packed" {
   if (CLOSED.includes(o.dispatch_status ?? "")) return "Cancelled / Diverted";
@@ -362,7 +374,9 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
     return [...m.values()];
   };
 
-  // Each Rep's book: their SOs by stage, and how their dispatches went.
+  // Each Rep's book: their SOs by stage — Planning, Assembly and Packing as
+  // those pages' cards count them — and how their dispatches went.
+  const repStages = await repStagesByCards(ids, "pump", REP_CARDS, DISPATCH_STAGES);
   const repMap = new Map<string, RepRow<PumpStage>>();
   for (const s of sos) {
     for (const rep of s.reps.length ? s.reps : ["No Rep"]) {
@@ -381,8 +395,10 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
           late: 0,
           lateValue: 0,
         } satisfies RepRow<PumpStage>);
-      r.stages[s.stage]++;
-      r.stageValues[s.stage] += s.value_inr;
+      for (const st of repStages(s)) {
+        r.stages[st]++;
+        r.stageValues[st] += s.value_inr;
+      }
       r.sos++;
       r.value += s.value_inr;
       if (isLate(s)) {

@@ -216,6 +216,54 @@ export async function loadDeptPage(
   return { cards, rows, kind, today };
 }
 
+/** A By Rep column counted as a department's card: its SOs, by the card's own rule over the department's queue. */
+export type RepCardStage<S extends string> = {
+  dept: "planning" | "assembly" | "packing";
+  card: string;
+  stage: S;
+  /** Only the SOs not yet with Dispatch (Fully assembled / Fully packed: the card also counts those gone on). */
+  beforeDispatch?: boolean;
+};
+
+/**
+ * The Dashboard's By Rep columns as the departments' cards count them: an SO
+ * under every status its ECs are at, as on Planning, Assembly and Packing.
+ * Gives each SO's stages — those columns it counts in, and its own stage
+ * where that is no card's (Dispatch, closed, held).
+ */
+export async function repStagesByCards<S extends string>(
+  orderIds: string[],
+  kind: "spare" | "pump",
+  picks: readonly RepCardStage<S>[],
+  atDispatch: readonly string[]
+): Promise<(so: { id: string; stage: S }) => S[]> {
+  const sets = new Map<RepCardStage<S>, Set<string>>();
+  if (orderIds.length) {
+    await Promise.all(
+      [...new Set(picks.map((p) => p.dept))].map(async (dept) => {
+        const spec = deptSpec(dept, kind);
+        const mine = picks.filter((p) => p.dept === dept);
+        const sqls = mine.map((p) => spec.cards.find((c) => c.label === p.card)?.sql ?? "FALSE");
+        const r = await query<{ id: string; keys: number[] }>(
+          `SELECT o.id::text, array_remove(ARRAY[${sqls.map((s, i) => `CASE WHEN (${s}) THEN ${i} END`).join(", ")}]::int[], NULL) AS keys
+             FROM orders o WHERE o.id = ANY($1::uuid[]) AND (${spec.restrict})`,
+          [orderIds]
+        );
+        mine.forEach((p) => sets.set(p, new Set()));
+        for (const x of r.rows) for (const i of x.keys) sets.get(mine[i])!.add(x.id);
+      })
+    );
+  }
+  const carded = new Set<string>(picks.map((p) => p.stage));
+  return (so) => {
+    const out = picks
+      .filter((p) => sets.get(p)?.has(so.id) && !(p.beforeDispatch && atDispatch.includes(so.stage)))
+      .map((p) => p.stage);
+    if (!carded.has(so.stage)) out.push(so.stage);
+    return [...new Set(out)];
+  };
+}
+
 /**
  * Planning's and Assembly & Packing's own cards over the given SOs, as the
  * department board counts them — the Dashboard's status pies.
