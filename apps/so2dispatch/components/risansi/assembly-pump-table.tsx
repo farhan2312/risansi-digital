@@ -4,7 +4,7 @@ import { EcLink } from "./ec-link";
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Layers, Loader2, MessageSquare, Moon, Package, Pencil, Plus, Sun, Wrench, X } from "lucide-react";
-import { PUMP_LIKE, READY_LOT_LIMIT } from "@/lib/order-schema";
+import { ADD_ON_PUMP_FIELDS, PUMP_LIKE, READY_LOT_LIMIT } from "@/lib/order-schema";
 import {
   ASSEMBLY_SHIFTS,
   PDI_CHOICES,
@@ -38,6 +38,9 @@ import { VersionTag } from "./version-tag";
 import { DispatchStatusWithReason, NotAtDispatch } from "./dispatch-status-pill";
 import { SortHeader } from "./sort-header";
 import { GadCell } from "./gad-cell";
+import { BoiDetailModal } from "./boi-detail-modal";
+import { BoiItemsCell } from "./boi-items-cell";
+import { formatDisplay } from "./editable-section";
 import { EcFocus, PanelSection, Portrait, SplitShell, type SplitCol } from "./split-view";
 import { PartDrawingCell, PartDrawingView } from "./part-drawing";
 
@@ -158,6 +161,7 @@ type SoGroup = {
 };
 /** One pump EC, with how much of it is assembled and packed. */
 type EcRow = { r: Row; e: Ec; d: ReturnType<typeof ecDone>; g: SoGroup };
+const BOI_FIELD = ADD_ON_PUMP_FIELDS.find((f) => f.column === "boi")!;
 const headOf = <R,>(c: SplitCol<R>) => (c.head === undefined ? c.label : c.head);
 
 /**
@@ -207,6 +211,8 @@ export function AssemblyPumpTable({
   const [alignFor, setAlignFor] = useState<{ orderId: string; which: "base_plate" | "wooden_box" } | null>(null);
   // The SO picked in split view: the first until another is.
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  // A bought-out item open in full, as on Planning.
+  const [boiFor, setBoiFor] = useState<{ item: Row; ecLabel: string } | null>(null);
   const alignSo = alignFor ? sos.find((x) => x.orderId === alignFor.orderId) : null;
   const groups: SoGroup[] = sos.map(({ orderId, ecs }) => {
     const head = ecs[0];
@@ -566,13 +572,28 @@ export function AssemblyPumpTable({
         ),
     },
   ];
+  // Bought-out items, as on Planning: the EC's BOI and each item Purchase has.
+  const boiCols: SplitCol<EcRow>[] = [
+    {
+      key: "boi",
+      label: "BOI",
+      thClass: "border-l border-card-border",
+      tdClass: "whitespace-nowrap border-l border-card-border",
+      cell: ({ r }) => formatDisplay(BOI_FIELD, ((r.ec ?? {}) as Row).boi) || <span className="text-muted">—</span>,
+    },
+    {
+      key: "boi_items",
+      label: "BOI Items",
+      cell: ({ r, e }) => <BoiItemsCell items={r.boi_items} onOpen={(item) => setBoiFor({ item, ecLabel: e.label })} />,
+    },
+  ];
   // Each EC: Assembly's counts or Packing's, and its drawings.
   const ASM_EC = ["readiness", "ready", "assembly", "alignment"];
   const PACK_EC = ["packed", "packing"];
   const ecMainShown = ecMainCols.filter((c) => (stage === "assembly" ? !PACK_EC.includes(c.key) : stage === "packing" ? !ASM_EC.includes(c.key) : true));
   // The drawings on both stages: Packing reads them too.
   const drawingShown = drawingCols;
-  const ecCols = [...ecMainShown, ...drawingShown];
+  const ecCols = [...ecMainShown, ...boiCols, ...drawingShown];
   const emptyText = stage === "packing" ? "No pump SO to pack." : "No pump SO is ready to assemble.";
   const listCols = soCols.filter((c) => c.list);
   // The table's top heading row, a title over each run of columns.
@@ -586,6 +607,7 @@ export function AssemblyPumpTable({
     { title: "", span: slipShown.length, className: group },
     { title: "Dispatch", span: dispatchShown.length, className: group },
     { title: "EC", span: ecMainShown.length, className: group },
+    { title: "BOI", span: boiCols.length, className: group },
     { title: "Drawing", span: drawingShown.length, className: group },
   ].filter((h) => h.span > 0);
 
@@ -687,6 +709,7 @@ export function AssemblyPumpTable({
 
   return (
     <>
+      {boiFor && <BoiDetailModal item={boiFor.item} ecLabel={boiFor.ecLabel} onClose={() => setBoiFor(null)} />}
       {alignSo && alignFor && (
         <AlignmentLotsForm
           orderId={alignSo.orderId}

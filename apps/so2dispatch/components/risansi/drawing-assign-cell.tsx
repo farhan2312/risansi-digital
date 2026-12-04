@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, UserRound } from "lucide-react";
 import { assignDrawingAction } from "@/app/risansi/orders/drawing-assign-actions";
+import type { DrawingRole } from "@/lib/drawing-assignee-keys";
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return "";
@@ -12,15 +13,17 @@ function formatDate(value: string | null | undefined): string {
 }
 
 /**
- * Who in Drawing has the SO. Everyone sees it; Drawing, Central Visibility
- * and Admin pick or change the member.
+ * Who in Drawing has the SO (or, as checker, checks its drawings). Everyone
+ * sees it; Drawing, Central Visibility and Admin pick or change the member.
  */
 export function DrawingAssignCell({
   orderId,
   assignee,
   members,
   canEdit,
+  role = "assignee",
 }: {
+  role?: DrawingRole;
   orderId: string;
   assignee?: { id: string; name: string; at: string | null };
   members: { id: string; full_name: string }[];
@@ -30,10 +33,12 @@ export function DrawingAssignCell({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const none = role === "checker" ? "Not set" : "Unassigned";
+
   async function change(next: string) {
     setSaving(true);
     setError(null);
-    const res = await assignDrawingAction(orderId, next || null);
+    const res = await assignDrawingAction(orderId, next || null, role);
     setSaving(false);
     if (!res.ok) return setError(res.error);
     router.refresh();
@@ -49,7 +54,7 @@ export function DrawingAssignCell({
         {assignee.at && <span className="text-[11px] text-muted">since {formatDate(assignee.at)}</span>}
       </span>
     ) : (
-      <span className="text-xs text-muted">Unassigned</span>
+      <span className="text-xs text-muted">{none}</span>
     );
   }
 
@@ -62,12 +67,12 @@ export function DrawingAssignCell({
           value={assignee?.id ?? ""}
           disabled={saving}
           onChange={(e) => change(e.target.value)}
-          aria-label="Assigned to"
+          aria-label={role === "checker" ? "Checked by" : "Assigned to"}
           className={`h-8 max-w-[11rem] rounded-lg border border-input-border bg-surface px-2 text-xs focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20 ${
             assignee ? "font-semibold text-foreground" : "text-muted"
           }`}
         >
-          <option value="">Unassigned</option>
+          <option value="">{none}</option>
           {options.map((m) => (
             <option key={m.id} value={m.id}>
               {m.full_name}

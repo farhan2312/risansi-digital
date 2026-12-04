@@ -140,12 +140,13 @@ export default async function DrawingWorkspacePage({
     queue.rows = queue.rows.filter((r) => ecMatchesDrawingFilter(r, drawingFilter));
   }
   const orderIds = [...new Set(queue.rows.map((o) => String(o.order_id ?? o.id)))];
-  const [completions, unreadThreads, pendency, readinessReasons, assignees, members] = await Promise.all([
+  const [completions, unreadThreads, pendency, readinessReasons, assignees, checkers, members] = await Promise.all([
     listDeptCompletions(orderIds),
     unreadByOrder(orderIds, user),
     listPendency(orderIds, "drawing"),
     drawingReadinessReasons(orderIds),
     drawingAssignees(orderIds),
+    drawingAssignees(orderIds, "checker"),
     listDrawingMembers(),
   ]);
 
@@ -166,6 +167,7 @@ export default async function DrawingWorkspacePage({
         pendency={pendency}
         readinessReasons={readinessReasons}
         assignees={assignees}
+        checkers={checkers}
         members={members}
         openThreadId={thread}
         openItemId={edit}
