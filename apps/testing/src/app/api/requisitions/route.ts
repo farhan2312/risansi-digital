@@ -1,8 +1,8 @@
-import { and, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, sql } from "drizzle-orm";
 
 import { error, json, requisitionToDict } from "@/lib/api";
 import { getClientIp, logAudit } from "@/lib/audit";
-import { CFT_GROUP_CATEGORIES, isCftGroup } from "@/lib/categoryGroups";
+import { requisitionCategoryCondition } from "@/lib/categorySql";
 import { AuthError, decodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pumpTestReportPoints, pumpTestReports, testRequisitions, users } from "@/lib/db/schema";
@@ -170,12 +170,8 @@ export async function GET(req: Request) {
   if (claims.role === "source") conditions.push(eq(testRequisitions.createdBy, claims.sub));
   if (model) conditions.push(eq(testRequisitions.model, model));
   if (ecQuotationNo) conditions.push(ilike(testRequisitions.ecQuotationNo, `%${ecQuotationNo}%`));
-  // "none" = requisitions raised without a category (the Overview's "Uncategorised" bar).
-  if (category === "none") conditions.push(isNull(testRequisitions.category));
-  // The Overview's combined "CFT R&D based testing" row: its member categories plus uncategorised.
-  else if (isCftGroup(category)) {
-    conditions.push(sql`(${testRequisitions.category} is null or ${inArray(testRequisitions.category, CFT_GROUP_CATEGORIES)})`);
-  } else if (category) conditions.push(eq(testRequisitions.category, category));
+  // "none" = no category; CFT also takes the categories merged into it and uncategorised (lib/categorySql.ts).
+  if (category) conditions.push(requisitionCategoryCondition(category));
   // "none" = no Source Team set (the Overview's "Unspecified" bar); blank counts as unset too.
   if (sourceTeam === "none") {
     conditions.push(sql`(${testRequisitions.sourceTeam} is null or trim(${testRequisitions.sourceTeam}) = '')`);

@@ -26,6 +26,7 @@ import {
   ecQuotationLabel,
   HEAD_UNITS,
   MOTOR_RPM_OPTIONS,
+  CFT_CATEGORY,
   REQUISITION_CATEGORIES,
   SOURCE_TEAMS,
 } from "@/types/testing";
@@ -81,7 +82,7 @@ const schema = z.object({
   motor_rpm: optionalNumber(z.coerce.number()),
   req_capacity: optionalNumber(z.coerce.number()),
   req_capacity_unit: z.string().optional(),
-  // Only shown/filled when category is "Against R&D Trials".
+  // Only shown/filled when category is CFT R&D based testing.
   media_type: z.string().optional(),
   target_date: z.string().optional(),
   general_remarks: z.string().optional(),
@@ -105,9 +106,9 @@ const NewRequisitionPage = () => {
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      category: REQUISITION_CATEGORIES[0],
+      category: CFT_CATEGORY,
       source_team: SOURCE_TEAMS[0],
-      responsible_person: autoResponsiblePerson(REQUISITION_CATEGORIES[0]),
+      responsible_person: autoResponsiblePerson(CFT_CATEGORY),
     },
   });
   const category = watch("category");
@@ -374,8 +375,8 @@ const NewRequisitionPage = () => {
           </Field>
         </FormSection>
 
-        {category === "Against R&D Trials" && (
-          <FormSection icon={FlaskConical} title="R&D trial details" description="Only for R&D trials." tint="var(--pos)">
+        {category === CFT_CATEGORY && (
+          <FormSection icon={FlaskConical} title="R&D trial details" description="Only for CFT R&D based testing." tint="var(--pos)">
             <Field label="Media Type" htmlFor="media_type">
               <Input id="media_type" {...register("media_type")} placeholder="e.g. Water, Oil, Slurry..." className="bg-card" />
             </Field>

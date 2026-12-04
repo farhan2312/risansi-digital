@@ -6,7 +6,9 @@ import { db } from "@/lib/db";
 import { pumpTestReportPoints, pumpTestReports, testRequisitions, users } from "@/lib/db/schema";
 import { RAISED_BY_GROUPS, RAISED_BY_LABELS, raisedByGroup } from "@/lib/raisedBy";
 import { REPORT_CATEGORY_NONE, REPORT_CATEGORY_ORDER, reportCategoryLabel, reportCategoryOf } from "@/lib/reportCategory";
-import { CFT_GROUP_CATEGORIES, CFT_GROUP_LABEL, STANDALONE_CATEGORIES } from "@/lib/categoryGroups";
+import { CFT_GROUP_LABEL, reportCategoryMatches, STANDALONE_CATEGORIES } from "@/lib/categoryGroups";
+import { requisitionCategoryCondition } from "@/lib/categorySql";
+import { normalizeCategory } from "@/types/testing";
 import { normalizeModelKey } from "@/lib/modelKey";
 import { enrichReports } from "@/lib/reportEnrichment";
 import { computeRequirementStatus } from "@/lib/requirementCheck";
@@ -99,7 +101,7 @@ export async function GET(req: Request) {
   const reqFilters: ReturnType<typeof sql>[] = [];
   if (claims.role === "source" || mine) reqFilters.push(sql`${testRequisitions.createdBy} = ${claims.sub}`);
   if (statusParam) reqFilters.push(sql`${testRequisitions.status} = ${statusParam}`);
-  if (categoryParam) reqFilters.push(categoryParam === "none" ? sql`${testRequisitions.category} is null` : sql`${testRequisitions.category} = ${categoryParam}`);
+  if (categoryParam) reqFilters.push(requisitionCategoryCondition(categoryParam));
   if (modelParam) reqFilters.push(sql`${modelKeySql(sql`${testRequisitions.model}`)} = ${normalizeModelKey(modelParam)}`);
   const ownOnly = reqFilters.length ? sql.join(reqFilters, sql` and `) : sql`true`;
   const reqDateCondition = sql`${dateRange(reqDateCol, from, to)} and ${ownOnly}`;
@@ -111,7 +113,7 @@ export async function GET(req: Request) {
       .select({ id: pumpTestReports.id, remarks: pumpTestReports.remarks, ecNo: pumpTestReports.ecNo, requisitionCategory: testRequisitions.category })
       .from(pumpTestReports)
       .leftJoin(testRequisitions, sql`${testRequisitions.id} = ${pumpTestReports.requisitionId}`);
-    categoryReportIds = candidates.filter((r) => reportCategoryOf(r) === categoryParam).map((r) => r.id);
+    categoryReportIds = candidates.filter((r) => reportCategoryMatches(reportCategoryOf(r), categoryParam)).map((r) => r.id);
   }
   const reportFilters: ReturnType<typeof sql>[] = [];
   if (mine) {
@@ -393,7 +395,8 @@ export async function GET(req: Request) {
   // Total = Completed + Pending exactly, the same identity the Totals card uses.
   const categoryStatusTotals = new Map<string, { reqTotal: number; reqCompleted: number }>();
   for (const row of byCategory) {
-    const key = row.category ?? "Uncategorised";
+    // A retired category counts as CFT, the category it was merged into.
+    const key = normalizeCategory(row.category) ?? "Uncategorised";
     const entry = categoryStatusTotals.get(key) ?? { reqTotal: 0, reqCompleted: 0 };
     entry.reqTotal += toNum(row.n);
     if (row.status === "Closed") entry.reqCompleted += toNum(row.n);
@@ -402,9 +405,8 @@ export async function GET(req: Request) {
   // Requisitions use `null` -> "Uncategorised"; reports use reportCategoryOf's REPORT_CATEGORY_NONE
   // ("none", labelled "Not stated on the report") -- folded into the same "Uncategorised" row here.
   const reportCountFor = (key: string) => reportCategoryCounts.get(key) ?? 0;
-  // Three rows, in this order: Quotation Test, EC Based, then every other category (plus Uncategorised)
-  // summed into one "CFT R&D based testing" row (lib/categoryGroups.ts). Empty rows are omitted. The
-  // members are the same set the table showed individually before, so the Total row is unchanged.
+  // Three rows, in this order: Quotation Test, EC Based, then "CFT R&D based testing" with Uncategorised
+  // added in (lib/categoryGroups.ts). Empty rows are omitted.
   const categoryRow = (label: string, members: string[]) => {
     let reqTotal = 0;
     let reqCompleted = 0;
@@ -426,7 +428,7 @@ export async function GET(req: Request) {
   };
   const requisitionsByCategoryStatus = [
     ...STANDALONE_CATEGORIES.map((c) => categoryRow(c, [c])),
-    categoryRow(CFT_GROUP_LABEL, [...CFT_GROUP_CATEGORIES, "Uncategorised"]),
+    categoryRow(CFT_GROUP_LABEL, [CFT_GROUP_LABEL, "Uncategorised"]),
   ].filter((row) => row.total > 0);
 
   const raiserCounts = new Map(RAISED_BY_GROUPS.map((g) => [g, 0]));
@@ -454,8 +456,14 @@ export async function GET(req: Request) {
     workloadByPerson.set(key, entry);
   }
 
-  const matrixCategories = [...new Set(matrixRows.map((r) => r.category ?? "Uncategorised"))];
-  const matrixLookup = new Map(matrixRows.map((r) => [`${r.category ?? "Uncategorised"}|${r.month}`, toNum(r.n)]));
+  // Retired categories fold into CFT here too, so their months add up under the one row.
+  const matrixKey = (category: string | null) => normalizeCategory(category) ?? "Uncategorised";
+  const matrixCategories = [...new Set(matrixRows.map((r) => matrixKey(r.category)))];
+  const matrixLookup = new Map<string, number>();
+  for (const r of matrixRows) {
+    const key = `${matrixKey(r.category)}|${r.month}`;
+    matrixLookup.set(key, (matrixLookup.get(key) ?? 0) + toNum(r.n));
+  }
 
   return json({
     total_requisitions: toNum(totals[0]?.totalRequisitions),

@@ -10,7 +10,6 @@ import { ME_SUSPECT_ABOVE, VE_ME_ACCEPTANCE_MODELS, VE_SUSPECT_ABOVE, veMeAccept
 
 export const dynamic = "force-dynamic";
 
-const IMPROVEMENT = "Against Improvement Project";
 
 /** "H-series" / "2H-series" / "L-series" / "L6-series", same grouping as the acceptance sheet. */
 const seriesOf = (modelKey: string): string => {
@@ -36,7 +35,8 @@ const maxOf = (values: (number | null)[] | undefined): number | null => {
  * Covers every model that has a report AND every model in the acceptance sheet, so a model that has
  * never been tested (or has no VE/ME recorded) still shows up rather than silently missing.
  *
- * Improvement tracking: a report in the "Against Improvement Project" category, or any report whose VE or
+ * Improvement tracking: a report filed as improvement work (lib/reportCategory.ts statesImprovement -- the
+ * retired "Against Improvement Project" category or an "Improvement" note), or any report whose VE or
  * ME is below its model's acceptance criteria, is compared with the
  * model's previous report that has VE/ME data -- before vs. after, and whether it now meets acceptance.
  *
@@ -108,7 +108,7 @@ export async function GET(req: Request) {
         me_meets: meMeets,
         // Filed as an Improvement Project, or a VE or ME below the model's acceptance table -- either way
         // the report goes straight into the Improvement Projects list.
-        is_improvement: r.report_category === IMPROVEMENT || veMeets === false || meMeets === false,
+        is_improvement: r.report_is_improvement || veMeets === false || meMeets === false,
         prev_ve: prev?.ve ?? null,
         prev_me: prev?.me ?? null,
         prev_report_no: prev?.report_no ?? null,
