@@ -220,7 +220,7 @@ function RepTable<S extends string>({
         </tfoot>
       </table>
       <p className="mt-2 text-[11px] text-muted">
-        {byValue ? "Order value in INR, each SO's in full under its stage. " : ""}All SOs, cancelled and diverted included; an SO shared by two Reps counts for each. Planning, Assembly and Packing count as the department cards do: an SO under every status its ECs are at; Fully assembled and Fully packed, only until Dispatch has it. Late: dispatched after its delivery date as per SO, or not
+        {byValue ? "Order value in INR, each SO's in full under its stage. " : ""}All SOs, cancelled and diverted included; an SO shared by two Reps counts for each. Planning, Assembly and Packing count as the department cards do: an SO under every status its ECs are at (Fully assembled and Fully packed include the SOs gone on to Dispatch). Late: dispatched after its delivery date as per SO, or not
         dispatched and past it. On time: dispatched SOs whose first dispatch was on or before that date.
       </p>
     </div>

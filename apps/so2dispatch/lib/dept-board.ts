@@ -221,8 +221,6 @@ export type RepCardStage<S extends string> = {
   dept: "planning" | "assembly" | "packing";
   card: string;
   stage: S;
-  /** Only the SOs not yet with Dispatch (Fully assembled / Fully packed: the card also counts those gone on). */
-  beforeDispatch?: boolean;
 };
 
 /**
@@ -234,8 +232,7 @@ export type RepCardStage<S extends string> = {
 export async function repStagesByCards<S extends string>(
   orderIds: string[],
   kind: "spare" | "pump",
-  picks: readonly RepCardStage<S>[],
-  atDispatch: readonly string[]
+  picks: readonly RepCardStage<S>[]
 ): Promise<(so: { id: string; stage: S }) => S[]> {
   const sets = new Map<RepCardStage<S>, Set<string>>();
   if (orderIds.length) {
@@ -256,9 +253,7 @@ export async function repStagesByCards<S extends string>(
   }
   const carded = new Set<string>(picks.map((p) => p.stage));
   return (so) => {
-    const out = picks
-      .filter((p) => sets.get(p)?.has(so.id) && !(p.beforeDispatch && atDispatch.includes(so.stage)))
-      .map((p) => p.stage);
+    const out = picks.filter((p) => sets.get(p)?.has(so.id)).map((p) => p.stage);
     if (!carded.has(so.stage)) out.push(so.stage);
     return [...new Set(out)];
   };

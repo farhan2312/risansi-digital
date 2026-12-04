@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { AlertTriangle, CalendarClock, Gauge, IndianRupee, PackageOpen, PauseCircle } from "lucide-react";
-import type { DeptRow, PumpDashboard, PumpStage, PumpTypeRow } from "@/lib/pump-dashboard";
+import type { DeptRow, PumpDashboard, PumpRepStage, PumpStage, PumpTypeRow } from "@/lib/pump-dashboard";
 import { ChartCard, Donut, DonutTiles, HBars, DeptStatusPies, StackBar, VizStyles, type Datum } from "./charts";
 import { FlowSankey, MoneyLanes, ParallelLanes, PUMP_FLOW } from "./flow-sankey";
 import { IntakeCard, Metric, RepCard, WatchHoldCards, ZoneClientCards, dispatchData, money, type RepGroup } from "./shared";
@@ -27,8 +27,11 @@ const STAGE_COLOR: Record<PumpStage, string> = {
   "Cancelled / Diverted": "var(--viz-gray)",
 };
 
-/** The By Rep table's columns: Planning, Assembly, Packing, then Dispatch. */
-const REP_GROUPS: RepGroup<PumpStage>[] = [
+/** By Rep's colours: the stages', and its Assembly and Packing pending columns. */
+const REP_COLOR: Record<PumpRepStage, string> = { ...STAGE_COLOR, "Assembly pending": "var(--viz-seq-4)", "Packing pending": "var(--viz-seq-6)" };
+
+/** The By Rep table's columns: Planning, Assembly, Packing, then Dispatch — each department's own cards. */
+const REP_GROUPS: RepGroup<PumpRepStage>[] = [
   {
     title: "Planning",
     cols: [
@@ -41,6 +44,7 @@ const REP_GROUPS: RepGroup<PumpStage>[] = [
   {
     title: "Assembly",
     cols: [
+      { stage: "Assembly pending", label: "Assembly pending" },
       { stage: "Partial assembled", label: "Partial assembled" },
       { stage: "Assembled, not packed", label: "Fully assembled" },
     ],
@@ -48,6 +52,7 @@ const REP_GROUPS: RepGroup<PumpStage>[] = [
   {
     title: "Packing",
     cols: [
+      { stage: "Packing pending", label: "Packing pending" },
       { stage: "Partially packed", label: "Partially packed" },
       { stage: "Fully packed", label: "Fully packed" },
     ],
@@ -258,7 +263,7 @@ export function PumpDashboardView({ data }: { data: PumpDashboard }) {
       </div>
 
       <IntakeCard intake={data.intake} kind="Pump" />
-      <RepCard reps={data.reps} groups={REP_GROUPS} colors={STAGE_COLOR} />
+      <RepCard reps={data.reps} groups={REP_GROUPS} colors={REP_COLOR} />
       <ZoneClientCards zones={data.zones} clients={data.clients} />
       <WatchHoldCards watch={data.watch} holds={data.holds} colors={STAGE_COLOR} />
     </div>

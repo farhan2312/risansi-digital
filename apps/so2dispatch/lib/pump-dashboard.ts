@@ -50,6 +50,9 @@ export const PUMP_STAGES = [
   "Cancelled / Diverted",
 ] as const;
 export type PumpStage = (typeof PUMP_STAGES)[number];
+/** By Rep's columns: the stages, and the Assembly and Packing cards no SO's own stage is. */
+export const PUMP_REP_STAGES = [...PUMP_STAGES, "Assembly pending", "Packing pending"] as const;
+export type PumpRepStage = (typeof PUMP_REP_STAGES)[number];
 
 export type PumpSo = {
   id: string;
@@ -99,7 +102,7 @@ export type PumpDashboard = {
   intake: Bucket[];
   zones: Bucket[];
   clients: Bucket[];
-  reps: RepRow<PumpStage>[];
+  reps: RepRow<PumpRepStage>[];
   depts: DeptRow[];
   /** Open SOs with no EC yet: at no department, so in none of depts (as no department's page lists them). */
   noEc: number;
@@ -209,15 +212,17 @@ const STAGE_CARDS = [
 const DISPATCH_STAGES: readonly PumpStage[] = ["Fully dispatch", "LOT dispatch", "Dispatch hold", "Pending", "Cancelled / Diverted"];
 
 /** By Rep's Planning, Assembly and Packing columns: each department's own card. */
-const REP_CARDS: RepCardStage<PumpStage>[] = [
+const REP_CARDS: RepCardStage<PumpRepStage>[] = [
   { dept: "planning", card: "Date awaited", stage: "Date awaited" },
   { dept: "planning", card: "In plan", stage: "In plan" },
   { dept: "planning", card: "Partial ready", stage: "Partial ready" },
   { dept: "planning", card: "Fully ready, not assembled", stage: "Fully ready, not assembled" },
+  { dept: "assembly", card: "Assembly pending", stage: "Assembly pending" },
   { dept: "assembly", card: "Partial assembled", stage: "Partial assembled" },
-  { dept: "assembly", card: "Fully assembled", stage: "Assembled, not packed", beforeDispatch: true },
+  { dept: "assembly", card: "Fully assembled", stage: "Assembled, not packed" },
+  { dept: "packing", card: "Packing pending", stage: "Packing pending" },
   { dept: "packing", card: "Partially packed", stage: "Partially packed" },
-  { dept: "packing", card: "Fully packed", stage: "Fully packed", beforeDispatch: true },
+  { dept: "packing", card: "Fully packed", stage: "Fully packed" },
 ];
 
 /** An SO no stage card takes: closed, Only Billing, with no EC yet, on hold, or none of these (fully packed, not at Dispatch yet). */
@@ -376,8 +381,8 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
 
   // Each Rep's book: their SOs by stage — Planning, Assembly and Packing as
   // those pages' cards count them — and how their dispatches went.
-  const repStages = await repStagesByCards(ids, "pump", REP_CARDS, DISPATCH_STAGES);
-  const repMap = new Map<string, RepRow<PumpStage>>();
+  const repStages = await repStagesByCards(ids, "pump", REP_CARDS);
+  const repMap = new Map<string, RepRow<PumpRepStage>>();
   for (const s of sos) {
     for (const rep of s.reps.length ? s.reps : ["No Rep"]) {
       const r =
@@ -386,15 +391,15 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
           rep,
           sos: 0,
           value: 0,
-          stages: Object.fromEntries(PUMP_STAGES.map((st) => [st, 0])) as Record<PumpStage, number>,
-          stageValues: Object.fromEntries(PUMP_STAGES.map((st) => [st, 0])) as Record<PumpStage, number>,
+          stages: Object.fromEntries(PUMP_REP_STAGES.map((st) => [st, 0])) as Record<PumpRepStage, number>,
+          stageValues: Object.fromEntries(PUMP_REP_STAGES.map((st) => [st, 0])) as Record<PumpRepStage, number>,
           noSlip: 0,
           noSlipValue: 0,
           dispatchedOnTime: 0,
           dispatchedMeasured: 0,
           late: 0,
           lateValue: 0,
-        } satisfies RepRow<PumpStage>);
+        } satisfies RepRow<PumpRepStage>);
       for (const st of repStages(s)) {
         r.stages[st]++;
         r.stageValues[st] += s.value_inr;

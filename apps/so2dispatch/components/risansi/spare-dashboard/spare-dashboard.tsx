@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, CalendarClock, Gauge, IndianRupee, PackageOpen, PauseCircle } from "lucide-react";
-import type { SpareDashboard, Stage } from "@/lib/spare-dashboard";
+import type { RepStage, SpareDashboard, Stage } from "@/lib/spare-dashboard";
 import { ChartCard, DonutTiles, DeptStatusPies, VizStyles } from "./charts";
 import { FlowSankey, MoneyLanes, SPARE_FLOW } from "./flow-sankey";
 import { IntakeCard, Metric, RepCard, WatchHoldCards, ZoneClientCards, dispatchData, money, type RepGroup } from "./shared";
@@ -24,7 +24,10 @@ const STAGE_COLOR: Record<Stage, string> = {
 };
 
 /** The By Rep table's columns: Planning, then Packing, then Dispatch. */
-const REP_GROUPS: RepGroup<Stage>[] = [
+/** By Rep's colours: the stages', and its Packing on / Partially packed columns. */
+const REP_COLOR: Record<RepStage, string> = { ...STAGE_COLOR, "Packing on": "var(--viz-seq-5)", "Partially packed": "var(--viz-seq-6)" };
+
+const REP_GROUPS: RepGroup<RepStage>[] = [
   {
     title: "Planning",
     cols: [
@@ -34,7 +37,15 @@ const REP_GROUPS: RepGroup<Stage>[] = [
       { stage: "Fully ready, not packed", label: "Fully ready, not packed" },
     ],
   },
-  { title: "Packing", cols: [{ stage: "Fully packed", label: "Fully packed" }], noSlip: true },
+  {
+    title: "Packing",
+    cols: [
+      { stage: "Packing on", label: "Packing on" },
+      { stage: "Partially packed", label: "Partially packed" },
+      { stage: "Fully packed", label: "Fully packed" },
+    ],
+    noSlip: true,
+  },
   {
     title: "Dispatch",
     cols: [
@@ -93,7 +104,7 @@ export function SpareDashboardView({ data }: { data: SpareDashboard }) {
       </div>
 
       <IntakeCard intake={data.intake} kind="Spare" />
-      <RepCard reps={data.reps} groups={REP_GROUPS} colors={STAGE_COLOR} />
+      <RepCard reps={data.reps} groups={REP_GROUPS} colors={REP_COLOR} />
       <ZoneClientCards zones={data.zones} clients={data.clients} />
       <WatchHoldCards watch={data.watch} holds={data.holds} colors={STAGE_COLOR} />
     </div>

@@ -80,7 +80,11 @@ export type DashboardSo = {
 
 export type Bucket = { label: string; count: number; value?: number };
 
-export type RepRow<S extends string = Stage> = {
+/** By Rep's columns: the stages, and the Packing cards no SO's own stage is. */
+export const REP_STAGES = [...STAGES, "Packing on", "Partially packed"] as const;
+export type RepStage = (typeof REP_STAGES)[number];
+
+export type RepRow<S extends string = RepStage> = {
   rep: string;
   /** All the Rep's SOs (cancelled and diverted included), and their value. */
   sos: number;
@@ -137,12 +141,14 @@ const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:0
 const DISPATCH_STAGES: readonly Stage[] = ["Fully dispatch", "LOT dispatch", "Dispatch hold", "Pending", "Cancelled / Diverted"];
 
 /** By Rep's Planning and Packing columns: each department's own card. */
-const REP_CARDS: RepCardStage<Stage>[] = [
+const REP_CARDS: RepCardStage<RepStage>[] = [
   { dept: "planning", card: "Date awaited", stage: "Date awaited" },
   { dept: "planning", card: "In plan", stage: "In plan" },
   { dept: "planning", card: "Partial ready", stage: "Partial ready" },
   { dept: "planning", card: "Fully ready, not packed", stage: "Fully ready, not packed" },
-  { dept: "packing", card: "Fully packed", stage: "Fully packed", beforeDispatch: true },
+  { dept: "packing", card: "Packing on", stage: "Packing on" },
+  { dept: "packing", card: "Partially packed", stage: "Partially packed" },
+  { dept: "packing", card: "Fully packed", stage: "Fully packed" },
 ];
 
 /** The Spare dashboard for the Orders list's filter (types pinned to Spare by the caller). */
@@ -288,7 +294,7 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
 
   // Each Rep's book: their SOs by stage — Planning and Packing as those
   // pages' cards count them — and how their dispatches went.
-  const repStages = await repStagesByCards(ids, "spare", REP_CARDS, DISPATCH_STAGES);
+  const repStages = await repStagesByCards(ids, "spare", REP_CARDS);
   const repMap = new Map<string, RepRow>();
   for (const s of sos) {
     for (const rep of s.reps.length ? s.reps : ["No Rep"]) {
@@ -298,8 +304,8 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
           rep,
           sos: 0,
           value: 0,
-          stages: Object.fromEntries(STAGES.map((st) => [st, 0])) as Record<Stage, number>,
-          stageValues: Object.fromEntries(STAGES.map((st) => [st, 0])) as Record<Stage, number>,
+          stages: Object.fromEntries(REP_STAGES.map((st) => [st, 0])) as Record<RepStage, number>,
+          stageValues: Object.fromEntries(REP_STAGES.map((st) => [st, 0])) as Record<RepStage, number>,
           noSlip: 0,
           noSlipValue: 0,
           dispatchedOnTime: 0,
