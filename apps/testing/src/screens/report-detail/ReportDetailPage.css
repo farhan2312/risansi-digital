@@ -1,9 +1,8 @@
 .report-detail-page {
-  max-width: 1200px;
-  margin-inline: auto; /* centred in the content area rather than hugging the sidebar */
+  width: 100%; /* fills the content area, like every other rebuilt screen */
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
 }
 
 .report-detail-page .detail-header {
@@ -132,15 +131,30 @@
 
 .report-detail-page .detail-card {
   background: var(--surface);
-  border-radius: var(--radius);
-  padding: 20px;
-  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 1px 2px rgba(10, 22, 40, 0.04), 0 8px 24px -18px rgba(10, 22, 40, 0.25);
 }
 
 .report-detail-page .detail-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 15px;
-  margin: 0 0 14px;
-  color: var(--text);
+  font-weight: 600;
+  margin: 0 0 16px;
+  color: var(--text-h);
+}
+
+/* A short brand-blue bar in front of each section title. */
+.report-detail-page .detail-card h2::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  flex-shrink: 0;
 }
 
 .report-detail-page .detail-card a {
@@ -151,6 +165,13 @@
 
 .sheet-table-wrapper {
   overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+/* The wrapper draws the outer frame (with rounded corners); the table keeps only its inner rules. */
+.sheet-table-wrapper > .sheet-table {
+  border-style: hidden;
 }
 
 .sheet-table {
@@ -162,7 +183,7 @@
 .sheet-table th,
 .sheet-table td {
   text-align: left;
-  padding: 7px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   white-space: nowrap;
 }
@@ -170,7 +191,8 @@
 .header-sheet-table th {
   background: var(--bg-sunk);
   color: var(--text-muted);
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 500;
   width: 1%;
 }
 
@@ -185,8 +207,15 @@
 .points-sheet-table th {
   background: var(--bg-sunk);
   color: var(--text-muted);
+  font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   text-align: center;
+}
+
+.points-sheet-table td {
+  font-variant-numeric: tabular-nums;
 }
 
 .points-sheet-table td {
@@ -215,10 +244,11 @@
  * (still a valid, submittable report -- this is informational). */
 .requirement-not-met-banner {
   background: var(--neg-soft);
-  color: var(--neg);
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  font-size: 14px;
+  color: var(--neg-strong, var(--neg));
+  border: 1px solid color-mix(in oklab, var(--neg) 30%, transparent);
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 

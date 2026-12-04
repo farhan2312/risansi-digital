@@ -172,6 +172,12 @@ export const getUnreadBugReportCount = async (): Promise<number> => {
   return data.count;
 };
 
+/** The signed-in user's own bug reports (My Bug Reports) -- open to every role, unlike the rest of this file. */
+export const listMyBugReports = async (): Promise<BugReport[]> => {
+  const { data } = await apiClient.get<{ entries: BugReport[] }>("/bug-reports/mine");
+  return data.entries;
+};
+
 /** Fetched as a blob (rather than a bare <a href>) so it can be opened in a
  * new tab without the screenshot's URL ever appearing in browser history. */
 export const openBugReportScreenshot = async (id: string): Promise<void> => {

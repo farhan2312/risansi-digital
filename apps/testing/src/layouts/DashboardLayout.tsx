@@ -20,6 +20,7 @@ import {
   LayoutDashboard,
   ListChecks,
   LogOut,
+  MessageSquareWarning,
   Moon,
   RefreshCw,
   ScrollText,
@@ -208,6 +209,7 @@ const pageTrail = (pathname: string): Crumb[] => {
   if (pathname === "/admin/audit-log") return [{ label: "Audit Log" }];
   if (pathname === "/admin/documentation") return [{ label: "Documentation" }];
   if (pathname === "/admin/action-registry") return [{ label: "Action Registry" }];
+  if (pathname === "/my-bug-reports") return [{ label: "My Bug Reports" }];
   return [{ label: "Pump Testing Portal" }];
 };
 
@@ -449,6 +451,8 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                  * (who doesn't get the rest of the Admin section, see CLAUDE.md)
                  * still needs a way in since they can Assign Retest too. */}
                 {(canAssignRetest || view360) && navLink("/admin/action-registry", "Action Registry", ListChecks)}
+                {/* Every role: the reports this person filed and where each one stands. */}
+                {navLink("/my-bug-reports", "My Bug Reports", MessageSquareWarning)}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -680,6 +684,15 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                     ))}
                   </ul>
                 )}
+                <div className="border-t border-border p-1.5">
+                  <Link
+                    href="/my-bug-reports"
+                    onClick={() => handleBugNotesOpenChange(false)}
+                    className="flex items-center justify-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-semibold text-accent no-underline hover:bg-accent-soft"
+                  >
+                    View all my bug reports
+                  </Link>
+                </div>
               </PopoverContent>
             </Popover>
 
