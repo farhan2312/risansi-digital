@@ -2,12 +2,16 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import "./EditPasswordModal.css"; // .modal-overlay
-import "../../screens/dashboard/DashboardPage.css"; // .status-pill / .status-* colors
+import { ExternalLink, FileText, Search } from "lucide-react";
 import { listReportsFlat, listRequisitions, type RequisitionFilters } from "@/services/testingService";
 import { formatDate } from "@/lib/formUtils";
 import CompletedDrillDown from "@/components/ui/CompletedDrillDown";
 import { ImprovementModelRows, useImprovementModels } from "@/components/ui/ImprovementModels";
+import { Badge } from "@/components/shadcn/badge";
+import { Button } from "@/components/shadcn/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
+import { Input } from "@/components/shadcn/input";
+import { StatusBadge } from "@/screens/overview/parts/badges";
 import type { ArchiveReportSummary, RequisitionStatus, TestRequisition } from "@/types/testing";
 
 interface DrillDownModalProps {
@@ -50,6 +54,7 @@ const describe = (params: URLSearchParams, kind: "requisitions" | "reports"): st
   return parts.join(" · ") || (kind === "reports" ? "All reports" : "All requisitions");
 };
 
+/** The Overview's drill-down: the list behind whatever figure was clicked, in a shadcn Dialog. */
 const DrillDownModal = ({ href, onClose }: DrillDownModalProps) => {
   const { kind, params } = useMemo(() => {
     const url = new URL(href, "http://x");
@@ -69,12 +74,6 @@ const DrillDownModal = ({ href, onClose }: DrillDownModalProps) => {
   const [isLoading, setIsLoading] = useState(!improvementView && !completedView);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   useEffect(() => {
     // The improvement view reads its own list (useImprovementModels), not requisitions or reports.
@@ -152,57 +151,55 @@ const DrillDownModal = ({ href, onClose }: DrillDownModalProps) => {
   const headerCount = improvementView ? (improvement.data?.models.length ?? 0) : completedView ? completedTotal : total;
 
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ alignItems: "flex-start", paddingTop: "8vh" }}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[80vh] w-[720px] max-w-[94vw] flex-col overflow-hidden rounded-2xl bg-surface text-text shadow-lg"
-      >
-        <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-4">
-          <div className="min-w-0">
-            <h3 className="flex items-center gap-2 text-lg font-bold text-text-h">
-              {improvementView ? "Improvement models" : completedView ? "Completed" : kind === "reports" ? "Reports" : "Requisitions"}
-              <span className="rounded-full bg-bg-sunk px-2 py-0.5 text-xs font-semibold text-text-muted">{headerCount.toLocaleString()}</span>
-            </h3>
-            <p className="truncate text-xs text-text-muted">
-              {improvementView ? "Models with reports below VE / ME acceptance · none of their reports meets both yet" : describe(params, kind)}
-            </p>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="tw-reset tw-links flex max-h-[84vh] flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-[760px]">
+        <DialogHeader className="gap-1 px-5 pt-5 pb-3 pr-12 text-left">
+          <DialogTitle className="flex items-center gap-2 text-lg font-bold text-text-h">
+            {improvementView ? "Improvement models" : completedView ? "Completed" : kind === "reports" ? "Reports" : "Requisitions"}
+            <Badge variant="secondary" className="rounded-full font-semibold tabular-nums">
+              {headerCount.toLocaleString()}
+            </Badge>
+          </DialogTitle>
+          <DialogDescription className="truncate text-xs">
+            {improvementView ? "Models with reports below VE / ME acceptance · none of their reports meets both yet" : describe(params, kind)}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex items-center gap-2 border-y border-border bg-muted/40 px-5 py-3">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              autoFocus
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={
+                improvementView ? "Search model..." : kind === "reports" ? "Search report no., model, tested by..." : "Search requisition no., model, EC / quotation, responsible..."
+              }
+              className="h-9 bg-card pl-8"
+            />
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Link href={improvementView ? "/performance" : href} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-text hover:bg-surface-hover">
+          <Button asChild variant="outline" size="sm" className="h-9 bg-card">
+            <Link href={improvementView ? "/performance" : href}>
+              <ExternalLink />
               {improvementView ? "Open VE & ME Performance" : "Open full page"}
             </Link>
-            <button type="button" onClick={onClose} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-text hover:bg-surface-hover">
-              Close
-            </button>
-          </div>
+          </Button>
         </div>
 
-        <div className="border-y border-border px-5 py-3">
-          <input
-            autoFocus
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={
-              improvementView ? "Search model..." : kind === "reports" ? "Search report no., model, tested by..." : "Search requisition no., model, EC / quotation, responsible..."
-            }
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent"
-          />
-        </div>
-
-        <div className="min-h-[120px] flex-1 overflow-y-auto">
+        <div className="min-h-[140px] flex-1 overflow-y-auto">
           {completedView && <CompletedDrillDown params={params} query={q} onTotal={setCompletedTotal} />}
 
-          {!completedView && listError && <p className="p-5 text-sm font-medium text-neg">{listError}</p>}
-          {!completedView && !listError && listLoading && (improvementView ? !improvement.data : loaded === 0) && <p className="p-5 text-sm text-text-muted">Loading…</p>}
-          {!completedView && !listError && !listLoading && shownCount === 0 && <p className="p-5 text-center text-sm text-text-muted">Nothing to show.</p>}
+          {!completedView && listError && <p className="m-0 p-5 text-sm font-medium text-neg">{listError}</p>}
+          {!completedView && !listError && listLoading && (improvementView ? !improvement.data : loaded === 0) && (
+            <p className="m-0 p-5 text-sm text-muted-foreground">Loading…</p>
+          )}
+          {!completedView && !listError && !listLoading && shownCount === 0 && <p className="m-0 p-8 text-center text-sm text-muted-foreground">Nothing to show.</p>}
 
           {improvementView && shownModels.length > 0 && <ImprovementModelRows models={shownModels} />}
           {improvementView && improvement.data && improvement.data.not_listed.length > 0 && (
-            <p className="m-0 border-t border-border px-5 py-3 text-xs text-text-muted">
-              <span className="font-semibold text-text">Not listed ({improvement.data.not_listed.length}):</span> {improvement.data.not_listed.join(", ")} — each has at least one
-              report that meets both VE and ME acceptance.
+            <p className="m-0 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground">Not listed ({improvement.data.not_listed.length}):</span> {improvement.data.not_listed.join(", ")} — each has
+              at least one report that meets both VE and ME acceptance.
             </p>
           )}
 
@@ -213,18 +210,18 @@ const DrillDownModal = ({ href, onClose }: DrillDownModalProps) => {
               <Link
                 key={r.id}
                 href={`/requisitions/${r.requisition_no ?? r.id}`}
-                className="flex items-start justify-between gap-4 border-b border-border px-5 py-3 last:border-b-0 hover:bg-surface-hover"
+                className="flex items-start justify-between gap-4 border-b border-border px-5 py-3 transition-colors last:border-b-0 hover:bg-muted"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-sm font-bold text-accent">{r.requisition_no ?? "—"}</span>
-                    <span className={`status-pill status-${r.status.replace(/\s+/g, "-").toLowerCase()}`}>{r.status}</span>
+                    <StatusBadge status={r.status} />
                   </div>
-                  <div className="truncate text-sm text-text">{r.model}</div>
+                  <div className="mt-0.5 truncate text-sm text-foreground">{r.model}</div>
                   {r.ec_quotation_no && <div className="truncate text-[11px] text-text-faint">{r.ec_quotation_no}</div>}
                 </div>
-                <div className="shrink-0 text-right text-[11px] text-text-muted">
-                  <div>{r.responsible_person ?? "Unassigned"}</div>
+                <div className="shrink-0 text-right text-[11px] text-muted-foreground">
+                  <div className="font-medium text-foreground">{r.responsible_person ?? "Unassigned"}</div>
                   <div>{r.target_date ? `Target ${formatDate(r.target_date)}` : formatDate(r.date_of_requisition ?? r.created_at)}</div>
                 </div>
               </Link>
@@ -237,14 +234,19 @@ const DrillDownModal = ({ href, onClose }: DrillDownModalProps) => {
               <Link
                 key={r.id}
                 href={`/reports/${r.report_no ?? r.id}`}
-                className="flex items-start justify-between gap-4 border-b border-border px-5 py-3 last:border-b-0 hover:bg-surface-hover"
+                className="flex items-center justify-between gap-4 border-b border-border px-5 py-3 transition-colors last:border-b-0 hover:bg-muted"
               >
-                <div className="min-w-0">
-                  <span className="font-mono text-sm font-bold text-accent">{r.report_no ?? "—"}</span>
-                  <div className="truncate text-sm text-text">{r.model}</div>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent" aria-hidden="true">
+                    <FileText className="size-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="font-mono text-sm font-bold text-accent">{r.report_no ?? "—"}</span>
+                    <div className="truncate text-sm text-foreground">{r.model}</div>
+                  </div>
                 </div>
-                <div className="shrink-0 text-right text-[11px] text-text-muted">
-                  <div>{r.tested_by ?? "—"}</div>
+                <div className="shrink-0 text-right text-[11px] text-muted-foreground">
+                  <div className="font-medium text-foreground">{r.tested_by ?? "—"}</div>
                   <div>{formatDate(r.test_date ?? r.created_at)}</div>
                 </div>
               </Link>
@@ -252,19 +254,14 @@ const DrillDownModal = ({ href, onClose }: DrillDownModalProps) => {
 
           {!improvementView && !completedView && loaded < total && !error && (
             <div className="p-3 text-center">
-              <button
-                type="button"
-                disabled={isLoading}
-                onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-border px-4 py-1.5 text-xs font-semibold text-text hover:bg-surface-hover disabled:opacity-60"
-              >
+              <Button variant="outline" size="sm" disabled={isLoading} onClick={() => setPage((p) => p + 1)}>
                 {isLoading ? "Loading…" : `Load more (${(total - loaded).toLocaleString()} left)`}
-              </button>
+              </Button>
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };
 

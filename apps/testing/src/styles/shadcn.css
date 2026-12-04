@@ -80,6 +80,19 @@
   margin: 0;
   padding: 0;
 }
+:where(h1[data-slot], h2[data-slot], h3[data-slot], p[data-slot]) {
+  margin: 0;
+}
+:where(input[data-slot], textarea[data-slot]) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+/* Preflight's `border-color` default: without it a bare `border` utility is
+ * drawn in currentColor (near-black), which shadcn never intends. */
+:where([data-slot], [data-slot] *, [data-slot] *::before, [data-slot] *::after) {
+  border-color: var(--border);
+}
 :where(a[data-slot]) {
   color: inherit;
   text-decoration: inherit;
