@@ -119,6 +119,7 @@ export async function loadTechDocData(projectId: string): Promise<TechDocData | 
           voleMin: pumpModelMaster.voleMin,
           voleMax: pumpModelMaster.voleMax,
           mechEff: pumpModelMaster.mechEff,
+          qth: pumpModelMaster.qth,
         })
         .from(pumpModelMaster)
         .where(inArray(pumpModelMaster.model, models))
@@ -128,7 +129,7 @@ export async function loadTechDocData(projectId: string): Promise<TechDocData | 
     if (rows.length === 0) return null;
     const head = Number(f.selectedHead);
     const at = rows.find((r) => Number(r.headMwc) === head) ?? rows[0];
-    return { stage: at.stage, voleMin: at.voleMin, voleMax: at.voleMax, mechEff: at.mechEff };
+    return { stage: at.stage, voleMin: at.voleMin, voleMax: at.voleMax, mechEff: at.mechEff, qth: at.qth };
   };
 
   const data: TechDocData = {

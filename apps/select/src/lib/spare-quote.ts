@@ -4,7 +4,7 @@
 // whole on projects.spare_quote, so a new version copies it. Client-safe.
 import { type CommercialPrices, type QuoteFx, type QuotationSnapshot } from "./commercial";
 import type { SparePumpKind } from "./spare-parts";
-import { SPARE_TERM_IDS, type TermsMarket } from "./spare-terms";
+import { SPARE_TERMS, SPARE_TERM_IDS, type SpareTerm, type TermsMarket } from "./spare-terms";
 
 export type SpareLine = {
   partNo: string;
@@ -81,7 +81,24 @@ export type SpareDocEdits = {
   after?: SpareDocAfterRow[];
   /** Term id -> its wording on the document. */
   terms?: Record<string, string>;
+  /** Terms added by hand on the Terms card (user, 2026-12-04), per market: id and wording.
+   *  Always printed (no tick); deleting one takes it off. */
+  termsAdded?: Partial<Record<TermsMarket, SpareTerm[]>>;
+  /** The terms in the order they were dragged to, per market: standard and added ids.
+   *  A term not in it (a new standard one) follows the ordered ones. */
+  termsOrder?: Partial<Record<TermsMarket, string[]>>;
 };
+
+/** A market's terms in their order on the document: the standard ones and those added
+ *  by hand, as dragged. */
+export function orderedSpareTerms(market: TermsMarket, edits: SpareDocEdits): (SpareTerm & { added?: true })[] {
+  const all: (SpareTerm & { added?: true })[] = [...SPARE_TERMS[market], ...(edits.termsAdded?.[market] ?? []).map((t) => ({ ...t, added: true as const }))];
+  const order = edits.termsOrder?.[market];
+  if (!order?.length) return all;
+  const at = new Map(order.map((id, i) => [id, i]));
+  const rank = (t: SpareTerm, i: number) => at.get(t.id) ?? order.length + i;
+  return all.map((t, i) => ({ t, r: rank(t, i) })).sort((a, b) => a.r - b.r).map((x) => x.t);
+}
 
 export const spareDocLineKey = (modelId: string, l: { partNo: string; partName: string }) => `${modelId}|${l.partNo}|${l.partName}`;
 
@@ -151,11 +168,38 @@ export function normalizeSpareDocEdits(raw: unknown): SpareDocEdits {
     const removed = r.removed.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 320)).slice(0, 2000);
     if (removed.length) out.removed = removed;
   }
+  const addedIds = new Set<string>();
+  if (r.termsAdded && typeof r.termsAdded === "object") {
+    const termsAdded: NonNullable<SpareDocEdits["termsAdded"]> = {};
+    for (const market of ["domestic", "export"] as const) {
+      const rows = (r.termsAdded as Record<string, unknown>)[market];
+      if (!Array.isArray(rows)) continue;
+      const kept = rows.slice(0, 50).flatMap((row): SpareTerm[] => {
+        const c = (row ?? {}) as Record<string, unknown>;
+        const id = str(c.id, 60);
+        if (!id || SPARE_TERM_IDS.has(id) || addedIds.has(id)) return [];
+        addedIds.add(id);
+        return [{ id, text: str(c.text, 6000) ?? "" }];
+      });
+      if (kept.length) termsAdded[market] = kept;
+    }
+    if (Object.keys(termsAdded).length) out.termsAdded = termsAdded;
+  }
+  if (r.termsOrder && typeof r.termsOrder === "object") {
+    const termsOrder: NonNullable<SpareDocEdits["termsOrder"]> = {};
+    for (const market of ["domestic", "export"] as const) {
+      const ids = (r.termsOrder as Record<string, unknown>)[market];
+      if (!Array.isArray(ids)) continue;
+      const kept = [...new Set(ids.filter((x): x is string => typeof x === "string" && (SPARE_TERM_IDS.has(x) || addedIds.has(x))))].slice(0, 100);
+      if (kept.length) termsOrder[market] = kept;
+    }
+    if (Object.keys(termsOrder).length) out.termsOrder = termsOrder;
+  }
   if (r.terms && typeof r.terms === "object") {
     const terms: Record<string, string> = {};
     for (const [id, v] of Object.entries(r.terms as Record<string, unknown>)) {
       const s = str(v, 6000);
-      if (s !== undefined && SPARE_TERM_IDS.has(id)) terms[id] = s;
+      if (s !== undefined && (SPARE_TERM_IDS.has(id) || addedIds.has(id))) terms[id] = s;
     }
     if (Object.keys(terms).length) out.terms = terms;
   }

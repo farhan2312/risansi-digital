@@ -7,9 +7,9 @@
 import { downloadXlsx, type XlsxCell } from "./xlsx";
 import { BAND, ROW_LABEL, sheetHeaderRows } from "./tech-doc-excel";
 import { dotDate, esc, sheetFileStem, sheetHtml, type TechDocHeader } from "./tech-doc";
-import { SPARE_ADDED_KEY, isNaPrice, spareDocLineKey, type SpareDocEdits, type SpareQuote } from "./spare-quote";
+import { SPARE_ADDED_KEY, isNaPrice, orderedSpareTerms, spareDocLineKey, type SpareDocEdits, type SpareQuote } from "./spare-quote";
 import type { QuoteFx } from "./commercial";
-import { SPARE_TERMS, SPARE_WARRANTY, SPARE_WARRANTY_HEADING, WARRANTY_TERM, type SpareTerm } from "./spare-terms";
+import { SPARE_TERM_IDS, SPARE_WARRANTY, SPARE_WARRANTY_HEADING, WARRANTY_TERM, type SpareTerm } from "./spare-terms";
 
 export type SpareQuoteSheet = {
   /** Quoted in USD at this rate (user, 2026-11-12): Unit Cost / Amount / totals print in
@@ -130,7 +130,8 @@ export function spareDocTerms(quote: SpareQuote, edits: SpareDocEdits): { terms:
   const off = new Set(quote.termsOff);
   const ticked = (list: SpareTerm[]) => list.filter((t) => !off.has(t.id)).map((t) => ({ id: t.id, auto: t.text, text: edits.terms?.[t.id] ?? t.text }));
   return {
-    terms: ticked(SPARE_TERMS[quote.termsMarket]),
+    // In their dragged order, with the terms added by hand (an added one left empty is left off).
+    terms: ticked(orderedSpareTerms(quote.termsMarket, edits)).filter((t) => SPARE_TERM_IDS.has(t.id) || t.text.trim() !== ""),
     warranty: off.has(WARRANTY_TERM[quote.termsMarket]) ? [] : ticked(SPARE_WARRANTY),
   };
 }

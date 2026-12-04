@@ -15,7 +15,7 @@
  * Client-safe (no DB / DOM) — the modal, the print view and the Excel export
  * all build from here, so they can never disagree.
  */
-import { finalPumpRpm, GEARED_DRIVE, VBELT_DRIVE } from "./recheck-calc";
+import { finalPumpRpm, fmtRecheckNum, GEARED_DRIVE, rpmAtHz, VBELT_DRIVE } from "./recheck-calc";
 import { phDisplay, rangeText, solidSizeDisplay, temperatureDisplay } from "./fluid-inputs";
 import { ratingPlateNumber } from "./rating-plate";
 import { DRIVE_GROUP_LABEL, driveGroupOf, groupsIn, type DriveGroup } from "./commercial";
@@ -40,6 +40,8 @@ export type TechDocForm = Record<string, string | number | boolean | null | unde
 
 export interface TechDocPump {
   stage: number | null;
+  /** Theoretical capacity per 100 rpm (the VFD row works out the output from it). */
+  qth?: string | null;
   voleMin: string | null;
   voleMax: string | null;
   mechEff: string | null;
@@ -198,12 +200,36 @@ export interface TechDocField {
   /** Row only exists when a tag uses one of these drives (blank for the
    *  other tags). Absent = every drive. */
   drives?: DriveKind[];
+  /** Row only exists when a tag runs on a VFD (blank for the other tags). */
+  vfdOnly?: boolean;
   value: (c: Ctx) => string;
 }
 
 const s = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
 const withUnit = (v: unknown, unit: unknown): string => (s(v) ? `${s(v)}${s(unit) ? ` ${s(unit)}` : ""}` : "");
 const joinNonEmpty = (parts: string[], sep: string) => parts.filter(Boolean).join(sep);
+const onVfd = (f: TechDocForm) => s(f.vfdRequired) === "Yes";
+
+/** VFD Operation Frequency/Output/RPM Range (user, 2026-12-04): at the min, mid and max
+ *  of the VFD range, as the Drive step's Recheck works and rounds them (capacity to 2
+ *  decimals, RPM whole), the output at VE max only - "40 Hz / 96.00m3Hr / 227 RPM", one per line. */
+function vfdOperationText(c: Ctx): string {
+  if (!onVfd(c.f)) return "";
+  const num = (v: unknown) => Number.parseFloat(s(v));
+  const [std, min, max] = [num(c.f.vfdStdHz), num(c.f.vfdMinHz), num(c.f.vfdMaxHz)];
+  const rpm = num(finalPumpRpm(c.f as never).raw);
+  const qth = num(c.pump?.qth);
+  const veMax = num(c.pump?.voleMax);
+  if (![std, min, max, rpm].every((v) => Number.isFinite(v) && v > 0)) return "";
+  const hzText = (hz: number) => (Number.isInteger(hz) ? String(hz) : hz.toFixed(1));
+  return [min, (min + max) / 2, max]
+    .map((hz) => {
+      const at = rpmAtHz(rpm, hz, std);
+      const cap = Number.isFinite(qth) && Number.isFinite(veMax) ? `${fmtRecheckNum((qth * (veMax / 100) * at) / 100)}m3Hr` : "";
+      return joinNonEmpty([`${hzText(hz)} Hz`, cap, `${Math.round(at)} RPM`], " / ");
+    })
+    .join("\n");
+}
 
 export function driveKind(f: TechDocForm): DriveKind {
   const d = s(f.driveSystem);
@@ -400,6 +426,7 @@ export const TECH_DOC_FIELDS: TechDocField[] = [
   },
   { key: "starterType", label: "Starter Type", section: "Drive Systems", value: (c) => s(c.f.driveStarterType) },
   { key: "powerSupply", label: "Power supply", section: "Drive Systems", value: (c) => powerSupplyText(c.f) },
+  { key: "vfdOperation", label: "VFD Operation Frequency/Output/RPM Range", section: "Drive Systems", vfdOnly: true, value: vfdOperationText },
   // V-Belt pulley details — not on the V-Belt format, so optional.
   { key: "x_pumpPulley", label: "Pump Pulley", section: "Drive Systems", extra: true, drives: ["vbelt"], value: (c) => s(c.f.drivePumpPulley) },
   { key: "x_motorPulley", label: "Motor Pulley", section: "Drive Systems", extra: true, drives: ["vbelt"], value: (c) => s(c.f.driveMotorPulley) },
@@ -598,6 +625,7 @@ export function buildTechDoc(
     ];
     for (const field of fields) {
       if (field.drives && !kinds.some((k) => field.drives!.includes(k))) continue;
+      if (field.vfdOnly && !tags.some((t) => onVfd(t.form))) continue;
       const auto = tags.map((t, i) =>
         field.drives && !field.drives.includes(kinds[i]) ? "" : field.value({ f: t.form, pump: t.pump, tagName: t.tagName }),
       );
@@ -628,6 +656,8 @@ export const esc = (v: unknown): string =>
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+/** A sheet cell: escaped, "-" when empty, a value of several lines (the VFD row) one per line. */
+export const cellHtml = (v: string): string => esc(v || "-").replace(/\r?\n/g, "<br>");
 
 /** The whole sheet as a standalone HTML document (light, print-ready). Paper
  *  size / orientation stay the user's choice in the print dialog. */
@@ -640,7 +670,7 @@ export function buildTechDocHtml(data: TechDocSheet, logoUrl = "/logo.png"): str
         `<tr class="band"><td colspan="${cols}">${esc(b.title)}</td></tr>` +
         b.rows
           .map(
-            (r) => `<tr><th scope="row">${esc(r.label)}</th>${r.values.map((v) => `<td>${esc(v || "-")}</td>`).join("")}</tr>`,
+            (r) => `<tr><th scope="row">${esc(r.label)}</th>${r.values.map((v) => `<td>${cellHtml(v)}</td>`).join("")}</tr>`,
           )
           .join(""),
     )

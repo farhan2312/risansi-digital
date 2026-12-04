@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -15,7 +15,7 @@ import { OTHER_PART_SECTION, type SparePart, type SparePumpKind } from "../../li
 import { canEditSpareParts, isView360Role } from "../../lib/roles";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
 import { addSparePart, deleteSparePart, listSpareParts, updateSparePart } from "../../services/sparePartsService";
-import { SPARE_ADDED_KEY, isNaPrice, lineAmount, quoteDiscount, quoteSubtotal, shareSamePo, spareQuoteProblem, type SpareDocEdits, type SpareLine, type SpareModel, type SpareQuote } from "../../lib/spare-quote";
+import { SPARE_ADDED_KEY, isNaPrice, lineAmount, orderedSpareTerms, quoteDiscount, quoteSubtotal, shareSamePo, spareQuoteProblem, type SpareDocEdits, type SpareLine, type SpareModel, type SpareQuote } from "../../lib/spare-quote";
 import {
   buildSpareQuoteHtml,
   downloadSpareQuoteExcel,
@@ -35,7 +35,7 @@ import QuotationPanel from "./QuotationPanel";
 import RichTextButtons from "../../components/reports/RichTextButtons";
 import ClientPriceRefModal from "./ClientPriceRefModal";
 // shadcn/ui (user, 2026-11-13: the spare quotation in the new look, branch select-shadcn).
-import { ArrowLeft, Check, Eye, FileSpreadsheet, ListChecks, Loader2, Pencil, Plus, Printer, RotateCcw, Save, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, Eye, FileSpreadsheet, GripVertical, ListChecks, Loader2, Pencil, Plus, Printer, RotateCcw, Save, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button, buttonVariants } from "@/components/shadcn/button";
 import { ConfirmDialog } from "@/components/shadcn/alert-dialog";
@@ -330,6 +330,11 @@ export default function SpareCommercial({
     else terms[id] = text;
     const next: SpareDocEdits = { ...docEdits, terms };
     if (!Object.keys(terms).length) delete next.terms;
+    saveTermEdits(next);
+  };
+  // Terms added by hand and their dragged order go the same way (user, 2026-12-04).
+  const saveTermEdits = (next: SpareDocEdits) => {
+    for (const k of ["terms", "termsAdded", "termsOrder"] as const) if (next[k] === undefined) delete next[k];
     setDocEdits(next);
     setTermSave("saving");
     if (termTimer.current) clearTimeout(termTimer.current);
@@ -650,7 +655,7 @@ export default function SpareCommercial({
               </label>
             </section>
 
-            <TermsSection market={draft.termsMarket} off={draft.termsOff} edits={docEdits} onChange={update} onWording={editTermWording} />
+            <TermsSection market={draft.termsMarket} off={draft.termsOff} edits={docEdits} readOnly={readOnly} onChange={update} onWording={editTermWording} onEdits={saveTermEdits} />
             {saveError && <Alert>{saveError}</Alert>}
           </fieldset>
         </>
@@ -917,35 +922,98 @@ function ModelCard({
   );
 }
 
-/** Domestic or Export, and which of its terms the document shows. */
+/** Domestic or Export, and which of its terms the document shows. Terms can be added
+ *  (Add term) and dragged into any place by their grip (user, 2026-12-04). */
 function TermsSection({
   market,
   off,
   edits,
+  readOnly,
   onChange,
   onWording,
+  onEdits,
 }: {
   market: TermsMarket;
   off: string[];
   edits: SpareDocEdits;
+  readOnly: boolean;
   onChange: (patch: { termsMarket?: TermsMarket; termsOff?: string[] }) => void;
   /** A ticked term's wording typed here; null = back to the standard wording. */
   onWording: (id: string, text: string | null) => void;
+  /** The terms added by hand and their order (kept with the document's edits). */
+  onEdits: (next: SpareDocEdits) => void;
 }) {
-  const row = (t: SpareTerm, n: number, disabled = false) => {
+  const list = orderedSpareTerms(market, edits);
+  // Dragging: the row whose grip is held, the row being dragged and the row it is over.
+  const [armed, setArmed] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const endDrag = () => {
+    setArmed(null);
+    setDragId(null);
+    setOverId(null);
+  };
+  /** Puts `from` where `to` is (after it going down, before it going up). */
+  const move = (from: string, to: string) => {
+    if (from === to) return;
+    const ids = list.map((t) => t.id);
+    const toIndex = ids.indexOf(to);
+    if (toIndex < 0 || !ids.includes(from)) return;
+    const next = ids.filter((id) => id !== from);
+    next.splice(toIndex, 0, from);
+    onEdits({ ...edits, termsOrder: { ...edits.termsOrder, [market]: next } });
+  };
+  const added = edits.termsAdded?.[market] ?? [];
+  const setAdded = (rows: SpareTerm[], extra: Partial<SpareDocEdits> = {}) => {
+    const termsAdded = { ...edits.termsAdded, [market]: rows };
+    if (!rows.length) delete termsAdded[market];
+    onEdits({ ...edits, ...extra, termsAdded: Object.keys(termsAdded).length ? termsAdded : undefined });
+  };
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const addTerm = () => {
+    const id = `x${crypto.randomUUID().slice(0, 8)}`;
+    setFocusId(id);
+    setAdded([...added, { id, text: "" }]);
+  };
+  const setAddedText = (id: string, text: string) => {
+    const terms = { ...edits.terms };
+    delete terms[id];
+    setAdded(
+      added.map((t) => (t.id === id ? { ...t, text } : t)),
+      { terms: Object.keys(terms).length ? terms : undefined },
+    );
+  };
+  const deleteAdded = (id: string) => {
+    const terms = { ...edits.terms };
+    delete terms[id];
+    const order = edits.termsOrder?.[market]?.filter((x) => x !== id);
+    const termsOrder = { ...edits.termsOrder, [market]: order };
+    if (!order?.length) delete termsOrder[market];
+    setAdded(
+      added.filter((t) => t.id !== id),
+      { terms: Object.keys(terms).length ? terms : undefined, termsOrder: Object.keys(termsOrder).length ? termsOrder : undefined },
+    );
+  };
+
+  const row = (t: SpareTerm & { added?: true }, n: number, disabled = false, handle?: ReactNode) => {
     const wording = edits.terms?.[t.id] ?? t.text;
-    const ticked = !off.includes(t.id);
-    const edited = edits.terms?.[t.id] !== undefined && edits.terms[t.id] !== t.text;
+    const ticked = t.added || !off.includes(t.id);
+    const edited = !t.added && edits.terms?.[t.id] !== undefined && edits.terms[t.id] !== t.text;
     return (
-      <div key={t.id} className={`flex items-start gap-2.5 rounded-md px-2 py-1.5 text-[12.5px] ${disabled ? "opacity-50" : "hover:bg-muted/60"}`}>
-        <input
-          type="checkbox"
-          className={`mt-1 ${checkCls}`}
-          checked={ticked}
-          disabled={disabled}
-          aria-label={`Show term ${n}`}
-          onChange={() => onChange({ termsOff: ticked ? [...off, t.id] : off.filter((x) => x !== t.id) })}
-        />
+      <div className={`flex items-start gap-2.5 rounded-md px-2 py-1.5 text-[12.5px] ${disabled ? "opacity-50" : "hover:bg-muted/60"}`}>
+        {handle}
+        {t.added ? (
+          <span className="mt-1 w-4 shrink-0" aria-hidden />
+        ) : (
+          <input
+            type="checkbox"
+            className={`mt-1 ${checkCls}`}
+            checked={ticked}
+            disabled={disabled}
+            aria-label={`Show term ${n}`}
+            onChange={() => onChange({ termsOff: ticked ? [...off, t.id] : off.filter((x) => x !== t.id) })}
+          />
+        )}
         <span className="mt-0.5 w-5 shrink-0 text-right font-mono text-muted-foreground">{n}</span>
         {ticked && !disabled ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -953,8 +1021,10 @@ function TermsSection({
               className="w-full rounded-md border border-input bg-card px-2 py-1 text-[12.5px] text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:bg-transparent"
               rows={Math.min(8, Math.max(1, Math.ceil(wording.length / 120) + wording.split("\n").length - 1))}
               value={wording}
+              placeholder={t.added ? "Type the term, e.g. Inspection : At our works" : undefined}
+              autoFocus={focusId === t.id}
               aria-label={`Term ${n} wording`}
-              onChange={(e) => onWording(t.id, e.target.value)}
+              onChange={(e) => (t.added ? setAddedText(t.id, e.target.value) : onWording(t.id, e.target.value))}
             />
             {edited && (
               <button type="button" className="inline-flex items-center gap-1 self-start text-[11.5px] font-medium text-primary hover:underline" onClick={() => onWording(t.id, null)}>
@@ -963,22 +1033,36 @@ function TermsSection({
             )}
           </div>
         ) : (
-          <span className="line-clamp-3 min-w-0 whitespace-pre-line text-foreground" title={wording}>
+          <span className="line-clamp-3 min-w-0 flex-1 whitespace-pre-line text-foreground" title={wording}>
             {wording}
           </span>
+        )}
+        {t.added && !readOnly && (
+          <button
+            type="button"
+            className="mt-0.5 shrink-0 rounded-md p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            title="Delete this term"
+            aria-label={`Delete term ${n}`}
+            onClick={() => deleteAdded(t.id)}
+          >
+            <Trash2 className="size-3.5" />
+          </button>
         )}
       </div>
     );
   };
   const refTicked = !off.includes(WARRANTY_TERM[market]);
   const noClause = refTicked && SPARE_WARRANTY.every((t) => off.includes(t.id));
+  const dragIndex = dragId ? list.findIndex((t) => t.id === dragId) : -1;
 
   return (
     <section className={`flex flex-col overflow-hidden ${cardCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div>
           <h2 className="text-[13px] font-semibold text-foreground">Terms and conditions</h2>
-          <p className="text-[12px] text-muted-foreground">Tick what shows on the quotation document. The wording of a ticked term can be edited here.</p>
+          <p className="text-[12px] text-muted-foreground">
+            Tick what shows on the quotation document. The wording of a ticked term can be edited here; drag a term by its grip to move it.
+          </p>
         </div>
         <Tabs value={market} onValueChange={(v) => { const m = TERMS_MARKETS.find((x) => x.value === v); if (m) onChange({ termsMarket: m.value }); }}>
           <TabsList aria-label="Terms market">
@@ -990,12 +1074,75 @@ function TermsSection({
           </TabsList>
         </Tabs>
       </div>
-      <div className="flex flex-col p-2">{SPARE_TERMS[market].map((t, i) => row(t, i + 1))}</div>
+      <div className="flex flex-col p-2" onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOverId(null)}>
+        {list.map((t, i) => {
+          const over = overId === t.id && dragId !== null && dragId !== t.id;
+          // The line shows where the term will land: below the row going down, above it going up.
+          const mark = over ? (dragIndex < i ? "shadow-[inset_0_-2px_0_var(--color-primary)]" : "shadow-[inset_0_2px_0_var(--color-primary)]") : "";
+          const handle = readOnly ? (
+            <span className="mt-0.5 w-4 shrink-0" aria-hidden />
+          ) : (
+            <button
+              type="button"
+              className="mt-0.5 shrink-0 cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+              title="Drag to move (or use the arrow keys)"
+              aria-label={`Move term ${i + 1}`}
+              onMouseDown={() => setArmed(t.id)}
+              onMouseUp={() => !dragId && setArmed(null)}
+              onKeyDown={(e) => {
+                const to = e.key === "ArrowUp" ? list[i - 1] : e.key === "ArrowDown" ? list[i + 1] : undefined;
+                if (!to) return;
+                e.preventDefault();
+                move(t.id, to.id);
+              }}
+            >
+              <GripVertical className="size-3.5" />
+            </button>
+          );
+          return (
+            <div
+              key={t.id}
+              draggable={!readOnly && armed === t.id}
+              onDragStart={(e) => {
+                setDragId(t.id);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", t.id);
+              }}
+              onDragOver={(e) => {
+                if (!dragId) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (overId !== t.id) setOverId(t.id);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragId) move(dragId, t.id);
+                endDrag();
+              }}
+              onDragEnd={endDrag}
+              className={`rounded-md transition-opacity ${dragId === t.id ? "opacity-40" : ""} ${mark}`}
+            >
+              {row(t, i + 1, false, handle)}
+            </div>
+          );
+        })}
+        {!readOnly && (
+          <button
+            type="button"
+            className="mt-1 inline-flex items-center gap-1.5 self-start rounded-md px-2 py-1.5 text-[12.5px] font-medium text-primary hover:bg-primary/8"
+            onClick={addTerm}
+          >
+            <Plus className="size-3.5" /> Add term
+          </button>
+        )}
+      </div>
       <div className="flex flex-col border-t border-border p-2 pt-3">
         <p className="mb-1 px-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{SPARE_WARRANTY_HEADING}</p>
         {!refTicked && <p className="px-2 pb-1 text-[12px] text-muted-foreground">Not printed: the Warranty Clause term above is unticked.</p>}
         {noClause && <p className="px-2 pb-1 text-[12px] text-warning">The Warranty Clause term says &ldquo;As attached&rdquo;, but no clause is ticked.</p>}
-        {SPARE_WARRANTY.map((t, i) => row(t, i + 1, !refTicked))}
+        {SPARE_WARRANTY.map((t, i) => (
+          <div key={t.id}>{row(t, i + 1, !refTicked)}</div>
+        ))}
       </div>
     </section>
   );

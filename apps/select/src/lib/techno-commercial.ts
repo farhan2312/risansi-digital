@@ -8,7 +8,7 @@
  */
 import { buildOffer, offerOutOfScope, offerScope, sheetGroup, type OfferSheet } from "./commercial-offer";
 import { BAND, ROW_LABEL, sheetHeaderRows } from "./tech-doc-excel";
-import { SCOPE_CSS, buildTechDoc, esc, scopeRowsHtml, sheetFileStem, sheetHtml, type TechDocSheet } from "./tech-doc";
+import { SCOPE_CSS, buildTechDoc, cellHtml, esc, scopeRowsHtml, sheetFileStem, sheetHtml, type TechDocSheet } from "./tech-doc";
 import { downloadXlsx, type XlsxCell } from "./xlsx";
 
 export const TECHNO_COMMERCIAL_TITLE = "Techno-Commercial Offer";
@@ -74,7 +74,7 @@ export function buildTechnoCommercialHtml(tech: TechDocSheet, offer: OfferSheet,
             .map((r) =>
               r.span
                 ? `<tr><th scope="row">${esc(r.label)}</th><td colspan="${n}"><b>${esc(r.values[0] || "-")}</b></td></tr>`
-                : `<tr><th scope="row">${esc(r.label)}</th>${r.values.map((v) => `<td>${esc(v || "-")}</td>`).join("")}</tr>`,
+                : `<tr><th scope="row">${esc(r.label)}</th>${r.values.map((v) => `<td>${cellHtml(v)}</td>`).join("")}</tr>`,
             )
             .join(""),
       )
