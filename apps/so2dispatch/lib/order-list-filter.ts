@@ -62,6 +62,8 @@ export const ORDER_DATE_FIELDS = [
   // Accounts', Dispatch's and Proforma Invoice's: when a payment was confirmed (a PI, a term line or the SO).
   { value: "payment_confirmed", label: "Payment confirmed date" },
   { value: "dispatch_target", label: "Dispatch target" },
+  // Central Visibility's To Be Dispatch Date (set on the Dispatch Plan): Planning's, Assembly's and Packing's.
+  { value: "to_be_dispatch", label: "To be dispatch date" },
   { value: "so_date", label: "SO date" },
   { value: "ec_date", label: "EC date" },
   { value: "completed_on", label: "Completed on" },
@@ -75,8 +77,8 @@ export type OrderDateField = (typeof ORDER_DATE_FIELDS)[number]["value"];
  * plan), the first its default.
  */
 export const STAGE_DATE_FIELDS: Record<"assembly" | "packing", readonly OrderDateField[]> = {
-  assembly: ["assembly_plan", "readiness", "alignment_plan", "alignment_actual", "so_date", "ec_date", "completed_on"],
-  packing: ["packing", "dept_target", "readiness", "so_date", "ec_date", "completed_on"],
+  assembly: ["assembly_plan", "readiness", "alignment_plan", "alignment_actual", "to_be_dispatch", "so_date", "ec_date", "completed_on"],
+  packing: ["packing", "dept_target", "readiness", "to_be_dispatch", "so_date", "ec_date", "completed_on"],
 };
 
 export const SIGN_OFF_OPTIONS = [
@@ -320,6 +322,8 @@ export function parseOrderListFilter(
         ? (dept ? "so_date" : fallbackDate)
         : dateFieldRaw === "packing" && dept && !["planning", "assembly", "dispatch"].includes(dept)
           ? (dept ? "so_date" : fallbackDate)
+        : dateFieldRaw === "to_be_dispatch" && dept && !["planning", "assembly"].includes(dept)
+          ? "so_date"
         : dateFieldRaw === "assembly_plan" && dept && dept !== "assembly"
           ? "so_date"
         : (dateFieldRaw === "alignment_plan" || dateFieldRaw === "alignment_actual") && dept && !["assembly", "quality"].includes(dept)

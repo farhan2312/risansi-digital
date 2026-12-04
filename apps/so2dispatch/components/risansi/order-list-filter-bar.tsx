@@ -862,6 +862,8 @@ export function OrderListFilterBar({
             // Assembly & Packing, Billing and Dispatch work from Planning's readiness date too.
             if (f.value === "readiness")
               return !dept || ["planning", "assembly", "billing", "dispatch"].includes(activeDept ?? "");
+            // Central Visibility's To Be Dispatch Date: Planning's, Assembly's and Packing's.
+            if (f.value === "to_be_dispatch") return !dept || ["planning", "assembly"].includes(activeDept ?? "");
             // Assembly & Packing's planned assembly date (pump lots).
             if (f.value === "assembly_plan") return !dept || activeDept === "assembly";
             // A pump lot's alignment days: Assembly & Packing's and Quality's.

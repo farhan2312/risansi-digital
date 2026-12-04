@@ -3956,7 +3956,8 @@ export function totalHoldCard(dept: string, clear: Record<string, string | null>
   const g = group ? { group } : {};
   return [
     // Only Central Visibility's hold has a card: an SO on any other hold counts at its status.
-    ...HOLD_BY.filter((by) => by === "cv").map(
+    // Assembly and Packing have all three: CV's, Accounts' and Dispatch's.
+    ...HOLD_BY.filter((by) => by === "cv" || dept === "assembly").map(
       (by): KpiCardDef => ({
         key: `hold:${by}`,
         label: HOLD_BY_LABEL[by],
@@ -4163,6 +4164,7 @@ function orderListClauses(
       clauses.push(column ? range(column) : "FALSE");
     } else if (f.dateField === "so_date") clauses.push(range("o.so_date"));
     else if (f.dateField === "dispatch_target") clauses.push(range("o.dispatch_target_date"));
+    else if (f.dateField === "to_be_dispatch") clauses.push(range("o.final_dispatch_target_date"));
     else if (f.dateField === "readiness") {
       clauses.push(`EXISTS (SELECT 1 FROM order_items s JOIN order_planning rpl ON rpl.item_id = s.id
                              WHERE s.order_id = o.id AND ${range("rpl.planning_readiness_date")})`);
@@ -7027,6 +7029,7 @@ function pipelineRowWhere(f: OrderListFilter): { where: string; params: unknown[
       clauses.push(column ? range(column) : "FALSE");
     } else if (f.dateField === "so_date") clauses.push(range("o.so_date"));
     else if (f.dateField === "dispatch_target") clauses.push(range("o.dispatch_target_date"));
+    else if (f.dateField === "to_be_dispatch") clauses.push(range("o.final_dispatch_target_date"));
     else if (f.dateField === "ec_date") clauses.push(range("it.ec_date"));
     else if (f.dateField === "po_date") clauses.push(range("o.customer_po_date"));
     else if (f.dateField === "complaint_date") clauses.push(range("o.complaint_date"));
