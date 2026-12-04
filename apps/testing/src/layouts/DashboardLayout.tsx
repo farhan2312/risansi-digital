@@ -229,6 +229,10 @@ const CountBadge = ({ count, className }: { count: number; className?: string })
     </span>
   ) : null;
 
+/** A profile-menu row on the sidebar's navy instead of the light popover colours. */
+const PROFILE_ITEM =
+  "text-sidebar-foreground focus:bg-sidebar-accent focus:text-white [&_svg:not([class*='text-'])]:text-sidebar-foreground";
+
 /** Logo chip at the top of the sidebar; a compact mark once it is collapsed to icons. */
 const SidebarBrand = () => {
   const { state } = useSidebar();
@@ -237,9 +241,8 @@ const SidebarBrand = () => {
       {state === "collapsed" ? (
         <span className="flex size-8 items-center justify-center rounded-md bg-white text-sm font-black text-[#0a3d8f]">R</span>
       ) : (
-        <span className="flex flex-col items-center gap-1.5 rounded-xl bg-white px-3 py-2.5 shadow-[0_10px_24px_-14px_rgba(0,0,0,0.7)]">
+        <span className="flex items-center justify-center rounded-xl bg-white px-3 py-2.5 shadow-[0_10px_24px_-14px_rgba(0,0,0,0.7)]">
           <img src="/logo.png" alt="Risansi Industries" className="h-auto w-[110px] object-contain" />
-          <span className="text-[10px] font-semibold tracking-[0.14em] text-[#0a3d8f] uppercase">Pump Testing Portal</span>
         </span>
       )}
     </Link>
@@ -488,14 +491,20 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                     <ChevronsUpDown className="ml-auto size-4" />
                   </SidebarMenuButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-(--radix-dropdown-menu-trigger-width) min-w-60">
+                <DropdownMenuContent
+                  side="top"
+                  align="start"
+                  sideOffset={8}
+                  className="w-(--radix-dropdown-menu-trigger-width) min-w-60 border-sidebar-border bg-sidebar text-sidebar-foreground"
+                >
                   <DropdownMenuLabel className="flex flex-col gap-0.5 font-normal">
-                    <span className="text-sm font-semibold text-foreground">{user?.name ?? "Tester"}</span>
-                    <span className="truncate text-xs text-muted-foreground">{user?.email ?? ""}</span>
+                    <span className="text-sm font-semibold text-white">{user?.name ?? "Tester"}</span>
+                    <span className="truncate text-xs text-sidebar-foreground/70">{user?.email ?? ""}</span>
                   </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
+                  <DropdownMenuSeparator className="bg-sidebar-border" />
                   {/* preventDefault keeps the menu open, so the switch can be flipped back without reopening it. */}
                   <DropdownMenuItem
+                    className={PROFILE_ITEM}
                     onSelect={(e) => {
                       e.preventDefault();
                       toggleTheme();
@@ -507,22 +516,22 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                       aria-hidden="true"
                       className={cn(
                         "relative h-5 w-9 rounded-full border transition-colors",
-                        theme === "dark" ? "border-primary bg-primary" : "border-input bg-secondary"
+                        theme === "dark" ? "border-sidebar-primary bg-sidebar-primary" : "border-white/20 bg-white/10"
                       )}
                     >
                       <span
                         className={cn(
                           "absolute top-0.5 left-0.5 size-3.5 rounded-full transition-transform",
-                          theme === "dark" ? "translate-x-4 bg-white" : "bg-muted-foreground"
+                          theme === "dark" ? "translate-x-4 bg-white" : "bg-sidebar-foreground"
                         )}
                       />
                     </span>
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setShowEditPassword(true)}>
+                  <DropdownMenuItem className={PROFILE_ITEM} onSelect={() => setShowEditPassword(true)}>
                     <KeyRound />
                     Change Password
                   </DropdownMenuItem>
-                  <DropdownMenuSeparator />
+                  <DropdownMenuSeparator className="bg-sidebar-border" />
                   <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
                     <LogOut />
                     Sign out

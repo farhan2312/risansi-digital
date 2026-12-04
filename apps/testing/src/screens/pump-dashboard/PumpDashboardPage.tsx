@@ -1,18 +1,99 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import "../dashboard/DashboardPage.css";
-import "../report-detail/ReportDetailPage.css";
-import "./PumpDashboardPage.css";
+import {
+  ArrowLeft,
+  CalendarClock,
+  ClipboardList,
+  Droplets,
+  FileSpreadsheet,
+  FileStack,
+  Gauge,
+  ListChecks,
+  SlidersHorizontal,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
 import { POINT_ROWS } from "@/components/report-detail/ReportDetailSections";
 import { computeRequirementStatus, unmetRequirementLabels } from "@/lib/requirementCheck";
 import { getPumpDashboard } from "@/services/testingService";
-import { SkeletonPage } from "@/components/ui/Skeleton";
-import PageHeader, { pageHeaderButton } from "@/components/ui/PageHeader";
+import ScreenHeader from "@/components/ui/ScreenHeader";
+import { CurveLink, Empty, ReportLink } from "@/components/data/ReportLinks";
+import { StatusBadge } from "@/screens/overview/parts/badges";
+import { Badge } from "@/components/shadcn/badge";
+import { Button } from "@/components/shadcn/button";
+import { Card } from "@/components/shadcn/card";
+import { Skeleton } from "@/components/shadcn/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/shadcn/table";
+import { cn } from "@/lib/utils";
 import type { PumpDashboardData, PumpTestReport } from "@/types/testing";
 import { formatDate, formatNumber, installedPowerLabel, motorWithKw } from "@/lib/formUtils";
+
+const CARD_SHADOW = "shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]";
+const TH = "h-10 px-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase";
+/** The parameter-name column of the "over time" sheets: stays put while the dates scroll sideways. */
+const STICKY_LABEL = "sticky left-0 z-[1] bg-card shadow-[6px_0_8px_-6px_rgba(10,22,40,0.15)]";
+
+/** One block of the page: a card with an icon, a title and a count, over its table. */
+const Section = ({
+  icon: Icon,
+  title,
+  count,
+  description,
+  tint = "var(--accent)",
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  count?: number;
+  description?: string;
+  tint?: string;
+  children: ReactNode;
+}) => (
+  <Card className={cn("gap-0 overflow-hidden py-0", CARD_SHADOW)}>
+    <div className="flex items-center gap-3 px-5 py-4">
+      <span
+        className="flex size-9 shrink-0 items-center justify-center rounded-lg"
+        style={{ background: `color-mix(in oklab, ${tint} 13%, transparent)`, color: tint }}
+        aria-hidden="true"
+      >
+        <Icon className="size-[18px]" />
+      </span>
+      <div className="min-w-0">
+        <h2 className="m-0 flex items-center gap-2 text-[15px] font-semibold text-text-h">
+          {title}
+          {count !== undefined && (
+            <Badge variant="secondary" className="rounded-full border-transparent font-semibold tabular-nums">
+              {count.toLocaleString()}
+            </Badge>
+          )}
+        </h2>
+        {description && <p className="m-0 mt-0.5 text-xs text-muted-foreground">{description}</p>}
+      </div>
+    </div>
+    <div className="border-t border-border">{children}</div>
+  </Card>
+);
+
+const EmptyNote = ({ children }: { children: ReactNode }) => <p className="m-0 px-5 py-8 text-center text-sm text-muted-foreground">{children}</p>;
+
+const PumpSkeleton = () => (
+  <div className="flex w-full flex-col gap-5" aria-hidden="true">
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-3.5 w-36" />
+      <Skeleton className="h-7 w-56" />
+    </div>
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <Skeleton key={i} className="h-[92px] rounded-xl" />
+      ))}
+    </div>
+    <Skeleton className="h-56 rounded-xl" />
+    <Skeleton className="h-56 rounded-xl" />
+  </div>
+);
 
 const fmt = (v: number | string | null | undefined) => (v === null || v === undefined || v === "" ? "-" : v);
 
@@ -106,8 +187,14 @@ const PumpDashboardPage = () => {
     };
   }, [model]);
 
-  if (isLoading) return <SkeletonPage cards={3} />;
-  if (error) return <div className="dashboard-error">{error}</div>;
+  if (isLoading) return <PumpSkeleton />;
+  if (error)
+    return (
+      <div role="alert" className="flex items-center gap-2 rounded-xl border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong">
+        <TriangleAlert className="size-4 shrink-0" />
+        {error}
+      </div>
+    );
   if (!data) return null;
 
   // Every report is a column (sorted chronologically) -- header/vibration
@@ -142,212 +229,226 @@ const PumpDashboardPage = () => {
   const hasViscosityChart = data.reports.some((r) => r.report_format === "viscosity-chart");
   const latestTestDate = sortedReports.length ? reportDate(sortedReports[sortedReports.length - 1]) : "-";
 
+  const stats: { label: string; value: ReactNode; icon: LucideIcon; tint: string }[] = [
+    { label: "Requisitions", value: data.requisitions.length, icon: ClipboardList, tint: "var(--accent)" },
+    { label: "Test Reports", value: data.reports.length, icon: FileStack, tint: "var(--info)" },
+    { label: "Observation Sheet", value: hasObservation ? "Yes" : "No", icon: FileSpreadsheet, tint: hasObservation ? "var(--pos)" : "var(--text-faint)" },
+    { label: "Viscosity Chart", value: hasViscosityChart ? "Yes" : "No", icon: Droplets, tint: hasViscosityChart ? "var(--pos)" : "var(--text-faint)" },
+    { label: "Latest Test Date", value: formatDate(latestTestDate), icon: CalendarClock, tint: "var(--warn)" },
+  ];
+
   return (
-    <div className="pump-dashboard-page">
-      <PageHeader
-        icon="⚙️"
+    <div className="tw-reset tw-links flex w-full flex-col gap-5">
+      <ScreenHeader
+        eyebrow="Report Compilation"
+        eyebrowIcon={Gauge}
         title={data.model}
         subtitle="Every requisition and report for this pump, aligned over time."
         actions={
-          <Link href="/pumps" className={pageHeaderButton("secondary")}>
-            &larr; Back to Report Compilation
-          </Link>
+          <Button asChild variant="outline" className="bg-card">
+            <Link href="/pumps">
+              <ArrowLeft />
+              Back to Report Compilation
+            </Link>
+          </Button>
         }
       />
 
-      <div className="pump-summary-stats">
-        <div className="pump-summary-stat">
-          <span className="stat-value">{data.requisitions.length}</span>
-          <span className="stat-label">Requisitions</span>
-        </div>
-        <div className="pump-summary-stat">
-          <span className="stat-value">{data.reports.length}</span>
-          <span className="stat-label">Test Reports</span>
-        </div>
-        <div className="pump-summary-stat">
-          <span className="stat-value">{hasObservation ? "Yes" : "No"}</span>
-          <span className="stat-label">Observation Sheet</span>
-        </div>
-        <div className="pump-summary-stat">
-          <span className="stat-value">{hasViscosityChart ? "Yes" : "No"}</span>
-          <span className="stat-label">Viscosity Chart</span>
-        </div>
-        <div className="pump-summary-stat">
-          <span className="stat-value">{formatDate(latestTestDate)}</span>
-          <span className="stat-label">Latest Test Date</span>
-        </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {stats.map((s) => (
+          <Card key={s.label} className={cn("flex-row items-center gap-3 p-4", CARD_SHADOW)}>
+            <span
+              className="flex size-10 shrink-0 items-center justify-center rounded-lg"
+              style={{ background: `color-mix(in oklab, ${s.tint} 14%, transparent)`, color: s.tint }}
+              aria-hidden="true"
+            >
+              <s.icon className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xl leading-tight font-bold text-text-h tabular-nums">{s.value}</div>
+              <div className="text-xs text-muted-foreground">{s.label}</div>
+            </div>
+          </Card>
+        ))}
       </div>
 
-      <section className="dashboard-section">
-        <h2>Requisitions ({data.requisitions.length})</h2>
-        {data.requisitions.length === 0 ? (
-          <p className="dashboard-empty">No requisitions raised for this pump.</p>
-        ) : (
-          <table className="requisition-table">
-            <thead>
-              <tr>
-                <th>Category</th>
-                <th>EC/Quotation No.</th>
-                <th>RES.</th>
-                <th>Source Team</th>
-                <th>Date of Requisition</th>
-                <th>Submitted By</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.requisitions.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <Link href={`/requisitions/${r.requisition_no ?? r.id}`}>{r.category ?? "-"}</Link>
-                  </td>
-                  <td>{r.ec_quotation_no ?? "-"}</td>
-                  <td>{r.responsible_person ?? "-"}</td>
-                  <td>{r.source_team ?? "-"}</td>
-                  <td>{formatDate(r.date_of_requisition)}</td>
-                  <td>{r.submitted_by ?? "-"}</td>
-                  <td>
-                    <span className={`status-pill status-${r.status.replace(/\s+/g, "-").toLowerCase()}`}>
-                      {r.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      <section className="dashboard-section">
-        <h2>Test Reports ({sortedReports.length})</h2>
-        {sortedReports.length === 0 ? (
-          <p className="dashboard-empty">No test reports for this pump.</p>
-        ) : (
-          <table className="requisition-table">
-            <thead>
-              <tr>
-                <th>Report No.</th>
-                <th>Test Date</th>
-                <th>Format</th>
-                <th>Motor</th>
-                <th>Test Points</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...sortedReports].reverse().map((r) => {
-                const unmetTitle = unmetTitleByReportId.get(r.id);
-                return (
-                  <tr key={r.id}>
-                    <td>{r.report_no ?? "-"}</td>
-                    <td>{formatDate(reportDate(r))}</td>
-                    <td>
-                      {(r.report_format ?? "observation") === "viscosity-chart"
-                        ? "Viscosity Correction Chart"
-                        : "Observation Sheet"}
-                    </td>
-                    <td>{motorWithKw(r.motor)}</td>
-                    <td>{r.points.length}</td>
-                    <td>
-                      <span className="status-actions">
-                        <Link
-                          href={`/reports/${r.report_no ?? r.id}`}
-                          className={`status-pill ${unmetTitle ? "status-view-report-unmet" : "status-view-report"}`}
-                          title={unmetTitle || undefined}
-                        >
-                          View Report{unmetTitle && " ⚠"}
-                        </Link>
-                        <Link href={`/reports/${r.report_no ?? r.id}/curve`} className="status-pill status-view-curve">
-                          View Curve
-                        </Link>
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      <div className="report-detail-page">
-        <section className="detail-card">
-          <h2>Header Parameters Over Time</h2>
-          {sortedReports.length === 0 ? (
-            <p className="dashboard-empty">No test reports for this pump.</p>
+      <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
+        <Section icon={ClipboardList} title="Requisitions" count={data.requisitions.length}>
+          {data.requisitions.length === 0 ? (
+            <EmptyNote>No requisitions raised for this pump.</EmptyNote>
           ) : (
-            <table className="sheet-table header-history-table">
-              <thead>
-                <tr>
-                  <th className="row-label-col">Parameter</th>
+            <Table className="min-w-[760px] text-[13px]">
+              <TableHeader className="bg-secondary">
+                <TableRow className="hover:bg-transparent">
+                  {["Category", "EC / Quotation", "RES.", "Source Team", "Req. Date", "Submitted By", "Status"].map((h) => (
+                    <TableHead key={h} className={cn(TH, "first:pl-5")}>
+                      {h}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.requisitions.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell className="py-2.5 pr-3 pl-5">
+                      <Link href={`/requisitions/${r.requisition_no ?? r.id}`} className="font-semibold text-accent hover:underline">
+                        {r.category ?? "-"}
+                      </Link>
+                      {r.requisition_no && <div className="font-mono text-[11px] text-text-faint">{r.requisition_no}</div>}
+                    </TableCell>
+                    <TableCell className="px-3">{r.ec_quotation_no ?? <Empty />}</TableCell>
+                    <TableCell className="px-3">{r.responsible_person ?? <Empty />}</TableCell>
+                    <TableCell className="px-3">{r.source_team ?? <Empty />}</TableCell>
+                    <TableCell className="px-3 tabular-nums">{formatDate(r.date_of_requisition)}</TableCell>
+                    <TableCell className="px-3">{r.submitted_by ?? <Empty />}</TableCell>
+                    <TableCell className="px-3 pr-5">
+                      <StatusBadge status={r.status} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Section>
+
+        <Section icon={FileStack} title="Test Reports" count={sortedReports.length} tint="var(--info)">
+          {sortedReports.length === 0 ? (
+            <EmptyNote>No test reports for this pump.</EmptyNote>
+          ) : (
+            <Table className="min-w-[700px] text-[13px]">
+              <TableHeader className="bg-secondary">
+                <TableRow className="hover:bg-transparent">
+                  {["Report No.", "Test Date", "Format", "Motor", "Points", ""].map((h, i) => (
+                    <TableHead key={i} className={cn(TH, "first:pl-5")}>
+                      {h}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...sortedReports].reverse().map((r) => {
+                  const unmetTitle = unmetTitleByReportId.get(r.id);
+                  const isChart = (r.report_format ?? "observation") === "viscosity-chart";
+                  return (
+                    <TableRow key={r.id}>
+                      <TableCell className="py-2.5 pr-3 pl-5 font-mono font-semibold">{r.report_no ?? <Empty />}</TableCell>
+                      <TableCell className="px-3 tabular-nums">{formatDate(reportDate(r))}</TableCell>
+                      <TableCell className="px-3">
+                        <Badge
+                          variant="secondary"
+                          className={cn("rounded-md border-transparent font-semibold", isChart ? "bg-info-soft text-info" : "bg-accent-soft text-accent")}
+                        >
+                          {isChart ? "Viscosity Correction Chart" : "Observation Sheet"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="px-3">{motorWithKw(r.motor)}</TableCell>
+                      <TableCell className="px-3 tabular-nums">{r.points.length}</TableCell>
+                      <TableCell className="px-3 pr-5">
+                        <span className="flex justify-end gap-1.5">
+                          <ReportLink id={r.report_no ?? r.id} unmetTitle={unmetTitle || undefined} />
+                          <CurveLink id={r.report_no ?? r.id} />
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </Section>
+      </div>
+
+      <Section
+        icon={SlidersHorizontal}
+        title="Header Parameters Over Time"
+        description="One column per report, oldest to newest. A red column missed a rated target."
+        tint="var(--pos)"
+      >
+        {sortedReports.length === 0 ? (
+          <EmptyNote>No test reports for this pump.</EmptyNote>
+        ) : (
+          <Table className="text-[13px]">
+            <TableHeader className="bg-secondary">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={cn(TH, STICKY_LABEL, "bg-secondary pl-5")}>Parameter</TableHead>
+                {sortedReports.map((r) => {
+                  const unmetTitle = unmetTitleByReportId.get(r.id);
+                  return (
+                    <TableHead
+                      key={r.id}
+                      className={cn(TH, "text-right tabular-nums", unmetTitle && "bg-neg-soft text-neg")}
+                      title={unmetTitle || undefined}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        {unmetTitle && <TriangleAlert className="size-3.5" aria-label={unmetTitle} />}
+                        {formatDate(reportDate(r))}
+                      </span>
+                    </TableHead>
+                  );
+                })}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {activeHeaderRows.map((row) => (
+                <TableRow key={row.label} className="group hover:bg-muted">
+                  <TableCell className={cn(STICKY_LABEL, "py-2 pl-5 font-medium text-foreground group-hover:bg-muted")}>{row.label}</TableCell>
                   {sortedReports.map((r) => {
                     const unmetTitle = unmetTitleByReportId.get(r.id);
                     return (
-                      <th key={r.id} className={unmetTitle ? "requirement-col-not-met" : ""} title={unmetTitle || undefined}>
-                        {formatDate(reportDate(r))}
-                        {unmetTitle && <span className="requirement-flag">⚠</span>}
-                      </th>
+                      <TableCell key={r.id} className={cn("px-3 text-right tabular-nums", unmetTitle && "bg-neg-soft/50")} title={unmetTitle || undefined}>
+                        {row.derive
+                          ? row.derive(r)
+                          : row.numeric
+                            ? formatNumber(r[row.field] as string | number | null)
+                            : fmt(r[row.field] as string | number | null)}
+                      </TableCell>
                     );
                   })}
-                </tr>
-              </thead>
-              <tbody>
-                {activeHeaderRows.map((row) => (
-                  <tr key={row.label}>
-                    <td className="row-label-col">{row.label}</td>
-                    {sortedReports.map((r) => {
-                      const unmetTitle = unmetTitleByReportId.get(r.id);
-                      return (
-                        <td key={r.id} className={unmetTitle ? "requirement-cell-not-met" : "highlight"} title={unmetTitle || undefined}>
-                          {row.derive
-                            ? row.derive(r)
-                            : row.numeric
-                              ? formatNumber(r[row.field] as string | number | null)
-                              : fmt(r[row.field] as string | number | null)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Section>
 
-        <section className="detail-card">
-          <h2>Test Point Parameters Over Time ({sortedPoints.length} points)</h2>
-          {sortedPoints.length === 0 ? (
-            <p className="dashboard-empty">No test points recorded for this pump.</p>
-          ) : (
-            <div className="sheet-table-wrapper">
-              <table className="sheet-table points-sheet-table">
-                <thead>
-                  <tr>
-                    <th className="row-label-col">Parameter</th>
-                    <th className="row-unit-col">Unit</th>
-                    {sortedPoints.map(({ report, point }, i) => (
-                      <th key={point.id ?? i}>{formatDate(reportDate(report))}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {activePointRows.map((row) => (
-                    <tr key={`${row.label}-${row.unit ?? ""}`}>
-                      <td className="row-label-col">{row.label}</td>
-                      <td className="row-unit-col">{row.unit ?? ""}</td>
-                      {sortedPoints.map(({ point }, i) => (
-                        <td key={point.id ?? i} className="highlight">
-                          {formatNumber(point[row.field])}
-                        </td>
-                      ))}
-                    </tr>
+      <Section
+        icon={ListChecks}
+        title="Test Point Parameters Over Time"
+        count={sortedPoints.length}
+        description="Every test point from every report, oldest to newest. Points from the same report share its date."
+        tint="var(--warn)"
+      >
+        {sortedPoints.length === 0 ? (
+          <EmptyNote>No test points recorded for this pump.</EmptyNote>
+        ) : (
+          <Table className="text-[13px]">
+            <TableHeader className="bg-secondary">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={cn(TH, STICKY_LABEL, "bg-secondary pl-5")}>Parameter</TableHead>
+                <TableHead className={TH}>Unit</TableHead>
+                {sortedPoints.map(({ report, point }, i) => (
+                  <TableHead key={point.id ?? i} className={cn(TH, "text-right tabular-nums")}>
+                    {formatDate(reportDate(report))}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {activePointRows.map((row) => (
+                <TableRow key={`${row.label}-${row.unit ?? ""}`} className="group hover:bg-muted">
+                  <TableCell className={cn(STICKY_LABEL, "py-2 pl-5 font-medium text-foreground group-hover:bg-muted")}>{row.label}</TableCell>
+                  <TableCell className="px-3 text-xs text-muted-foreground">{row.unit ?? ""}</TableCell>
+                  {sortedPoints.map(({ point }, i) => (
+                    <TableCell key={point.id ?? i} className="px-3 text-right tabular-nums">
+                      {formatNumber(point[row.field])}
+                    </TableCell>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </div>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Section>
     </div>
   );
 };
