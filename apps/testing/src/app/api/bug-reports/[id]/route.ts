@@ -9,7 +9,7 @@ import { isView360 } from "@/lib/viewOnly";
 
 export const dynamic = "force-dynamic";
 
-const STATUSES = new Set(["Open", "In Progress", "Resolved"]);
+const STATUSES = new Set(["Open", "Need Clarification", "In Progress", "Resolved"]);
 
 /** Opening a report's detail is what "visiting" it means for the sidebar
  * notification bell -- flips is_read true (if it wasn't already) and the

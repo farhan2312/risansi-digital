@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import "./AdminShared.css";
-import "./AdminBugReportsPage.css";
+import { Bug, CircleCheck, CircleDot, Clock, Image as ImageIcon, Inbox, Loader2, MessageCircleQuestion, Paperclip, Search, Sparkles, Trash2, TriangleAlert, Wrench, type LucideIcon } from "lucide-react";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { useAuth } from "@/contexts/AuthContext";
 import BugReportDetailModal from "@/components/ui/BugReportDetailModal";
-import { Skeleton } from "@/components/ui/Skeleton";
-import AdminPageHeader, { StatCard } from "@/components/ui/AdminPageHeader";
+import ScreenHeader from "@/components/ui/ScreenHeader";
+import NativeSelect from "@/components/ui/NativeSelect";
+import { Card } from "@/components/shadcn/card";
+import { Input } from "@/components/shadcn/input";
+import { Skeleton } from "@/components/shadcn/skeleton";
+import { cn } from "@/lib/utils";
 import { timeAgo } from "@/lib/formUtils";
 import { avatarColor, initialsOf } from "@/lib/avatar";
 import {
@@ -20,18 +23,22 @@ import {
 import type { BugReport, BugReportStatus } from "@/types/testing";
 
 const PAGE_SIZE = 10;
-const COLUMNS: { status: BugReportStatus; title: string; dotClass: string; subtitle: string }[] = [
-  { status: "Open", title: "Open", dotClass: "status-open", subtitle: "Reported, not yet picked up" },
-  { status: "In Progress", title: "In Progress", dotClass: "status-in-progress", subtitle: "Being worked on" },
-  { status: "Resolved", title: "Resolved", dotClass: "status-resolved", subtitle: "Fixed & closed" },
-];
-const DOT_COLORS: Record<string, string> = {
-  "status-open": "var(--info)",
-  "status-in-progress": "var(--warn)",
-  "status-resolved": "var(--pos)",
-};
+const CARD_SHADOW = "shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]";
 
-const severityPillClass = (severity: string) => `bug-severity-pill bug-severity-pill-${severity.toLowerCase()}`;
+/** The board's columns, left to right. A card moves between them by drag and drop. */
+const COLUMNS: { status: BugReportStatus; title: string; subtitle: string; tint: string; icon: LucideIcon }[] = [
+  { status: "Open", title: "Open", subtitle: "Reported, not yet picked up", tint: "var(--info)", icon: CircleDot },
+  { status: "Need Clarification", title: "Need Clarification", subtitle: "Waiting on more detail from the reporter", tint: "oklch(0.58 0.2 295)", icon: MessageCircleQuestion },
+  { status: "In Progress", title: "In Progress", subtitle: "Being worked on", tint: "var(--warn)", icon: Wrench },
+  { status: "Resolved", title: "Resolved", subtitle: "Fixed & closed", tint: "var(--pos)", icon: CircleCheck },
+];
+
+const SEVERITY_CLASS: Record<string, string> = {
+  Low: "bg-secondary text-muted-foreground",
+  Medium: "bg-warn-soft text-warn",
+  High: "bg-neg-soft text-neg-strong",
+  Critical: "bg-neg text-white",
+};
 
 interface ColumnState {
   cards: BugReport[];
@@ -42,6 +49,12 @@ interface ColumnState {
 }
 
 const emptyColumn = (): ColumnState => ({ cards: [], page: 0, total: 0, isLoading: true, isLoadingMore: false });
+const emptyColumns = (): Record<BugReportStatus, ColumnState> => ({
+  Open: emptyColumn(),
+  "Need Clarification": emptyColumn(),
+  "In Progress": emptyColumn(),
+  Resolved: emptyColumn(),
+});
 
 interface DraggedCard {
   id: string;
@@ -61,11 +74,25 @@ const BugCard = ({ report: r, isDragging, onDragStart, onDragEnd, onDelete, onOp
   const reporterName = r.reported_by_name ?? "Unknown";
   // 360° View: open and read, no moving between columns, no Delete.
   const { isView360 } = useAuth();
+  const isBug = r.type === "bug";
   return (
     <div
-      className={`bug-card ${isDragging ? "dragging" : ""} ${!r.is_read ? "unread" : ""}`}
+      role="button"
+      tabIndex={0}
+      className={cn(
+        "group cursor-pointer rounded-lg border border-border bg-card p-3 text-left shadow-[0_1px_2px_rgba(10,22,40,0.06)] transition outline-none hover:border-border-strong hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        !isView360 && "active:cursor-grabbing",
+        !r.is_read && "border-l-[3px] border-l-accent",
+        isDragging && "rotate-1 opacity-50"
+      )}
       draggable={!isView360}
       onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("text/plain", r.id);
@@ -73,50 +100,75 @@ const BugCard = ({ report: r, isDragging, onDragStart, onDragEnd, onDelete, onOp
       }}
       onDragEnd={onDragEnd}
     >
-      <div className="bug-card-meta">
-        <span className={`bug-card-severity bug-card-severity-${r.severity.toLowerCase()}`}>{r.severity}</span>
-        <span className={`bug-card-type ${r.type === "bug" ? "bug-card-type-bug" : "bug-card-type-feature"}`}>{r.type === "bug" ? "Bug" : "Feature"}</span>
-        {r.page && <span className="bug-page-tag">{r.page}</span>}
-        {r.has_screenshot && <span className="bug-attachment-icon">📎</span>}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase", SEVERITY_CLASS[r.severity] ?? SEVERITY_CLASS.Low)}>{r.severity}</span>
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
+            isBug ? "bg-neg-soft/70 text-neg-strong" : "bg-info-soft text-info"
+          )}
+        >
+          {isBug ? <Bug className="size-3" aria-hidden="true" /> : <Sparkles className="size-3" aria-hidden="true" />}
+          {isBug ? "Bug" : "Feature"}
+        </span>
+        {r.page && (
+          <span className="max-w-[140px] truncate rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground" title={r.page}>
+            {r.page}
+          </span>
+        )}
+        {r.has_screenshot && <Paperclip className="ml-auto size-3.5 text-muted-foreground" aria-label="Has a screenshot" />}
       </div>
-      <div className="bug-card-title">
-        {!r.is_read && <span className="bug-unread-dot" aria-label="Unread" />}
-        {r.title}
+
+      <div className="mt-2 flex items-start gap-1.5 text-sm leading-snug font-semibold text-text-h">
+        {!r.is_read && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent" aria-label="Unread" />}
+        <span className="line-clamp-2">{r.title}</span>
       </div>
-      {r.description && <div className="bug-card-description">{r.description}</div>}
-      <div className="bug-card-footer">
-        <div className="bug-card-reporter">
-          <span className="bug-avatar" style={{ background: avatarColor(reporterName) }}>
+      {r.description && <p className="m-0 mt-1 line-clamp-2 text-xs text-muted-foreground">{r.description}</p>}
+
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className="flex size-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+            style={{ background: avatarColor(reporterName) }}
+            aria-hidden="true"
+          >
             {initialsOf(reporterName)}
           </span>
-          <span className="bug-card-reporter-name">{reporterName}</span>
+          <span className="truncate text-xs font-medium text-foreground">{reporterName}</span>
         </div>
-        <div className="bug-card-footer-actions">
+        <div className="flex shrink-0 items-center gap-1">
           {r.has_screenshot && (
             <button
               type="button"
-              className="bug-link-btn"
+              title="View screenshot"
+              aria-label="View screenshot"
+              className="flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-accent-soft hover:text-accent"
               onClick={(e) => {
                 e.stopPropagation();
                 openBugReportScreenshot(r.id);
               }}
             >
-              View
+              <ImageIcon className="size-3.5" />
             </button>
           )}
           {!isView360 && (
             <button
               type="button"
-              className="bug-card-delete-btn"
+              title="Delete"
+              aria-label={`Delete ${r.title}`}
+              className="flex size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:bg-neg-soft hover:text-neg-strong focus-visible:opacity-100"
               onClick={(e) => {
                 e.stopPropagation();
                 onDelete();
               }}
             >
-              Delete
+              <Trash2 className="size-3.5" />
             </button>
           )}
-          <span className="bug-card-time">{timeAgo(r.created_at)}</span>
+          <span className="flex items-center gap-1 text-[11px] text-text-faint">
+            <Clock className="size-3" aria-hidden="true" />
+            {timeAgo(r.created_at)}
+          </span>
         </div>
       </div>
     </div>
@@ -124,10 +176,10 @@ const BugCard = ({ report: r, isDragging, onDragStart, onDragEnd, onDelete, onOp
 };
 
 interface KanbanColumnProps {
-  status: BugReportStatus;
   title: string;
   subtitle: string;
-  dotClass: string;
+  tint: string;
+  icon: LucideIcon;
   column: ColumnState;
   draggingId: string | null;
   isDragOver: boolean;
@@ -142,10 +194,10 @@ interface KanbanColumnProps {
 }
 
 const KanbanColumn = ({
-  status,
   title,
   subtitle,
-  dotClass,
+  tint,
+  icon: Icon,
   column,
   draggingId,
   isDragOver,
@@ -178,9 +230,12 @@ const KanbanColumn = ({
   }, []);
 
   return (
-    <div
-      style={{ borderTopColor: DOT_COLORS[dotClass] }}
-      className={`bug-kanban-column ${isDragOver ? "drag-over" : ""}`}
+    <section
+      aria-label={title}
+      className={cn(
+        "flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-secondary/50 transition-[box-shadow,background-color]",
+        isDragOver && "bg-accent-soft/40 ring-2 ring-accent/50"
+      )}
       onDragOver={(e) => {
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
@@ -192,26 +247,37 @@ const KanbanColumn = ({
         onDropColumn();
       }}
     >
-      <div className="bug-kanban-column-header">
-        <div className="bug-kanban-column-heading">
-          <span className="bug-kanban-column-title" style={{ color: DOT_COLORS[dotClass] }}>
-            {title}
+      <div className="h-1 w-full" style={{ background: tint }} aria-hidden="true" />
+      <div className="flex items-start justify-between gap-2 px-3.5 pt-3 pb-2.5">
+        <div className="flex min-w-0 items-start gap-2">
+          <span
+            className="mt-px flex size-7 shrink-0 items-center justify-center rounded-lg"
+            style={{ background: `color-mix(in oklab, ${tint} 15%, transparent)`, color: tint }}
+            aria-hidden="true"
+          >
+            <Icon className="size-4" />
           </span>
-          <span className="bug-kanban-column-subtitle">{subtitle}</span>
+          <div className="min-w-0">
+            <h2 className="m-0 text-sm font-semibold text-text-h">{title}</h2>
+            <p className="m-0 text-[11px] text-muted-foreground">{subtitle}</p>
+          </div>
         </div>
-        <span className="bug-kanban-column-count">{column.isLoading ? "-" : column.total}</span>
+        <span className="rounded-full bg-card px-2 py-0.5 text-xs font-bold text-text-h tabular-nums shadow-xs">{column.isLoading ? "–" : column.total}</span>
       </div>
-      <div className="bug-kanban-column-body" ref={bodyRef}>
+      <div className="flex max-h-[calc(100vh-330px)] min-h-[240px] flex-col gap-2 overflow-y-auto px-2.5 pb-3" ref={bodyRef}>
         {column.isLoading ? (
           Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="skeleton-card">
-              <Skeleton height={14} width="60%" />
-              <Skeleton height={11} width="90%" />
-              <Skeleton height={11} width="75%" />
+            <div key={i} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
+              <Skeleton className="h-3.5 w-3/5" />
+              <Skeleton className="h-3 w-11/12" />
+              <Skeleton className="h-3 w-3/4" />
             </div>
           ))
         ) : column.cards.length === 0 ? (
-          <p className="bug-kanban-empty">Nothing here</p>
+          <div className="flex flex-1 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-8 text-center">
+            <Inbox className="size-5 text-text-faint" aria-hidden="true" />
+            <p className="m-0 text-xs text-muted-foreground">Nothing here</p>
+          </div>
         ) : (
           <>
             {column.cards.map((r) => (
@@ -225,21 +291,39 @@ const KanbanColumn = ({
                 onOpen={() => onOpenCard(r)}
               />
             ))}
-            {column.cards.length < column.total && <div ref={sentinelRef} className="bug-kanban-sentinel" />}
-            {column.isLoadingMore && <p className="bug-kanban-loading-more">Loading more...</p>}
+            {column.cards.length < column.total && <div ref={sentinelRef} className="h-px" />}
+            {column.isLoadingMore && (
+              <p className="m-0 flex items-center justify-center gap-1.5 py-2 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                Loading more…
+              </p>
+            )}
           </>
         )}
       </div>
-    </div>
+    </section>
   );
 };
 
+const StatTile = ({ label, value, sub, icon: Icon, tint }: { label: string; value: number | string; sub?: string; icon: LucideIcon; tint: string }) => (
+  <Card className={cn("flex-row items-center gap-3 p-4", CARD_SHADOW)}>
+    <span
+      className="flex size-10 shrink-0 items-center justify-center rounded-lg"
+      style={{ background: `color-mix(in oklab, ${tint} 14%, transparent)`, color: tint }}
+      aria-hidden="true"
+    >
+      <Icon className="size-5" />
+    </span>
+    <div className="min-w-0">
+      <div className="text-2xl leading-tight font-bold text-text-h tabular-nums">{value}</div>
+      <div className="text-xs font-medium text-foreground">{label}</div>
+      {sub && <div className="truncate text-[11px] text-muted-foreground">{sub}</div>}
+    </div>
+  </Card>
+);
+
 const AdminBugReportsPage = () => {
-  const [columns, setColumns] = useState<Record<BugReportStatus, ColumnState>>({
-    Open: emptyColumn(),
-    "In Progress": emptyColumn(),
-    Resolved: emptyColumn(),
-  });
+  const [columns, setColumns] = useState<Record<BugReportStatus, ColumnState>>(emptyColumns);
   const [error, setError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<BugReport | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -270,7 +354,7 @@ const AdminBugReportsPage = () => {
   // after a newer filter has already taken over.
   useEffect(() => {
     let cancelled = false;
-    setColumns({ Open: emptyColumn(), "In Progress": emptyColumn(), Resolved: emptyColumn() });
+    setColumns(emptyColumns());
     for (const { status } of COLUMNS) {
       listBugReports(status, 1, PAGE_SIZE, filters)
         .then((result) => {
@@ -359,13 +443,17 @@ const AdminBugReportsPage = () => {
   // server-side -- this just reflects that back into the card so its
   // unread dot disappears without waiting on a full column reload.
   const handleReportRead = (updated: BugReport) => {
-    setColumns((prev) => ({
-      ...prev,
-      [updated.status]: {
-        ...prev[updated.status],
-        cards: prev[updated.status].cards.map((c) => (c.id === updated.id ? updated : c)),
-      },
-    }));
+    setColumns((prev) =>
+      prev[updated.status]
+        ? {
+            ...prev,
+            [updated.status]: {
+              ...prev[updated.status],
+              cards: prev[updated.status].cards.map((c) => (c.id === updated.id ? updated : c)),
+            },
+          }
+        : prev
+    );
   };
 
   const handleDelete = async () => {
@@ -391,53 +479,79 @@ const AdminBugReportsPage = () => {
 
   const anyLoading = COLUMNS.some(({ status }) => columns[status].isLoading);
   const totalCount = COLUMNS.reduce((sum, { status }) => sum + columns[status].total, 0);
+  const hasFilters = !!(searchInput || typeFilter || severityFilter);
 
   return (
-    <div className="admin-requests-page tw-reset flex flex-col gap-5">
-      <AdminPageHeader
+    <div className="tw-reset flex w-full flex-col gap-5">
+      <ScreenHeader
+        eyebrow="Admin"
+        eyebrowIcon={Bug}
         title="Bug Tracker"
         subtitle="Reports filed from the “Report a Bug” widget. Drag a card across the columns as you work on it and close it."
       />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Total reports" value={anyLoading ? "–" : totalCount} />
-        <StatCard label="Open" value={anyLoading ? "–" : columns.Open.total} tone="accent" sub="Not yet picked up" />
-        <StatCard label="In progress" value={anyLoading ? "–" : columns["In Progress"].total} tone="warn" sub="Being worked on" />
-        <StatCard label="Resolved" value={anyLoading ? "–" : columns.Resolved.total} tone="pos" sub="Fixed & closed" />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <StatTile label="Total reports" value={anyLoading ? "–" : totalCount} icon={Bug} tint="var(--accent)" />
+        {COLUMNS.map((c) => (
+          <StatTile key={c.status} label={c.title} value={anyLoading ? "–" : columns[c.status].total} sub={c.subtitle} icon={c.icon} tint={c.tint} />
+        ))}
       </div>
 
-      <div className="bug-toolbar">
-        <span className="bug-toolbar-label">Filter</span>
-        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}>
+      <Card className={cn("flex-row flex-wrap items-center gap-2 px-4 py-3", CARD_SHADOW)}>
+        <span className="mr-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Filter</span>
+        <NativeSelect value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} aria-label="Type" wrapperClassName="w-36">
           <option value="">All types</option>
           <option value="bug">Bug</option>
           <option value="feature">Feature</option>
-        </select>
-        <select value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value as typeof severityFilter)}>
-          <option value="">Severity</option>
+        </NativeSelect>
+        <NativeSelect value={severityFilter} onChange={(e) => setSeverityFilter(e.target.value as typeof severityFilter)} aria-label="Severity" wrapperClassName="w-36">
+          <option value="">All severities</option>
           <option value="Low">Low</option>
           <option value="Medium">Medium</option>
           <option value="High">High</option>
           <option value="Critical">Critical</option>
-        </select>
-        <input
-          type="text"
-          placeholder="Search title / reporter…"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-        />
-      </div>
+        </NativeSelect>
+        <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            type="search"
+            placeholder="Search title / reporter…"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            aria-label="Search bug reports"
+            className="h-9 bg-card pl-9"
+          />
+        </div>
+        {hasFilters && (
+          <button
+            type="button"
+            className="cursor-pointer rounded-md border-0 bg-transparent px-2 py-1 text-xs font-semibold text-accent hover:bg-accent-soft"
+            onClick={() => {
+              setSearchInput("");
+              setTypeFilter("");
+              setSeverityFilter("");
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+      </Card>
 
-      {error && <p className="error-message">{error}</p>}
+      {error && (
+        <div className="flex items-center gap-2 rounded-lg border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong" role="alert">
+          <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+          {error}
+        </div>
+      )}
 
-      <div className="bug-kanban">
-        {COLUMNS.map(({ status, title, dotClass, subtitle }) => (
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-4">
+        {COLUMNS.map(({ status, title, subtitle, tint, icon }) => (
           <KanbanColumn
             key={status}
-            status={status}
             title={title}
             subtitle={subtitle}
-            dotClass={dotClass}
+            tint={tint}
+            icon={icon}
             column={columns[status]}
             draggingId={draggedCard?.id ?? null}
             isDragOver={dragOverStatus === status}

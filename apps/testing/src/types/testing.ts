@@ -533,7 +533,7 @@ export interface PortalOverview {
 
 export type BugReportType = "bug" | "feature";
 export type BugReportSeverity = "Low" | "Medium" | "High" | "Critical";
-export type BugReportStatus = "Open" | "In Progress" | "Resolved";
+export type BugReportStatus = "Open" | "Need Clarification" | "In Progress" | "Resolved";
 
 /** Metadata only -- screenshot bytes are never sent down with the list, only
  * via the dedicated GET .../bug-reports/[id]/screenshot endpoint. */

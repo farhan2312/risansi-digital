@@ -275,7 +275,7 @@ export const bugReports = pgTable("bug_reports", {
   description: text("description"),
   severity: varchar("severity", { length: 20 }).default("Medium"), // 'Low' | 'Medium' | 'High' | 'Critical'
   page: varchar("page", { length: 255 }),
-  status: varchar("status", { length: 20 }).default("Open"), // 'Open' | 'In Progress' | 'Resolved'
+  status: varchar("status", { length: 20 }).default("Open"), // 'Open' | 'Need Clarification' | 'In Progress' | 'Resolved'
   screenshotFileName: varchar("screenshot_file_name", { length: 255 }),
   screenshotMimeType: varchar("screenshot_mime_type", { length: 100 }),
   screenshotFileSize: integer("screenshot_file_size"),
