@@ -23,6 +23,9 @@
 @source "../components";
 @source "../layouts";
 
+/* shadcn/ui tokens and the bits of Preflight its components need. */
+@import "./shadcn.css";
+
 /* Map Tailwind's color/radius tokens onto this app's existing CSS variables
  * (theme.css) instead of a separate palette, so utilities like bg-surface /
  * text-accent automatically follow the app's dark mode and print-mode

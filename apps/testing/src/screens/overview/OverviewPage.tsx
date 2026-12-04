@@ -216,7 +216,8 @@ const OverviewPage = () => {
   );
 
   return (
-    <div className="tw-reset mx-auto flex max-w-[1400px] flex-col gap-4 p-2" onClickCapture={openDrillDown}>
+    // Full width beside the sidebar -- no centred column, so wide screens use their space.
+    <div className="tw-reset flex w-full flex-col gap-4" onClickCapture={openDrillDown}>
       {drillHref && <DrillDownModal href={drillHref} onClose={() => setDrillHref(null)} />}
       {/* Compact greeting + action; the scope toggle and date filters that drive every widget sit in the band under it. */}
       <HeroHeader

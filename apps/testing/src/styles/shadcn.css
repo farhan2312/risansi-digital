@@ -1,0 +1,90 @@
+/* shadcn/ui (src/components/shadcn) on top of this app's theme.
+ *
+ * Imported by tailwind.css. The shadcn color names are mapped onto the app's
+ * existing tokens (theme.css), so dark mode ([data-theme="dark"]) and print
+ * (theme.css forces the light palette) follow automatically.
+ *
+ * Two names were already taken by the app and keep their meaning:
+ *   - `accent` is the brand blue (text-accent, bg-accent all over the older
+ *     screens). shadcn's own "accent" (a grey hover fill) is spelled `muted`
+ *     in src/components/shadcn instead -- re-apply that if a component is
+ *     re-added with the CLI.
+ *   - `border` is the app's hairline, which is what shadcn wants anyway.
+ *
+ * The sidebar stays dark navy in both themes, as before. Its tokens use their
+ * own --sc-sidebar-* variables because theme.css already has --sidebar-accent
+ * (the cyan highlight) with a different meaning. */
+@import "tw-animate-css";
+
+/* The app switches theme with data-theme on <html>, not a .dark class. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --color-background: var(--bg-app);
+  --color-foreground: var(--text);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--accent);
+  --color-primary-foreground: #ffffff;
+  --color-secondary: var(--bg-sunk);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--surface-hover);
+  --color-muted-foreground: var(--text-muted);
+  --color-destructive: var(--neg);
+  --color-input: var(--border-strong);
+  --color-ring: var(--accent);
+
+  --color-sidebar: var(--sc-sidebar);
+  --color-sidebar-foreground: var(--sc-sidebar-foreground);
+  --color-sidebar-primary: var(--sc-sidebar-primary);
+  --color-sidebar-primary-foreground: #ffffff;
+  --color-sidebar-accent: var(--sc-sidebar-hover);
+  --color-sidebar-accent-foreground: #ffffff;
+  --color-sidebar-border: var(--sc-sidebar-border);
+  --color-sidebar-ring: var(--sidebar-accent);
+}
+
+:root,
+[data-theme="dark"] {
+  --sc-sidebar: #0a1628;
+  --sc-sidebar-foreground: #b8c9e8;
+  --sc-sidebar-primary: #1a5cb8;
+  --sc-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --sc-sidebar-border: rgba(255, 255, 255, 0.08);
+}
+
+/* shadcn's components are written for Tailwind Preflight, which this app
+ * skips (see tailwind.css). These are the few Preflight defaults they lean
+ * on, applied only to shadcn's own elements -- every one carries a data-slot
+ * attribute -- and at zero specificity, so any utility class still wins and
+ * no existing screen is touched. */
+:where(button[data-slot]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: transparent;
+  border: 0 solid transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+:where(button[data-slot]:disabled) {
+  cursor: not-allowed;
+}
+:where(ul[data-slot], ol[data-slot], li[data-slot]) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+:where(a[data-slot]) {
+  color: inherit;
+  text-decoration: inherit;
+}
+:where([data-slot] svg) {
+  display: block;
+  flex-shrink: 0;
+}
