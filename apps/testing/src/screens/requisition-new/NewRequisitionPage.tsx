@@ -1,19 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
-import "./NewRequisitionPage.css";
+import { ArrowLeft, ClipboardList, FilePlus2, FlaskConical, Gauge, Loader2, Paperclip, Send, TriangleAlert, UserCheck } from "lucide-react";
 import { normalizeModelOnChange, formatNumber } from "@/lib/formUtils";
 import { capacityToM3hr, headToKgcm2 } from "@/lib/unitConversion";
 import { ratedPowerKwFromRequisition } from "@/lib/requirementCheck";
 import { autoResponsiblePerson } from "@/lib/requisitionAssignment";
-import AttachmentsField from "@/components/ui/AttachmentsField";
 import { createRequisition, listPumpModels, uploadAttachment } from "@/services/testingService";
-import { SkeletonPage } from "@/components/ui/Skeleton";
-import PageHeader from "@/components/ui/PageHeader";
+import ScreenHeader from "@/components/ui/ScreenHeader";
+import NativeSelect from "@/components/ui/NativeSelect";
+import { Badge } from "@/components/shadcn/badge";
+import { Button } from "@/components/shadcn/button";
+import { Card } from "@/components/shadcn/card";
+import { Input } from "@/components/shadcn/input";
+import { Skeleton } from "@/components/shadcn/skeleton";
+import { AttachmentDropzone, ConversionChip, Field, FormSection } from "./parts";
 import {
   CAPACITY_UNITS,
   ecQuotationFormatHint,
@@ -23,6 +29,33 @@ import {
   REQUISITION_CATEGORIES,
   SOURCE_TEAMS,
 } from "@/types/testing";
+
+/** A number with its unit picked beside it: the input and the select read as one control. */
+const GROUP_INPUT = "rounded-r-none focus-visible:z-[1]";
+const GROUP_SELECT = "-ml-px rounded-l-none bg-muted/50 focus-visible:z-[1]";
+
+const TEXTAREA =
+  "min-h-[84px] w-full resize-y rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30";
+
+const FormSkeleton = () => (
+  <div className="flex w-full flex-col gap-5" aria-hidden="true">
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-3.5 w-32" />
+      <Skeleton className="h-7 w-64" />
+      <Skeleton className="h-4 w-80" />
+    </div>
+    {[0, 1].map((i) => (
+      <Card key={i} className="gap-4 p-5">
+        <Skeleton className="h-5 w-48" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+          {Array.from({ length: 6 }).map((_, j) => (
+            <Skeleton key={j} className="h-14" />
+          ))}
+        </div>
+      </Card>
+    ))}
+  </div>
+);
 
 const ADD_NEW_MODEL = "__add_new_model__";
 
@@ -125,20 +158,40 @@ const NewRequisitionPage = () => {
     }
   };
 
-  if (isLoadingModels) return <SkeletonPage />;
+
+  if (isLoadingModels) return <FormSkeleton />;
+
+  const ecHint = ecQuotationFormatHint(category);
 
   return (
-    <div className="requisition-form-page">
-      <PageHeader icon="📝" title="New Requisition" subtitle="Log a testing request as received from the source team." />
+    <div className="tw-reset tw-links flex w-full flex-col gap-5">
+      <ScreenHeader
+        eyebrow="Requisitions"
+        eyebrowIcon={FilePlus2}
+        title="New Requisition"
+        subtitle="Log a testing request as received from the source team."
+        actions={
+          <Button asChild variant="outline" className="bg-card">
+            <Link href="/dashboard">
+              <ArrowLeft />
+              Testing Summary
+            </Link>
+          </Button>
+        }
+      />
 
-      {submitError && <div className="form-error-banner">{submitError}</div>}
+      {submitError && (
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong">
+          <TriangleAlert className="size-4 shrink-0" />
+          {submitError}
+        </div>
+      )}
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        <div className="form-grid">
-          <div className="field">
-            <label htmlFor="model">Model *</label>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+        <FormSection icon={ClipboardList} title="Request details" description="What is being tested, for whom, and who picks it up.">
+          <Field label="Model" htmlFor="model" required error={errors.model?.message}>
             {isCustomModel ? (
-              <input
+              <Input
                 id="model"
                 {...modelReg}
                 onChange={(e) => {
@@ -146,12 +199,15 @@ const NewRequisitionPage = () => {
                   modelReg.onChange(e);
                 }}
                 placeholder="Enter new model"
+                aria-invalid={!!errors.model}
+                className="bg-card"
                 autoFocus
               />
             ) : (
-              <select
+              <NativeSelect
                 id="model"
                 {...modelReg}
+                aria-invalid={!!errors.model}
                 onChange={(e) => {
                   if (e.target.value === ADD_NEW_MODEL) {
                     setIsCustomModel(true);
@@ -167,12 +223,12 @@ const NewRequisitionPage = () => {
                   </option>
                 ))}
                 <option value={ADD_NEW_MODEL}>+ Add New Model...</option>
-              </select>
+              </NativeSelect>
             )}
             {isCustomModel && (
               <button
                 type="button"
-                className="model-mode-toggle"
+                className="w-fit cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-accent hover:underline"
                 onClick={() => {
                   setIsCustomModel(false);
                   setValue("model", pumpModels[0] ?? "");
@@ -181,171 +237,176 @@ const NewRequisitionPage = () => {
                 Choose from list instead
               </button>
             )}
-            {errors.model && <span className="field-error">{errors.model.message}</span>}
-          </div>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="category">Category *</label>
-            <select id="category" {...register("category")}>
+          <Field label="Category" htmlFor="category" required>
+            <NativeSelect id="category" {...register("category")}>
               {REQUISITION_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
-            </select>
-          </div>
+            </NativeSelect>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="source_team">Source Team *</label>
-            <select id="source_team" {...register("source_team")}>
+          <Field label="Source Team" htmlFor="source_team" required>
+            <NativeSelect id="source_team" {...register("source_team")}>
               {SOURCE_TEAMS.map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
               ))}
-            </select>
-          </div>
+            </NativeSelect>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="ec_quotation_no">{ecQuotationLabel(category)}</label>
-            <input
-              id="ec_quotation_no"
-              {...register("ec_quotation_no")}
-              placeholder={ecQuotationFormatHint(category) ?? "N/A"}
-            />
-            {ecQuotationFormatHint(category) && (
-              <span className="unit-hint">Format: {ecQuotationFormatHint(category)}</span>
-            )}
-          </div>
+          <Field label={ecQuotationLabel(category)} htmlFor="ec_quotation_no" hint={ecHint ? `Format: ${ecHint}` : undefined}>
+            <Input id="ec_quotation_no" {...register("ec_quotation_no")} placeholder={ecHint ?? "N/A"} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="offer_date">Offer Date</label>
-            <input id="offer_date" type="date" {...register("offer_date")} />
-          </div>
+          <Field label="Offer Date" htmlFor="offer_date">
+            <Input id="offer_date" type="date" {...register("offer_date")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="responsible_person">Responsible Person (RES.)</label>
+          <Field label="Date of Requisition" htmlFor="date_of_requisition">
+            <Input id="date_of_requisition" type="date" {...register("date_of_requisition")} className="bg-card" />
+          </Field>
+
+          <Field label="Responsible Person (RES.)" htmlFor="responsible_person" hint="Assigned automatically from the category." className="sm:col-span-2 lg:col-span-1">
             {/* Set by category (EC-based -> Vikash, else Sachin), not picked by hand -- the server enforces the same rule. */}
-            <input id="responsible_person" value={autoResponsiblePerson(category)} readOnly aria-readonly="true" />
+            <div className="relative">
+              <UserCheck className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-pos" aria-hidden="true" />
+              <Input
+                id="responsible_person"
+                value={autoResponsiblePerson(category)}
+                readOnly
+                aria-readonly="true"
+                className="cursor-default bg-muted/60 pr-14 pl-8 font-medium focus-visible:ring-0"
+              />
+              <Badge variant="secondary" className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full border-transparent bg-pos-soft text-[10px] font-semibold text-pos-strong">
+                Auto
+              </Badge>
+            </div>
             <input type="hidden" {...register("responsible_person")} />
-            <span className="unit-hint">Assigned automatically from the category.</span>
-          </div>
+          </Field>
+        </FormSection>
 
-          <div className="field">
-            <label htmlFor="date_of_requisition">Date of Requisition</label>
-            <input id="date_of_requisition" type="date" {...register("date_of_requisition")} />
-          </div>
+        <FormSection
+          icon={Gauge}
+          title="Pump specification"
+          description="Rated duty to test against. Values in other units are converted for you."
+          tint="var(--info)"
+        >
+          <Field label="Test Qty" htmlFor="test_qty">
+            <Input id="test_qty" type="number" {...register("test_qty")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="test_qty">Test Qty</label>
-            <input id="test_qty" type="number" {...register("test_qty")} />
-          </div>
+          <Field label="QTH" htmlFor="qth">
+            <Input id="qth" type="number" step="any" {...register("qth")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="qth">QTH</label>
-            <input id="qth" type="number" step="any" {...register("qth")} />
-          </div>
+          <Field label="Specific Gravity" htmlFor="specific_gravity">
+            <Input id="specific_gravity" type="number" step="any" placeholder="1 (water)" {...register("specific_gravity")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="specific_gravity">Specific Gravity</label>
-            <input
-              id="specific_gravity"
-              type="number"
-              step="any"
-              placeholder="1 (water)"
-              {...register("specific_gravity")}
-            />
-          </div>
+          <Field
+            label="Power (HP)"
+            htmlFor="power_hp"
+            hint={powerConvertedKw !== undefined ? <ConversionChip>= {formatNumber(powerConvertedKw)} KW</ConversionChip> : undefined}
+          >
+            <Input id="power_hp" type="number" step="any" {...register("power_hp")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="power_hp">Power (HP)</label>
-            <input id="power_hp" type="number" step="any" {...register("power_hp")} />
-            {powerConvertedKw !== undefined && (
-              <span className="unit-hint">= {formatNumber(powerConvertedKw)} KW</span>
-            )}
-          </div>
+          <Field
+            label="Head"
+            htmlFor="head_kgcm2"
+            hint={headConverted !== null ? <ConversionChip>= {formatNumber(headConverted)} KG/CM2</ConversionChip> : undefined}
+          >
+            <div className="flex">
+              <Input id="head_kgcm2" type="number" step="any" {...register("head_kgcm2")} className={`bg-card ${GROUP_INPUT}`} />
+              <NativeSelect id="head_unit" aria-label="Head unit" {...register("head_unit")} wrapperClassName="w-[132px] shrink-0" className={GROUP_SELECT}>
+                <option value="">Unit</option>
+                {HEAD_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="head_kgcm2">Head</label>
-            <input id="head_kgcm2" type="number" step="any" {...register("head_kgcm2")} />
-            {headConverted !== null && <span className="unit-hint">= {formatNumber(headConverted)} KG/CM2</span>}
-          </div>
+          <Field
+            label="Req. Capacity"
+            htmlFor="req_capacity"
+            hint={capacityConverted !== null ? <ConversionChip>= {formatNumber(capacityConverted)} M3/HR</ConversionChip> : undefined}
+          >
+            <div className="flex">
+              <Input id="req_capacity" type="number" step="any" {...register("req_capacity")} className={`bg-card ${GROUP_INPUT}`} />
+              <NativeSelect
+                id="req_capacity_unit"
+                aria-label="Capacity unit"
+                {...register("req_capacity_unit")}
+                wrapperClassName="w-[132px] shrink-0"
+                className={GROUP_SELECT}
+              >
+                <option value="">Unit</option>
+                {CAPACITY_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="head_unit">Head Unit</label>
-            <select id="head_unit" {...register("head_unit")}>
-              <option value="">Select</option>
-              {HEAD_UNITS.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Field label="RPM" htmlFor="rpm">
+            <Input id="rpm" type="number" step="any" {...register("rpm")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="rpm">RPM</label>
-            <input id="rpm" type="number" step="any" {...register("rpm")} />
-          </div>
-
-          <div className="field">
-            <label htmlFor="motor_rpm">Motor RPM</label>
-            <select id="motor_rpm" {...register("motor_rpm")}>
+          <Field label="Motor RPM" htmlFor="motor_rpm">
+            <NativeSelect id="motor_rpm" {...register("motor_rpm")}>
               <option value="">Select</option>
               {MOTOR_RPM_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>
                   {opt}
                 </option>
               ))}
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="req_capacity">Req. Capacity</label>
-            <input id="req_capacity" type="number" step="any" {...register("req_capacity")} />
-            {capacityConverted !== null && <span className="unit-hint">= {formatNumber(capacityConverted)} M3/HR</span>}
-          </div>
-
-          <div className="field">
-            <label htmlFor="req_capacity_unit">Capacity Unit</label>
-            <select id="req_capacity_unit" {...register("req_capacity_unit")}>
-              <option value="">Select</option>
-              {CAPACITY_UNITS.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <AttachmentsField pendingFiles={pendingFiles} onPendingFilesChange={setPendingFiles} />
-        </div>
+            </NativeSelect>
+          </Field>
+        </FormSection>
 
         {category === "Against R&D Trials" && (
-          <div className="rd-trial-section form-grid">
-            <h2 className="field-full">R&amp;D Trial Details</h2>
-            <div className="field">
-              <label htmlFor="media_type">Media Type</label>
-              <input id="media_type" {...register("media_type")} placeholder="e.g. Water, Oil, Slurry..." />
-            </div>
-            <div className="field">
-              <label htmlFor="target_date">Target Date</label>
-              <input id="target_date" type="date" {...register("target_date")} />
-            </div>
-            <div className="field field-full">
-              <label htmlFor="general_remarks">Open Remarks</label>
-              <textarea id="general_remarks" rows={3} {...register("general_remarks")} />
-            </div>
-          </div>
+          <FormSection icon={FlaskConical} title="R&D trial details" description="Only for R&D trials." tint="var(--pos)">
+            <Field label="Media Type" htmlFor="media_type">
+              <Input id="media_type" {...register("media_type")} placeholder="e.g. Water, Oil, Slurry..." className="bg-card" />
+            </Field>
+            <Field label="Target Date" htmlFor="target_date">
+              <Input id="target_date" type="date" {...register("target_date")} className="bg-card" />
+            </Field>
+            <Field label="Open Remarks" htmlFor="general_remarks" className="col-span-full">
+              <textarea id="general_remarks" rows={3} {...register("general_remarks")} className={TEXTAREA} />
+            </Field>
+          </FormSection>
         )}
 
-        <div className="form-actions">
-          <button type="button" className="secondary" onClick={() => router.push("/dashboard")}>
-            Cancel
-          </button>
-          <button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Submitting..." : "Submit Requisition"}
-          </button>
+        <FormSection icon={Paperclip} title="Attachments" description="Offer, datasheet or drawing: PDF or image, max 4 MB each." tint="var(--warn)">
+          <AttachmentDropzone files={pendingFiles} onChange={setPendingFiles} />
+        </FormSection>
+
+        {/* Stays in view at the bottom of the screen while the form scrolls. */}
+        <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/90 px-4 py-3 shadow-[0_-8px_24px_-16px_rgba(10,22,40,0.35)] backdrop-blur">
+          <span className="text-xs text-muted-foreground">
+            Fields marked <span className="font-semibold text-neg">*</span> are required.
+            {pendingFiles.length > 0 && ` ${pendingFiles.length} file${pendingFiles.length === 1 ? "" : "s"} will upload after submitting.`}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" className="bg-card" onClick={() => router.push("/dashboard")}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? <Loader2 className="animate-spin" /> : <Send />}
+              {isSubmitting ? "Submitting..." : "Submit Requisition"}
+            </Button>
+          </div>
         </div>
       </form>
     </div>

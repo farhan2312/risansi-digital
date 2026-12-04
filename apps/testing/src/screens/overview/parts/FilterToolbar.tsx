@@ -4,52 +4,11 @@ import { ArrowRight, CalendarDays, Loader2, X } from "lucide-react";
 import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/shadcn/select";
+import FilterSelect from "@/components/filters/FilterSelect";
+import { SEGMENT, SEGMENTED } from "@/components/filters/segmented";
 import { Separator } from "@/components/shadcn/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/shadcn/toggle-group";
 import { presetLabel, presetValue, type DateRangeValue, type PresetKey } from "@/lib/dateRangePresets";
-
-/** Radix Select can't hold an empty value, so "no filter" travels as this and becomes "" again on the way out. */
-const ALL = "__all";
-
-/** Segmented look for a shadcn ToggleGroup: a sunk track, the selected item raised on a card. */
-const SEGMENTED = "rounded-lg bg-muted p-0.5 shadow-none";
-const SEGMENT =
-  "h-7 rounded-md px-3 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm";
-
-interface FilterSelectProps {
-  label: string;
-  allLabel: string;
-  value: string;
-  options: { value: string; label: string }[];
-  /** A last option set apart from the rest (e.g. "Uncategorised"). */
-  extra?: { value: string; label: string };
-  onChange: (value: string) => void;
-}
-
-const FilterSelect = ({ label, allLabel, value, options, extra, onChange }: FilterSelectProps) => (
-  <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? "" : v)}>
-    <SelectTrigger size="sm" aria-label={label} className={`min-w-[150px] max-w-[240px] bg-card ${value ? "border-accent-line text-accent" : ""}`}>
-      <SelectValue placeholder={allLabel} />
-    </SelectTrigger>
-    <SelectContent className="max-h-80">
-      <SelectGroup>
-        <SelectItem value={ALL}>{allLabel}</SelectItem>
-        {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectGroup>
-      {extra && (
-        <>
-          <SelectSeparator />
-          <SelectItem value={extra.value}>{extra.label}</SelectItem>
-        </>
-      )}
-    </SelectContent>
-  </Select>
-);
 
 interface FilterToolbarProps {
   presets: Exclude<PresetKey, "custom">[];
@@ -143,7 +102,7 @@ const FilterToolbar = (p: FilterToolbarProps) => {
           allLabel="All categories"
           value={p.category}
           options={p.categoryOptions.map((c) => ({ value: c, label: c }))}
-          extra={{ value: "none", label: "Uncategorised" }}
+          extras={[{ value: "none", label: "Uncategorised" }]}
           onChange={p.onCategoryChange}
         />
         <FilterSelect

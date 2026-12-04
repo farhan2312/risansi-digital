@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import "./DashboardPage.css";
+import { CalendarDays, ChartSpline, ClipboardList, FileBarChart2, FileText, Inbox, Loader2, Plus, Search, Trash2, TriangleAlert, X } from "lucide-react";
 import { formatDate, targetDateFor } from "@/lib/formUtils";
 import { deleteRequisition, getRequisitionFilterOptions, listRequisitions, updateRequisition } from "@/services/testingService";
 import { canDeleteRequisition } from "@/lib/requisitionPermissions";
@@ -11,9 +11,20 @@ import { CFT_GROUP_LABEL } from "@/lib/categoryGroups";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { SkeletonTableRows } from "@/components/ui/Skeleton";
-import HeroHeader from "@/components/ui/HeroHeader";
+import ScreenHeader from "@/components/ui/ScreenHeader";
+import FilterSelect from "@/components/filters/FilterSelect";
+import { SEGMENT, SEGMENTED } from "@/components/filters/segmented";
+import { Badge } from "@/components/shadcn/badge";
+import { Button } from "@/components/shadcn/button";
+import { Card } from "@/components/shadcn/card";
+import { Input } from "@/components/shadcn/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/shadcn/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/shadcn/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/shadcn/toggle-group";
+import { StatusBadge } from "@/screens/overview/parts/badges";
 import { localIsoDay, rangeFor } from "@/lib/dateRangePresets";
 import { RAISED_BY_GROUPS, RAISED_BY_LABELS, RAISED_BY_SHORT } from "@/lib/raisedBy";
+import { cn } from "@/lib/utils";
 import {
   REQUISITION_CATEGORIES,
   RESPONSIBLE_PERSONS,
@@ -38,22 +49,6 @@ const SCOPE_OPTIONS = [
   { value: "due_soon", label: "Due in 5 days" },
 ] as const;
 
-const TABLE_CLASS = [
-  "w-full min-w-[900px] border-collapse text-[13px]",
-  "[&_th]:border-b [&_th]:border-border [&_th]:bg-bg-sunk [&_th]:px-3 [&_th]:py-3 [&_th]:text-left [&_th]:align-bottom [&_th]:text-[10.5px] [&_th]:font-bold [&_th]:uppercase [&_th]:leading-tight [&_th]:tracking-[0.06em] [&_th]:text-text-muted",
-  "[&_td]:border-b [&_td]:border-border-soft [&_td]:px-3 [&_td]:py-3 [&_td]:align-middle [&_td]:text-text",
-  "[&_td:nth-child(6)]:whitespace-nowrap [&_td:nth-child(7)]:whitespace-nowrap [&_td:nth-child(8)]:whitespace-nowrap [&_td:nth-child(10)]:whitespace-nowrap",
-  "[&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-surface-hover [&_tbody_tr:hover_.sticky]:bg-surface-hover",
-  "[&_tbody_tr:last-child_td]:border-b-0",
-  "[&_td>a:not(.status-pill)]:font-semibold [&_td>a:not(.status-pill)]:text-accent [&_td>a:not(.status-pill):hover]:underline",
-].join(" ");
-
-/** Actions column stays pinned to the right edge while the rest of the table scrolls under it. */
-const STICKY_END = "sticky right-0 shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.12)]";
-
-const DATE_INPUT =
-  "h-9 rounded-lg border border-border bg-surface px-2.5 text-xs text-text outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20";
-
 /** Date shortcuts next to the From / To pickers; a chip is "on" when the picked range matches it exactly. */
 const DATE_PRESETS: { label: string; range: () => { from: string; to: string } }[] = [
   { label: "Today", range: () => rangeFor(1) },
@@ -74,23 +69,22 @@ const DATE_PRESETS: { label: string; range: () => { from: string; to: string } }
   },
 ];
 
-/** A "Label: Value" pill wrapping a native <select>: the muted label sits inline, the chosen value is bold,
- * and the pill takes the accent tint once the filter is doing something. */
-const FilterChip = ({ label, active, children }: { label: string; active: boolean; children: ReactNode }) => (
-  <label
-    className={`relative inline-flex h-10 max-w-full items-center gap-1.5 rounded-xl border pl-3.5 pr-8 text-sm transition focus-within:ring-2 focus-within:ring-accent/20 hover:border-border-strong ${
-      active ? "border-accent bg-accent-soft" : "border-border bg-surface"
-    }`}
-  >
-    <span className="whitespace-nowrap text-text-muted">{label}:</span>
-    <span className="min-w-0 [&_select]:max-w-[170px] [&_select]:cursor-pointer [&_select]:appearance-none [&_select]:truncate [&_select:not([hidden])]:border-0! [&_select:not([hidden])]:bg-transparent! [&_select]:pr-1 [&_select]:font-semibold [&_select:not([hidden])]:text-text-h! [&_select]:outline-none [&_option]:bg-surface [&_option]:text-text">
-      {children}
-    </span>
-    <svg className="pointer-events-none absolute right-3 text-text-muted" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  </label>
-);
+/** The filters keep "All" for "no filter"; FilterSelect speaks "". */
+const toSelect = (v: string) => (v === ALL ? "" : v);
+const fromSelect = (v: string) => v || ALL;
+
+/** Actions column stays pinned to the right edge while the rest of the table scrolls under it. */
+const STICKY_END = "sticky right-0 z-[1] shadow-[-8px_0_10px_-8px_rgba(10,22,40,0.18)]";
+
+const RAISED_BY_TONES: Record<string, string> = {
+  source: "bg-info-soft text-info",
+  testing: "bg-pos-soft text-pos-strong",
+  other: "bg-secondary text-muted-foreground",
+};
+
+/** A small coloured link pill in the Status column (View report / Curve). */
+const PILL =
+  "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors [&_svg]:size-3";
 
 const fromQuery = (value: string | null, allowed: readonly string[]) =>
   value && allowed.includes(value) ? value : ALL;
@@ -370,334 +364,422 @@ const DashboardPage = () => {
     return () => observer.disconnect();
   }, [handleIntersect, requisitions.length]);
 
+  const columns = canDelete ? 11 : 10;
+  const datePreset = DATE_PRESETS.find((p) => {
+    const r = p.range();
+    return r.from === dateFrom && r.to === dateTo;
+  })?.label;
+  const showReportResults = categoryFilter !== ALL || activeStatus === "Closed" || reportResultFilter !== "All";
+  const reportsFilled = reportResultCounts.green + reportResultCounts.red;
+
   return (
-    <div className="tw-reset mx-auto flex max-w-[1400px] flex-col gap-4 p-2">
-      <HeroHeader
-        dense
+    // Full width beside the sidebar, like the Dashboard.
+    <div className="tw-reset tw-links flex w-full flex-col gap-5">
+      <ScreenHeader
+        eyebrow="Requisitions"
+        eyebrowIcon={ClipboardList}
         title="Testing Summary"
-        subtitle={isLoading && requisitions.length === 0 ? "Loading requisitions…" : `${total.toLocaleString()} requisition${total === 1 ? "" : "s"}${hasActiveFilters ? " match your filters" : " in this view"}`}
+        subtitle={
+          isLoading && requisitions.length === 0
+            ? "Loading requisitions…"
+            : `${total.toLocaleString()} requisition${total === 1 ? "" : "s"}${hasActiveFilters ? " match your filters" : " in this view"}`
+        }
         actions={
           // 360° View raises nothing.
           isView360 ? undefined : (
-            <Link href="/requisitions/new" className="hero-btn">
-              <span aria-hidden="true" className="text-base leading-none">+</span> New Requisition
-            </Link>
+            <Button asChild>
+              <Link href="/requisitions/new">
+                <Plus />
+                New Requisition
+              </Link>
+            </Button>
           )
         }
-      >
-        <div className="flex flex-wrap items-center gap-3 px-6 py-3">
-          <div className="range-group" role="group" aria-label="Status">
-            {STATUS_TABS.map((tab) => (
-              <button key={tab.value} type="button" className="range-pill" aria-pressed={activeStatus === tab.value} onClick={() => setActiveStatus(tab.value)}>
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          {(isLoading || isLoadingMore) && requisitions.length > 0 && <span className="ml-auto text-xs text-text-muted">updating…</span>}
-        </div>
-      </HeroHeader>
+      />
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="relative flex h-10 min-w-[240px] flex-1 items-center sm:max-w-[340px]">
-            <svg className="pointer-events-none absolute left-3 text-text-faint" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              type="text"
-              className="h-10 w-full rounded-xl border border-border bg-surface pl-9 pr-3 text-sm text-text outline-none transition placeholder:text-text-faint focus:border-accent focus:ring-2 focus:ring-accent/20"
-              placeholder="Search EC / quotation no."
+      {/* ---- Status, search and filters ---- */}
+      <Card className="gap-0 py-0 shadow-[0_1px_2px_rgba(10,22,40,0.04)]">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <ToggleGroup
+            type="single"
+            value={activeStatus}
+            onValueChange={(v) => v && setActiveStatus(v as RequisitionStatus | "All")}
+            className={cn(SEGMENTED, "flex-wrap")}
+            aria-label="Status"
+          >
+            {STATUS_TABS.map((tab) => (
+              <ToggleGroupItem key={tab.value} value={tab.value} className={SEGMENT}>
+                {tab.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+
+          <div className="relative min-w-[220px] flex-1 sm:max-w-[320px]">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
               value={ecInput}
               onChange={(e) => setEcInput(e.target.value)}
+              placeholder="Search EC / quotation no."
+              aria-label="Search EC / quotation no."
+              className="h-8 bg-card pl-8 text-sm"
             />
-          </label>
-          <FilterChip label="Model" active={modelFilter !== ALL}>
-            <select value={modelFilter} onChange={(e) => setModelFilter(e.target.value)}>
-              <option value={ALL}>All models</option>
-              {modelOptions.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </FilterChip>
-          <FilterChip label="Deadline" active={scopeFilter !== ALL}>
-            <select value={scopeFilter} onChange={(e) => setScopeFilter(e.target.value)}>
-              <option value={ALL}>All deadlines</option>
-              {SCOPE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </FilterChip>
-          <FilterChip label="Category" active={categoryFilter !== ALL}>
-            <select value={categoryFilter} onChange={(e) => handleCategoryChange(e.target.value)}>
-              <option value={ALL}>All categories</option>
-              {REQUISITION_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-              <option value="none">No category</option>
-              {/* The Overview's combined row (every category but Quotation Test / EC Based, plus no category). */}
-              <option value={CFT_GROUP_LABEL}>{CFT_GROUP_LABEL} (combined)</option>
-            </select>
-          </FilterChip>
-          <FilterChip label="Raised by" active={raisedByFilter !== ALL}>
-            <select value={raisedByFilter} onChange={(e) => setRaisedByFilter(e.target.value)} aria-label="Raised by">
-              <option value={ALL}>Anyone</option>
-              {RAISED_BY_GROUPS.map((g) => (
-                <option key={g} value={g}>
-                  {RAISED_BY_LABELS[g]}
-                </option>
-              ))}
-            </select>
-          </FilterChip>
-          <FilterChip label="Source team" active={sourceTeamFilter !== ALL}>
-            <select value={sourceTeamFilter} onChange={(e) => setSourceTeamFilter(e.target.value)}>
-              <option value={ALL}>All teams</option>
-              {SOURCE_TEAMS.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-              <option value="none">Unspecified</option>
-            </select>
-          </FilterChip>
-          <FilterChip label="Responsible" active={responsiblePersonFilter !== ALL}>
-            <select value={responsiblePersonFilter} onChange={(e) => setResponsiblePersonFilter(e.target.value)}>
-              <option value={ALL}>All persons</option>
-              {RESPONSIBLE_PERSONS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-              <option value="none">Unassigned</option>
-            </select>
-          </FilterChip>
-          <FilterChip label="Submitted by" active={submittedByFilter !== ALL}>
-            <select value={submittedByFilter} onChange={(e) => setSubmittedByFilter(e.target.value)}>
-              <option value={ALL}>Anyone</option>
-              {submittedByOptions.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </FilterChip>
-          <FilterChip label="Retest" active={retestFilter !== ALL}>
-            <select value={retestFilter} onChange={(e) => setRetestFilter(e.target.value)}>
-              <option value={ALL}>Any</option>
-              <option value="Yes">Yes</option>
-              <option value="No">No</option>
-            </select>
-          </FilterChip>
-          <FilterChip label="Month" active={monthFilter !== ALL}>
-            <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)}>
-              <option value={ALL}>All months</option>
-              {monthOptions.map((ym) => (
-                <option key={ym} value={ym}>
-                  {monthLabel(ym)}
-                </option>
-              ))}
-            </select>
-          </FilterChip>
-        </div>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {DATE_PRESETS.map((p) => {
-            const range = p.range();
-            const on = dateFrom === range.from && dateTo === range.to;
-            return (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => {
-                  setDateFrom(range.from);
-                  setDateTo(range.to);
-                }}
-                className={`h-9 rounded-full border px-3.5 text-xs font-semibold transition ${
-                  on ? "border-accent bg-accent-soft text-accent" : "border-border bg-surface text-text-muted hover:bg-surface-hover hover:text-text"
-                }`}
-              >
-                {p.label}
-              </button>
-            );
-          })}
-          <label className="ml-1 flex items-center gap-1.5 text-xs text-text-muted">
-            From
-            <input type="date" className={DATE_INPUT} value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} />
-          </label>
-          <label className="flex items-center gap-1.5 text-xs text-text-muted">
-            To
-            <input type="date" className={DATE_INPUT} value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} />
-          </label>
-          {hasActiveFilters && (
-            <button type="button" onClick={clearFilters} className="ml-auto rounded-lg px-3 py-1.5 text-xs font-semibold text-neg-strong transition hover:bg-neg-soft">
-              ✕ Clear filters
-            </button>
+          {(isLoading || isLoadingMore) && requisitions.length > 0 && (
+            <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              Updating…
+            </span>
           )}
         </div>
-      </section>
 
-      {(categoryFilter !== ALL || activeStatus === "Closed" || reportResultFilter !== "All") && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-3 shadow-sm">
-          <span className="mr-1 text-sm font-semibold text-text-h">
-            Reports filled{categoryFilter !== ALL ? ` for "${categoryFilter === "none" ? "No category" : categoryFilter}"` : ""}: {reportResultCounts.green + reportResultCounts.red}
+        <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
+          <FilterSelect
+            inlineLabel
+            label="Model"
+            allLabel="All"
+            value={toSelect(modelFilter)}
+            options={modelOptions.map((m) => ({ value: m, label: m }))}
+            onChange={(v) => setModelFilter(fromSelect(v))}
+          />
+          <FilterSelect
+            inlineLabel
+            label="Deadline"
+            allLabel="All"
+            value={toSelect(scopeFilter)}
+            options={SCOPE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+            onChange={(v) => setScopeFilter(fromSelect(v))}
+          />
+          <FilterSelect
+            inlineLabel
+            label="Category"
+            allLabel="All"
+            value={toSelect(categoryFilter)}
+            options={REQUISITION_CATEGORIES.map((c) => ({ value: c, label: c }))}
+            // "No category", and the Overview's combined row (every category but Quotation Test / EC Based, plus no category).
+            extras={[
+              { value: "none", label: "No category" },
+              { value: CFT_GROUP_LABEL, label: `${CFT_GROUP_LABEL} (combined)` },
+            ]}
+            onChange={(v) => handleCategoryChange(fromSelect(v))}
+          />
+          <FilterSelect
+            inlineLabel
+            label="Raised by"
+            allLabel="Anyone"
+            value={toSelect(raisedByFilter)}
+            options={RAISED_BY_GROUPS.map((g) => ({ value: g, label: RAISED_BY_LABELS[g] }))}
+            onChange={(v) => setRaisedByFilter(fromSelect(v))}
+          />
+          <FilterSelect
+            inlineLabel
+            label="Source team"
+            allLabel="All"
+            value={toSelect(sourceTeamFilter)}
+            options={SOURCE_TEAMS.map((t) => ({ value: t, label: t }))}
+            extras={[{ value: "none", label: "Unspecified" }]}
+            onChange={(v) => setSourceTeamFilter(fromSelect(v))}
+          />
+          <FilterSelect
+            inlineLabel
+            label="Responsible"
+            allLabel="All"
+            value={toSelect(responsiblePersonFilter)}
+            options={RESPONSIBLE_PERSONS.map((p) => ({ value: p, label: p }))}
+            extras={[{ value: "none", label: "Unassigned" }]}
+            onChange={(v) => setResponsiblePersonFilter(fromSelect(v))}
+          />
+          <FilterSelect
+            inlineLabel
+            label="Submitted by"
+            allLabel="Anyone"
+            value={toSelect(submittedByFilter)}
+            options={submittedByOptions.map((p) => ({ value: p, label: p }))}
+            onChange={(v) => setSubmittedByFilter(fromSelect(v))}
+          />
+          <FilterSelect
+            inlineLabel
+            label="Retest"
+            allLabel="Any"
+            value={toSelect(retestFilter)}
+            options={[
+              { value: "Yes", label: "Yes" },
+              { value: "No", label: "No" },
+            ]}
+            onChange={(v) => setRetestFilter(fromSelect(v))}
+          />
+          <FilterSelect
+            inlineLabel
+            label="Month"
+            allLabel="All"
+            value={toSelect(monthFilter)}
+            options={monthOptions.map((ym) => ({ value: ym, label: monthLabel(ym) }))}
+            onChange={(v) => setMonthFilter(fromSelect(v))}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 rounded-b-xl border-t border-border bg-muted/40 px-4 py-2.5">
+          <CalendarDays className="size-4 text-muted-foreground" aria-hidden="true" />
+          <ToggleGroup
+            type="single"
+            value={datePreset ?? ""}
+            onValueChange={(label) => {
+              const preset = DATE_PRESETS.find((p) => p.label === label);
+              if (!preset) return;
+              const range = preset.range();
+              setDateFrom(range.from);
+              setDateTo(range.to);
+            }}
+            className={cn(SEGMENTED, "flex-wrap bg-card/70")}
+            aria-label="Date range"
+          >
+            {DATE_PRESETS.map((p) => (
+              <ToggleGroupItem key={p.label} value={p.label} className={SEGMENT}>
+                {p.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <label htmlFor="summary-from">From</label>
+            <Input
+              id="summary-from"
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="h-8 w-[140px] bg-card text-xs"
+            />
+            <label htmlFor="summary-to" className="ml-1">
+              To
+            </label>
+            <Input
+              id="summary-to"
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="h-8 w-[140px] bg-card text-xs"
+            />
+          </div>
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" className="ml-auto h-8 gap-1 text-xs font-semibold text-neg-strong hover:bg-neg-soft hover:text-neg-strong" onClick={clearFilters}>
+              <X />
+              Clear filters
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      {/* ---- Met / not met, for the reports behind this view ---- */}
+      {showReportResults && (
+        <Card className="flex-row flex-wrap items-center gap-3 px-4 py-3 shadow-[0_1px_2px_rgba(10,22,40,0.04)]">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-accent-soft text-accent" aria-hidden="true">
+            <FileBarChart2 className="size-4" />
           </span>
-          {(
-            [
-              { key: "All", label: `All (${reportResultCounts.green + reportResultCounts.red})`, on: "border-accent bg-accent-soft text-accent" },
-              { key: "Green", label: `Met (${reportResultCounts.green})`, on: "border-pos-strong bg-pos-soft text-pos-strong" },
-              { key: "Red", label: `Not Met (${reportResultCounts.red})`, on: "border-neg-strong bg-neg-soft text-neg-strong" },
-            ] as const
-          ).map((pill) => (
-            <button
-              key={pill.key}
-              type="button"
-              onClick={() => setReportResultFilter(pill.key)}
-              className={`rounded-full border px-3.5 py-1 text-xs font-semibold transition ${
-                reportResultFilter === pill.key ? pill.on : "border-border bg-surface text-text-muted hover:bg-surface-hover"
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
+          <span className="mr-1 text-sm font-semibold text-text-h">
+            Reports filled
+            {categoryFilter !== ALL ? ` for "${categoryFilter === "none" ? "No category" : categoryFilter}"` : ""}:{" "}
+            <span className="tabular-nums">{reportsFilled.toLocaleString()}</span>
+          </span>
+          <ToggleGroup
+            type="single"
+            value={reportResultFilter}
+            onValueChange={(v) => v && setReportResultFilter(v as "All" | "Green" | "Red")}
+            className={SEGMENTED}
+            aria-label="Report result"
+          >
+            <ToggleGroupItem value="All" className={SEGMENT}>
+              All <span className="tabular-nums opacity-70">{reportsFilled}</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="Green" className={cn(SEGMENT, "data-[state=on]:bg-pos-soft data-[state=on]:text-pos-strong")}>
+              Met <span className="tabular-nums opacity-70">{reportResultCounts.green}</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="Red" className={cn(SEGMENT, "data-[state=on]:bg-neg-soft data-[state=on]:text-neg-strong")}>
+              Not met <span className="tabular-nums opacity-70">{reportResultCounts.red}</span>
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </Card>
+      )}
+
+      {error && (
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong">
+          <TriangleAlert className="size-4 shrink-0" />
+          {error}
         </div>
       )}
 
-      {error && <div className="rounded-xl border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong">{error}</div>}
-
+      {/* ---- The list ---- */}
       {!isLoading && requisitions.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border bg-surface px-6 py-12 text-center text-sm text-text-muted">{emptyMessage}</p>
+        <Card className="items-center gap-3 border-dashed px-6 py-14 text-center shadow-none">
+          <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
+            <Inbox className="size-6" />
+          </span>
+          <p className="m-0 text-sm font-medium text-text-h">{emptyMessage}</p>
+          {hasActiveFilters && (
+            <Button variant="outline" size="sm" onClick={clearFilters}>
+              <X />
+              Clear filters
+            </Button>
+          )}
+        </Card>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm">
-        <table className={TABLE_CLASS}>
-          <thead>
-            <tr>
-              <th>Model</th>
-              <th>Category</th>
-              <th>EC/Quotation No.</th>
-              <th>RES.</th>
-              <th>Source Team</th>
-              <th>Date of Requisition</th>
-              <th>Target Date</th>
-              <th>Retest Needed</th>
-              <th>Submitted By</th>
-              <th>Status</th>
-              {canDelete && <th className={STICKY_END + " bg-bg-sunk"}>Actions</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading && <SkeletonTableRows columns={canDelete ? 11 : 10} />}
-            {!isLoading && requisitions.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  <Link href={`/requisitions/${r.requisition_no ?? r.id}`}>{r.model}</Link>
-                </td>
-                <td>{r.category ?? "-"}</td>
-                <td>{r.ec_quotation_no ?? "-"}</td>
-                <td>
-                  {canReassign ? (
-                    <select
-                      className="res-reassign-select"
-                      value={r.responsible_person ?? ""}
-                      onChange={(e) => handleReassign(r.id, e.target.value)}
-                    >
-                      <option value="" disabled>
-                        -
-                      </option>
-                      {RESPONSIBLE_PERSONS.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    r.responsible_person ?? "-"
-                  )}
-                </td>
-                <td>{r.source_team ?? "-"}</td>
-                <td>{formatDate(r.date_of_requisition)}</td>
-                <td>
-                  {(() => {
-                    const target = targetDateFor(r);
-                    if (!target) return "-";
-                    return (
-                      <>
-                        {formatDate(target.date)}
-                        {target.isAuto && <span className="target-date-auto-hint"> (auto)</span>}
-                      </>
-                    );
-                  })()}
-                </td>
-                <td>{r.retest_needed === null ? "-" : r.retest_needed ? "Yes" : "No"}</td>
-                <td>
-                  {r.submitted_by ?? "-"}
-                  {r.raised_by_group && (
-                    <span className={`raised-by-badge raised-by-${r.raised_by_group}`} title={RAISED_BY_LABELS[r.raised_by_group]}>
-                      {RAISED_BY_SHORT[r.raised_by_group]}
-                    </span>
-                  )}
-                </td>
-                <td>
-                  {r.status === "Closed" && r.report_id ? (
-                    (() => {
-                      const unmetFields = r.report_requirement_unmet_fields ?? [];
-                      const unmetTitle = unmetFields.length
-                        ? `Outside rated ${unmetFields.join(", ")}`
-                        : undefined;
-                      return (
-                        <span className="status-actions">
-                          <Link
-                            href={`/reports/${r.report_no ?? r.report_id}`}
-                            className={`status-pill ${unmetTitle ? "status-view-report-unmet" : "status-view-report"}`}
-                            title={unmetTitle}
-                          >
-                            View Report{unmetTitle && " ⚠"}
-                          </Link>
-                          <Link href={`/reports/${r.report_no ?? r.report_id}/curve`} className="status-pill status-view-curve">
-                            View Curve
-                          </Link>
-                        </span>
-                      );
-                    })()
-                  ) : (
-                    <span className={`status-pill status-${r.status.replace(/\s+/g, "-").toLowerCase()}`}>
-                      {r.status}
-                    </span>
-                  )}
-                </td>
+        <Card className="gap-0 overflow-hidden py-0 shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]">
+          <Table className="min-w-[1000px] text-[13px]">
+            <TableHeader className="bg-secondary">
+              <TableRow className="hover:bg-transparent">
+                {["Model", "Category", "EC / Quotation", "RES.", "Source Team", "Req. Date", "Target", "Retest", "Submitted By", "Status"].map((h) => (
+                  <TableHead key={h} className="h-10 px-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase first:pl-5">
+                    {h}
+                  </TableHead>
+                ))}
                 {canDelete && (
-                  <td className={STICKY_END + " bg-surface"}>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(r)}
-                      title={`Delete ${r.requisition_no ?? r.model}`}
-                      aria-label={`Delete ${r.requisition_no ?? r.model}`}
-                      className="inline-flex cursor-pointer appearance-none items-center gap-1.5 whitespace-nowrap rounded-lg border border-neg/30 bg-neg-soft px-2.5 py-1.5 text-xs font-semibold text-neg-strong transition hover:border-neg hover:bg-neg hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neg/40"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />
-                      </svg>
-                      Delete
-                    </button>
-                  </td>
+                  <TableHead className={cn(STICKY_END, "h-10 bg-secondary px-2 pr-4 text-right text-[11px] font-semibold tracking-wide text-muted-foreground uppercase")}>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 )}
-              </tr>
-            ))}
-            {!isLoading && requisitions.length > 0 && (
-              <tr ref={sentinelRef}>
-                <td colSpan={canDelete ? 11 : 10} className="dashboard-load-more-row">
-                  {isLoadingMore ? "Loading more…" : hasMore ? "" : `All ${total.toLocaleString()} loaded`}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        </div>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading && <SkeletonTableRows columns={columns} cellClassName="px-3 py-3.5 first:pl-5" />}
+              {!isLoading &&
+                requisitions.map((r) => {
+                  const target = targetDateFor(r);
+                  const unmetFields = r.report_requirement_unmet_fields ?? [];
+                  const unmetTitle = unmetFields.length ? `Outside rated ${unmetFields.join(", ")}` : undefined;
+                  return (
+                    <TableRow key={r.id} className="group hover:bg-muted">
+                      <TableCell className="py-2.5 pr-3 pl-5">
+                        <Link href={`/requisitions/${r.requisition_no ?? r.id}`} className="font-semibold text-accent hover:underline">
+                          {r.model}
+                        </Link>
+                        {r.requisition_no && <div className="font-mono text-[11px] text-text-faint">{r.requisition_no}</div>}
+                      </TableCell>
+                      <TableCell className="min-w-[130px] max-w-[190px] px-2.5 leading-snug whitespace-normal">
+                        {r.category ?? <span className="text-text-faint">—</span>}
+                      </TableCell>
+                      <TableCell className="px-2.5">{r.ec_quotation_no ?? <span className="text-text-faint">—</span>}</TableCell>
+                      <TableCell className="px-2.5">
+                        {canReassign ? (
+                          <Select value={r.responsible_person ?? ""} onValueChange={(v) => handleReassign(r.id, v)}>
+                            <SelectTrigger size="sm" aria-label={`Responsible person for ${r.requisition_no ?? r.model}`} className="h-7 min-w-[104px] bg-card text-xs">
+                              <SelectValue placeholder="—" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {RESPONSIBLE_PERSONS.map((p) => (
+                                <SelectItem key={p} value={p}>
+                                  {p}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          r.responsible_person ?? <span className="text-text-faint">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="px-2.5">{r.source_team ?? <span className="text-text-faint">—</span>}</TableCell>
+                      <TableCell className="px-2.5 tabular-nums">{formatDate(r.date_of_requisition)}</TableCell>
+                      <TableCell className="px-2.5 tabular-nums">
+                        {target ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            {formatDate(target.date)}
+                            {target.isAuto && (
+                              <span className="rounded bg-secondary px-1 text-[10px] font-semibold text-muted-foreground" title="No target date set: 7 days after the requisition date">
+                                auto
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-text-faint">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="px-2.5">
+                        {r.retest_needed === null ? (
+                          <span className="text-text-faint">—</span>
+                        ) : r.retest_needed ? (
+                          <Badge variant="secondary" className="rounded-full border-transparent bg-neg-soft font-semibold text-neg-strong">
+                            Yes
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground">No</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="min-w-[96px] px-2.5 whitespace-normal">
+                        <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          {r.submitted_by ?? <span className="text-text-faint">—</span>}
+                          {r.raised_by_group && (
+                            <span
+                              className={cn("rounded-full px-1.5 py-px text-[10px] font-bold", RAISED_BY_TONES[r.raised_by_group])}
+                              title={RAISED_BY_LABELS[r.raised_by_group]}
+                            >
+                              {RAISED_BY_SHORT[r.raised_by_group]}
+                            </span>
+                          )}
+                        </span>
+                      </TableCell>
+                      <TableCell className="px-2.5">
+                        {r.status === "Closed" && r.report_id ? (
+                          <span className="inline-flex gap-1.5">
+                            <Link
+                              href={`/reports/${r.report_no ?? r.report_id}`}
+                              title={unmetTitle ? `View report: ${unmetTitle}` : "View report"}
+                              className={cn(
+                                PILL,
+                                unmetTitle ? "bg-neg-soft text-neg hover:bg-neg hover:text-white" : "bg-pos-soft text-pos hover:bg-pos hover:text-white"
+                              )}
+                            >
+                              {unmetTitle ? <TriangleAlert aria-hidden="true" /> : <FileText aria-hidden="true" />}
+                              Report
+                            </Link>
+                            <Link
+                              href={`/reports/${r.report_no ?? r.report_id}/curve`}
+                              title="View curve"
+                              className={cn(PILL, "bg-info-soft text-info hover:bg-info hover:text-white")}
+                            >
+                              <ChartSpline aria-hidden="true" />
+                              Curve
+                            </Link>
+                          </span>
+                        ) : (
+                          <StatusBadge status={r.status} />
+                        )}
+                      </TableCell>
+                      {canDelete && (
+                        <TableCell className={cn(STICKY_END, "bg-card px-2 pr-4 text-right group-hover:bg-muted")}>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            onClick={() => setDeleteTarget(r)}
+                            title={`Delete ${r.requisition_no ?? r.model}`}
+                            aria-label={`Delete ${r.requisition_no ?? r.model}`}
+                            className="size-7 border-neg/30 bg-card text-neg-strong hover:border-neg hover:bg-neg hover:text-white"
+                          >
+                            <Trash2 />
+                          </Button>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })}
+              {!isLoading && requisitions.length > 0 && (
+                <TableRow ref={sentinelRef} className="hover:bg-transparent">
+                  <TableCell colSpan={columns} className="py-3 text-center text-xs text-muted-foreground">
+                    {isLoadingMore ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Loader2 className="size-3.5 animate-spin" />
+                        Loading more…
+                      </span>
+                    ) : hasMore ? (
+                      ""
+                    ) : (
+                      `All ${total.toLocaleString()} loaded`
+                    )}
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </Card>
       )}
 
       {deleteTarget && (
