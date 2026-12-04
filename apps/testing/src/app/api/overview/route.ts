@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { pumpTestReportPoints, pumpTestReports, testRequisitions, users } from "@/lib/db/schema";
 import { RAISED_BY_GROUPS, RAISED_BY_LABELS, raisedByGroup } from "@/lib/raisedBy";
 import { REPORT_CATEGORY_NONE, REPORT_CATEGORY_ORDER, reportCategoryLabel, reportCategoryOf } from "@/lib/reportCategory";
-import { REQUISITION_CATEGORIES } from "@/types/testing";
+import { CFT_GROUP_CATEGORIES, CFT_GROUP_LABEL, STANDALONE_CATEGORIES } from "@/lib/categoryGroups";
 import { normalizeModelKey } from "@/lib/modelKey";
 import { enrichReports } from "@/lib/reportEnrichment";
 import { computeRequirementStatus } from "@/lib/requirementCheck";
@@ -402,21 +402,32 @@ export async function GET(req: Request) {
   // Requisitions use `null` -> "Uncategorised"; reports use reportCategoryOf's REPORT_CATEGORY_NONE
   // ("none", labelled "Not stated on the report") -- folded into the same "Uncategorised" row here.
   const reportCountFor = (key: string) => reportCategoryCounts.get(key) ?? 0;
-  // Fixed category order (matches the intake form), "Uncategorised" last, empty categories omitted.
-  const requisitionsByCategoryStatus = [...REQUISITION_CATEGORIES, "Uncategorised"]
-    .filter((key) => categoryStatusTotals.has(key) || reportCountFor(key === "Uncategorised" ? REPORT_CATEGORY_NONE : key) > 0)
-    .map((key) => {
-      const { reqTotal, reqCompleted } = categoryStatusTotals.get(key) ?? { reqTotal: 0, reqCompleted: 0 };
-      const reports = reportCountFor(key === "Uncategorised" ? REPORT_CATEGORY_NONE : key);
-      return {
-        label: key,
-        total: reqTotal + reports,
-        completed: reqCompleted + reports,
-        pending: reqTotal - reqCompleted,
-        requisitions: reqTotal,
-        reports,
-      };
-    });
+  // Three rows, in this order: Quotation Test, EC Based, then every other category (plus Uncategorised)
+  // summed into one "CFT R&D based testing" row (lib/categoryGroups.ts). Empty rows are omitted. The
+  // members are the same set the table showed individually before, so the Total row is unchanged.
+  const categoryRow = (label: string, members: string[]) => {
+    let reqTotal = 0;
+    let reqCompleted = 0;
+    let reports = 0;
+    for (const key of members) {
+      const counts = categoryStatusTotals.get(key);
+      reqTotal += counts?.reqTotal ?? 0;
+      reqCompleted += counts?.reqCompleted ?? 0;
+      reports += reportCountFor(key === "Uncategorised" ? REPORT_CATEGORY_NONE : key);
+    }
+    return {
+      label,
+      total: reqTotal + reports,
+      completed: reqCompleted + reports,
+      pending: reqTotal - reqCompleted,
+      requisitions: reqTotal,
+      reports,
+    };
+  };
+  const requisitionsByCategoryStatus = [
+    ...STANDALONE_CATEGORIES.map((c) => categoryRow(c, [c])),
+    categoryRow(CFT_GROUP_LABEL, [...CFT_GROUP_CATEGORIES, "Uncategorised"]),
+  ].filter((row) => row.total > 0);
 
   const raiserCounts = new Map(RAISED_BY_GROUPS.map((g) => [g, 0]));
   for (const r of raiserRows) {
