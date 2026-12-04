@@ -48,7 +48,7 @@ const ADOPTION_TONES = {
 const AdoptionTile = ({ label, value, sub, tone = "default" }: { label: string; value: string; sub: string; tone?: keyof typeof ADOPTION_TONES }) => (
   <div className="flex flex-col gap-1.5 px-5 py-4">
     <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">{label}</div>
-    <div className={`font-mono text-[30px] font-medium leading-none tabular-nums ${ADOPTION_TONES[tone]}`}>{value}</div>
+    <div className={`text-[28px] font-bold leading-none tabular-nums ${ADOPTION_TONES[tone]}`}>{value}</div>
     <div className="text-xs leading-snug text-text-muted">{sub}</div>
   </div>
 );
@@ -59,8 +59,8 @@ const rangeLabel = (days: string[]) =>
 
 /** A small "icon chip + label + headline + detail" card for the insight strip. */
 const InsightCard = ({ icon, label, value, detail }: { icon: ReactNode; label: string; value: string; detail: string }) => (
-  <div className="flex items-center gap-3.5 rounded-xl border border-border bg-surface px-4 py-3.5 shadow-sm">
-    <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-accent text-white" aria-hidden="true">
+  <div className="flex items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]">
+    <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent" aria-hidden="true">
       {icon}
     </span>
     <div className="min-w-0">
@@ -230,9 +230,9 @@ const AuditOverviewTab = ({ range }: { range: AuditRange }) => {
       {error && <p className="text-sm font-medium text-neg">{error}</p>}
 
       {/* ---- Adoption: who actually uses the portal ---- */}
-      <section className="viz-root overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+      <section className="viz-root overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-border px-5 py-3.5">
-          <h2 className="m-0 font-mono text-xs font-bold uppercase tracking-[0.14em] text-accent">Adoption</h2>
+          <h2 className="m-0 text-[15px] font-semibold text-text-h">Adoption</h2>
           <p className="m-0 text-xs text-text-muted">{rangeLabel(data.days)}</p>
         </div>
         <div className="grid grid-cols-2 divide-border md:grid-cols-4 xl:grid-cols-7 xl:divide-x [&>*]:border-b [&>*]:border-border xl:[&>*]:border-b-0">

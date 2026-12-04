@@ -3,7 +3,12 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { getAuditActivity, getAuditSessions, getAuditUsage, getAuditUserPages } from "@/services/adminService";
-import Pagination from "@/components/ui/Pagination";
+import { ArrowLeftToLine, ArrowRightToLine, Pencil, Plus, Search, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import PagerBar from "@/components/data/PagerBar";
+import { ExpandChevron } from "@/components/data/ReportLinks";
+import NativeSelect from "@/components/ui/NativeSelect";
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
 import { SkeletonTableRows } from "@/components/ui/Skeleton";
 import { avatarColor } from "@/lib/avatar";
 import { formatDuration, personInitials, ROLE_LABELS } from "./auditFormat";
@@ -19,20 +24,21 @@ const PAGE_SIZE = 25;
 
 // ---------------------------------------------------------------- shared bits
 
-const EVENT_BADGES: Record<string, { label: string; icon: string; className: string }> = {
-  login: { label: "Sign-in", icon: "→", className: "bg-pos-soft text-pos-strong" },
-  login_failed: { label: "Failed sign-in", icon: "✕", className: "bg-neg-soft text-neg-strong" },
-  logout: { label: "Sign-out", icon: "←", className: "bg-bg-sunk text-text-muted" },
-  create: { label: "Created", icon: "＋", className: "bg-info-soft text-info" },
-  update: { label: "Updated", icon: "✎", className: "bg-warn-soft text-warn" },
-  delete: { label: "Deleted", icon: "🗑", className: "bg-neg-soft text-neg-strong" },
+const EVENT_BADGES: Record<string, { label: string; icon: LucideIcon | null; className: string }> = {
+  login: { label: "Sign-in", icon: ArrowRightToLine, className: "bg-pos-soft text-pos-strong" },
+  login_failed: { label: "Failed sign-in", icon: X, className: "bg-neg-soft text-neg-strong" },
+  logout: { label: "Sign-out", icon: ArrowLeftToLine, className: "bg-secondary text-muted-foreground" },
+  create: { label: "Created", icon: Plus, className: "bg-info-soft text-info" },
+  update: { label: "Updated", icon: Pencil, className: "bg-warn-soft text-warn" },
+  delete: { label: "Deleted", icon: Trash2, className: "bg-neg-soft text-neg-strong" },
 };
 
 const EventBadge = ({ type }: { type: string }) => {
-  const badge = EVENT_BADGES[type] ?? { label: type, icon: "•", className: "bg-bg-sunk text-text-muted" };
+  const badge = EVENT_BADGES[type] ?? { label: type, icon: null, className: "bg-secondary text-muted-foreground" };
+  const Icon = badge.icon;
   return (
     <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}>
-      <span aria-hidden="true">{badge.icon}</span>
+      {Icon && <Icon className="size-3" aria-hidden="true" />}
       {badge.label}
     </span>
   );
@@ -59,11 +65,11 @@ const Person = ({ email, name }: { email: string | null; name: string | null }) 
 );
 
 const TableShell = ({ head, children, footer }: { head: string[]; children: ReactNode; footer?: ReactNode }) => (
-  <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+  <div className="overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]">
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
+      <table className="w-full border-collapse text-[13px]">
         <thead>
-          <tr className="bg-bg-sunk text-left text-[11px] uppercase tracking-wide text-text-muted">
+          <tr className="bg-secondary text-left text-[11px] uppercase tracking-wide text-muted-foreground">
             {head.map((h) => (
               <th key={h} className="whitespace-nowrap px-4 py-3 font-semibold">
                 {h}
@@ -86,10 +92,15 @@ const EmptyRow = ({ columns, text }: { columns: number; text: string }) => (
   </tr>
 );
 
-const ErrorText = ({ text }: { text: string }) => <p className="text-sm font-medium text-neg">{text}</p>;
+const ErrorText = ({ text }: { text: string }) => (
+  <div className="flex items-center gap-2 rounded-lg border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong" role="alert">
+    <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+    {text}
+  </div>
+);
 
 const cell = "px-4 py-3 align-middle";
-const rowClass = "border-t border-border transition-colors hover:bg-surface-hover";
+const rowClass = "border-t border-border transition-colors hover:bg-muted";
 const timeText = (iso: string) => new Date(iso).toLocaleString();
 
 // ---------------------------------------------------------------- Usage by User
@@ -150,9 +161,7 @@ export const UsageTab = ({ range }: { range: AuditRange }) => {
               <tr className={`${rowClass} cursor-pointer`} onClick={() => toggle(r.user_id)}>
                 <td className={cell}>
                   <div className="flex items-center gap-2">
-                    <span className="w-3 text-center text-text-faint" aria-hidden="true">
-                      {expanded === r.user_id ? "−" : "+"}
-                    </span>
+                    <ExpandChevron open={expanded === r.user_id} />
                     <Person email={r.user_email} name={r.user_name} />
                   </div>
                 </td>
@@ -172,7 +181,7 @@ export const UsageTab = ({ range }: { range: AuditRange }) => {
                 <td className={`${cell} whitespace-nowrap text-text-muted`}>{timeText(r.last_active)}</td>
               </tr>
               {expanded === r.user_id && (
-                <tr className="bg-bg-sunk/50">
+                <tr className="bg-muted/40">
                   <td colSpan={5} className="px-4 py-3">
                     {pagesLoading && !pages[r.user_id] ? (
                       <p className="text-[13px] text-text-muted">Loading page breakdown…</p>
@@ -246,7 +255,7 @@ export const SessionsTab = ({ range }: { range: AuditRange }) => {
       {error && <ErrorText text={error} />}
       <TableShell
         head={["Event", "User", "Details", "IP address", "When"]}
-        footer={<Pagination page={page} totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} />}
+        footer={<PagerBar page={page} totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} />}
       >
         {isLoading ? (
           <SkeletonTableRows columns={5} />
@@ -262,7 +271,7 @@ export const SessionsTab = ({ range }: { range: AuditRange }) => {
                 <Person email={s.user_email} name={s.user_name} />
               </td>
               <td className={`${cell} text-text-muted`}>{s.details ?? "—"}</td>
-              <td className={cell}>{s.ip_address ? <code className="rounded-md bg-bg-sunk px-2 py-0.5 text-xs">{s.ip_address}</code> : <span className="text-text-faint">—</span>}</td>
+              <td className={cell}>{s.ip_address ? <code className="rounded-md bg-secondary px-2 py-0.5 text-xs">{s.ip_address}</code> : <span className="text-text-faint">—</span>}</td>
               <td className={`${cell} whitespace-nowrap text-text-muted`}>{timeText(s.created_at)}</td>
             </tr>
           ))
@@ -322,32 +331,28 @@ export const ActivityTab = ({ range, entity }: { range: AuditRange; entity?: "us
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="text"
-          placeholder={entity === "user" ? "Search person, account, detail…" : "Search user, entity, action…"}
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && setSearch(searchInput.trim())}
-          className="min-w-[240px] flex-1 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-text outline-none focus:border-accent"
-        />
-        <select
-          value={action}
-          onChange={(e) => setAction(e.target.value as ActionFilter)}
-          className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-text outline-none focus:border-accent"
-          aria-label="Action type"
-        >
+        <div className="relative min-w-[240px] flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            type="text"
+            placeholder={entity === "user" ? "Search person, account, detail…" : "Search user, entity, action…"}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && setSearch(searchInput.trim())}
+            aria-label="Search"
+            className="h-9 bg-card pl-9"
+          />
+        </div>
+        <NativeSelect value={action} onChange={(e) => setAction(e.target.value as ActionFilter)} aria-label="Action type" wrapperClassName="w-40">
           <option value="all">All actions</option>
           <option value="create">Created</option>
           <option value="update">Updated</option>
           <option value="delete">Deleted</option>
-        </select>
-        <button
-          type="button"
-          onClick={() => setSearch(searchInput.trim())}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-accent-hover"
-        >
+        </NativeSelect>
+        <Button type="button" onClick={() => setSearch(searchInput.trim())}>
+          <Search />
           Search
-        </button>
+        </Button>
       </div>
 
       {error && <ErrorText text={error} />}
@@ -355,7 +360,7 @@ export const ActivityTab = ({ range, entity }: { range: AuditRange; entity?: "us
 
       <TableShell
         head={["When", "Actor", "Action", "Entity", "What", "IP"]}
-        footer={<Pagination page={page} totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} />}
+        footer={<PagerBar page={page} totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} />}
       >
         {isLoading ? (
           <SkeletonTableRows columns={6} />
@@ -389,7 +394,7 @@ export const ActivityTab = ({ range, entity }: { range: AuditRange; entity?: "us
                   )}
                 </td>
                 <td className={`${cell} max-w-[320px] text-text-muted`}>{a.details ?? "—"}</td>
-                <td className={cell}>{a.ip_address ? <code className="rounded-md bg-bg-sunk px-2 py-0.5 text-xs">{a.ip_address}</code> : <span className="text-text-faint">—</span>}</td>
+                <td className={cell}>{a.ip_address ? <code className="rounded-md bg-secondary px-2 py-0.5 text-xs">{a.ip_address}</code> : <span className="text-text-faint">—</span>}</td>
               </tr>
             );
           })
