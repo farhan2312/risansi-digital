@@ -215,14 +215,27 @@ export default function TechDocEditor<C extends EditableDocConfig>({
                         colSpan={row.span ? Math.max(tags.length, 1) : undefined}
                         className="px-2 py-1 align-top"
                       >
-                        <input
-                          className={`${cellCls} ${row.edited[i] && row.kind !== "custom" ? "border-warn bg-[var(--warn-soft)]" : "border-line"}`}
-                          value={v}
-                          placeholder="-"
-                          disabled={row.hidden}
-                          onChange={(e) => setValue(row, i, e.target.value)}
-                          aria-label={row.span ? row.label : `${row.label} — ${tags[i].tagName}`}
-                        />
+                        {/* A value of several lines (the VFD row) keeps its lines. */}
+                        {v.includes("\n") || (row.autoValues[i] ?? "").includes("\n") ? (
+                          <textarea
+                            className={`${cellCls} resize-y ${row.edited[i] && row.kind !== "custom" ? "border-warn bg-[var(--warn-soft)]" : "border-line"}`}
+                            value={v}
+                            rows={Math.max(2, v.split("\n").length)}
+                            placeholder="-"
+                            disabled={row.hidden}
+                            onChange={(e) => setValue(row, i, e.target.value)}
+                            aria-label={row.span ? row.label : `${row.label} — ${tags[i].tagName}`}
+                          />
+                        ) : (
+                          <input
+                            className={`${cellCls} ${row.edited[i] && row.kind !== "custom" ? "border-warn bg-[var(--warn-soft)]" : "border-line"}`}
+                            value={v}
+                            placeholder="-"
+                            disabled={row.hidden}
+                            onChange={(e) => setValue(row, i, e.target.value)}
+                            aria-label={row.span ? row.label : `${row.label} — ${tags[i].tagName}`}
+                          />
+                        )}
                         {row.edited[i] && row.kind !== "custom" && !row.hidden && (
                           <button
                             type="button"
