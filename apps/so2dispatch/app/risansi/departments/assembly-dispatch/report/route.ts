@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   // Spare or Pump, as the page has it: each its own report, as Planning's.
   const kind: "spare" | "pump" = stage === "assembly" || /pump/i.test(get("type") ?? "") ? "pump" : "spare";
   const filter = scopeToRep(
-    { ...parseDeptFilter(get, "assembly"), types: kind === "pump" ? ["Pump", "ROLB"] : ["Spare"] },
+    { ...parseDeptFilter(get, "assembly", { stage }), types: kind === "pump" ? ["Pump", "ROLB"] : ["Spare"] },
     user
   );
   const search = parseQuery(get("q"));

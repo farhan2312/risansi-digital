@@ -1527,6 +1527,7 @@ export function DepartmentWorkspace({
             kindToggle={ecKind}
             // Assembly is Pump only: no Spare / Pump switch there.
             noKindSwitch={stage === "assembly"}
+            stage={stage}
             noStatusFilter={assemblyPump}
             extraKeys={[
               ...(assemblyPump && stage !== "packing" ? [ASSEMBLY_STATUS_KEY] : []),

@@ -69,6 +69,16 @@ export const ORDER_DATE_FIELDS = [
 
 export type OrderDateField = (typeof ORDER_DATE_FIELDS)[number]["value"];
 
+/**
+ * Assembly's page and Packing's share a department but not their dates: each
+ * offers its own (Assembly's lots and alignment; Packing's target and packing
+ * plan), the first its default.
+ */
+export const STAGE_DATE_FIELDS: Record<"assembly" | "packing", readonly OrderDateField[]> = {
+  assembly: ["assembly_plan", "readiness", "alignment_plan", "alignment_actual", "so_date", "ec_date", "completed_on"],
+  packing: ["packing", "dept_target", "readiness", "so_date", "ec_date", "completed_on"],
+};
+
 export const SIGN_OFF_OPTIONS = [
   { value: "completed", label: "Completed" },
   { value: "not_completed", label: "Not completed" },
@@ -653,10 +663,16 @@ export function describeOrderListFilter(f: OrderListFilter): string {
 export function parseDeptFilter(
   get: (key: string) => string | undefined,
   dept: DeptFilterKey | null,
-  opts: { noDispatchTarget?: boolean } = {}
+  opts: { noDispatchTarget?: boolean; stage?: "assembly" | "packing" } = {}
 ): OrderListFilter {
+  const { stage, ...rest } = opts;
   return parseOrderListFilter((key) => {
     if (key === "dept") return dept ?? get(key);
+    // Assembly's page or Packing's: only its own dates; another reads as its default.
+    if (key === "datefield" && dept === "assembly" && stage) {
+      const v = get(key);
+      return v && (STAGE_DATE_FIELDS[stage] as readonly string[]).includes(v) ? v : STAGE_DATE_FIELDS[stage][0];
+    }
     // A department's queue dates by the department's own target date, not the
     // order list's dispatch-target default — unless it has no target date at
     // all (Billing, Accounts), when the order's own date is the useful one.
@@ -678,7 +694,7 @@ export function parseDeptFilter(
       );
     }
     return get(key);
-  }, { ...opts, pinnedDept: !!dept });
+  }, { ...rest, pinnedDept: !!dept });
 }
 
 /** The Orders list's Spare / Pump toggle, from the URL's type: Spare unless it names a pump. */
