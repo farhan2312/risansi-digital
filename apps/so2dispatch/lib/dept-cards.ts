@@ -204,15 +204,6 @@ export function assemblyPumpCards(stage?: "assembly" | "packing"): KpiCardDef[] 
       tone: "neutral",
       measure: "(SELECT count(*) FROM order_items s WHERE s.order_id = o.id AND s.item_type IN ('Pump', 'ROLB'))",
     },
-    // The pumps themselves: every pump EC's quantity, added up — as on Planning.
-    {
-      key: "pumps",
-      label: "Pumps",
-      sql: null,
-      params: {},
-      tone: "neutral",
-      measure: pumpQty,
-    },
     ...(stage === "packing" ? [] : SO_ASSEMBLY_STATUSES).map((st) => ({
       key: `a:${st}`,
       label: st,
