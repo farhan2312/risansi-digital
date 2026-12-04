@@ -64,6 +64,8 @@ function WeekPlanDialog({ href, plans, onClose }: { href: string; plans: WeekPla
   }, [p, days]);
   // Planned before this week and still not done: it is late, wherever the week is.
   const earlier = useMemo(() => (p?.items ?? []).filter((it) => !it.done && it.day < week && it.day < today), [p, week, today]);
+  // 1 pump, 2 pumps; 1 EC, 2 ECs.
+  const unitFor = (n: number) => (n === 1 ? p!.unit.replace(/s$/, "") : p!.unit);
   const measure = (items: WeekPlanItem[]) => (p?.unit === "pumps" ? items.reduce((t, i) => t + i.qty, 0) : items.reduce((t, i) => t + i.ecs.length, 0));
   const inWeek = days.flatMap((d) => byDay.get(d) ?? []);
   const doneInWeek = inWeek.filter((i) => i.done);
@@ -134,7 +136,7 @@ function WeekPlanDialog({ href, plans, onClose }: { href: string; plans: WeekPla
         {p && (
           <div className="flex flex-wrap gap-x-6 gap-y-1 border-b border-border bg-background px-5 py-2 text-sm text-muted-foreground">
             <span>
-              This week: <b className="text-foreground">{measure(inWeek)}</b> {p.unit} planned
+              This week: <b className="text-foreground">{measure(inWeek)}</b> {unitFor(measure(inWeek))} planned
             </span>
             <span>
               Done: <b className="text-emerald-700">{measure(doneInWeek)}</b>
@@ -159,7 +161,7 @@ function WeekPlanDialog({ href, plans, onClose }: { href: string; plans: WeekPla
             <div className="grid min-w-[84rem] grid-cols-8 gap-2">
               <Column
                 title="Earlier, not done"
-                sub={`${measure(earlier)} ${p!.unit}`}
+                sub={`${measure(earlier)} ${unitFor(measure(earlier))}`}
                 tone="late"
                 items={earlier}
                 today={today}
@@ -173,7 +175,7 @@ function WeekPlanDialog({ href, plans, onClose }: { href: string; plans: WeekPla
                   <Column
                     key={d}
                     title={fmt(d, { weekday: "short", day: "2-digit", month: "short" })}
-                    sub={items.length ? `${measure(items)} ${p!.unit}${done.length ? ` · ${measure(done)} done` : ""}` : "Nothing planned"}
+                    sub={items.length ? `${measure(items)} ${unitFor(measure(items))}${done.length ? ` · ${measure(done)} done` : ""}` : "Nothing planned"}
                     tone={d === today ? "today" : d < today ? "past" : "future"}
                     items={items}
                     today={today}
