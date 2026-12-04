@@ -626,6 +626,8 @@ export function buildTechDoc(
     for (const field of fields) {
       if (field.drives && !kinds.some((k) => field.drives!.includes(k))) continue;
       if (field.vfdOnly && !tags.some((t) => onVfd(t.form))) continue;
+      // The VFD Operation row says it all (user, 2026-12-04): no "VFD: Yes (30–60 Hz)" beside it.
+      if (field.key === "x_vfd" && tags.some((t) => onVfd(t.form))) continue;
       const auto = tags.map((t, i) =>
         field.drives && !field.drives.includes(kinds[i]) ? "" : field.value({ f: t.form, pump: t.pump, tagName: t.tagName }),
       );

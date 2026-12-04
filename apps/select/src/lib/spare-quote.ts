@@ -4,7 +4,7 @@
 // whole on projects.spare_quote, so a new version copies it. Client-safe.
 import { type CommercialPrices, type QuoteFx, type QuotationSnapshot } from "./commercial";
 import type { SparePumpKind } from "./spare-parts";
-import { SPARE_TERMS, SPARE_TERM_IDS, type SpareTerm, type TermsMarket } from "./spare-terms";
+import { PACKING_TERM, SPARE_TERMS, SPARE_TERM_IDS, type SpareTerm, type TermsMarket } from "./spare-terms";
 
 export type SpareLine = {
   partNo: string;
@@ -42,6 +42,9 @@ export type SpareQuote = {
   hasPo: boolean;
   /** % off the total of all parts; null = none. */
   discountPct: number | null;
+  /** Exportworthy Packing Charges @5% ticked (user, 2026-12-04): 5% of the total after the
+   *  discount, added to the Grand Total. */
+  packing?: true;
   /** Printed under the totals. */
   note: string;
   /** Which terms and conditions the document uses (lib/spare-terms.ts). */
@@ -90,13 +93,31 @@ export type SpareDocEdits = {
 };
 
 /** A market's terms in their order on the document: the standard ones and those added
- *  by hand, as dragged. */
-export function orderedSpareTerms(market: TermsMarket, edits: SpareDocEdits): (SpareTerm & { added?: true })[] {
+ *  by hand, as dragged. With the packing charges ticked (quote.packing), the Exportworthy
+ *  Packing Charges term too, unless a ticked term says so already. */
+export function orderedSpareTerms(
+  market: TermsMarket,
+  edits: SpareDocEdits,
+  quote?: { packing?: boolean; termsOff: string[] },
+): (SpareTerm & { added?: true })[] {
   const all: (SpareTerm & { added?: true })[] = [...SPARE_TERMS[market], ...(edits.termsAdded?.[market] ?? []).map((t) => ({ ...t, added: true as const }))];
+  // Where the packing term goes unless dragged: after the market's Packing Charges term.
+  const packingAt = all.findIndex((t) => /packing charges/i.test(t.text));
+  if (quote?.packing) {
+    const off = new Set(quote.termsOff);
+    const said = all.some((t) => !off.has(t.id) && /exportworthy\s*packing/i.test(edits.terms?.[t.id] ?? t.text));
+    if (!said) all.splice(packingAt < 0 ? all.length : packingAt + 1, 0, PACKING_TERM);
+  }
   const order = edits.termsOrder?.[market];
   if (!order?.length) return all;
   const at = new Map(order.map((id, i) => [id, i]));
-  const rank = (t: SpareTerm, i: number) => at.get(t.id) ?? order.length + i;
+  const rank = (t: SpareTerm, i: number): number => {
+    const r = at.get(t.id);
+    if (r !== undefined) return r;
+    // Not dragged: the packing term follows the Packing Charges term; anything else goes last.
+    if (t.id === PACKING_TERM.id && packingAt >= 0) return (at.get(all[packingAt].id) ?? order.length + packingAt) + 0.5;
+    return order.length + i;
+  };
   return all.map((t, i) => ({ t, r: rank(t, i) })).sort((a, b) => a.r - b.r).map((x) => x.t);
 }
 
@@ -234,6 +255,7 @@ export function normalizeSpareQuote(raw: unknown, defaultMarket: TermsMarket = "
   return {
     hasPo,
     discountPct: discountPct !== null && discountPct <= 100 ? discountPct : null,
+    ...(r.packing === true ? { packing: true as const } : {}),
     note: text(r.note, 2000),
     termsMarket: r.termsMarket === "domestic" || r.termsMarket === "export" ? r.termsMarket : defaultMarket,
     termsOff: [...new Set(termsOff)].sort(),
@@ -283,8 +305,13 @@ export const modelTotal = (m: SpareModel): number => m.lines.reduce((s, l) => s 
 /** The parts added up, before the discount. */
 export const quoteSubtotal = (q: SpareQuote): number => q.models.reduce((s, m) => s + modelTotal(m), 0);
 export const quoteDiscount = (q: SpareQuote): number => (quoteSubtotal(q) * (q.discountPct ?? 0)) / 100;
-/** The grand total: after the discount. */
-export const quoteTotal = (q: SpareQuote): number => quoteSubtotal(q) - quoteDiscount(q);
+/** Exportworthy Packing Charges, when ticked: this % of the total after the discount. */
+export const SPARE_PACKING_PCT = 5;
+export const SPARE_PACKING_LABEL = `Exportworthy Packing Charges @${SPARE_PACKING_PCT}%`;
+export const packingOn = (afterDiscount: number, ticked: boolean | undefined): number => (ticked ? (afterDiscount * SPARE_PACKING_PCT) / 100 : 0);
+export const quotePacking = (q: SpareQuote): number => packingOn(quoteSubtotal(q) - quoteDiscount(q), q.packing);
+/** The grand total: after the discount, with the packing charges when ticked. */
+export const quoteTotal = (q: SpareQuote): number => quoteSubtotal(q) - quoteDiscount(q) + quotePacking(q);
 
 /** What stops the quote going to the client, or null. */
 export function spareQuoteProblem(q: SpareQuote): string | null {

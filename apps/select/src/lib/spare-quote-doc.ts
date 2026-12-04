@@ -7,7 +7,7 @@
 import { downloadXlsx, type XlsxCell } from "./xlsx";
 import { BAND, ROW_LABEL, sheetHeaderRows } from "./tech-doc-excel";
 import { dotDate, esc, sheetFileStem, sheetHtml, type TechDocHeader } from "./tech-doc";
-import { SPARE_ADDED_KEY, isNaPrice, orderedSpareTerms, spareDocLineKey, type SpareDocEdits, type SpareQuote } from "./spare-quote";
+import { SPARE_ADDED_KEY, SPARE_PACKING_LABEL, isNaPrice, orderedSpareTerms, packingOn, spareDocLineKey, type SpareDocEdits, type SpareQuote } from "./spare-quote";
 import type { QuoteFx } from "./commercial";
 import { SPARE_TERM_IDS, SPARE_WARRANTY, SPARE_WARRANTY_HEADING, WARRANTY_TERM, type SpareTerm } from "./spare-terms";
 
@@ -131,7 +131,7 @@ export function spareDocTerms(quote: SpareQuote, edits: SpareDocEdits): { terms:
   const ticked = (list: SpareTerm[]) => list.filter((t) => !off.has(t.id)).map((t) => ({ id: t.id, auto: t.text, text: edits.terms?.[t.id] ?? t.text }));
   return {
     // In their dragged order, with the terms added by hand (an added one left empty is left off).
-    terms: ticked(orderedSpareTerms(quote.termsMarket, edits)).filter((t) => SPARE_TERM_IDS.has(t.id) || t.text.trim() !== ""),
+    terms: ticked(orderedSpareTerms(quote.termsMarket, edits, quote)).filter((t) => SPARE_TERM_IDS.has(t.id) || t.text.trim() !== ""),
     warranty: off.has(WARRANTY_TERM[quote.termsMarket]) ? [] : ticked(SPARE_WARRANTY),
   };
 }
@@ -159,6 +159,8 @@ function printed(sheet: SpareQuoteSheet) {
   const subtotal = models.reduce((s, m) => s + m.lines.reduce((x, l) => x + (l.amount ?? 0), 0), 0);
   const discountPct = toNumber(edits.discount ?? spareDiscountAuto(sheet.quote)) ?? 0;
   const discount = (subtotal * discountPct) / 100;
+  // Exportworthy Packing Charges @5%, when ticked: on the total after the discount.
+  const packing = packingOn(subtotal - discount, sheet.quote.packing);
   // No PO tick: no column for it. Each row prints its own part's PO, or shares the row above's.
   const showPo = sheet.quote.hasPo;
   // No part with a part no. (as printed, edits applied): no Part No. column (user, 2026-11-13).
@@ -172,7 +174,8 @@ function printed(sheet: SpareQuoteSheet) {
     subtotal,
     discountPct,
     discount,
-    total: subtotal - discount,
+    packing,
+    total: subtotal - discount + packing,
     // Rows after the Grand Total; one left empty doesn't print.
     after: (edits.after ?? []).map((r) => ({ label: r.label.trim(), value: r.value.trim() })).filter((r) => r.label || r.value),
     note: (edits.note ?? sheet.quote.note).trim(),
@@ -219,12 +222,9 @@ export function buildSpareQuoteHtml(sheet: SpareQuoteSheet, logoUrl = "/logo.png
   const body = [
     `<tr class="band">${d.headings.map((h) => `<td>${esc(h)}</td>`).join("")}</tr>`,
     ...rows,
-    ...(d.discountPct > 0
-      ? [
-          `<tr class="total"><td colspan="${cols - 1}" class="r">Total</td><td class="r">${d.fmt(d.subtotal)}</td></tr>`,
-          `<tr class="total"><td colspan="${cols - 1}" class="r">Discount (${d.discountPct}%)</td><td class="r">-${d.fmt(d.discount)}</td></tr>`,
-        ]
-      : []),
+    ...(d.discountPct > 0 || d.packing > 0 ? [`<tr class="total"><td colspan="${cols - 1}" class="r">Total</td><td class="r">${d.fmt(d.subtotal)}</td></tr>`] : []),
+    ...(d.discountPct > 0 ? [`<tr class="total"><td colspan="${cols - 1}" class="r">Discount (${d.discountPct}%)</td><td class="r">-${d.fmt(d.discount)}</td></tr>`] : []),
+    ...(d.packing > 0 ? [`<tr class="total"><td colspan="${cols - 1}" class="r">${esc(SPARE_PACKING_LABEL)}</td><td class="r">${d.fmt(d.packing)}</td></tr>`] : []),
     `<tr class="total"><td colspan="${cols - 1}" class="r">Grand Total</td><td class="r">${d.fmt(d.total)}</td></tr>`,
     ...d.after.map((r) => `<tr class="after"><td colspan="${cols - 1}" class="r">${esc(r.label)}</td><td class="r">${esc(r.value)}</td></tr>`),
     ...(d.note ? [`<tr class="meta"><td colspan="${cols}" style="white-space:pre-line"><b>Note:</b> ${esc(d.note)}</td></tr>`] : []),
@@ -290,12 +290,9 @@ export function downloadSpareQuoteExcel(sheet: SpareQuoteSheet): string {
         ];
       }),
     ),
-    ...(d.discountPct > 0
-      ? [
-          [{ value: "Total", colSpan: cols - 1, ...ROW_LABEL }, { value: d.fmt(d.subtotal), ...ROW_LABEL }],
-          [{ value: `Discount (${d.discountPct}%)`, colSpan: cols - 1, ...ROW_LABEL }, { value: `-${d.fmt(d.discount)}`, ...ROW_LABEL }],
-        ]
-      : []),
+    ...(d.discountPct > 0 || d.packing > 0 ? [[{ value: "Total", colSpan: cols - 1, ...ROW_LABEL }, { value: d.fmt(d.subtotal), ...ROW_LABEL }]] : []),
+    ...(d.discountPct > 0 ? [[{ value: `Discount (${d.discountPct}%)`, colSpan: cols - 1, ...ROW_LABEL }, { value: `-${d.fmt(d.discount)}`, ...ROW_LABEL }]] : []),
+    ...(d.packing > 0 ? [[{ value: SPARE_PACKING_LABEL, colSpan: cols - 1, ...ROW_LABEL }, { value: d.fmt(d.packing), ...ROW_LABEL }]] : []),
     [{ value: "Grand Total", colSpan: cols - 1, ...ROW_LABEL }, { value: d.fmt(d.total), ...ROW_LABEL }],
     ...d.after.map((r): XlsxCell[] => [{ value: r.label, colSpan: cols - 1, wrap: true }, { value: r.value, wrap: true }]),
     ...(d.note ? [[{ value: `Note: ${d.note}`, colSpan: cols, wrap: true, rowHeight: heightOf(`Note: ${d.note}`, allWidth) }]] : []),
