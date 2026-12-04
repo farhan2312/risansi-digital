@@ -63,6 +63,12 @@ type Node = {
 };
 type Link = { from: string; to: string; count: number };
 
+/**
+ * A stage as the flow names it. A packed EC stays with Packing until its SO's
+ * packing slip takes it to Dispatch, so the flow says so.
+ */
+const FLOW_LABEL: Record<string, string> = { "Fully packed": "Packed, no slip yet" };
+
 /** The flow as nodes and links: every SO in view, from all of them to where each is now. */
 function buildFlow(stages: Bucket[], spec: FlowSpec, colors: Record<string, string>, allLabel = "All SOs") {
   const at = new Map(stages.map((s) => [s.label, s]));
@@ -71,7 +77,7 @@ function buildFlow(stages: Bucket[], spec: FlowSpec, colors: Record<string, stri
   const sum = (labels: string[], f: (l: string) => number) => labels.reduce((a, l) => a + f(l), 0);
   const stageNode = (label: string, col: number, where: string, href?: string): Node => ({
     id: label,
-    label,
+    label: FLOW_LABEL[label] ?? label,
     col,
     count: n(label),
     value: v(label),
