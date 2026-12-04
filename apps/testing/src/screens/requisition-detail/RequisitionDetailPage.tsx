@@ -1,10 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import "./RequisitionDetailPage.css";
-import "@/components/ui/AttachmentsField.css";
+import {
+  ArrowLeft,
+  CircleCheck,
+  ClipboardList,
+  FileCheck2,
+  FilePlus2,
+  FileStack,
+  FileText,
+  History,
+  Info,
+  Paperclip,
+  Pencil,
+  Play,
+  RotateCcw,
+  TriangleAlert,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { headToKgcm2 } from "@/lib/unitConversion";
 import { formatDate, formatFileSize, formatNumber, installedPowerLabel, motorWithKw, targetDateFor } from "@/lib/formUtils";
 import {
@@ -14,10 +30,20 @@ import {
 } from "@/lib/requirementCheck";
 import { dedupCheck, getRequisition, openAttachment, updateRequisition } from "@/services/testingService";
 import { useAuth } from "@/contexts/AuthContext";
-import { SkeletonPage } from "@/components/ui/Skeleton";
-import PageHeader, { pageHeaderButton } from "@/components/ui/PageHeader";
+import ScreenHeader from "@/components/ui/ScreenHeader";
+import { ReportLink } from "@/components/data/ReportLinks";
+import { StatusBadge } from "@/screens/overview/parts/badges";
+import { Badge } from "@/components/shadcn/badge";
+import { Button } from "@/components/shadcn/button";
+import { Card } from "@/components/shadcn/card";
+import { Skeleton } from "@/components/shadcn/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/shadcn/table";
+import { cn } from "@/lib/utils";
 import { ecQuotationLabel } from "@/types/testing";
 import type { DedupCheckResult, PumpTestReport, TestRequisition } from "@/types/testing";
+
+const CARD_SHADOW = "shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]";
+const TH = "h-10 px-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase";
 
 /** Short "did this report meet its rated targets" label for a list row --
  * empty string when there's nothing to flag (still valid either way, this
@@ -26,6 +52,72 @@ const reportUnmetTitle = (r: PumpTestReport): string => {
   const labels = unmetRequirementLabels(computeRequirementStatus(r, r.points));
   return labels.length ? `Outside rated ${labels.join(", ")}` : "";
 };
+
+/** One block of the page: a card with an icon, a title and an optional count, over its body. */
+const Section = ({
+  icon: Icon,
+  title,
+  count,
+  description,
+  tint = "var(--accent)",
+  children,
+}: {
+  icon: LucideIcon;
+  title: ReactNode;
+  count?: number;
+  description?: ReactNode;
+  tint?: string;
+  children?: ReactNode;
+}) => (
+  <Card className={cn("gap-0 overflow-hidden py-0", CARD_SHADOW)}>
+    <div className="flex items-start gap-3 px-5 py-4">
+      <span
+        className="flex size-9 shrink-0 items-center justify-center rounded-lg"
+        style={{ background: `color-mix(in oklab, ${tint} 13%, transparent)`, color: tint }}
+        aria-hidden="true"
+      >
+        <Icon className="size-[18px]" />
+      </span>
+      <div className="min-w-0">
+        <h2 className="m-0 flex items-center gap-2 text-[15px] font-semibold text-text-h">
+          {title}
+          {count !== undefined && (
+            <Badge variant="secondary" className="rounded-full border-transparent font-semibold tabular-nums">
+              {count.toLocaleString()}
+            </Badge>
+          )}
+        </h2>
+        {description && <p className="m-0 mt-0.5 text-xs text-muted-foreground">{description}</p>}
+      </div>
+    </div>
+    {children && <div className="border-t border-border">{children}</div>}
+  </Card>
+);
+
+/** A label over its value in the details grid. */
+const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="min-w-0">
+    <dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
+    <dd className="m-0 mt-1 text-sm font-medium break-words text-text-h">{children}</dd>
+  </div>
+);
+
+/** The action strip at the bottom of a section (Start Testing, Retest Needed, Fill report …). */
+const ActionBar = ({ children }: { children: ReactNode }) => (
+  <div className="flex flex-wrap items-center gap-2 border-t border-border bg-secondary/40 px-5 py-3.5">{children}</div>
+);
+
+const DetailSkeleton = () => (
+  <div className="tw-reset flex w-full flex-col gap-5">
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-3 w-32" />
+      <Skeleton className="h-7 w-48" />
+      <Skeleton className="h-5 w-24 rounded-full" />
+    </div>
+    <Skeleton className="h-56 rounded-xl" />
+    <Skeleton className="h-72 rounded-xl" />
+  </div>
+);
 
 const RequisitionDetailPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -91,9 +183,20 @@ const RequisitionDetailPage = () => {
     }
   };
 
-  if (isLoading) return <SkeletonPage />;
-  if (error) return <div className="form-error-banner">{error}</div>;
-  if (!requisition) return <p className="detail-empty">Testing summary not found.</p>;
+  if (isLoading) return <DetailSkeleton />;
+  if (error)
+    return (
+      <div className="tw-reset flex items-center gap-2 rounded-lg border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong" role="alert">
+        <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+        {error}
+      </div>
+    );
+  if (!requisition)
+    return (
+      <Card className="tw-reset items-center gap-2 border-dashed px-6 py-14 text-center shadow-none">
+        <p className="m-0 text-sm font-medium text-text-h">Testing summary not found.</p>
+      </Card>
+    );
 
   const hasPriorReports = (dedup?.priorReports.length ?? 0) > 0;
   const submittedReport = requisition.reports?.[0];
@@ -107,142 +210,95 @@ const RequisitionDetailPage = () => {
   // power_kw wins (older rows hold real motor ratings like 5.5 / 15 / 75 kW,
   // which beat an approximated HP x 0.746), otherwise it converts the HP.
   const powerKw = ratedPowerKwFromRequisition(requisition);
+  const target = targetDateFor(requisition);
+  const reqPath = requisition.requisition_no ?? requisition.id;
 
   return (
-    <div className="requisition-detail-page">
-      <PageHeader
-        icon="📋"
+    <div className="tw-reset tw-links flex w-full flex-col gap-5">
+      <ScreenHeader
+        eyebrow="Testing Summary"
+        eyebrowIcon={ClipboardList}
         title={requisition.model}
         subtitle={
-          requisition.status === "Closed" && submittedReport ? (
-            <Link href={`/reports/${submittedReport.report_no ?? submittedReport.id}`} className="status-pill status-view-report">
-              View Report
-            </Link>
-          ) : (
-            <span className={`status-pill status-${requisition.status.replace(/\s+/g, "-").toLowerCase()}`}>
-              {requisition.status}
-            </span>
-          )
+          <span className="mt-1 flex flex-wrap items-center gap-2">
+            <StatusBadge status={requisition.status} />
+            {requisition.requisition_no && <span className="font-mono text-xs text-muted-foreground">{requisition.requisition_no}</span>}
+            {requisition.status === "Closed" && submittedReport && <ReportLink id={submittedReport.report_no ?? submittedReport.id} label="View Report" />}
+          </span>
         }
         actions={
           <>
             {canEditRequisition && (
-              <Link
-                href={`/requisitions/${requisition.requisition_no ?? requisition.id}/edit`}
-                className={pageHeaderButton("secondary")}
-              >
-                ✏️ Edit
-              </Link>
+              <Button asChild variant="outline" className="bg-card">
+                <Link href={`/requisitions/${reqPath}/edit`}>
+                  <Pencil />
+                  Edit
+                </Link>
+              </Button>
             )}
-            <Link href="/dashboard" className={pageHeaderButton("secondary")}>
-              &larr; Back to testing summaries
-            </Link>
+            <Button asChild variant="outline" className="bg-card">
+              <Link href="/dashboard">
+                <ArrowLeft />
+                Back to testing summaries
+              </Link>
+            </Button>
           </>
         }
       />
 
-      <section className="detail-card">
-        <h2>Testing Summary Details</h2>
-        <div className="detail-grid">
-          <div>
-            <span className="label">Category</span>
-            <span>{requisition.category ?? "-"}</span>
-          </div>
-          <div>
-            <span className="label">{ecQuotationLabel(requisition.category)}</span>
-            <span>{requisition.ec_quotation_no ?? "-"}</span>
-          </div>
-          <div>
-            <span className="label">Offer Date</span>
-            <span>{formatDate(requisition.offer_date)}</span>
-          </div>
-          <div>
-            <span className="label">Responsible Person</span>
-            <span>{requisition.responsible_person ?? "-"}</span>
-          </div>
-          <div>
-            <span className="label">Source Team</span>
-            <span>{requisition.source_team ?? "-"}</span>
-          </div>
-          <div>
-            <span className="label">Date of Requisition</span>
-            <span>{formatDate(requisition.date_of_requisition)}</span>
-          </div>
-          <div>
-            <span className="label">Target Date</span>
-            <span>
-              {(() => {
-                const target = targetDateFor(requisition);
-                if (!target) return "-";
-                return (
-                  <>
-                    {formatDate(target.date)}
-                    {target.isAuto && <span className="target-date-auto-hint"> (auto)</span>}
-                  </>
-                );
-              })()}
-            </span>
-          </div>
-          <div>
-            <span className="label">Test Qty</span>
-            <span>{requisition.test_qty ?? "-"}</span>
-          </div>
-          <div>
-            <span className="label">Specific Gravity</span>
-            <span>{formatNumber(requisition.specific_gravity)}</span>
-          </div>
-          <div>
-            <span className="label">Power (KW)</span>
-            <span>{powerKw !== undefined ? formatNumber(powerKw) : "-"}</span>
-          </div>
-          <div>
-            <span className="label">Head</span>
-            <span>
-              {formatNumber(requisition.head_kgcm2)} {requisition.head_unit ?? ""}
-              {headConvertedKgcm2 !== null && ` (= ${formatNumber(headConvertedKgcm2)} KG/CM2)`}
-            </span>
-          </div>
-          <div>
-            <span className="label">RPM</span>
-            <span>{formatNumber(requisition.rpm)}</span>
-          </div>
-          <div>
-            <span className="label">Motor RPM</span>
-            <span>{formatNumber(requisition.motor_rpm)}</span>
-          </div>
-          <div>
-            <span className="label">Submitted By</span>
-            <span>{requisition.submitted_by ?? "-"}</span>
-          </div>
+      <Section icon={ClipboardList} title="Testing Summary Details">
+        <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-5 px-5 py-5 md:grid-cols-3 xl:grid-cols-5">
+          <Detail label="Category">{requisition.category ?? "-"}</Detail>
+          <Detail label={ecQuotationLabel(requisition.category)}>
+            <span className="font-mono text-[13px]">{requisition.ec_quotation_no ?? "-"}</span>
+          </Detail>
+          <Detail label="Offer Date">{formatDate(requisition.offer_date)}</Detail>
+          <Detail label="Responsible Person">{requisition.responsible_person ?? "-"}</Detail>
+          <Detail label="Source Team">{requisition.source_team ?? "-"}</Detail>
+          <Detail label="Date of Requisition">{formatDate(requisition.date_of_requisition)}</Detail>
+          <Detail label="Target Date">
+            {target ? (
+              <>
+                {formatDate(target.date)}
+                {target.isAuto && <span className="ml-1 text-xs font-normal text-text-faint">(auto)</span>}
+              </>
+            ) : (
+              "-"
+            )}
+          </Detail>
+          <Detail label="Test Qty">{requisition.test_qty ?? "-"}</Detail>
+          <Detail label="Specific Gravity">{formatNumber(requisition.specific_gravity)}</Detail>
+          <Detail label="Power (KW)">{powerKw !== undefined ? formatNumber(powerKw) : "-"}</Detail>
+          <Detail label="Head">
+            {formatNumber(requisition.head_kgcm2)} {requisition.head_unit ?? ""}
+            {headConvertedKgcm2 !== null && <span className="ml-1 text-xs font-normal text-muted-foreground">(= {formatNumber(headConvertedKgcm2)} KG/CM2)</span>}
+          </Detail>
+          <Detail label="RPM">{formatNumber(requisition.rpm)}</Detail>
+          <Detail label="Motor RPM">{formatNumber(requisition.motor_rpm)}</Detail>
+          <Detail label="Submitted By">{requisition.submitted_by ?? "-"}</Detail>
           {requisition.category === "Against R&D Trials" && (
             <>
-              <div>
-                <span className="label">Media Type</span>
-                <span>{requisition.media_type ?? "-"}</span>
-              </div>
-              <div>
-                <span className="label">Open Remarks</span>
-                <span>{requisition.general_remarks ?? "-"}</span>
-              </div>
+              <Detail label="Media Type">{requisition.media_type ?? "-"}</Detail>
+              <Detail label="Open Remarks">{requisition.general_remarks ?? "-"}</Detail>
             </>
           )}
-        </div>
-      </section>
+        </dl>
+      </Section>
 
       {(requisition.attachments?.length ?? 0) > 0 && (
-        <section className="detail-card">
-          <h2>Attachments</h2>
-          <ul className="attachment-list">
+        <Section icon={Paperclip} title="Attachments" count={requisition.attachments!.length} tint="var(--info)">
+          <ul className="m-0 flex list-none flex-col p-0">
             {requisition.attachments!.map((a) => (
-              <li key={a.id}>
+              <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-5 py-3 first:border-t-0">
+                <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <button
                   type="button"
-                  className="attachment-open-btn"
+                  className="cursor-pointer border-0 bg-transparent p-0 text-sm font-semibold text-accent hover:underline"
                   onClick={() => openAttachment(requisition.id, a.id)}
                 >
                   {a.file_name}
                 </button>
-                <span className="attachment-meta">
+                <span className="text-xs text-muted-foreground">
                   {formatFileSize(a.file_size)}
                   {a.uploaded_by_name && ` · ${a.uploaded_by_name}`}
                   {` · ${formatDate(a.created_at)}`}
@@ -250,165 +306,204 @@ const RequisitionDetailPage = () => {
               </li>
             ))}
           </ul>
-        </section>
+        </Section>
       )}
 
-      <section className="detail-card">
-        <h2>Prior Test Reports for &quot;{requisition.model}&quot;</h2>
+      <Section
+        icon={History}
+        title={<>Prior Test Reports for &quot;{requisition.model}&quot;</>}
+        count={hasPriorReports ? dedup!.priorReports.length : undefined}
+        tint={hasPriorReports ? "var(--warn)" : "var(--pos)"}
+        description={
+          hasPriorReports
+            ? "This model has been tested before. Confirm with the source team (verbally) whether a retest is actually needed, then record the decision below."
+            : undefined
+        }
+      >
         {!hasPriorReports ? (
-          <p className="dedup-note">No prior test report found for this model. Proceed with testing.</p>
+          <p className="m-0 flex items-center gap-2 px-5 py-4 text-sm text-muted-foreground">
+            <CircleCheck className="size-4 shrink-0 text-pos" aria-hidden="true" />
+            No prior test report found for this model. Proceed with testing.
+          </p>
         ) : (
-          <>
-            <p className="dedup-note">
-              This model has been tested before. Confirm with the source team
-              (verbally) whether a retest is actually needed, then record the
-              decision below.
-            </p>
-            <table className="prior-reports-table">
-              <thead>
-                <tr>
-                  <th>Report Date</th>
-                  <th>Gearbox No.</th>
-                  <th>Motor</th>
-                  <th>Installed Power</th>
-                  <th>Rated Head</th>
-                  <th>Rated Capacity</th>
-                  <th>Rated RPM</th>
-                  <th>Test Points</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {dedup!.priorReports.map((r) => {
-                  const unmetTitle = reportUnmetTitle(r);
-                  return (
-                    <tr key={r.id} className={unmetTitle ? "requirement-row-not-met" : ""} title={unmetTitle || undefined}>
-                      <td>
+          <Table className="min-w-[860px] text-[13px]">
+            <TableHeader className="bg-secondary">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={cn(TH, "pl-5")}>Report Date</TableHead>
+                <TableHead className={TH}>Gearbox No.</TableHead>
+                <TableHead className={TH}>Motor</TableHead>
+                <TableHead className={TH}>Installed Power</TableHead>
+                <TableHead className={cn(TH, "text-right")}>Rated Head</TableHead>
+                <TableHead className={cn(TH, "text-right")}>Rated Capacity</TableHead>
+                <TableHead className={cn(TH, "text-right")}>Rated RPM</TableHead>
+                <TableHead className={cn(TH, "text-right")}>Test Points</TableHead>
+                <TableHead className={cn(TH, "pr-5 text-right")}>
+                  <span className="sr-only">Open</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {dedup!.priorReports.map((r) => {
+                const unmetTitle = reportUnmetTitle(r);
+                return (
+                  <TableRow key={r.id} className={cn(unmetTitle && "bg-neg-soft/40 hover:bg-neg-soft/70")} title={unmetTitle || undefined}>
+                    <TableCell className="py-2.5 pr-3 pl-5 tabular-nums">
+                      <span className={cn("inline-flex items-center gap-1.5", unmetTitle && "font-semibold text-neg-strong")}>
                         {formatDate(r.test_date ?? r.created_at)}
-                        {unmetTitle && <span className="requirement-flag">⚠</span>}
-                      </td>
-                      <td>{r.gearbox_no ?? "-"}</td>
-                      <td>{r.motor ?? "-"}</td>
-                      <td>{installedPowerLabel(r.motor)}</td>
-                      <td>{formatNumber(r.rated_head)}</td>
-                      <td>{formatNumber(r.rated_capacity)}</td>
-                      <td>{formatNumber(r.rated_rpm)}</td>
-                      <td>{r.points.length}</td>
-                      <td>
-                        <Link href={`/reports/${r.report_no ?? r.id}`}>View Report</Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </>
+                        {unmetTitle && <TriangleAlert className="size-3.5" aria-label={unmetTitle} />}
+                      </span>
+                    </TableCell>
+                    <TableCell className="px-3">{r.gearbox_no ?? <span className="text-text-faint">—</span>}</TableCell>
+                    <TableCell className="px-3">{r.motor ?? <span className="text-text-faint">—</span>}</TableCell>
+                    <TableCell className="px-3 tabular-nums">{installedPowerLabel(r.motor)}</TableCell>
+                    <TableCell className="px-3 text-right tabular-nums">{formatNumber(r.rated_head)}</TableCell>
+                    <TableCell className="px-3 text-right tabular-nums">{formatNumber(r.rated_capacity)}</TableCell>
+                    <TableCell className="px-3 text-right tabular-nums">{formatNumber(r.rated_rpm)}</TableCell>
+                    <TableCell className="px-3 text-right tabular-nums">{r.points.length}</TableCell>
+                    <TableCell className="py-2.5 pr-5 pl-3 text-right">
+                      <ReportLink id={r.report_no ?? r.id} unmetTitle={unmetTitle || undefined} label="View Report" />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         )}
 
         {requisition.status === "Pending" && canProcessTesting && (
-          <div className="retest-actions">
+          <ActionBar>
             {hasPriorReports ? (
               <>
-                <button disabled={isSaving} onClick={() => markRetest(true)}>
+                <span className="mr-1 text-xs font-medium text-muted-foreground">Retest needed?</span>
+                <Button type="button" disabled={isSaving} onClick={() => markRetest(true)}>
+                  <RotateCcw />
                   Retest Needed: Yes
-                </button>
-                <button disabled={isSaving} className="secondary" onClick={() => markRetest(false)}>
+                </Button>
+                <Button type="button" variant="outline" className="bg-card" disabled={isSaving} onClick={() => markRetest(false)}>
+                  <X />
                   Retest Needed: No
-                </button>
+                </Button>
               </>
             ) : (
-              <button disabled={isSaving} onClick={startTesting}>
+              <Button type="button" disabled={isSaving} onClick={startTesting}>
+                <Play />
                 Start Testing
-              </button>
+              </Button>
             )}
-          </div>
+          </ActionBar>
         )}
-      </section>
+      </Section>
 
       {(requisition.status === "In Testing" || requisition.status === "Retest Needed") && canProcessTesting && (
-        <section className="detail-card">
-          <h2>Test Report</h2>
-          <p className="dedup-note">
-            Once physical testing is complete, submit the test report below.
-            This will close the testing summary.
-          </p>
-          <button onClick={() => router.push(`/requisitions/${requisition.requisition_no ?? requisition.id}/report`)}>
-            Fill Test Report
-          </button>
-        </section>
+        <Section
+          icon={FilePlus2}
+          title="Test Report"
+          description="Once physical testing is complete, submit the test report below. This will close the testing summary."
+        >
+          <ActionBar>
+            <Button type="button" onClick={() => router.push(`/requisitions/${reqPath}/report`)}>
+              <FilePlus2 />
+              Fill Test Report
+            </Button>
+          </ActionBar>
+        </Section>
       )}
 
       {requisition.status === "Closed" && (
-        <section className="detail-card">
-          <h2>Test Report</h2>
-          <p className="dedup-note">
-            This testing summary is closed.
-            {submittedReport && (
-              <>
-                {" "}
-                <Link href={`/reports/${submittedReport.report_no ?? submittedReport.id}`}>View the full report &rarr;</Link>
-              </>
-            )}
-          </p>
-
-          {(!hasObservation || !hasViscosityChart) && canProcessTesting && (
+        <Section
+          icon={FileCheck2}
+          title="Test Report"
+          count={requisition.reports?.length}
+          tint="var(--pos)"
+          description={
             <>
-              <p className="dedup-note">
-                This pump is still missing its {!hasObservation ? "Observation Sheet" : "Viscosity Correction Chart"}
-                {" "}— submit it below so both reports exist for this pump.
+              This testing summary is closed.
+              {submittedReport && (
+                <>
+                  {" "}
+                  <Link href={`/reports/${submittedReport.report_no ?? submittedReport.id}`} className="font-semibold text-accent hover:underline">
+                    View the full report →
+                  </Link>
+                </>
+              )}
+            </>
+          }
+        >
+          {(!hasObservation || !hasViscosityChart) && canProcessTesting && (
+            <div className="flex flex-col gap-3 border-b border-border bg-warn-soft/50 px-5 py-3.5">
+              <p className="m-0 flex items-start gap-2 text-sm text-text-h">
+                <Info className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
+                <span>
+                  This pump is still missing its <strong>{!hasObservation ? "Observation Sheet" : "Viscosity Correction Chart"}</strong> — submit it below so both
+                  reports exist for this pump.
+                </span>
               </p>
-              <div className="retest-actions">
+              <div className="flex flex-wrap gap-2 pl-6">
                 {!hasObservation && (
-                  <button onClick={() => router.push(`/requisitions/${requisition.requisition_no ?? requisition.id}/report/observation`)}>
-                    + Fill Observation Sheet
-                  </button>
+                  <Button type="button" size="sm" onClick={() => router.push(`/requisitions/${reqPath}/report/observation`)}>
+                    <FilePlus2 />
+                    Fill Observation Sheet
+                  </Button>
                 )}
                 {!hasViscosityChart && (
-                  <button onClick={() => router.push(`/requisitions/${requisition.requisition_no ?? requisition.id}/report/viscosity-chart`)}>
-                    + Fill Viscosity Correction Chart
-                  </button>
+                  <Button type="button" size="sm" onClick={() => router.push(`/requisitions/${reqPath}/report/viscosity-chart`)}>
+                    <FilePlus2 />
+                    Fill Viscosity Correction Chart
+                  </Button>
                 )}
               </div>
-            </>
+            </div>
           )}
 
-          {requisition.reports?.map((r) => {
-            const unmetTitle = reportUnmetTitle(r);
-            return (
-            <table key={r.id} className="prior-reports-table">
-              <tbody>
-                <tr className={unmetTitle ? "requirement-row-not-met" : ""} title={unmetTitle || undefined}>
-                  <td className="label">
-                    <Link href={`/reports/${r.report_no ?? r.id}`}>
-                      {(r.report_format ?? "observation") === "viscosity-chart"
-                        ? "Viscosity Correction Chart"
-                        : "Observation Sheet"}
-                    </Link>
-                    {unmetTitle && <span className="requirement-flag">⚠</span>}
-                  </td>
-                  <td colSpan={3}>{r.report_no ?? "-"}</td>
-                </tr>
-                <tr>
-                  <td className="label">Gearbox No.</td>
-                  <td>{r.gearbox_no ?? "-"}</td>
-                  <td className="label">Motor</td>
-                  <td>{motorWithKw(r.motor)}</td>
-                </tr>
-                <tr>
-                  <td className="label">Rated Head</td>
-                  <td>{formatNumber(r.rated_head)}</td>
-                  <td className="label">Rated RPM</td>
-                  <td>{formatNumber(r.rated_rpm)}</td>
-                </tr>
-                <tr>
-                  <td className="label">Test Points</td>
-                  <td colSpan={3}>{r.points.length}</td>
-                </tr>
-              </tbody>
-            </table>
-            );
-          })}
-        </section>
+          {(requisition.reports?.length ?? 0) > 0 && (
+            <div className="grid gap-3 p-5 lg:grid-cols-2">
+              {requisition.reports!.map((r) => {
+                const unmetTitle = reportUnmetTitle(r);
+                const isChart = (r.report_format ?? "observation") === "viscosity-chart";
+                return (
+                  <div
+                    key={r.id}
+                    className={cn("rounded-lg border border-border bg-card", unmetTitle && "border-neg/40 bg-neg-soft/30")}
+                    title={unmetTitle || undefined}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", isChart ? "bg-info-soft text-info" : "bg-accent-soft text-accent")}
+                          aria-hidden="true"
+                        >
+                          <FileStack className="size-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <Link href={`/reports/${r.report_no ?? r.id}`} className="text-sm font-semibold text-text-h hover:text-accent hover:underline">
+                            {isChart ? "Viscosity Correction Chart" : "Observation Sheet"}
+                          </Link>
+                          <div className="font-mono text-xs text-muted-foreground">{r.report_no ?? "-"}</div>
+                        </div>
+                      </div>
+                      <ReportLink id={r.report_no ?? r.id} unmetTitle={unmetTitle || undefined} />
+                    </div>
+                    <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5">
+                      <Detail label="Gearbox No.">{r.gearbox_no ?? "-"}</Detail>
+                      <Detail label="Motor">{motorWithKw(r.motor)}</Detail>
+                      <Detail label="Rated Head">{formatNumber(r.rated_head)}</Detail>
+                      <Detail label="Rated RPM">{formatNumber(r.rated_rpm)}</Detail>
+                      <Detail label="Test Points">{r.points.length}</Detail>
+                      {unmetTitle && (
+                        <Detail label="Requirement">
+                          <span className="inline-flex items-center gap-1 text-neg-strong">
+                            <TriangleAlert className="size-3.5" aria-hidden="true" />
+                            {unmetTitle}
+                          </span>
+                        </Detail>
+                      )}
+                    </dl>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Section>
       )}
     </div>
   );
