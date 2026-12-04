@@ -27,6 +27,8 @@ import {
   ecQuotationLabel,
   HEAD_UNITS,
   MOTOR_RPM_OPTIONS,
+  CFT_CATEGORY,
+  normalizeCategory,
   REQUISITION_CATEGORIES,
   RESPONSIBLE_PERSONS,
   SOURCE_TEAMS,
@@ -57,7 +59,7 @@ const schema = z.object({
   motor_rpm: optionalNumber(z.coerce.number()),
   req_capacity: optionalNumber(z.coerce.number()),
   req_capacity_unit: z.string().optional(),
-  // Only shown/filled when category is "Against R&D Trials".
+  // Only shown/filled when category is CFT R&D based testing.
   media_type: z.string().optional(),
   target_date: z.string().optional(),
   general_remarks: z.string().optional(),
@@ -112,7 +114,7 @@ const EditRequisitionPage = () => {
         setExistingAttachments(r.attachments ?? []);
         reset({
           model: r.model,
-          category: r.category ?? REQUISITION_CATEGORIES[0],
+          category: normalizeCategory(r.category) ?? CFT_CATEGORY,
           ec_quotation_no: r.ec_quotation_no ?? "",
           offer_date: r.offer_date ?? "",
           responsible_person: r.responsible_person ?? RESPONSIBLE_PERSONS[0],
@@ -375,7 +377,7 @@ const EditRequisitionPage = () => {
           />
         </div>
 
-        {category === "Against R&D Trials" && (
+        {category === CFT_CATEGORY && (
           <div className="rd-trial-section form-grid">
             <h2 className="field-full">R&amp;D Trial Details</h2>
             <div className="field">

@@ -12,17 +12,30 @@ export interface PaginatedResult<T> {
 
 export type RequisitionStatus = "Pending" | "In Testing" | "Retest Needed" | "Closed";
 
-export const REQUISITION_CATEGORIES = [
+/** Every test that is not against a quotation or an EC: R&D, die pins, pump testing projects and
+ * improvement work all come under this one category. */
+export const CFT_CATEGORY = "CFT R&D based testing";
+
+/** The three requisition categories. */
+export const REQUISITION_CATEGORIES = ["Against Quotation Test", "Against EC Based", CFT_CATEGORY] as const;
+
+/** Categories that were merged into CFT_CATEGORY. Older requisitions may still have one of these stored;
+ * they are read as CFT_CATEGORY everywhere (normalizeCategory), so nothing needs rewriting in the database. */
+export const LEGACY_CFT_CATEGORIES = [
   "Against Pump Testing Project",
   "Against New Die Pin",
   "Against Die Pin Rework",
-  "Against Quotation Test",
   "Against R&D Trials",
-  "Against EC Based",
-  // Testing done to raise a model's VE/ME -- tracked on the VE & ME Performance page, where each
-  // Improvement Project test is compared with the test before it on the same model.
   "Against Improvement Project",
 ] as const;
+
+/** A stored category as one of the three: Quotation Test and EC Based as they are, CFT or any retired
+ * category as CFT. No category stays null. */
+export const normalizeCategory = (category: string | null | undefined): string | null => {
+  if (!category) return null;
+  if (category === "Against Quotation Test" || category === "Against EC Based") return category;
+  return CFT_CATEGORY;
+};
 
 /** Label for the EC/Quotation/Offer No. field, tailored to the requisition category. */
 export const ecQuotationLabel = (category?: string | null): string => {

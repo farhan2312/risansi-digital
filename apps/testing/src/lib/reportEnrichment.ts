@@ -3,7 +3,7 @@ import { inArray, sql } from "drizzle-orm";
 import { reportToDict } from "@/lib/api";
 import { db } from "@/lib/db";
 import { pumpTestReportPoints, pumpTestReports, testRequisitions } from "@/lib/db/schema";
-import { reportCategoryOf } from "@/lib/reportCategory";
+import { reportCategoryOf, statesImprovement } from "@/lib/reportCategory";
 import { computeRequirementStatus, unmetRequirementLabels } from "@/lib/requirementCheck";
 
 type ReportRow = typeof pumpTestReports.$inferSelect;
@@ -99,6 +99,11 @@ export async function enrichReports(reports: ReportRow[]) {
       report_category: reportCategoryOf({
         remarks: r.remarks,
         ecNo: r.ecNo,
+        requisitionCategory: r.requisitionId ? categoryByRequisition.get(r.requisitionId) : null,
+      }),
+      // Improvement work is part of CFT now, so it is flagged here rather than read off the category.
+      report_is_improvement: statesImprovement({
+        remarks: r.remarks,
         requisitionCategory: r.requisitionId ? categoryByRequisition.get(r.requisitionId) : null,
       }),
       max_ve: max?.maxVe === null || max?.maxVe === undefined ? null : Number(max.maxVe),

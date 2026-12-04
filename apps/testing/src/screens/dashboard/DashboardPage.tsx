@@ -7,7 +7,6 @@ import { CalendarDays, ChartSpline, ClipboardList, FileBarChart2, FileText, Inbo
 import { formatDate, targetDateFor } from "@/lib/formUtils";
 import { deleteRequisition, getRequisitionFilterOptions, listRequisitions, updateRequisition } from "@/services/testingService";
 import { canDeleteRequisition } from "@/lib/requisitionPermissions";
-import { CFT_GROUP_LABEL } from "@/lib/categoryGroups";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { SkeletonTableRows } from "@/components/ui/Skeleton";
@@ -126,7 +125,7 @@ const DashboardPage = () => {
   // pre-filtered. Only values the dropdowns actually offer are accepted, so a
   // stale or hand-edited link can never leave a select showing a blank value.
   const [categoryFilter, setCategoryFilter] = useState(() =>
-    fromQuery(searchParams.get("category"), [...REQUISITION_CATEGORIES, "none", CFT_GROUP_LABEL])
+    fromQuery(searchParams.get("category"), [...REQUISITION_CATEGORIES, "none"])
   );
   const [sourceTeamFilter, setSourceTeamFilter] = useState(() => fromQuery(searchParams.get("source_team"), [...SOURCE_TEAMS, "none"]));
   // Who raised it: a Source Team account, a Testing Team account, or anyone else.
@@ -457,11 +456,7 @@ const DashboardPage = () => {
             allLabel="All"
             value={toSelect(categoryFilter)}
             options={REQUISITION_CATEGORIES.map((c) => ({ value: c, label: c }))}
-            // "No category", and the Overview's combined row (every category but Quotation Test / EC Based, plus no category).
-            extras={[
-              { value: "none", label: "No category" },
-              { value: CFT_GROUP_LABEL, label: `${CFT_GROUP_LABEL} (combined)` },
-            ]}
+            extras={[{ value: "none", label: "No category" }]}
             onChange={(v) => handleCategoryChange(fromSelect(v))}
           />
           <FilterSelect

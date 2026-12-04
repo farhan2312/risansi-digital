@@ -39,7 +39,7 @@ import { Card } from "@/components/shadcn/card";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/shadcn/table";
 import { cn } from "@/lib/utils";
-import { ecQuotationLabel } from "@/types/testing";
+import { CFT_CATEGORY, ecQuotationLabel } from "@/types/testing";
 import type { DedupCheckResult, PumpTestReport, TestRequisition } from "@/types/testing";
 
 const CARD_SHADOW = "shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]";
@@ -276,7 +276,7 @@ const RequisitionDetailPage = () => {
           <Detail label="RPM">{formatNumber(requisition.rpm)}</Detail>
           <Detail label="Motor RPM">{formatNumber(requisition.motor_rpm)}</Detail>
           <Detail label="Submitted By">{requisition.submitted_by ?? "-"}</Detail>
-          {requisition.category === "Against R&D Trials" && (
+          {requisition.category === CFT_CATEGORY && (
             <>
               <Detail label="Media Type">{requisition.media_type ?? "-"}</Detail>
               <Detail label="Open Remarks">{requisition.general_remarks ?? "-"}</Detail>

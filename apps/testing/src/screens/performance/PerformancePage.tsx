@@ -722,8 +722,8 @@ const ImprovementTracker = ({ improvements, clearedModels }: { improvements: Per
           </span>
           <p className="m-0 text-sm font-semibold text-text-h">No model needs improvement right now.</p>
           <p className="m-0 max-w-xl text-xs text-muted-foreground">
-            To track one, raise a requisition with the category <strong className="text-foreground">Against Improvement Project</strong>. When its report is
-            filed, it shows up here next to that model&apos;s previous test, with VE and ME before and after, and whether it now meets the acceptance criteria.
+            A model shows up here when a test falls below its VE or ME acceptance, or when its report is filed as improvement work. Each one sits next to
+            that model&apos;s previous test, with VE and ME before and after, and whether it now meets the acceptance criteria.
           </p>
           <Button asChild size="sm" className="mt-2">
             <Link href="/requisitions/new">

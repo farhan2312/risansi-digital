@@ -1,3 +1,5 @@
+import { requisitionCategoryMatches } from "@/lib/categoryGroups";
+
 /** Shared requisition-attribute filter predicate -- Testing Summary applies
  * these as SQL WHERE clauses (see /api/requisitions), but Report
  * Compilation needs the exact same rule applied in memory, per-requisition,
@@ -32,7 +34,7 @@ export interface FilterableRequisition {
 export function requisitionMatchesFilters(r: FilterableRequisition, f: RequisitionFilterValues): boolean {
   const ec = f.ecQuotationNo?.trim().toLowerCase();
   if (ec && !(r.ec_quotation_no ?? "").toLowerCase().includes(ec)) return false;
-  if (f.category && r.category !== f.category) return false;
+  if (f.category && !requisitionCategoryMatches(r.category, f.category)) return false;
   if (f.sourceTeam && r.source_team !== f.sourceTeam) return false;
   if (f.responsiblePerson && r.responsible_person !== f.responsiblePerson) return false;
   if (f.submittedBy && r.submitted_by !== f.submittedBy) return false;

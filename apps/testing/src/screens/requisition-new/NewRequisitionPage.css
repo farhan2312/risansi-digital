@@ -71,7 +71,7 @@
   grid-column: 1 / -1;
 }
 
-/* Only shown once Category is "Against R&D Trials". */
+/* Only shown once Category is "CFT R&D based testing". */
 .rd-trial-section {
   margin-top: 16px;
 }

@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 
 import type * as schema from "./db/schema";
+import { normalizeCategory } from "@/types/testing";
 
 export function json(data: unknown, status = 200): NextResponse {
   return NextResponse.json(data, { status });
@@ -44,7 +45,8 @@ export function requisitionToDict(r: RequisitionRow) {
     id: r.id,
     requisition_no: r.requisitionNo,
     model: r.model,
-    category: r.category,
+    // A retired category reads as CFT, the one it was merged into (types/testing.ts).
+    category: normalizeCategory(r.category),
     ec_quotation_no: r.ecQuotationNo,
     offer_date: r.offerDate,
     responsible_person: r.responsiblePerson,

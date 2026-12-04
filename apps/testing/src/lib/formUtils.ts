@@ -152,7 +152,7 @@ export const reportExportFileName = (
 };
 
 /** A requisition's Target Date: the source team's explicit value if they set
- * one (only shown/filled for "Against R&D Trials" on the requisition form),
+ * one (only shown/filled for CFT R&D based testing on the requisition form),
  * otherwise 7 days after Date of Requisition, falling back to the submission
  * date if that's also blank. Computed live rather than stored so it stays in
  * sync if Date of Requisition gets edited later. */
