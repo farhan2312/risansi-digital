@@ -12,6 +12,7 @@ import { buildAssemblyReportPdf, buildReportPdf } from "@/lib/dept-report-pdf";
 import { buildPlanningReportXlsx } from "@/lib/planning-report-xlsx";
 import { assemblyPumpSheet, assemblySpareSheet, pumpSheetReport } from "@/lib/assembly-report-sheet";
 import { shortageEcs, shortageReport, shortageSheet } from "@/lib/shortage-report";
+import { buildWeekPlan } from "@/lib/week-plan";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -66,6 +67,14 @@ export async function GET(request: Request) {
 
   // Planning's Shortage report over this page's ECs: the parts each is short
   // of, read off Planning's rows for them.
+  // The Week plan pop-up: what is planned day by day over these SOs (JSON).
+  if (get("report") === "weekplan") {
+    const plans = ["assembly", "alignment", "packing"] as const;
+    const plan = plans.find((k) => k === get("plan")) ?? plans[0];
+    return NextResponse.json(buildWeekPlan(plan, queue.rows as unknown as Record<string, unknown>[], kind === "pump"), {
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   if (get("report") === "shortage") {
     const ecIds = new Set(queue.rows.map((r) => String(r.id)));
     const planning = await listItemsForSection(

@@ -32,6 +32,7 @@ import { DepartmentWorkspace } from "@/components/risansi/department-workspace";
 import { DRAWING_FILTER_KEYS, ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
 import { RemindersPanel } from "@/components/risansi/reminders-panel";
 import { ReportDialogButton } from "@/components/risansi/report-dialog";
+import { WeekPlanButton } from "@/components/risansi/week-plan-dialog";
 import { deptKpiCards } from "@/lib/orders";
 import { cardBaseGet, type KpiCardDef } from "@/lib/kpis";
 import { assemblyPumpCards as assemblyPumpCardDefs } from "@/lib/dept-cards";
@@ -178,6 +179,8 @@ export async function AssemblyPackingPage({
       <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
         {/* Every SO in the queue as filtered: the PDF or the Excel. */}
         <div className="ml-auto flex items-center gap-2">
+          {/* What is planned, Monday to Sunday, over these SOs: Assembly's assembly and alignment days, Packing's packing days. */}
+          <WeekPlanButton href={reportHref} plans={stage === "assembly" ? ["assembly", "alignment"] : ["packing"]} />
           <ReportDialogButton
             title={`${kindLabel} ${stage} report`}
             href={reportHref}

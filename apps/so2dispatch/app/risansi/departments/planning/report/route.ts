@@ -15,6 +15,7 @@ import { boiItemLine, boiItemRestrict, parsePurchaseFilter } from "@/lib/purchas
 import { ecDrawingLine, ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
 import { buildReportPdf } from "@/lib/dept-report-pdf";
 import { shortageEcs, shortageReport, shortageSheet } from "@/lib/shortage-report";
+import { buildWeekPlan } from "@/lib/week-plan";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -67,6 +68,14 @@ export async function GET(request: Request) {
     .filter(Boolean)
     .join("  ·  ");
   // The Shortage report, Pump or Spare: the parts each EC of these SOs is short of.
+  // The Week plan pop-up: what is planned day by day over these SOs (JSON).
+  if (get("report") === "weekplan") {
+    const plans = ["readiness"] as const;
+    const plan = plans.find((k) => k === get("plan")) ?? plans[0];
+    return NextResponse.json(buildWeekPlan(plan, queue.rows as unknown as Record<string, unknown>[], kind === "pump"), {
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   if (get("report") === "shortage") {
     const ecs = shortageEcs(queue.rows as unknown as Record<string, unknown>[]);
     const day = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });

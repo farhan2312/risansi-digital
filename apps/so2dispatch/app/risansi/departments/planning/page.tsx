@@ -29,6 +29,7 @@ import { countEcDocuments } from "@/lib/drawing-docs-db";
 import { RemindersPanel } from "@/components/risansi/reminders-panel";
 import { deptKpiCards } from "@/lib/orders";
 import { ReportDialogButton } from "@/components/risansi/report-dialog";
+import { WeekPlanButton } from "@/components/risansi/week-plan-dialog";
 import { withoutClient } from "@/lib/client-visibility";
 import { canSeeClient } from "@/lib/roles";
 import { homeFor, mayOpenPage } from "@/lib/view-pages";
@@ -148,6 +149,8 @@ export default async function PlanningWorkspacePage({
       <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
         {/* Every SO in the queue as filtered: a pop-up to view, then PDF or Excel. */}
         <div className="ml-auto flex items-center gap-2">
+          {/* The readiness dates, Monday to Sunday, over these SOs. */}
+          <WeekPlanButton href={reportHref} plans={["readiness"]} />
           <ReportDialogButton title={ecKind === "pump" ? "Pump planning report" : "Spare planning report"} href={reportHref} />
           {/* The parts each EC is short of: Pump's for the assembly plan, Spare's alike. */}
           <ReportDialogButton title="Shortage report" href={`${reportHref}&report=shortage`} />
