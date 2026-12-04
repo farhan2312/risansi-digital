@@ -6,12 +6,13 @@ import { MessageSquare, PackageX, Pencil } from "lucide-react";
 import { ADD_ON_PUMP_FIELDS, LD_DATE_FIELD, withLdCombined, PUMP_EC_PLANNING_COLUMNS, PUMP_LIKE, READY_LOT_LIMIT, SORTABLE_DATE_COLUMNS, pumpEcStatus, type OrderField } from "@/lib/order-schema";
 import { lotsFromRows } from "@/lib/ready-lots";
 import { ecDone, pumpEcStage, pumpLotsFromEcs, type PumpLot } from "@/lib/assembly";
-import { boiInHand, dispatchRowTone } from "@/lib/dept-view";
+import { dispatchRowTone } from "@/lib/dept-view";
 import { formatDisplay } from "./editable-section";
 import { ReadyLotHistoryButton } from "./ready-lot-history";
 import { GadCell } from "./gad-cell";
 import { PartDrawingCell, PartDrawingView, PartPickerModal, ShortageCell } from "./part-drawing";
-import { BoiDetailModal, BoiStatusTag, boiName } from "./boi-detail-modal";
+import { BoiDetailModal } from "./boi-detail-modal";
+import { BoiItemsCell } from "./boi-items-cell";
 import { OmEcsModal } from "./om-ecs-modal";
 import { PumpAfterPlanningCells, pumpAfterPlanningParts } from "./pump-dept-cells";
 import { EcFocus, PanelSection, Portrait, SplitShell, type SplitCol } from "./split-view";
@@ -57,13 +58,6 @@ function overLimit(g: Grp) {
 }
 
 type Row = Record<string, unknown>;
-/** 05 Nov 26. */
-function shortDay(v: unknown): string {
-  const s = String(v ?? "").slice(0, 10);
-  const d = new Date(`${s}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "UTC" });
-}
-
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
 // A value with its unit beside it reads as one column on the name plate.
@@ -196,8 +190,6 @@ export function PlanningPumpTable({
   // After Planning, as Assembly & Packing lays it out: the Alignment, then a column per lot.
   const AFTER = ["Base Plate", "Wooden Box", ...LOT_COLUMNS.map((n) => `Lot ${n}`), "Latest Lot", "Packing Slips", "Dispatch Status"];
   const showAfter = !!summaries;
-  // Today in the browser's calendar, to mark a plan that has passed.
-  const today = new Date().toLocaleDateString("en-CA");
   const afterOf = (g: SoGroup) => {
     const s = summaries?.[g.key];
     return s
@@ -450,39 +442,7 @@ export function PlanningPumpTable({
       key: "boi_items",
       label: "BOI Items",
       wide: true,
-      cell: ({ r, ec }) =>
-        Array.isArray(r.boi_items) && r.boi_items.length > 0 ? (
-          <span className="grid grid-cols-[6.5rem_2.25rem_6.75rem_5.75rem] gap-y-1">
-            {(r.boi_items as Row[]).map((b) => {
-              const inHand = boiInHand(b);
-              const date = str(inHand ? b.receipt_date : b.expected_receipt_date).slice(0, 10);
-              const late = !inHand && !!date && date < today;
-              return (
-                <button
-                  key={str(b.id)}
-                  type="button"
-                  onClick={() => setBoiFor({ item: b, ecLabel: str(ec.ec_no) })}
-                  title={`Open ${boiName(b)}`}
-                  className="col-span-4 grid grid-cols-subgrid items-center rounded-md px-1 py-0.5 text-left text-xs hover:bg-primary/5"
-                >
-                  <span className="truncate font-medium text-foreground">{boiName(b)}</span>
-                  <span className="tabular-nums text-muted">{str(b.boi_qty) ? `×${str(b.boi_qty)}` : ""}</span>
-                  <span>{<BoiStatusTag item={b} small />}</span>
-                  <span
-                    title={inHand ? "Received on" : "Vendor expected date"}
-                    className={`whitespace-nowrap tabular-nums ${
-                      inHand ? "text-emerald-700 dark:text-emerald-400" : late ? "font-semibold text-rose-600" : "text-muted"
-                    }`}
-                  >
-                    {date ? `${inHand ? "Rcvd" : "Exp"} ${shortDay(date)}` : ""}
-                  </span>
-                </button>
-              );
-            })}
-          </span>
-        ) : (
-          <span className="text-xs text-muted">—</span>
-        ),
+      cell: ({ r, ec }) => <BoiItemsCell items={r.boi_items} onOpen={(item) => setBoiFor({ item, ecLabel: str(ec.ec_no) })} />,
     },
   ];
   const drawingCols: Col<EcRow>[] = [

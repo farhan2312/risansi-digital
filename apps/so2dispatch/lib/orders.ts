@@ -2962,6 +2962,9 @@ export async function listItemsForSection(
                  -- SO status there, and its assembly plan entries.
                  to_jsonb(it) - 'order_copy_file_data' AS ec,
                  (SELECT rpl.ready_qty FROM order_planning rpl WHERE rpl.item_id = it.id) AS ready_qty,
+                 -- Its bought-out items, as Purchase has them (as on Planning).
+                 COALESCE((SELECT jsonb_agg(to_jsonb(bi) ORDER BY bi.created_at)
+                             FROM order_boi_items bi WHERE bi.item_id = it.id), '[]'::jsonb) AS boi_items,
                  (SELECT rpl.actual_spare_status FROM order_planning rpl WHERE rpl.item_id = it.id) AS ppc_status,
                  -- Drawing, as Planning reads it: the GAD versions, and the part drawings.
                  COALESCE((SELECT jsonb_agg(to_jsonb(rv) ORDER BY rv.seq)
