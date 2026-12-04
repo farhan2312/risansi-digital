@@ -15,7 +15,7 @@ import { OTHER_PART_SECTION, type SparePart, type SparePumpKind } from "../../li
 import { canEditSpareParts, isView360Role } from "../../lib/roles";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
 import { addSparePart, deleteSparePart, listSpareParts, updateSparePart } from "../../services/sparePartsService";
-import { SPARE_ADDED_KEY, isNaPrice, lineAmount, orderedSpareTerms, quoteDiscount, quoteSubtotal, shareSamePo, spareQuoteProblem, type SpareDocEdits, type SpareLine, type SpareModel, type SpareQuote } from "../../lib/spare-quote";
+import { SPARE_ADDED_KEY, SPARE_PACKING_LABEL, isNaPrice, lineAmount, orderedSpareTerms, packingOn, quoteDiscount, quotePacking, quoteSubtotal, shareSamePo, spareQuoteProblem, type SpareDocEdits, type SpareLine, type SpareModel, type SpareQuote } from "../../lib/spare-quote";
 import {
   buildSpareQuoteHtml,
   downloadSpareQuoteExcel,
@@ -59,13 +59,14 @@ const checkCls = "size-3.5 cursor-pointer accent-[var(--sc-primary)]";
 
 type LineDraft = { partNo: string; partName: string; poNo: string; poDate: string; poSame: boolean; qty: string; unitPrice: string };
 type ModelDraft = { id: string; code: string; pumpKind: SparePumpKind; lines: LineDraft[] };
-type Draft = { hasPo: boolean; discountPct: string; note: string; termsMarket: TermsMarket; termsOff: string[]; priceCurrency: "INR" | "USD"; models: ModelDraft[] };
+type Draft = { hasPo: boolean; discountPct: string; packing: boolean; note: string; termsMarket: TermsMarket; termsOff: string[]; priceCurrency: "INR" | "USD"; models: ModelDraft[] };
 
 const numText = (n: number | null) => (n === null ? "" : String(n));
 
 const toDraft = (q: SpareQuote): Draft => ({
   hasPo: q.hasPo,
   discountPct: numText(q.discountPct),
+  packing: q.packing === true,
   note: q.note,
   termsMarket: q.termsMarket,
   termsOff: q.termsOff,
@@ -88,6 +89,7 @@ const parseAmount = (s: string): number | null => {
 const toQuote = (d: Draft): SpareQuote => ({
   hasPo: d.hasPo,
   discountPct: parseAmount(d.discountPct),
+  ...(d.packing ? { packing: true as const } : {}),
   note: d.note.trim(),
   termsMarket: d.termsMarket,
   termsOff: [...d.termsOff].sort(),
@@ -381,6 +383,7 @@ export default function SpareCommercial({
   const current = draft ? toQuote(draft) : null;
   const subtotal = current ? quoteSubtotal(current) : 0;
   const discount = current ? quoteDiscount(current) : 0;
+  const packing = current ? quotePacking(current) : 0;
   // Priced in USD (user, 2026-11-25): typed and shown in USD, no conversion, so the
   // Quote in USD conversion is off for it.
   const usdTyped = draft?.priceCurrency === "USD";
@@ -644,9 +647,20 @@ export default function SpareCommercial({
                     {shownFx && <span className="ml-1.5 font-mono text-[12px] text-primary tabular-nums">-{inUsd(discount)}</span>}
                   </span>
                 )}
+                {/* After the discount; ticked, it is added to the Grand Total (user, 2026-12-04). */}
+                <label className="flex items-center gap-2 pb-2 text-[13px] text-foreground">
+                  <input type="checkbox" className={checkCls} checked={draft.packing} onChange={(e) => update({ packing: e.target.checked })} />
+                  {SPARE_PACKING_LABEL}
+                  {packing > 0 && (
+                    <>
+                      <b className="font-mono font-semibold tabular-nums">+{money(packing)}</b>
+                      {shownFx && <span className="font-mono text-[12px] text-primary tabular-nums">+{inUsd(packing)}</span>}
+                    </>
+                  )}
+                </label>
                 <span className="pb-1.5 text-[13px] font-medium text-foreground">
-                  Grand total <b className="ml-1 font-mono text-[16px] font-semibold text-foreground tabular-nums">{money(subtotal - discount)}</b>
-                  {shownFx && <span className="ml-1.5 font-mono text-[13px] font-semibold text-primary tabular-nums">{inUsd(subtotal - discount)}</span>}
+                  Grand total <b className="ml-1 font-mono text-[16px] font-semibold text-foreground tabular-nums">{money(subtotal - discount + packing)}</b>
+                  {shownFx && <span className="ml-1.5 font-mono text-[13px] font-semibold text-primary tabular-nums">{inUsd(subtotal - discount + packing)}</span>}
                 </span>
               </div>
               <label className="flex flex-col gap-1">
@@ -655,7 +669,7 @@ export default function SpareCommercial({
               </label>
             </section>
 
-            <TermsSection market={draft.termsMarket} off={draft.termsOff} edits={docEdits} readOnly={readOnly} onChange={update} onWording={editTermWording} onEdits={saveTermEdits} />
+            <TermsSection market={draft.termsMarket} off={draft.termsOff} packing={draft.packing} edits={docEdits} readOnly={readOnly} onChange={update} onWording={editTermWording} onEdits={saveTermEdits} />
             {saveError && <Alert>{saveError}</Alert>}
           </fieldset>
         </>
@@ -927,6 +941,7 @@ function ModelCard({
 function TermsSection({
   market,
   off,
+  packing,
   edits,
   readOnly,
   onChange,
@@ -935,6 +950,8 @@ function TermsSection({
 }: {
   market: TermsMarket;
   off: string[];
+  /** Exportworthy Packing Charges ticked: its term joins the list when none says so. */
+  packing: boolean;
   edits: SpareDocEdits;
   readOnly: boolean;
   onChange: (patch: { termsMarket?: TermsMarket; termsOff?: string[] }) => void;
@@ -943,7 +960,7 @@ function TermsSection({
   /** The terms added by hand and their order (kept with the document's edits). */
   onEdits: (next: SpareDocEdits) => void;
 }) {
-  const list = orderedSpareTerms(market, edits);
+  const list = orderedSpareTerms(market, edits, { packing, termsOff: off });
   // Dragging: the row whose grip is held, the row being dragged and the row it is over.
   const [armed, setArmed] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -1482,6 +1499,7 @@ function QuotePreview({
   const docSubtotal = models.reduce((s, m) => s + m.lines.reduce((x, l) => x + (l.removed ? 0 : (l.amount ?? 0)), 0), 0);
   const docDiscountPct = Number.parseFloat(edits.discount ?? spareDiscountAuto(sheet.quote)) || 0;
   const docDiscount = (docSubtotal * docDiscountPct) / 100;
+  const docPacking = packingOn(docSubtotal - docDiscount, sheet.quote.packing);
   // Rows after the Grand Total (text only).
   const after = edits.after ?? [];
   const setAfter = (id: string, patch: { label?: string; value?: string }) => change({ ...edits, after: after.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
@@ -1655,21 +1673,27 @@ function QuotePreview({
                 Rows after Grand Total <span className="font-normal text-muted-foreground">(text only, the Grand Total doesn&apos;t change)</span>
               </h4>
               <div className="flex flex-col divide-y divide-border bg-muted/30 text-[12.5px]">
+                {(docDiscountPct > 0 || docPacking > 0) && (
+                  <div className="grid grid-cols-[minmax(0,1fr)_200px_76px] items-center gap-2 px-3 py-1.5">
+                    <span className="text-right font-medium text-foreground">Total</span>
+                    <span className="text-right font-mono tabular-nums">{money(docSubtotal)}</span>
+                  </div>
+                )}
                 {docDiscountPct > 0 && (
-                  <>
-                    <div className="grid grid-cols-[minmax(0,1fr)_200px_76px] items-center gap-2 px-3 py-1.5">
-                      <span className="text-right font-medium text-foreground">Total</span>
-                      <span className="text-right font-mono tabular-nums">{money(docSubtotal)}</span>
-                    </div>
-                    <div className="grid grid-cols-[minmax(0,1fr)_200px_76px] items-center gap-2 px-3 py-1.5">
-                      <span className="text-right font-medium text-foreground">Discount ({docDiscountPct}%)</span>
-                      <span className="text-right font-mono tabular-nums">-{money(docDiscount)}</span>
-                    </div>
-                  </>
+                  <div className="grid grid-cols-[minmax(0,1fr)_200px_76px] items-center gap-2 px-3 py-1.5">
+                    <span className="text-right font-medium text-foreground">Discount ({docDiscountPct}%)</span>
+                    <span className="text-right font-mono tabular-nums">-{money(docDiscount)}</span>
+                  </div>
+                )}
+                {docPacking > 0 && (
+                  <div className="grid grid-cols-[minmax(0,1fr)_200px_76px] items-center gap-2 px-3 py-1.5">
+                    <span className="text-right font-medium text-foreground">{SPARE_PACKING_LABEL}</span>
+                    <span className="text-right font-mono tabular-nums">{money(docPacking)}</span>
+                  </div>
                 )}
                 <div className="grid grid-cols-[minmax(0,1fr)_200px_76px] items-center gap-2 px-3 py-1.5">
                   <span className="text-right font-semibold text-foreground">Grand Total</span>
-                  <span className="text-right font-mono font-semibold tabular-nums">{money(docSubtotal - docDiscount)}</span>
+                  <span className="text-right font-mono font-semibold tabular-nums">{money(docSubtotal - docDiscount + docPacking)}</span>
                   <span className="text-[11px] text-muted-foreground">From the rows</span>
                 </div>
               </div>

@@ -67,4 +67,8 @@ export const SPARE_WARRANTY: SpareTerm[] = [
 /** "Warranty Clause : As attached": unticked, the warranty clauses aren't printed either. */
 export const WARRANTY_TERM: Record<TermsMarket, string> = { domestic: "d13", export: "e13" };
 
-export const SPARE_TERM_IDS = new Set([...SPARE_TERMS.domestic, ...SPARE_TERMS.export, ...SPARE_WARRANTY].map((t) => t.id));
+/** Added to the terms when Exportworthy Packing Charges @5% is ticked and no ticked term
+ *  says so already (user, 2026-12-04): after the market's Packing Charges term. */
+export const PACKING_TERM: SpareTerm = { id: "packing", text: "Exportworthy Packing Charges : Extra @ 5%" };
+
+export const SPARE_TERM_IDS = new Set([...SPARE_TERMS.domestic, ...SPARE_TERMS.export, ...SPARE_WARRANTY, PACKING_TERM].map((t) => t.id));
