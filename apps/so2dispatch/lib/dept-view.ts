@@ -232,7 +232,7 @@ export const DEPT_VIEWS: Record<DeptKey, DeptView> = {
     status: (r) =>
       isSpareEc(r) && !r.assembly_done && (!r.assembly_state || r.assembly_state === PENDING)
         ? "Not ready yet"
-        : r.assembly_state || (r.assembly_done ? "Fully packed" : PENDING),
+        : r.assembly_state === "In Progress" ? PENDING : r.assembly_state || (r.assembly_done ? "Fully packed" : PENDING),
     done: (r) => r.assembly_done,
     na: never,
     hidden: never,

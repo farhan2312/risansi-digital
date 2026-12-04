@@ -35,6 +35,7 @@ import {
   PAYMENT_TERM_FILTER_OPTIONS,
   FIELD_STATES,
   ORDER_DATE_FIELDS,
+  STAGE_DATE_FIELDS,
   SIGN_OFF_OPTIONS,
   isOrderListFiltered,
   parseDeptFilter,
@@ -166,7 +167,10 @@ export function OrderListFilterBar({
   ordersPage = false,
   refSearch = false,
   refSearchDefault = false,
+  stage,
 }: {
+  /** Assembly's page or Packing's (department assembly): each its own dates. */
+  stage?: "assembly" | "packing";
   /** The Orders list, for Admin, Rep and Rep Manager: a second search box, by PO No. or Quotation No. */
   refSearch?: boolean;
   /** With refSearch: the one search box starts on PO / Quotation (a Rep) rather than SO, client, EC. */
@@ -216,7 +220,7 @@ export function OrderListFilterBar({
   const parsed = parseDeptFilter(
     (key) => get(key) || undefined,
     dept ?? null,
-    { noDispatchTarget }
+    { noDispatchTarget, stage }
   );
   // Proforma Invoice, Accounts and Dispatch: All / Spare / Pump as a toggle in place of the Type filter.
   const typeToggle = !kindToggle && !noTypeFilter && (dept === "billing" || dept === "accounts" || dept === "dispatch");
@@ -833,6 +837,8 @@ export function OrderListFilterBar({
           allLabel={
             dept === "planning"
               ? "Readiness date"
+              : dept === "assembly" && stage
+                ? stage === "assembly" ? "Assembly plan date" : "Packing plan date"
               : dept
                 ? hasTarget
                   ? targetLabel
@@ -847,11 +853,17 @@ export function OrderListFilterBar({
           // is chosen — and only one that works to a date — since otherwise it
           // names no column at all.
           options={ORDER_DATE_FIELDS.filter((f) => {
+            // Assembly's page or Packing's: its own dates only.
+            if (stage && dept === "assembly" && !STAGE_DATE_FIELDS[stage].includes(f.value)) return false;
+            // Completion dates come from sign-offs, which are switched off.
+            if (f.value === "completed_on") return SIGN_OFF_ENABLED;
             // Planning reads by its readiness date, not a target.
             if (f.value === "dept_target") return deptTarget && activeDept !== "planning";
             // Assembly & Packing, Billing and Dispatch work from Planning's readiness date too.
             if (f.value === "readiness")
               return !dept || ["planning", "assembly", "billing", "dispatch"].includes(activeDept ?? "");
+            // Central Visibility's To Be Dispatch Date: Planning's, Assembly's and Packing's.
+            if (f.value === "to_be_dispatch") return !dept || ["planning", "assembly"].includes(activeDept ?? "");
             // Assembly & Packing's planned assembly date (pump lots).
             if (f.value === "assembly_plan") return !dept || activeDept === "assembly";
             // A pump lot's alignment days: Assembly & Packing's and Quality's.
@@ -869,8 +881,6 @@ export function OrderListFilterBar({
             // When a payment was confirmed: Accounts', Dispatch's and Proforma Invoice's.
             if (f.value === "payment_confirmed") return !dept || ["accounts", "dispatch", "billing"].includes(activeDept ?? "");
             if (f.value === "dispatch_target") return !dept && !noDispatchTarget;
-            // Completion dates come from sign-offs, which are switched off.
-            if (f.value === "completed_on") return SIGN_OFF_ENABLED;
             return true;
           }).map((f) => ({
             value: f.value,
@@ -880,7 +890,7 @@ export function OrderListFilterBar({
           onChange={(next) => {
             const fallback =
               dept === "assembly"
-                ? "packing"
+                ? (stage ? STAGE_DATE_FIELDS[stage][0] : "packing")
                 : dept === "planning"
                 ? "readiness"
                 : dept === "drawing"

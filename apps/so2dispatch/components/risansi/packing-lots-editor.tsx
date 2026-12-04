@@ -57,7 +57,7 @@ function Choice({
  * lot: Planning's status and ready date on top, read-only; below, Assembly &
  * Packing's own plan — packing date, shift, PDI — and when it was actually
  * packed. Fits the form's width with no sideways scrolling. Unpacked, a lot
- * is In Progress; packed, its status follows the lot (Partially / Fully
+ * is Pending; packed, its status follows the lot (Partially / Fully
  * packed).
  */
 export function PackingLotsEditor({

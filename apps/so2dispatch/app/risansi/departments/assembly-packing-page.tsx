@@ -82,12 +82,12 @@ export async function AssemblyPackingPage({
         ? /pump/i.test(params.type) ? "pump" : "spare"
         : (await orderEcKind(focusOrderId)) ?? "spare";
   const filter = scopeToRep(
-    { ...parseDeptFilter((key) => params[key], "assembly"), types: ecKind === "pump" ? ["Pump", "ROLB"] : ["Spare"] },
+    { ...parseDeptFilter((key) => params[key], "assembly", { stage }), types: ecKind === "pump" ? ["Pump", "ROLB"] : ["Spare"] },
     user
   );
   // The cards count over the filter bar as set, less the card clicked.
   const cardGet = cardBaseGet((key) => params[key]);
-  filter.kpiFilter = parseDeptFilter(cardGet, "assembly");
+  filter.kpiFilter = parseDeptFilter(cardGet, "assembly", { stage });
   const get = (k: string) => params[k];
   const assemblyStatuses = pickStageStatuses(get, "assembly");
   const packingStatuses = pickStageStatuses(get, "packing");

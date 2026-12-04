@@ -81,7 +81,7 @@ export type DashboardSo = {
 export type Bucket = { label: string; count: number; value?: number };
 
 /** By Rep's columns: the stages, and the Packing cards no SO's own stage is. */
-export const REP_STAGES = [...STAGES, "Packing on", "Partially packed"] as const;
+export const REP_STAGES = [...STAGES, "Packing pending", "Partially packed"] as const;
 export type RepStage = (typeof REP_STAGES)[number];
 
 export type RepRow<S extends string = RepStage> = {
@@ -146,7 +146,7 @@ const REP_CARDS: RepCardStage<RepStage>[] = [
   { dept: "planning", card: "In plan", stage: "In plan" },
   { dept: "planning", card: "Partial ready", stage: "Partial ready" },
   { dept: "planning", card: "Fully ready, not packed", stage: "Fully ready, not packed" },
-  { dept: "packing", card: "Packing on", stage: "Packing on" },
+  { dept: "packing", card: "Pending", stage: "Packing pending" },
   { dept: "packing", card: "Partially packed", stage: "Partially packed" },
   { dept: "packing", card: "Fully packed", stage: "Fully packed" },
 ];

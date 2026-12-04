@@ -495,12 +495,13 @@ export function DepartmentWorkspace({
       return last.packed_date
         ? { status: PACKED_FOR[last.status] ?? "Packed", date: `Packed ${shortDate(last.packed_date)}` }
         : {
-            // Ready, not packed yet: In Progress, and when Assembly & Packing plans to pack it.
+            // Ready, not packed yet: Pending, and when Assembly & Packing plans to pack it
+            // (else the day it was made ready).
             status: PACKING_IN_PROGRESS,
             date: last.packing_plan_date
               ? [`Packing ${shortDate(last.packing_plan_date)}`, last.packing_shift].filter(Boolean).join(" · ")
               : last.ready_date
-                ? shortDate(last.ready_date)
+                ? `Ready ${shortDate(last.ready_date)}`
                 : "",
           };
     }
@@ -1526,6 +1527,7 @@ export function DepartmentWorkspace({
             kindToggle={ecKind}
             // Assembly is Pump only: no Spare / Pump switch there.
             noKindSwitch={stage === "assembly"}
+            stage={stage}
             noStatusFilter={assemblyPump}
             extraKeys={[
               ...(assemblyPump && stage !== "packing" ? [ASSEMBLY_STATUS_KEY] : []),

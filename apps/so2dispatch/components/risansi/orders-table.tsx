@@ -217,7 +217,7 @@ function PlanningLotCell({ lot, onClick }: { lot: SoLot | undefined; onClick: ()
 
 /**
  * Assembly & Packing's half of a lot: packed, and on which slip; or its
- * packing plan, red once that date has passed unpacked; or In Progress.
+ * packing plan, red once that date has passed unpacked; or Pending.
  */
 function PackingLotCell({ lot, today, onClick }: { lot: SoLot | undefined; today: string; onClick: () => void }) {
   if (!lot) return <span className="text-xs text-muted-foreground">—</span>;

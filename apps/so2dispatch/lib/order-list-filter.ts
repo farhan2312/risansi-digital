@@ -62,12 +62,24 @@ export const ORDER_DATE_FIELDS = [
   // Accounts', Dispatch's and Proforma Invoice's: when a payment was confirmed (a PI, a term line or the SO).
   { value: "payment_confirmed", label: "Payment confirmed date" },
   { value: "dispatch_target", label: "Dispatch target" },
+  // Central Visibility's To Be Dispatch Date (set on the Dispatch Plan): Planning's, Assembly's and Packing's.
+  { value: "to_be_dispatch", label: "To be dispatch date" },
   { value: "so_date", label: "SO date" },
   { value: "ec_date", label: "EC date" },
   { value: "completed_on", label: "Completed on" },
 ] as const;
 
 export type OrderDateField = (typeof ORDER_DATE_FIELDS)[number]["value"];
+
+/**
+ * Assembly's page and Packing's share a department but not their dates: each
+ * offers its own (Assembly's lots and alignment; Packing's target and packing
+ * plan), the first its default.
+ */
+export const STAGE_DATE_FIELDS: Record<"assembly" | "packing", readonly OrderDateField[]> = {
+  assembly: ["assembly_plan", "readiness", "alignment_plan", "alignment_actual", "to_be_dispatch", "so_date", "ec_date", "completed_on"],
+  packing: ["packing", "dept_target", "readiness", "to_be_dispatch", "so_date", "ec_date", "completed_on"],
+};
 
 export const SIGN_OFF_OPTIONS = [
   { value: "completed", label: "Completed" },
@@ -310,6 +322,8 @@ export function parseOrderListFilter(
         ? (dept ? "so_date" : fallbackDate)
         : dateFieldRaw === "packing" && dept && !["planning", "assembly", "dispatch"].includes(dept)
           ? (dept ? "so_date" : fallbackDate)
+        : dateFieldRaw === "to_be_dispatch" && dept && !["planning", "assembly"].includes(dept)
+          ? "so_date"
         : dateFieldRaw === "assembly_plan" && dept && dept !== "assembly"
           ? "so_date"
         : (dateFieldRaw === "alignment_plan" || dateFieldRaw === "alignment_actual") && dept && !["assembly", "quality"].includes(dept)
@@ -355,7 +369,7 @@ export function parseOrderListFilter(
     await24: get("await24") === "1" && dept === "planning",
     pumpAwait3: get("pawait") === "1" && dept === "planning",
     pumpOver: get("pover") === "1" && dept === "planning",
-    packedUndispatched: get("pkd") === "1" && dept === "planning",
+    packedUndispatched: get("pkd") === "1" && (dept === "planning" || dept === "assembly"),
     ready: get("ready") === "1",
     noSlip: get("noslip") === "1" && (!dept || dept === "planning" || dept === "assembly"),
     onHold: get("hold") === "1" || listHold(get("hold"), dept),
@@ -585,7 +599,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.await24) parts.push("Date awaited over 24 hours");
   if (f.pumpAwait3) parts.push("Date awaited over 3 days");
   if (f.pumpOver) parts.push("Readiness past 3 weeks (6 Non Standard)");
-  if (f.packedUndispatched) parts.push("Fully ready, packed, not dispatched");
+  if (f.packedUndispatched) parts.push(f.dept === "assembly" ? "Fully packed, not dispatched" : "Fully ready, packed, not dispatched");
   if (f.ready) parts.push("Ready to dispatch");
   if (f.noSlip) parts.push("Packed, no slip");
   if (f.onHold) parts.push(f.holdBy ? HOLD_BY_LABEL[f.holdBy] : "On hold");
@@ -653,10 +667,16 @@ export function describeOrderListFilter(f: OrderListFilter): string {
 export function parseDeptFilter(
   get: (key: string) => string | undefined,
   dept: DeptFilterKey | null,
-  opts: { noDispatchTarget?: boolean } = {}
+  opts: { noDispatchTarget?: boolean; stage?: "assembly" | "packing" } = {}
 ): OrderListFilter {
+  const { stage, ...rest } = opts;
   return parseOrderListFilter((key) => {
     if (key === "dept") return dept ?? get(key);
+    // Assembly's page or Packing's: only its own dates; another reads as its default.
+    if (key === "datefield" && dept === "assembly" && stage) {
+      const v = get(key);
+      return v && (STAGE_DATE_FIELDS[stage] as readonly string[]).includes(v) ? v : STAGE_DATE_FIELDS[stage][0];
+    }
     // A department's queue dates by the department's own target date, not the
     // order list's dispatch-target default — unless it has no target date at
     // all (Billing, Accounts), when the order's own date is the useful one.
@@ -678,7 +698,7 @@ export function parseDeptFilter(
       );
     }
     return get(key);
-  }, { ...opts, pinnedDept: !!dept });
+  }, { ...rest, pinnedDept: !!dept });
 }
 
 /** The Orders list's Spare / Pump toggle, from the URL's type: Spare unless it names a pump. */

@@ -3644,7 +3644,7 @@ export const SO_PLANNING_STATUS = `COALESCE((SELECT NULLIF(spl.actual_spare_stat
 /**
  * The SO's own Assembly & Packing status (alias o), over the ECs it works on:
  * Fully packed once every one is, Partially packed once any is packed, else
- * In Progress. Its cards and Status filter read it.
+ * In Progress (shown as Pending). Its cards and Status filter read it.
  */
 /**
  * Planning has sent the SO (alias o) on to Assembly & Packing: an EC with a
@@ -3846,6 +3846,14 @@ const SPARE_PACKED_UNDISPATCHED_SQL = `(${SO_PLANNING_STATUS} = 'Fully ready'
                         AND ${ASSEMBLY_STATE_SQL("it")} IS DISTINCT FROM 'Fully packed')
        AND lower(${orderStatusSql("o")}) <> 'fully dispatch')`;
 
+/**
+ * Packing: the SO (alias o) Fully packed — a Pump's packing, a Spare's lots —
+ * and not Fully dispatch yet.
+ */
+export function packedUndispatchedSql(): string {
+  return `(${ownDeptStatusPredicate("assembly", "Fully packed")} AND lower(${orderStatusSql("o")}) <> 'fully dispatch')`;
+}
+
 /** Central Visibility (Mitali) holds the SO. */
 const CV_HOLD_SQL = `COALESCE(o.clearance_status, '') = 'Hold'`;
 
@@ -3875,7 +3883,7 @@ function listDeptStatusPredicate(dept: ListDeptKey, status: string): string {
   const pumpSo = `EXISTS (SELECT 1 FROM order_items ps WHERE ps.order_id = o.id AND NOT (${spareEcSql("ps", "o")}))`;
   return withCvHold("assembly", status, () => {
     if (dept === "assembly") return `${SO_REACHED_ASSEMBLY} AND ${pumpSo} AND ${soStageStatusSql("assembly", "o")} = ${lit(status)}`;
-    const spareWord = status === "Packing on" ? "In Progress" : status;
+    const spareWord = status === "Pending" ? "In Progress" : status;
     return `${SO_REACHED_ASSEMBLY} AND ((${pumpSo} AND ${soStageStatusSql("packing", "o")} = ${lit(status)})
              OR (NOT ${pumpSo} AND ${SO_ASSEMBLY_STATUS} = ${lit(spareWord)}))`;
   });
@@ -3891,12 +3899,12 @@ function ownDeptStatusPredicate(dept: DeptFilterKey, status: string): string {
   if (dept === "assembly") {
     // As the SO's tag reads, once it has reached Assembly & Packing: a Pump its
     // assembly until its packing starts, then its packing; a Spare its lots
-    // (Packing on while being packed).
+    // (Pending until packed).
     const pumpSo = `EXISTS (SELECT 1 FROM order_items ps WHERE ps.order_id = o.id AND NOT (${spareEcSql("ps", "o")}))`;
     const pump = `(CASE WHEN ${soStageStatusSql("packing", "o")} <> 'Packing pending' THEN ${soStageStatusSql("packing", "o")}
                         ELSE ${soStageStatusSql("assembly", "o")} END)`;
     const word = status === "Packed" ? "Fully packed" : status;
-    const spareWord = word === "Packing on" ? "In Progress" : word;
+    const spareWord = word === "Pending" ? "In Progress" : word;
     return `${SO_REACHED_ASSEMBLY} AND ((${pumpSo} AND ${pump} = ${lit(word)})
              OR (NOT ${pumpSo} AND ${SO_ASSEMBLY_STATUS} = ${lit(spareWord)}))`;
   }
@@ -3956,7 +3964,8 @@ export function totalHoldCard(dept: string, clear: Record<string, string | null>
   const g = group ? { group } : {};
   return [
     // Only Central Visibility's hold has a card: an SO on any other hold counts at its status.
-    ...HOLD_BY.filter((by) => by === "cv").map(
+    // Assembly and Packing have all three: CV's, Accounts' and Dispatch's.
+    ...HOLD_BY.filter((by) => by === "cv" || dept === "assembly").map(
       (by): KpiCardDef => ({
         key: `hold:${by}`,
         label: HOLD_BY_LABEL[by],
@@ -4107,6 +4116,7 @@ function orderListClauses(
   if (f.dept === "planning" && f.pumpAwait3) clauses.push(PUMP_AWAITED_LATE_SQL);
   if (f.dept === "planning" && f.pumpOver) clauses.push(PUMP_OVER_SQL);
   if (f.dept === "planning" && f.packedUndispatched) clauses.push(SPARE_PACKED_UNDISPATCHED_SQL);
+  if (f.dept === "assembly" && f.packedUndispatched) clauses.push(packedUndispatchedSql());
   // A cancelled or diverted SO has no department work left: a department's
   // status (or overdue) never matches it, whatever its status was left at.
   if (
@@ -4163,6 +4173,7 @@ function orderListClauses(
       clauses.push(column ? range(column) : "FALSE");
     } else if (f.dateField === "so_date") clauses.push(range("o.so_date"));
     else if (f.dateField === "dispatch_target") clauses.push(range("o.dispatch_target_date"));
+    else if (f.dateField === "to_be_dispatch") clauses.push(range("o.final_dispatch_target_date"));
     else if (f.dateField === "readiness") {
       clauses.push(`EXISTS (SELECT 1 FROM order_items s JOIN order_planning rpl ON rpl.item_id = s.id
                              WHERE s.order_id = o.id AND ${range("rpl.planning_readiness_date")})`);
@@ -5172,13 +5183,13 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
                 AND EXISTS (SELECT 1 FROM order_items it WHERE it.order_id = o.id AND (${packingState("Not packed")})) AND ${open}`
     ),
     // A Spare is packed, never assembled: the Departments filter's Packing.
-    ...(["Packing on", "Partially packed", "Fully packed"] as const).map((status): KpiCardDef => ({
+    ...(["Pending", "Partially packed", "Fully packed"] as const).map((status): KpiCardDef => ({
       key: `packing:${status}`,
       label: status,
       group: "Packing",
       sql: `(${listDeptStatusPredicate("packing", status)}) AND ${open} AND NOT ${onlyBillingSql("o")}`,
       params: { ...clear, dsm: `packing~${status}` },
-      tone: toneFor(status === "Packing on" ? "In Progress" : status),
+      tone: toneFor(status),
     })),
     card("Dispatch", "dispatch", PENDING, "Pending"),
     card("Dispatch", "dispatch", "LOT dispatch", "LOT dispatch"),
@@ -5227,6 +5238,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     overdue: null,
     hold: null,
     ...(planning ? { pack: null, over5: null, await24: null, pkd: null, pawait: null, pover: null } : {}),
+    ...(dept === "assembly" ? { pkd: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
   const spare = types.some((t) => t.toLowerCase() === "spare");
@@ -5256,6 +5268,18 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
         params: { ...clear, dstatus: st },
         tone: toneFor(st),
       },
+      // Packing's Spare view, after Fully packed: those not Fully dispatch yet.
+      ...(dept === "assembly" && spare && !pump && st === "Fully packed"
+        ? [
+            {
+              key: "pkd",
+              label: "Fully packed, not dispatched",
+              sql: `${packedUndispatchedSql()} AND ${orderOpenSql("o")}`,
+              params: { ...clear, pkd: "1" },
+              tone: "part" as const,
+            },
+          ]
+        : []),
       // Planning's Spare view, under Date awaited: SOs still without a readiness date 24 hours after the SO Sent to PPC Date.
       ...(planning && spare && !pump && st === "Date awaited"
         ? [
@@ -6319,7 +6343,7 @@ export async function listOrderDeptStatuses(orderIds: string[]): Promise<Map<str
         ? done(r.assembly_state || "Fully packed")
         : r.spare && (!r.assembly_state || r.assembly_state === "Pending")
           ? { state: "na", label: "—" }
-          : pending(r.assembly_state === "In Progress" ? "Packing on" : r.assembly_state && r.assembly_state !== "Pending" ? r.assembly_state : "Pending"),
+          : pending(r.assembly_state && r.assembly_state !== "In Progress" ? r.assembly_state : "Pending"),
     });
   }
 
@@ -7027,6 +7051,7 @@ function pipelineRowWhere(f: OrderListFilter): { where: string; params: unknown[
       clauses.push(column ? range(column) : "FALSE");
     } else if (f.dateField === "so_date") clauses.push(range("o.so_date"));
     else if (f.dateField === "dispatch_target") clauses.push(range("o.dispatch_target_date"));
+    else if (f.dateField === "to_be_dispatch") clauses.push(range("o.final_dispatch_target_date"));
     else if (f.dateField === "ec_date") clauses.push(range("it.ec_date"));
     else if (f.dateField === "po_date") clauses.push(range("o.customer_po_date"));
     else if (f.dateField === "complaint_date") clauses.push(range("o.complaint_date"));

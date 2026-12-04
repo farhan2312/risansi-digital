@@ -211,7 +211,7 @@ export function assemblyReport(rows: Row[], filterLine: string, title = "Assembl
     ecCount += ecs.length;
     const slips = (Array.isArray(head.so_child_rows) ? head.so_child_rows : []) as Row[];
     const numbered = slips.filter((s) => str(s.packing_slip_no));
-    // Each EC's state: its last lot (In Progress / packed), or a Pump's packing date.
+    // Each EC's state: its last lot (Pending / packed), or a Pump's packing date.
     const ecState = (ec: Row) => {
       const lots = packingLotsFromRows(ec.ready_lots);
       const last = lots[lots.length - 1];
@@ -222,7 +222,8 @@ export function assemblyReport(rows: Row[], filterLine: string, title = "Assembl
     const uniq = [...new Set(states)];
     const status = uniq.length === 1 ? uniq[0] : `Mixed (${uniq.map((s) => `${states.filter((x) => x === s).length} ${s}`).join(", ")})`;
     byStatus.set(uniq.length === 1 ? uniq[0] : "Mixed", (byStatus.get(uniq.length === 1 ? uniq[0] : "Mixed") ?? 0) + 1);
-    if (states.includes(PACKING_IN_PROGRESS)) inProgress++;
+    // An EC with a lot still to pack (not one with no lot at all, also Pending).
+    if (ecs.some((ec) => { const l = packingLotsFromRows(ec.ready_lots).at(-1); return !!l && !l.packed_date; })) inProgress++;
     if (uniq.length === 1 && uniq[0] === "Fully packed") packedSos++;
 
     // Lot by lot: plan and packing, and whether a packed lot is on a slip.
@@ -294,7 +295,7 @@ export function assemblyReport(rows: Row[], filterLine: string, title = "Assembl
     tiles: [
       { label: "SOs", value: groups.size },
       { label: "ECs", value: ecCount },
-      { label: "In Progress", value: inProgress, color: C.amber },
+      { label: "Pending", value: inProgress, color: C.amber },
       { label: "Fully packed", value: packedSos, color: C.green },
       { label: "Overdue", value: overdueSos, color: C.red },
       { label: "Packed, no slip", value: noSlipLots, color: C.red },
