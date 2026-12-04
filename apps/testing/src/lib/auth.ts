@@ -1,18 +1,18 @@
 /**
- * JWT auth — payload shape and JWT_SECRET stay identical to
- * sales-portal-next/src/lib/auth.ts (a token minted by either app's login is
- * still valid in both, and either app can independently verify the other's
- * token). The TRANSPORT differs here: this app carries the token in an
- * httpOnly/Secure/SameSite=Lax cookie rather than a header, so update
- * sales-portal-next separately if it should also move off Authorization
- * headers -- this file only controls testing-portal's own cookie.
+ * Who is asking, for every route handler.
+ *
+ * The only credential this portal accepts is the Risansi Digital session
+ * (the shared `risansi_session` cookie, issued by the hub). This app's own
+ * `auth_token` JWT -- minted by the old login form and signed with the
+ * JWT_SECRET it shared with the sales portal -- is no longer read: the form
+ * went on 12 Oct 2026, so every one of those 12-hour tokens has long expired,
+ * and accepting them only left a second way in for anybody able to sign one.
  */
 import { randomUUID } from "node:crypto";
 
 import { COOKIE_NAME as SHARED_COOKIE, mayOpen, readToken } from "@risansi/identity";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
-import jwt from "jsonwebtoken";
 
 import { db } from "./db";
 import { identityDb } from "./db-identity";
@@ -22,14 +22,15 @@ import { isView360, view360MayCall } from "./viewOnly";
 /** This portal, as `identity.apps.slug` spells it. */
 const APP_SLUG = "testing";
 
-const JWT_ALGORITHM = "HS256" as const;
 const JWT_EXPIRY_SECONDS = 60 * 60 * 12; // 12 hours
 
+/** The cookie the old login form used to set. Nothing reads it any more;
+ * logout still clears it from any browser that holds one. */
 export const AUTH_COOKIE_NAME = "auth_token";
 
-/** Passed to NextResponse.cookies.set(...) on login, and reused (with
- * maxAge: 0) to clear the cookie on logout -- Set-Cookie deletion only takes
- * effect in every browser when the attributes match the cookie that was set. */
+/** Reused (with maxAge: 0) to clear the old cookie on logout -- Set-Cookie
+ * deletion only takes effect in every browser when the attributes match the
+ * cookie that was set. */
 export function authCookieOptions() {
   return {
     httpOnly: true,
@@ -38,14 +39,6 @@ export function authCookieOptions() {
     path: "/",
     maxAge: JWT_EXPIRY_SECONDS,
   };
-}
-
-function getSecret(): string {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    throw new Error("Missing required environment variable: JWT_SECRET");
-  }
-  return secret;
 }
 
 /** Reads the auth cookie straight off the Cookie request header rather than
@@ -63,8 +56,6 @@ function readCookie(req: Request, name: string): string | null {
   }
   return null;
 }
-
-const readAuthCookie = (req: Request) => readCookie(req, AUTH_COOKIE_NAME);
 
 export interface TokenClaims {
   sub: string;
@@ -98,22 +89,52 @@ export class AuthError extends Error {
   }
 }
 
-export interface TokenUser {
-  id: string;
-  email: string;
-  role: string | null;
-}
+/** Methods that change nothing, so a cross-site request for one can do no harm. */
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-export function createToken(user: TokenUser): string {
-  const now = Math.floor(Date.now() / 1000);
-  const payload = {
-    sub: String(user.id),
-    email: user.email,
-    role: user.role ?? "testing",
-    iat: now,
-    exp: now + JWT_EXPIRY_SECONDS,
-  };
-  return jwt.sign(payload, getSecret(), { algorithm: JWT_ALGORITHM });
+/**
+ * Refuses a state-changing request that a browser sent from another site.
+ *
+ * The session cookie is SameSite=Lax, which stops other *sites* -- but every
+ * subdomain of risansi.com counts as the same site, and the routes parse a JSON
+ * body whatever Content-Type it arrives with. So without this, a page on any
+ * sibling subdomain could post, patch or delete here as whoever is signed in.
+ *
+ * Browsers send Origin on every POST / PATCH / PUT / DELETE, so it is compared
+ * with the host this request was addressed to. Where Origin is missing, the
+ * browser's Sec-Fetch-Site says the same thing. A request with neither did not
+ * come from a browser and so carries nobody else's cookie: it is let through,
+ * and the session check after this still decides who it is.
+ */
+function assertSameOrigin(req: Request): void {
+  if (SAFE_METHODS.has(req.method.toUpperCase())) return;
+
+  const origin = req.headers.get("origin");
+  if (origin) {
+    let originHost: string | null = null;
+    try {
+      originHost = origin === "null" ? null : new URL(origin).host;
+    } catch {
+      originHost = null;
+    }
+    const hosts = new Set<string>();
+    const forwarded = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+    if (forwarded) hosts.add(forwarded);
+    const host = req.headers.get("host");
+    if (host) hosts.add(host);
+    try {
+      hosts.add(new URL(req.url).host);
+    } catch {
+      // No URL to read; the headers above are enough.
+    }
+    if (originHost && hosts.has(originHost)) return;
+    throw new AuthError("Cross-site request refused.", 403);
+  }
+
+  const fetchSite = req.headers.get("sec-fetch-site");
+  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+    throw new AuthError("Cross-site request refused.", 403);
+  }
 }
 
 /** A valid signature only proves the token was minted for someone at login --
@@ -334,6 +355,7 @@ async function sharedClaims(req: Request): Promise<TokenClaims | null> {
  * the few calls in VIEW_360_ALLOWED_WRITES pass.
  */
 export async function decodeToken(req: Request): Promise<TokenClaims> {
+  assertSameOrigin(req);
   const claims = await resolveClaims(req);
   if (isView360(claims.role)) {
     let pathname = "";
@@ -350,46 +372,12 @@ export async function decodeToken(req: Request): Promise<TokenClaims> {
 }
 
 async function resolveClaims(req: Request): Promise<TokenClaims> {
-  // Risansi Digital first. This app's own cookie stays valid behind it so
-  // the swap can ship on its own: the accounts deliberately left out of the
-  // seed have no shared session to present, and if the shared path is wrong
-  // for somebody, one person is affected rather than everybody.
+  // Risansi Digital is the only way in. sharedClaims returns null for every
+  // ordinary "no session" case (no cookie, expired, wrong secret, no account
+  // here); a refused or inactive account throws with its own reason.
   const shared = await sharedClaims(req);
   if (shared) return shared;
-
-  const token = readAuthCookie(req);
-  if (!token) {
-    throw new AuthError("Not authenticated", 401);
-  }
-
-  let claims: TokenClaims;
-  try {
-    claims = jwt.verify(token, getSecret(), {
-      algorithms: [JWT_ALGORITHM],
-    }) as TokenClaims;
-  } catch (err) {
-    if (err instanceof jwt.TokenExpiredError) {
-      throw new AuthError("Token expired", 401);
-    }
-    throw new AuthError("Invalid token", 401);
-  }
-
-  const live = await loadLiveUser(claims.sub);
-  if (live.status !== "active") {
-    // Identity's own wording when it is the one refusing — "waiting to be
-    // approved" and "was withdrawn" are different problems with different
-    // next steps, and collapsing both into "not active" sends people to the
-    // wrong person.
-    throw new AuthError(live.reason ?? "This account is not active.", 401);
-  }
-  // The local path keeps its old source. Nothing can mint one of these
-  // cookies any more, so this drains on its own; until it does, a local
-  // session behaves exactly as it did.
-  return {
-    ...claims,
-    role: live.role ?? claims.role,
-    mustChangePassword: claims.mustChangePassword ?? false,
-  };
+  throw new AuthError("Not authenticated", 401);
 }
 
 export async function requireAdmin(req: Request): Promise<TokenClaims> {

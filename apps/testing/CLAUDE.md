@@ -4,14 +4,14 @@ Internal web app for Risansi Industries Ltd's R&D / production testing team: int
 
 - **Repo:** `farhan2312/risansi-testing` on GitHub, `main` branch, deploy on push (Vercel).
 - **Live URL:** `https://rndtesting.risansi.com`
-- **Sister app:** `sales-portal-next` — separate Next.js app/repo, deployed separately on Vercel, but **shares this same Postgres database's `users` table and `JWT_SECRET`**. A login in either app works in both. Testing-portal does not own migrations for `users` (see Database section) — treat schema changes to that table with extra care since sales-portal-next depends on it too.
+- **Sister app:** `sales-portal-next` — separate Next.js app/repo, deployed separately on Vercel, but **shares this same Postgres database's `users` table**. Sign-in for both happens at Risansi Digital (the hub). Testing-portal does not own migrations for `users` (see Database section) — treat schema changes to that table with extra care since sales-portal-next depends on it too.
 
 ## Tech stack
 
 - **Next.js 15** (App Router), React, TypeScript.
 - **Drizzle ORM** (`drizzle-orm/node-postgres`) against a shared **Azure Postgres** database, DB name `Pump_Selector_and_testing`.
 - **react-hook-form + zod** for all forms.
-- **JWT auth**, HS256, hand-rolled (no NextAuth) — see `src/lib/auth.ts`.
+- **Auth:** the Risansi Digital shared session (`risansi_session` cookie, verified with `RISANSI_SESSION_SECRET` via `@risansi/identity`) is the only credential accepted — see `src/lib/auth.ts`. The old local `auth_token` JWT is no longer read (removed Dec 2026). Non-GET requests from another origin are refused (`assertSameOrigin`).
 - **bcryptjs** for password hashing.
 - No test framework wired up; verification is `npx tsc --noEmit` (type-check) plus manual/browser checks.
 
@@ -26,7 +26,7 @@ DB_NAME=Pump_Selector_and_testing
 DB_USER=...
 DB_PASSWORD=...
 DB_SSLMODE=require        # or "disable" for local
-JWT_SECRET=...            # MUST match sales-portal-next's JWT_SECRET exactly
+RISANSI_SESSION_SECRET=... # MUST match the hub's exactly (32+ chars)
 ```
 
 `src/lib/db/index.ts` builds the Postgres pool + Drizzle instance lazily (via a Proxy) so `next build` doesn't fail when creds aren't present at build time.
@@ -52,7 +52,7 @@ src/components/test-report/     TestReportForm.tsx (Observation Sheet),
 src/components/ui/               ConfirmModal, EditPasswordModal, AdminSetPasswordModal
 src/layouts/DashboardLayout.tsx  sidebar + nav + profile menu, wraps every (dashboard) page
 src/lib/db/schema.ts             Drizzle table defs
-src/lib/auth.ts                  JWT create/verify, decodeToken(), requireAdmin()
+src/lib/auth.ts                  shared-session resolve, decodeToken(), requireAdmin()
 src/lib/api.ts                   snake_case row serializers (userToDict, requisitionToDict, reportToDict, pointToDict)
 src/lib/reportFieldMaps.ts       snake_case<->camelCase field maps for report PATCH/POST bodies
 src/lib/testReportCalc.ts        the live formula engine (see below)
@@ -63,7 +63,7 @@ scripts/                         one-off .mjs migration/data scripts (see conven
 
 ## Auth & roles
 
-JWT payload: `{ sub: userId, email, role, iat, exp }`, 12-hour expiry. `decodeToken(req)` verifies any valid token; `requireAdmin(req)` additionally requires `role === "admin"`.
+`decodeToken(req)` resolves the Risansi Digital session to this app's own user id and role (role from the identity grant, re-read every request); `requireAdmin(req)` additionally requires `role === "admin"`.
 
 Four roles (legacy `"user"` role fully retired):
 
