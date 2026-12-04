@@ -80,10 +80,15 @@
   margin: 0;
   padding: 0;
 }
+:where(table[data-slot]) {
+  border-collapse: collapse;
+  border-spacing: 0;
+  text-indent: 0;
+}
 :where(h1[data-slot], h2[data-slot], h3[data-slot], p[data-slot]) {
   margin: 0;
 }
-:where(input[data-slot], textarea[data-slot]) {
+:where(input[data-slot], textarea[data-slot], select[data-slot]) {
   font: inherit;
   color: inherit;
   margin: 0;

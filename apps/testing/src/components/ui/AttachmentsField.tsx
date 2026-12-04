@@ -9,6 +9,25 @@ export const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024; // 4MB -- see schema.ts com
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif"];
 export const ATTACHMENT_ACCEPT = ALLOWED_TYPES.join(",");
 
+/** Splits picked files into the ones an attachment may be (PDF or image, at most 4MB) and a
+ * "name (reason)" line for each one that can't. */
+export const screenAttachments = (files: File[]): { accepted: File[]; rejected: string[] } => {
+  const accepted: File[] = [];
+  const rejected: string[] = [];
+  for (const f of files) {
+    if (!ALLOWED_TYPES.includes(f.type)) {
+      rejected.push(`${f.name} (unsupported file type)`);
+      continue;
+    }
+    if (f.size > MAX_ATTACHMENT_BYTES) {
+      rejected.push(`${f.name} (over 4MB)`);
+      continue;
+    }
+    accepted.push(f);
+  }
+  return { accepted, rejected };
+};
+
 interface AttachmentsFieldProps {
   pendingFiles: File[];
   onPendingFilesChange: (files: File[]) => void;
@@ -35,19 +54,7 @@ const AttachmentsField = ({
   const handleFilesSelected = (e: ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(e.target.files ?? []);
     e.target.value = ""; // lets the same filename be re-picked later
-    const accepted: File[] = [];
-    const rejected: string[] = [];
-    for (const f of selected) {
-      if (!ALLOWED_TYPES.includes(f.type)) {
-        rejected.push(`${f.name} (unsupported file type)`);
-        continue;
-      }
-      if (f.size > MAX_ATTACHMENT_BYTES) {
-        rejected.push(`${f.name} (over 4MB)`);
-        continue;
-      }
-      accepted.push(f);
-    }
+    const { accepted, rejected } = screenAttachments(selected);
     if (accepted.length) onPendingFilesChange([...pendingFiles, ...accepted]);
     setPickError(rejected.length ? `Skipped: ${rejected.join(", ")}` : "");
   };
