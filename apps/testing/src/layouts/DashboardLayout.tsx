@@ -22,6 +22,8 @@ import {
   LogOut,
   MessageSquareWarning,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   ScrollText,
   Sun,
@@ -250,6 +252,34 @@ const SidebarBrand = () => {
   );
 };
 
+/** Collapses the sidebar to its icons (and back). The same toggle as the top
+ * bar's panel button and Ctrl+B, placed where people look for it. */
+const SidebarCollapseButton = () => {
+  const { state, toggleSidebar } = useSidebar();
+  const collapsed = state === "collapsed";
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        type="button"
+        onClick={toggleSidebar}
+        tooltip="Expand sidebar"
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        className="h-9 text-sidebar-foreground/70 hover:text-white"
+      >
+        {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+        <span>Collapse sidebar</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+};
+
+/** The shadcn sidebar writes its open/closed state to this cookie on every
+ * toggle; it is read back on load so a collapsed sidebar stays collapsed. */
+const readSidebarCookie = (): boolean | null => {
+  const m = document.cookie.match(/(?:^|;s*)sidebar_state=(true|false)/);
+  return m ? m[1] === "true" : null;
+};
+
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const pathname = usePathname() ?? "";
@@ -260,6 +290,14 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const role = user?.role ?? "testing";
   const navItems = NAV_ITEMS.filter((item) => !item.hideFor?.includes(role));
   const activeHref = activeNavHref(pathname);
+
+  // Read after mount, not during render: the server can't see the cookie the
+  // same way, and a mismatched first render would break hydration.
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  useEffect(() => {
+    const saved = readSidebarCookie();
+    if (saved !== null) setSidebarOpen(saved);
+  }, []);
   // Derived directly from context on every render rather than mirrored into
   // local state -- there's nothing to go stale, since `user` is always the
   // latest verified /auth/me result.
@@ -425,14 +463,22 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           <span>{label}</span>
         </Link>
       </SidebarMenuButton>
-      {badge ? <SidebarMenuBadge className="bg-neg text-white peer-data-[active=true]/menu-button:text-white">{badge}</SidebarMenuBadge> : null}
+      {badge ? (
+        <>
+          <SidebarMenuBadge className="bg-neg text-white peer-data-[active=true]/menu-button:text-white">{badge}</SidebarMenuBadge>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-neg ring-2 ring-sidebar group-data-[collapsible=icon]:block"
+          />
+        </>
+      ) : null}
     </SidebarMenuItem>
   );
 
   const trail = pageTrail(pathname);
 
   return (
-    <SidebarProvider className="testing-layout h-svh min-h-0 overflow-hidden">
+    <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="testing-layout h-svh min-h-0 overflow-hidden">
       <Sidebar collapsible="icon" className="testing-sidebar border-r-0">
         <SidebarHeader className="p-3 group-data-[collapsible=icon]:p-2">
           <SidebarBrand />
@@ -451,8 +497,9 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                  * (who doesn't get the rest of the Admin section, see CLAUDE.md)
                  * still needs a way in since they can Assign Retest too. */}
                 {(canAssignRetest || view360) && navLink("/admin/action-registry", "Action Registry", ListChecks)}
-                {/* Every role: the reports this person filed and where each one stands. */}
-                {navLink("/my-bug-reports", "My Bug Reports", MessageSquareWarning)}
+                {/* The reports this person filed and where each one stands. Not for
+                 * admins (or 360° View): they already see every report in Bug Reports. */}
+                {!isAdmin && navLink("/my-bug-reports", "My Bug Reports", MessageSquareWarning)}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -473,7 +520,10 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           )}
         </SidebarContent>
 
-        <SidebarFooter className="border-t border-sidebar-border">
+        <SidebarFooter className="gap-1 border-t border-sidebar-border">
+          <SidebarMenu>
+            <SidebarCollapseButton />
+          </SidebarMenu>
           <SidebarMenu>
             <SidebarMenuItem>
               <DropdownMenu>
@@ -686,11 +736,11 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 )}
                 <div className="border-t border-border p-1.5">
                   <Link
-                    href="/my-bug-reports"
+                    href={isAdmin ? "/admin/bug-reports" : "/my-bug-reports"}
                     onClick={() => handleBugNotesOpenChange(false)}
                     className="flex items-center justify-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-semibold text-accent no-underline hover:bg-accent-soft"
                   >
-                    View all my bug reports
+                    {isAdmin ? "Open Bug Reports" : "View all my bug reports"}
                   </Link>
                 </div>
               </PopoverContent>
