@@ -495,7 +495,7 @@ export function DepartmentWorkspace({
       return last.packed_date
         ? { status: PACKED_FOR[last.status] ?? "Packed", date: `Packed ${shortDate(last.packed_date)}` }
         : {
-            // Ready, not packed yet: In Progress, and when Assembly & Packing plans to pack it
+            // Ready, not packed yet: Pending, and when Assembly & Packing plans to pack it
             // (else the day it was made ready).
             status: PACKING_IN_PROGRESS,
             date: last.packing_plan_date

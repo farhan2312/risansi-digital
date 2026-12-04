@@ -3644,7 +3644,7 @@ export const SO_PLANNING_STATUS = `COALESCE((SELECT NULLIF(spl.actual_spare_stat
 /**
  * The SO's own Assembly & Packing status (alias o), over the ECs it works on:
  * Fully packed once every one is, Partially packed once any is packed, else
- * In Progress. Its cards and Status filter read it.
+ * In Progress (shown as Pending). Its cards and Status filter read it.
  */
 /**
  * Planning has sent the SO (alias o) on to Assembly & Packing: an EC with a
@@ -3875,7 +3875,7 @@ function listDeptStatusPredicate(dept: ListDeptKey, status: string): string {
   const pumpSo = `EXISTS (SELECT 1 FROM order_items ps WHERE ps.order_id = o.id AND NOT (${spareEcSql("ps", "o")}))`;
   return withCvHold("assembly", status, () => {
     if (dept === "assembly") return `${SO_REACHED_ASSEMBLY} AND ${pumpSo} AND ${soStageStatusSql("assembly", "o")} = ${lit(status)}`;
-    const spareWord = status === "Packing on" ? "In Progress" : status;
+    const spareWord = status === "Pending" ? "In Progress" : status;
     return `${SO_REACHED_ASSEMBLY} AND ((${pumpSo} AND ${soStageStatusSql("packing", "o")} = ${lit(status)})
              OR (NOT ${pumpSo} AND ${SO_ASSEMBLY_STATUS} = ${lit(spareWord)}))`;
   });
@@ -3891,12 +3891,12 @@ function ownDeptStatusPredicate(dept: DeptFilterKey, status: string): string {
   if (dept === "assembly") {
     // As the SO's tag reads, once it has reached Assembly & Packing: a Pump its
     // assembly until its packing starts, then its packing; a Spare its lots
-    // (Packing on while being packed).
+    // (Pending until packed).
     const pumpSo = `EXISTS (SELECT 1 FROM order_items ps WHERE ps.order_id = o.id AND NOT (${spareEcSql("ps", "o")}))`;
     const pump = `(CASE WHEN ${soStageStatusSql("packing", "o")} <> 'Packing pending' THEN ${soStageStatusSql("packing", "o")}
                         ELSE ${soStageStatusSql("assembly", "o")} END)`;
     const word = status === "Packed" ? "Fully packed" : status;
-    const spareWord = word === "Packing on" ? "In Progress" : word;
+    const spareWord = word === "Pending" ? "In Progress" : word;
     return `${SO_REACHED_ASSEMBLY} AND ((${pumpSo} AND ${pump} = ${lit(word)})
              OR (NOT ${pumpSo} AND ${SO_ASSEMBLY_STATUS} = ${lit(spareWord)}))`;
   }
@@ -5172,13 +5172,13 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
                 AND EXISTS (SELECT 1 FROM order_items it WHERE it.order_id = o.id AND (${packingState("Not packed")})) AND ${open}`
     ),
     // A Spare is packed, never assembled: the Departments filter's Packing.
-    ...(["Packing on", "Partially packed", "Fully packed"] as const).map((status): KpiCardDef => ({
+    ...(["Pending", "Partially packed", "Fully packed"] as const).map((status): KpiCardDef => ({
       key: `packing:${status}`,
       label: status,
       group: "Packing",
       sql: `(${listDeptStatusPredicate("packing", status)}) AND ${open} AND NOT ${onlyBillingSql("o")}`,
       params: { ...clear, dsm: `packing~${status}` },
-      tone: toneFor(status === "Packing on" ? "In Progress" : status),
+      tone: toneFor(status),
     })),
     card("Dispatch", "dispatch", PENDING, "Pending"),
     card("Dispatch", "dispatch", "LOT dispatch", "LOT dispatch"),
@@ -6319,7 +6319,7 @@ export async function listOrderDeptStatuses(orderIds: string[]): Promise<Map<str
         ? done(r.assembly_state || "Fully packed")
         : r.spare && (!r.assembly_state || r.assembly_state === "Pending")
           ? { state: "na", label: "—" }
-          : pending(r.assembly_state === "In Progress" ? "Packing on" : r.assembly_state && r.assembly_state !== "Pending" ? r.assembly_state : "Pending"),
+          : pending(r.assembly_state && r.assembly_state !== "In Progress" ? r.assembly_state : "Pending"),
     });
   }
 

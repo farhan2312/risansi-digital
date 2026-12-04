@@ -24,8 +24,8 @@ const STAGE_COLOR: Record<Stage, string> = {
 };
 
 /** The By Rep table's columns: Planning, then Packing, then Dispatch. */
-/** By Rep's colours: the stages', and its Packing on / Partially packed columns. */
-const REP_COLOR: Record<RepStage, string> = { ...STAGE_COLOR, "Packing on": "var(--viz-seq-5)", "Partially packed": "var(--viz-seq-6)" };
+/** By Rep's colours: the stages', and its Packing pending / Partially packed columns. */
+const REP_COLOR: Record<RepStage, string> = { ...STAGE_COLOR, "Packing pending": "var(--viz-seq-5)", "Partially packed": "var(--viz-seq-6)" };
 
 const REP_GROUPS: RepGroup<RepStage>[] = [
   {
@@ -40,7 +40,7 @@ const REP_GROUPS: RepGroup<RepStage>[] = [
   {
     title: "Packing",
     cols: [
-      { stage: "Packing on", label: "Packing on" },
+      { stage: "Packing pending", label: "Pending" },
       { stage: "Partially packed", label: "Partially packed" },
       { stage: "Fully packed", label: "Fully packed" },
     ],

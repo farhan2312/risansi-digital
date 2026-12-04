@@ -132,11 +132,11 @@ const values = (list: { value: string }[]) => list.map((o) => o.value);
 /** Assembly & Packing's words for a Pump SO: assembly until its packing starts, then packing. */
 export const PUMP_ASSEMBLY_WORDS = ["Assembly pending", "Partial assembled", "Fully assembled", "Partially packed", "Fully packed"];
 /** …and for a Spare SO: its lots being packed, then partly or fully packed. */
-export const SPARE_ASSEMBLY_WORDS = ["Packing on", "Partially packed", "Fully packed"];
+export const SPARE_ASSEMBLY_WORDS = ["Pending", "Partially packed", "Fully packed"];
 /** The Orders list's Assembly on its own: a Pump SO's assembly (a Spare has none). */
 export const ASSEMBLY_ONLY_WORDS = ["Assembly pending", "Partial assembled", "Fully assembled"];
 /** …and its Packing: a Pump's not started yet, either's being packed, then partly or fully packed. */
-export const PACKING_WORDS = ["Packing pending", "Packing on", "Partially packed", "Fully packed"];
+export const PACKING_WORDS = ["Packing pending", "Pending", "Partially packed", "Fully packed"];
 
 /**
  * The Orders list's departments, where Assembly and Packing are two (one
@@ -156,8 +156,8 @@ export function listStatusesFor(dept: ListDeptKey, types: string[] = []): string
   const pump = types.length === 0 || types.some((t) => /^(pump|rolb)$/i.test(t.trim()));
   if (dept === "assembly") return pump ? [...ASSEMBLY_ONLY_WORDS] : [];
   const spare = types.length === 0 || types.some((t) => t.trim().toLowerCase() === "spare");
-  // "Packing pending" is a Pump's word, "Packing on" a Spare's.
-  if (dept === "packing") return PACKING_WORDS.filter((w) => (w !== "Packing pending" || pump) && (w !== "Packing on" || spare));
+  // "Packing pending" is a Pump's word, "Pending" a Spare's.
+  if (dept === "packing") return PACKING_WORDS.filter((w) => (w !== "Packing pending" || pump) && (w !== "Pending" || spare));
   return statusesFor(dept, types);
 }
 
@@ -175,7 +175,7 @@ const DEPT_STATUSES: Record<DeptFilterKey, string[]> = {
   // The SO's own Planning status (an SO is planned as one).
   planning: [...PUMP_PLANNING_STATUSES],
   // A Pump: its assembly, then its packing, as Assembly & Packing's page.
-  // A Spare: its lots being packed (Packing on), then partly or fully packed.
+  // A Spare: its lots to be packed (Pending), then partly or fully packed.
   assembly: [...PUMP_ASSEMBLY_WORDS, ...SPARE_ASSEMBLY_WORDS.filter((w) => !PUMP_ASSEMBLY_WORDS.includes(w))],
   // Which one depends on the SO's Bill Type — a Challan order never gets a PI.
   // N/A is the paid-after-receipt case: no PI is due at all.

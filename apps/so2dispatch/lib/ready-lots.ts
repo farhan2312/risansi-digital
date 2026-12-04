@@ -138,8 +138,11 @@ export const PACKED_FOR: Record<string, string> = {
 /** Assembly & Packing's shifts, and whether a lot needs a PDI. */
 export const PACKING_SHIFTS = ["Day", "Night"];
 export const PDI_OPTIONS = ["Yes", "No"];
-/** A Spare lot ready but not packed yet, as Assembly & Packing reads it. */
-export const PACKING_IN_PROGRESS = "In Progress";
+/**
+ * A Spare lot ready but not packed yet, as Assembly & Packing reads it: Pending.
+ * (SQL works it out as 'In Progress', apart from an EC with no lot at all.)
+ */
+export const PACKING_IN_PROGRESS = "Pending";
 
 /** A lot as Assembly & Packing sees it: Planning's half read-only, theirs to fill. */
 export type PackingLot = {
