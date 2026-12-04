@@ -1,9 +1,29 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useState } from "react";
-import PageHeader from "@/components/ui/PageHeader";
-import { SkeletonPage } from "@/components/ui/Skeleton";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  Clock,
+  FlaskConical,
+  Pencil,
+  Plus,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
+import ScreenHeader from "@/components/ui/ScreenHeader";
 import ConfirmModal from "@/components/ui/ConfirmModal";
+import { SEGMENT, SEGMENTED } from "@/components/filters/segmented";
+import { Badge } from "@/components/shadcn/badge";
+import { Button } from "@/components/shadcn/button";
+import { Card } from "@/components/shadcn/card";
+import { Skeleton } from "@/components/shadcn/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@/components/shadcn/toggle-group";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { canCreateCalendarEvent, canManageCalendar } from "@/lib/calendarPermissions";
 import { listCalendarEvents, deleteCalendarEvent } from "@/services/calendarService";
@@ -15,6 +35,8 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** Week view's rows: one per Responsible Person. Every event belongs to one of them. */
 const CALENDAR_ROWS = RESPONSIBLE_PERSONS;
+
+const CARD_SHADOW = "shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]";
 
 /** Every calendar date cell the month grid needs, Monday-first (same week convention
  * dateRangePresets.ts uses), including the tail end of the previous/next month so every row has 7 days. */
@@ -38,23 +60,32 @@ const formatTimeRange = (e: CalendarEvent) => {
   return e.end_time ? `${e.start_time} – ${e.end_time}` : e.start_time;
 };
 
-/** Status sets both the card's accent color and its badge -- the same visual rule used consistently
- * across the card, never color alone (the badge always carries the word too). */
-const STATUS_STYLE: Record<CalendarEvent["status"], { border: string; bg: string; badge: string }> = {
-  Completed: { border: "border-l-pos-strong", bg: "bg-pos-soft", badge: "text-pos-strong" },
-  "In Testing": { border: "border-l-warn", bg: "bg-warn-soft", badge: "text-warn" },
-  Planned: { border: "border-l-accent", bg: "bg-bg-sunk", badge: "text-text-muted" },
-  Failed: { border: "border-l-neg-strong", bg: "bg-neg-soft", badge: "text-neg-strong" },
+/** Status sets the card's edge colour, its tint and its badge -- never colour alone (the badge always
+ * carries the word and an icon too). */
+const STATUS_STYLE: Record<CalendarEvent["status"], { edge: string; bg: string; text: string; dot: string; icon: LucideIcon }> = {
+  Completed: { edge: "border-l-pos", bg: "bg-pos-soft", text: "text-pos-strong", dot: "bg-pos", icon: CircleCheck },
+  "In Testing": { edge: "border-l-warn", bg: "bg-warn-soft", text: "text-warn", dot: "bg-warn", icon: FlaskConical },
+  Planned: { edge: "border-l-accent", bg: "bg-accent-soft", text: "text-accent", dot: "bg-accent", icon: CircleDashed },
+  Failed: { edge: "border-l-neg", bg: "bg-neg-soft", text: "text-neg-strong", dot: "bg-neg", icon: CircleX },
 };
 
 /** The badge word: a failed Test reads "Failed test" so it stands out as a failed testing event. */
 const statusLabel = (e: CalendarEvent) => (e.status === "Failed" && e.event_type === "Test" ? "Failed test" : e.status);
 
 /** "% done" chip: red while most of the week is still ahead, amber midway, green when mostly done. */
-const doneChipClass = (pct: number) =>
-  pct >= 80 ? "border-pos-strong/30 bg-pos-soft text-pos-strong" : pct >= 50 ? "border-warn/30 bg-warn-soft text-warn" : "border-neg-strong/30 bg-neg-soft text-neg-strong";
+const doneChipClass = (pct: number) => (pct >= 80 ? "bg-pos-soft text-pos-strong" : pct >= 50 ? "bg-warn-soft text-warn" : "bg-neg-soft text-neg-strong");
 
 const dayLabel = (d: Date) => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+const CalendarSkeleton = () => (
+  <div className="tw-reset flex w-full flex-col gap-5">
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-3 w-24" />
+      <Skeleton className="h-7 w-64" />
+    </div>
+    <Skeleton className="h-[560px] rounded-xl" />
+  </div>
+);
 
 const CalendarPage = () => {
   const { user } = useAuth();
@@ -149,7 +180,7 @@ const CalendarPage = () => {
     }
   };
 
-  if (isLoading && events.length === 0) return <SkeletonPage />;
+  if (isLoading && events.length === 0) return <CalendarSkeleton />;
 
   const rangeTitle =
     mode === "week"
@@ -157,78 +188,107 @@ const CalendarPage = () => {
       : `${MONTH_NAMES[monthIndex]} ${cursor.getFullYear()}`;
 
   return (
-    <div className="tw-reset mx-auto flex max-w-[1500px] flex-col gap-4 p-2">
-      <PageHeader
-        icon="📅"
+    <div className="tw-reset flex w-full flex-col gap-5">
+      <ScreenHeader
+        eyebrow="Testing"
+        eyebrowIcon={CalendarDays}
         title="Testing Calendar"
         subtitle={canManage ? "Pump-testing events · you can add, edit and delete these" : "Pump-testing events · view-only (the testing team and admins maintain this calendar)"}
         actions={
-          <div className="flex items-center gap-2">
-            <div className="range-group" role="group" aria-label="View">
-              <button type="button" className="range-pill" aria-pressed={mode === "week"} onClick={() => setMode("week")}>
-                Week
-              </button>
-              <button type="button" className="range-pill" aria-pressed={mode === "month"} onClick={() => setMode("month")}>
-                Month
-              </button>
-            </div>
-            <button type="button" onClick={goPrev} className="hero-btn hero-btn--secondary" aria-label={mode === "week" ? "Previous week" : "Previous month"}>
-              ← Prev
-            </button>
-            <button type="button" onClick={goToday} className="hero-btn hero-btn--secondary">
-              Today
-            </button>
-            <button type="button" onClick={goNext} className="hero-btn hero-btn--secondary" aria-label={mode === "week" ? "Next week" : "Next month"}>
-              Next →
-            </button>
-            {canCreate && (
-              <button type="button" onClick={() => setCreatingOn(todayIso)} className="hero-btn">
-                + New Event
-              </button>
-            )}
-          </div>
+          canCreate && (
+            <Button type="button" onClick={() => setCreatingOn(todayIso)}>
+              <Plus />
+              New Event
+            </Button>
+          )
         }
       />
 
-      {error && <p className="text-sm font-medium text-neg">{error}</p>}
+      {error && (
+        <div className="flex items-center gap-2 rounded-lg border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong" role="alert">
+          <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+          {error}
+        </div>
+      )}
 
-      <div className="viz-root overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
-          <div className="min-w-0">
-            <h2 className="m-0 text-lg font-bold text-text-h">{rangeTitle}</h2>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center rounded-full border border-border bg-bg-sunk px-3 py-0.5 text-xs text-text-muted">
-                <strong className="mr-1 font-bold text-text-h">{visibleEvents.length}</strong> event{visibleEvents.length === 1 ? "" : "s"}
-              </span>
-              {visibleEvents.length > 0 && (
-                <span className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-semibold ${doneChipClass(completedPct)}`}>
-                  <strong className="mr-1 font-bold">{completedPct}%</strong> done
-                </span>
-              )}
+      <Card className={cn("gap-0 overflow-hidden py-0", CARD_SHADOW)}>
+        {/* ---- Range, navigation and filters ---- */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1">
+              <Button type="button" variant="outline" size="icon" className="size-8 bg-card" onClick={goPrev} aria-label={mode === "week" ? "Previous week" : "Previous month"}>
+                <ChevronLeft />
+              </Button>
+              <Button type="button" variant="outline" size="sm" className="h-8 bg-card" onClick={goToday}>
+                Today
+              </Button>
+              <Button type="button" variant="outline" size="icon" className="size-8 bg-card" onClick={goNext} aria-label={mode === "week" ? "Next week" : "Next month"}>
+                <ChevronRight />
+              </Button>
+            </div>
+            <div className="min-w-0">
+              <h2 className="m-0 text-lg font-bold text-text-h">{rangeTitle}</h2>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <Badge variant="secondary" className="rounded-full border-transparent font-medium text-muted-foreground">
+                  <strong className="font-bold text-text-h tabular-nums">{visibleEvents.length}</strong> event{visibleEvents.length === 1 ? "" : "s"}
+                </Badge>
+                {visibleEvents.length > 0 && (
+                  <Badge className={cn("rounded-full border-transparent font-semibold", doneChipClass(completedPct))}>
+                    <strong className="font-bold tabular-nums">{completedPct}%</strong> done
+                  </Badge>
+                )}
+              </div>
             </div>
           </div>
-          <div className="range-group" role="group" aria-label="Status">
-            {(["All", ...CALENDAR_EVENT_STATUSES] as const).map((st) => (
-              <button key={st} type="button" className="range-pill" aria-pressed={statusFilter === st} onClick={() => setStatusFilter(st)}>
-                {st}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <ToggleGroup
+              type="single"
+              value={statusFilter}
+              onValueChange={(v) => v && setStatusFilter(v as "All" | CalendarEvent["status"])}
+              className={cn(SEGMENTED, "flex-wrap")}
+              aria-label="Status"
+            >
+              {(["All", ...CALENDAR_EVENT_STATUSES] as const).map((st) => (
+                <ToggleGroupItem key={st} value={st} className={cn(SEGMENT, "gap-1.5")}>
+                  {st !== "All" && <span className={cn("size-2 rounded-full", STATUS_STYLE[st].dot)} aria-hidden="true" />}
+                  {st}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <ToggleGroup type="single" value={mode} onValueChange={(v) => v && setMode(v as "week" | "month")} className={SEGMENTED} aria-label="View">
+              <ToggleGroupItem value="week" className={SEGMENT}>
+                Week
+              </ToggleGroupItem>
+              <ToggleGroupItem value="month" className={SEGMENT}>
+                Month
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
         </div>
 
         {mode === "week" ? (
-          <div className={`overflow-x-auto transition-opacity ${isLoading ? "opacity-60" : ""}`}>
-            <div className="grid min-w-[1000px] grid-cols-[150px_repeat(7,minmax(0,1fr))]">
-              <div className="sticky left-0 z-10 border-b border-border bg-bg-sunk px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-text-muted">Person</div>
+          <div className={cn("overflow-x-auto border-t border-border transition-opacity", isLoading && "opacity-60")}>
+            <div className="grid min-w-[1000px] grid-cols-[160px_repeat(7,minmax(0,1fr))]">
+              <div className="sticky left-0 z-10 border-b border-border bg-secondary px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                Person
+              </div>
               {days.map((day) => {
                 const iso = localIsoDay(day);
                 const isToday = iso === todayIso;
                 return (
-                  <div
-                    key={iso}
-                    className={`border-b border-l border-border px-3 py-3 text-center text-xs font-semibold ${isToday ? "bg-accent-soft text-accent" : "bg-bg-sunk text-text-muted"}`}
-                  >
-                    {day.toLocaleDateString("en-GB", { weekday: "short" })}, {day.getDate()} {MONTH_NAMES[day.getMonth()].slice(0, 3)}
+                  <div key={iso} className={cn("flex items-center justify-center gap-2 border-b border-l border-border px-3 py-2.5", isToday ? "bg-accent-soft" : "bg-secondary")}>
+                    <span className={cn("text-[11px] font-semibold tracking-wide uppercase", isToday ? "text-accent" : "text-muted-foreground")}>
+                      {day.toLocaleDateString("en-GB", { weekday: "short" })}
+                    </span>
+                    <span
+                      className={cn(
+                        "inline-flex size-6 items-center justify-center rounded-full text-xs font-bold tabular-nums",
+                        isToday ? "bg-accent text-white" : "text-text-h"
+                      )}
+                    >
+                      {day.getDate()}
+                    </span>
+                    <span className={cn("text-[11px]", isToday ? "text-accent" : "text-muted-foreground")}>{MONTH_NAMES[day.getMonth()].slice(0, 3)}</span>
                   </div>
                 );
               })}
@@ -239,10 +299,15 @@ const CalendarPage = () => {
                 const lastRow = rowIndex === CALENDAR_ROWS.length - 1;
                 return (
                   <Fragment key={person}>
-                    <div className={`sticky left-0 z-10 flex flex-col justify-start bg-surface px-4 py-3.5 ${lastRow ? "" : "border-b border-border"}`}>
-                      <span className="text-sm font-bold text-text-h">{person}</span>
-                      <span className="text-xs text-text-muted">
-                        {weekCount} this {mode}
+                    <div className={cn("sticky left-0 z-10 flex items-start gap-2.5 bg-card px-4 py-3.5", !lastRow && "border-b border-border")}>
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent" aria-hidden="true">
+                        {person.charAt(0).toUpperCase()}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-text-h">{person}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {weekCount} this {mode}
+                        </span>
                       </span>
                     </div>
                     {days.map((day) => {
@@ -252,50 +317,70 @@ const CalendarPage = () => {
                       return (
                         <div
                           key={`${person}-${iso}`}
-                          className={`group/cell flex min-h-[110px] flex-col gap-2 border-l border-border p-2 ${lastRow ? "" : "border-b"} ${isToday ? "bg-accent-soft/40" : "bg-surface"}`}
+                          className={cn("group/cell flex min-h-[116px] flex-col gap-2 border-l border-border p-2", !lastRow && "border-b", isToday ? "bg-accent-soft/40" : "bg-card")}
                         >
-                          {cellEvents.map((e) => (
-                            <div
-                              key={e.id}
-                              className={`relative rounded-lg border-l-[3px] ${STATUS_STYLE[e.status].border} ${STATUS_STYLE[e.status].bg} `}
-                            >
-                              <button type="button" onClick={() => setEditing(e)} className="block w-full px-2.5 py-2 pr-8 text-left">
-                                <div className="truncate text-[13px] font-bold uppercase leading-tight text-text-h" title={e.title}>
-                                  {e.title}
-                                </div>
-                                <div className="mt-0.5 truncate text-xs text-text-muted">
-                                  {e.ec_quotation_no ? e.ec_quotation_no : e.model ? e.model : "Event"}
-                                  {formatTimeRange(e) && ` · ${formatTimeRange(e)}`}
-                                </div>
-                                <div className={`mt-1.5 text-[11px] font-bold uppercase tracking-wider ${STATUS_STYLE[e.status].badge}`}>{statusLabel(e)}{e.event_type !== "Test" ? ` · ${e.event_type}` : ""}</div>
-                                {e.status === "Failed" && e.failure_reason && (
-                                  <div className="mt-1 line-clamp-2 text-[11px] leading-snug text-neg-strong" title={e.failure_reason}>
-                                    {e.failure_reason}
-                                  </div>
+                          {cellEvents.map((e) => {
+                            const st = STATUS_STYLE[e.status];
+                            const StatusIcon = st.icon;
+                            return (
+                              <div
+                                key={e.id}
+                                className={cn(
+                                  "relative rounded-lg border border-l-[3px] border-border bg-card shadow-[0_1px_2px_rgba(10,22,40,0.06)] transition-shadow hover:shadow-md",
+                                  st.edge
                                 )}
-                              </button>
-                              {canManage && (
-                                <button
-                                  type="button"
-                                  onClick={() => setEditing(e)}
-                                  className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md border border-border bg-surface text-xs text-text-muted shadow-sm hover:border-accent hover:text-accent"
-                                  title="Edit"
-                                  aria-label={`Edit ${e.title}`}
-                                >
-                                  ✎
+                              >
+                                <button type="button" onClick={() => setEditing(e)} className="block w-full cursor-pointer border-0 bg-transparent px-2.5 py-2 pr-8 text-left">
+                                  <div className="truncate text-[13px] leading-tight font-semibold text-text-h" title={e.title}>
+                                    {e.title}
+                                  </div>
+                                  <div className="mt-0.5 truncate text-xs text-muted-foreground">{e.ec_quotation_no ? e.ec_quotation_no : e.model ? e.model : "Event"}</div>
+                                  {formatTimeRange(e) && (
+                                    <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums">
+                                      <Clock className="size-3" aria-hidden="true" />
+                                      {formatTimeRange(e)}
+                                    </div>
+                                  )}
+                                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                                    <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase", st.bg, st.text)}>
+                                      <StatusIcon className="size-3" aria-hidden="true" />
+                                      {statusLabel(e)}
+                                    </span>
+                                    {e.event_type !== "Test" && (
+                                      <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{e.event_type}</span>
+                                    )}
+                                  </div>
+                                  {e.status === "Failed" && e.failure_reason && (
+                                    <div className="mt-1 line-clamp-2 text-[11px] leading-snug text-neg-strong" title={e.failure_reason}>
+                                      {e.failure_reason}
+                                    </div>
+                                  )}
                                 </button>
-                              )}
-                            </div>
-                          ))}
+                                {canManage && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditing(e)}
+                                    className="absolute top-1.5 right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-md border border-border bg-card text-muted-foreground opacity-70 transition hover:border-accent hover:text-accent hover:opacity-100"
+                                    title="Edit"
+                                    aria-label={`Edit ${e.title}`}
+                                  >
+                                    <Pencil className="size-3" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
                           {canCreate && (
                             <button
                               type="button"
                               onClick={() => setCreatingOn(iso)}
-                              className={`rounded-lg border border-dashed border-border text-[11px] font-medium text-text-faint transition hover:border-accent hover:text-accent ${
+                              className={cn(
+                                "flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-dashed border-border bg-transparent text-[11px] font-medium text-text-faint transition hover:border-accent hover:bg-accent-soft/50 hover:text-accent",
                                 cellEvents.length === 0 ? "min-h-[56px] flex-1" : "py-1 opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100"
-                              }`}
+                              )}
                             >
-                              + Add
+                              <Plus className="size-3" aria-hidden="true" />
+                              Add
                             </button>
                           )}
                           {!canCreate && cellEvents.length === 0 && <div className="min-h-[56px] flex-1 rounded-lg border border-dashed border-border/70" />}
@@ -308,61 +393,71 @@ const CalendarPage = () => {
             </div>
           </div>
         ) : (
-          <div className={`m-4 grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-border bg-border transition-opacity ${isLoading ? "opacity-60" : ""}`}>
-            {WEEKDAYS.map((d) => (
-              <div key={d} className="bg-bg-sunk px-2 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-text-muted">
-                {d}
-              </div>
-            ))}
-
-            {days.map((day) => {
-              const iso = localIsoDay(day);
-              const inMonth = day.getMonth() === monthIndex;
-              const isToday = iso === todayIso;
-              const dayEvents = eventsByDay.get(iso) ?? [];
-              return (
-                <div key={iso} className={`group relative flex min-h-[104px] flex-col gap-1 bg-surface p-1.5 ${inMonth ? "" : "bg-bg-sunk/40"}`}>
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[12px] font-semibold ${
-                        isToday ? "bg-accent text-white" : inMonth ? "text-text" : "text-text-faint"
-                      }`}
-                    >
-                      {day.getDate()}
-                    </span>
-                    {canCreate && inMonth && (
-                      <button
-                        type="button"
-                        onClick={() => setCreatingOn(iso)}
-                        className="hidden h-5 w-5 items-center justify-center rounded-md text-text-muted hover:bg-bg-sunk hover:text-accent group-hover:flex"
-                        title="Add an event on this day"
-                        aria-label={`Add an event on ${iso}`}
-                      >
-                        +
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    {dayEvents.map((e) => (
-                      <button
-                        key={e.id}
-                        type="button"
-                        onClick={() => setEditing(e)}
-                        className={`truncate rounded-md border-l-2 ${STATUS_STYLE[e.status].border} ${STATUS_STYLE[e.status].bg} px-1.5 py-0.5 text-left text-[11px] font-semibold text-text-h hover:brightness-95`}
-                        title={`${e.title}${formatTimeRange(e) ? ` · ${formatTimeRange(e)}` : ""}${e.model ? ` · ${e.model}` : ""} · ${statusLabel(e)}${e.status === "Failed" && e.failure_reason ? ` · Reason: ${e.failure_reason}` : ""}`}
-                      >
-                        {formatTimeRange(e) && <span className="mr-1 font-normal text-text-muted">{e.start_time}</span>}
-                        {e.status === "Failed" && <span className="mr-1 font-bold text-neg-strong">✕</span>}
-                        {e.title}
-                      </button>
-                    ))}
-                  </div>
+          <div className={cn("border-t border-border p-4 transition-opacity", isLoading && "opacity-60")}>
+            <div className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-border bg-border">
+              {WEEKDAYS.map((d) => (
+                <div key={d} className="bg-secondary px-2 py-2 text-center text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  {d}
                 </div>
-              );
-            })}
+              ))}
+
+              {days.map((day) => {
+                const iso = localIsoDay(day);
+                const inMonth = day.getMonth() === monthIndex;
+                const isToday = iso === todayIso;
+                const dayEvents = eventsByDay.get(iso) ?? [];
+                return (
+                  <div key={iso} className={cn("group relative flex min-h-[112px] flex-col gap-1 p-1.5", inMonth ? "bg-card" : "bg-secondary/60", isToday && "bg-accent-soft/40")}>
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={cn(
+                          "inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
+                          isToday ? "bg-accent text-white" : inMonth ? "text-text-h" : "text-text-faint"
+                        )}
+                      >
+                        {day.getDate()}
+                      </span>
+                      {canCreate && inMonth && (
+                        <button
+                          type="button"
+                          onClick={() => setCreatingOn(iso)}
+                          className="hidden size-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground group-hover:flex hover:bg-accent-soft hover:text-accent focus-visible:flex"
+                          title="Add an event on this day"
+                          aria-label={`Add an event on ${iso}`}
+                        >
+                          <Plus className="size-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {dayEvents.map((e) => {
+                        const st = STATUS_STYLE[e.status];
+                        return (
+                          <button
+                            key={e.id}
+                            type="button"
+                            onClick={() => setEditing(e)}
+                            className={cn(
+                              "flex min-w-0 cursor-pointer items-center gap-1 truncate rounded-md border-0 border-l-2 px-1.5 py-0.5 text-left text-[11px] font-semibold text-text-h transition hover:brightness-95",
+                              st.edge,
+                              st.bg
+                            )}
+                            title={`${e.title}${formatTimeRange(e) ? ` · ${formatTimeRange(e)}` : ""}${e.model ? ` · ${e.model}` : ""} · ${statusLabel(e)}${e.status === "Failed" && e.failure_reason ? ` · Reason: ${e.failure_reason}` : ""}`}
+                          >
+                            {e.status === "Failed" && <CircleX className="size-3 shrink-0 text-neg-strong" aria-hidden="true" />}
+                            {formatTimeRange(e) && <span className="shrink-0 font-normal text-muted-foreground tabular-nums">{e.start_time}</span>}
+                            <span className="truncate">{e.title}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
-      </div>
+      </Card>
 
       {(editing || creatingOn) && (
         <CalendarEventModal
