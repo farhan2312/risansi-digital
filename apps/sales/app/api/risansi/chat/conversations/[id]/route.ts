@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { askQuestion, chatActor, validateQuestion } from '@/lib/risansi-chat-service';
 import {
-  archiveConversation, getConversation, listMessages, pendingMessage,
+  archiveConversation, forClient, getConversation, listMessages, pendingMessage,
 } from '@/lib/risansi-chat-db';
 import { signTicket } from '@/lib/risansi-huf';
 
@@ -43,7 +43,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const ticket = pending?.hufRunId ? signTicket(pending.hufRunId, gate.actor.id) : null;
 
     return NextResponse.json({
-      conversation,
+      // Without hufConversationId: the page never reads it, and the thread's
+      // id on HUF's side is not the browser's business.
+      conversation: forClient(conversation),
       messages,
       pending: pending ? { messageId: pending.id, ticket } : null,
     });

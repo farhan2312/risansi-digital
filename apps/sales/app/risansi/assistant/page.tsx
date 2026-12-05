@@ -30,7 +30,8 @@ export default async function AssistantPage() {
   let conversations: Conversation[] = [];
   try {
     conversations = (await listConversations(me.id)).map(c => ({
-      id: c.id, title: c.title, updatedAt: c.updatedAt,
+      id: c.id, title: c.title, createdAt: c.createdAt,
+      updatedAt: c.updatedAt, questionCount: c.questionCount,
     }));
   } catch (err) {
     // An unreadable history is not a reason to refuse a question. The list

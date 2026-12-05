@@ -21,6 +21,11 @@ export interface ChatConversation {
   hufConversationId: string | null;
   createdAt:         string;
   updatedAt:         string;
+  /** How many questions have been put in it. Counted from the rows rather
+   *  than kept in a column on the conversation: a counter is a second thing
+   *  to keep true, and this one is answered by an index the messages table
+   *  already has. */
+  questionCount:     number;
 }
 
 export interface ChatMessage {
@@ -31,6 +36,16 @@ export interface ChatMessage {
   error:     string | null;
   hufRunId:  string | null;
   createdAt: string;
+  /**
+   * When the answer landed. Null on a question, and on an answer still
+   * running.
+   *
+   * `created_at` on an assistant row is the moment the QUESTION went out -
+   * the row is written before HUF is called - so without this the thread
+   * would stamp an answer with the time it was asked, fifteen to sixty
+   * seconds early, and no duration could be shown at all after a reload.
+   */
+  answeredAt: string | null;
 }
 
 /** The opening question, trimmed to something that fits a sidebar row.
@@ -44,14 +59,13 @@ export function titleFrom(question: string): string {
 // == Conversations ====================================================
 
 export async function listConversations(userId: number): Promise<ChatConversation[]> {
-  const { rows } = await risansiPool.query<{
-    id: string; title: string | null; huf_conversation_id: string | null;
-    created_at: string; updated_at: string;
-  }>(
-    `SELECT id, title, huf_conversation_id, created_at, updated_at
-       FROM chat.conversations
-      WHERE user_id = $1 AND archived_at IS NULL
-      ORDER BY updated_at DESC
+  const { rows } = await risansiPool.query<ConversationRow>(
+    `SELECT c.id, c.title, c.huf_conversation_id, c.created_at, c.updated_at,
+            (SELECT COUNT(*) FROM chat.messages m
+              WHERE m.conversation_id = c.id AND m.role = 'user')::int AS question_count
+       FROM chat.conversations c
+      WHERE c.user_id = $1 AND c.archived_at IS NULL
+      ORDER BY c.updated_at DESC
       LIMIT 200`,
     [userId],
   );
@@ -69,13 +83,12 @@ export async function createConversation(userId: number, title: string): Promise
 /** One conversation, or null if it is not this user's, does not exist, or has
  *  been archived. All three answer the same way on purpose. */
 export async function getConversation(userId: number, id: number): Promise<ChatConversation | null> {
-  const { rows } = await risansiPool.query<{
-    id: string; title: string | null; huf_conversation_id: string | null;
-    created_at: string; updated_at: string;
-  }>(
-    `SELECT id, title, huf_conversation_id, created_at, updated_at
-       FROM chat.conversations
-      WHERE id = $1 AND user_id = $2 AND archived_at IS NULL`,
+  const { rows } = await risansiPool.query<ConversationRow>(
+    `SELECT c.id, c.title, c.huf_conversation_id, c.created_at, c.updated_at,
+            (SELECT COUNT(*) FROM chat.messages m
+              WHERE m.conversation_id = c.id AND m.role = 'user')::int AS question_count
+       FROM chat.conversations c
+      WHERE c.id = $1 AND c.user_id = $2 AND c.archived_at IS NULL`,
     [id, userId],
   );
   return rows[0] ? toConversation(rows[0]) : null;
@@ -100,16 +113,43 @@ export async function setHufConversationId(id: number, hufConversationId: string
   );
 }
 
-function toConversation(r: {
+interface ConversationRow {
   id: string; title: string | null; huf_conversation_id: string | null;
-  created_at: string; updated_at: string;
-}): ChatConversation {
+  created_at: string; updated_at: string; question_count: number;
+}
+
+function toConversation(r: ConversationRow): ChatConversation {
   return {
     id:                Number(r.id),
     title:             r.title,
     hufConversationId: r.huf_conversation_id,
     createdAt:         new Date(r.created_at).toISOString(),
     updatedAt:         new Date(r.updated_at).toISOString(),
+    questionCount:     Number(r.question_count ?? 0),
+  };
+}
+
+/**
+ * The conversation as the browser may see it.
+ *
+ * `hufConversationId` is the thread's id on the other machine, and the page
+ * has no use for it - only this server sends it back to HUF, to carry the
+ * earlier turns. Nothing is exploitable about it today. It simply is not the
+ * browser's, and a field nobody reads is a field nobody notices growing into
+ * one that matters.
+ */
+export type ClientConversation = Omit<ChatConversation, 'hufConversationId'>;
+
+export function forClient(c: ChatConversation): ClientConversation {
+  // Named one at a time rather than spread-minus-one, so a field added to
+  // ChatConversation next year has to be opted in to before it reaches a
+  // browser. The compiler will say so if one is missed.
+  return {
+    id:            c.id,
+    title:         c.title,
+    createdAt:     c.createdAt,
+    updatedAt:     c.updatedAt,
+    questionCount: c.questionCount,
   };
 }
 
@@ -119,22 +159,23 @@ export async function listMessages(conversationId: number): Promise<ChatMessage[
   const { rows } = await risansiPool.query<{
     id: string; role: 'user' | 'assistant'; content: string;
     status: 'pending' | 'complete' | 'failed'; error: string | null;
-    huf_run_id: string | null; created_at: string;
+    huf_run_id: string | null; created_at: string; answered_at: string | null;
   }>(
-    `SELECT id, role, content, status, error, huf_run_id, created_at
+    `SELECT id, role, content, status, error, huf_run_id, created_at, answered_at
        FROM chat.messages
       WHERE conversation_id = $1
       ORDER BY created_at, id`,
     [conversationId],
   );
   return rows.map(r => ({
-    id:        Number(r.id),
-    role:      r.role,
-    content:   r.content,
-    status:    r.status,
-    error:     r.error,
-    hufRunId:  r.huf_run_id,
-    createdAt: new Date(r.created_at).toISOString(),
+    id:         Number(r.id),
+    role:       r.role,
+    content:    r.content,
+    status:     r.status,
+    error:      r.error,
+    hufRunId:   r.huf_run_id,
+    createdAt:  new Date(r.created_at).toISOString(),
+    answeredAt: r.answered_at ? new Date(r.answered_at).toISOString() : null,
   }));
 }
 
@@ -174,20 +215,28 @@ export async function attachRun(messageId: number, hufRunId: string): Promise<vo
  * both will see Success: the second UPDATE matches no row and the caller
  * returns the same text either way.
  */
-export async function completeMessage(messageId: number, content: string): Promise<void> {
-  await risansiPool.query(
-    `UPDATE chat.messages SET content = $2, status = 'complete', error = NULL
-      WHERE id = $1 AND status = 'pending'`,
+export async function completeMessage(messageId: number, content: string): Promise<string | null> {
+  const { rows } = await risansiPool.query<{ answered_at: string }>(
+    `UPDATE chat.messages
+        SET content = $2, status = 'complete', error = NULL, answered_at = NOW()
+      WHERE id = $1 AND status = 'pending'
+      RETURNING answered_at`,
     [messageId, content],
   );
+  // Null when the row was already settled - the second of two tabs polling
+  // one run. The caller falls back to what it already read.
+  return rows[0] ? new Date(rows[0].answered_at).toISOString() : null;
 }
 
-export async function failMessage(messageId: number, error: string): Promise<void> {
-  await risansiPool.query(
-    `UPDATE chat.messages SET status = 'failed', error = $2
-      WHERE id = $1 AND status = 'pending'`,
+export async function failMessage(messageId: number, error: string): Promise<string | null> {
+  const { rows } = await risansiPool.query<{ answered_at: string }>(
+    `UPDATE chat.messages
+        SET status = 'failed', error = $2, answered_at = NOW()
+      WHERE id = $1 AND status = 'pending'
+      RETURNING answered_at`,
     [messageId, error],
   );
+  return rows[0] ? new Date(rows[0].answered_at).toISOString() : null;
 }
 
 export async function touchConversation(id: number): Promise<void> {
@@ -218,11 +267,15 @@ export async function pendingMessage(
  *  standing between one person and another person's transcript. */
 export async function messageForRun(
   userId: number, hufRunId: string,
-): Promise<{ id: number; conversationId: number; status: string; content: string; error: string | null } | null> {
+): Promise<{
+  id: number; conversationId: number; status: string; content: string;
+  error: string | null; answeredAt: string | null;
+} | null> {
   const { rows } = await risansiPool.query<{
-    id: string; conversation_id: string; status: string; content: string; error: string | null;
+    id: string; conversation_id: string; status: string; content: string;
+    error: string | null; answered_at: string | null;
   }>(
-    `SELECT m.id, m.conversation_id, m.status, m.content, m.error
+    `SELECT m.id, m.conversation_id, m.status, m.content, m.error, m.answered_at
        FROM chat.messages m
        JOIN chat.conversations c ON c.id = m.conversation_id
       WHERE m.huf_run_id = $1 AND c.user_id = $2
@@ -231,7 +284,11 @@ export async function messageForRun(
   );
   const r = rows[0];
   return r
-    ? { id: Number(r.id), conversationId: Number(r.conversation_id), status: r.status, content: r.content, error: r.error }
+    ? {
+        id: Number(r.id), conversationId: Number(r.conversation_id),
+        status: r.status, content: r.content, error: r.error,
+        answeredAt: r.answered_at ? new Date(r.answered_at).toISOString() : null,
+      }
     : null;
 }
 

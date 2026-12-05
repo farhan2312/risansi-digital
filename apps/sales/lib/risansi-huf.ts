@@ -18,10 +18,18 @@ import 'server-only';
  *   environment. Read it off the request body and anybody with devtools open
  *   can address any agent on that HUF instance.
  *
- *   The browser never sees a raw agent_run_id. It gets a ticket: the run id
- *   plus an HMAC over (run id, portal user id). Without that, changing a
- *   character in devtools reads somebody else's answer. Signing needs no
- *   storage, which matters on serverless where two requests share no memory.
+ *   A run id is never what authorises a poll. The browser polls with a
+ *   ticket: the run id plus an HMAC over (run id, portal user id). Without
+ *   that, changing a character in devtools reads somebody else's answer.
+ *   Signing needs no storage, which matters on serverless where two requests
+ *   share no memory.
+ *
+ *   This is a stronger rule than hiding the id, and it is why the id itself
+ *   can be shown. The assistant page prints the run reference for a person's
+ *   own answers under Details, because when an answer is wrong that string is
+ *   the only handle anybody has on what the agent did. Holding it buys
+ *   nothing: a ticket for it still has to be signed, and a ticket signed for
+ *   somebody else verifies against them, not against the holder.
  *
  * None of the five variables may ever be prefixed NEXT_PUBLIC_. That prefix
  * ships the value to the browser.

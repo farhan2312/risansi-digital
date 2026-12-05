@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { askQuestion, chatActor, validateQuestion } from '@/lib/risansi-chat-service';
-import { createConversation, listConversations, titleFrom } from '@/lib/risansi-chat-db';
+import { createConversation, forClient, listConversations, titleFrom } from '@/lib/risansi-chat-db';
 
 export const runtime = 'nodejs';
 
@@ -21,7 +21,8 @@ export async function GET() {
   if (!gate.ok) return gate.res;
 
   try {
-    return NextResponse.json({ conversations: await listConversations(gate.actor.id) });
+    const mine = await listConversations(gate.actor.id);
+    return NextResponse.json({ conversations: mine.map(forClient) });
   } catch (err) {
     console.error('[assistant] could not list conversations', err);
     return NextResponse.json({ error: 'Could not load your conversations.' }, { status: 500 });

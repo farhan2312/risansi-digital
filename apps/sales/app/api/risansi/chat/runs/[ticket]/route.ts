@@ -37,12 +37,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ ticket:
   // after the first has written the answer; it should read the stored text
   // rather than ask HUF again and write it a second time.
   if (message.status === 'complete') {
-    return NextResponse.json({ state: 'done', messageId: message.id, answer: message.content });
+    return NextResponse.json({
+      state: 'done', messageId: message.id, answer: message.content,
+      answeredAt: message.answeredAt, hufRunId: runId,
+    });
   }
   if (message.status === 'failed') {
     return NextResponse.json({
       state: 'failed', messageId: message.id,
       error: message.error ?? 'The assistant stopped before it answered.',
+      answeredAt: message.answeredAt, hufRunId: runId,
     });
   }
 
@@ -67,15 +71,19 @@ export async function GET(_req: Request, { params }: { params: Promise<{ ticket:
     // Stripped on the way in, not on the way out, so a later change to the
     // renderer cannot resurrect a block this decided not to keep.
     const answer = stripArtifacts(status.response) || 'The assistant returned an empty answer.';
-    await completeMessage(message.id, answer);
+    const answeredAt = await completeMessage(message.id, answer);
     await touchConversation(message.conversationId);
-    return NextResponse.json({ state: 'done', messageId: message.id, answer });
+    return NextResponse.json({
+      state: 'done', messageId: message.id, answer, answeredAt, hufRunId: runId,
+    });
   }
 
   // Failed or Cancelled. status.error is HUF's own message, written for a
   // person, and safe to show.
   const error = status.error?.trim() || 'The assistant stopped before it answered.';
-  await failMessage(message.id, error);
+  const answeredAt = await failMessage(message.id, error);
   await touchConversation(message.conversationId);
-  return NextResponse.json({ state: 'failed', messageId: message.id, error });
+  return NextResponse.json({
+    state: 'failed', messageId: message.id, error, answeredAt, hufRunId: runId,
+  });
 }
