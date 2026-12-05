@@ -290,6 +290,25 @@ export default async function PipelinePage({
   // Appended as raw text (integers inlined, no params) so $-indices are unchanged.
   const visUser     = await getCurrentUser();
 
+  // The client the board is pinned to, if it was opened from one.
+  //
+  // Bug #250 is why this is read at all. Somebody arrived here from GPS
+  // Renewables, ticked "Only my accounts", and got a board reading ₹0.00 Cr
+  // across every tile. Nothing was broken: he owns 348 clients and 90 open
+  // opportunities, but GPS Renewables is not one of them, and ?client= AND
+  // owned=1 is an empty set by construction. The board said none of that -
+  // there was no sign anywhere on the page that it was pinned to one client -
+  // so the only reading available was "this feature does not work".
+  const pinnedClient = clientCode
+    ? (await q(async () => (await risansiPool.query<{
+        code: string; legal_name: string; primary_rep_id: number | null; primary_rep: string | null;
+      }>(
+        `SELECT c.code, c.legal_name, c.primary_rep_id,
+                (SELECT u.name FROM users u WHERE u.id = c.primary_rep_id) AS primary_rep
+           FROM clients c WHERE c.code = $1 LIMIT 1`, [clientCode])).rows[0] ?? null,
+        null, 'pinned client'))
+    : null;
+
   // "Only my accounts" — folded into each visibility fragment below rather
   // than onto individual queries, for the same reason the archived-client
   // guard is: the fragment is what every query already shares, so a tenth one
@@ -891,7 +910,15 @@ export default async function PipelinePage({
     ? Math.round((totalWon / (totalWon + totalLost)) * 100)
     : 0;
 
-  const anyFilter = stageFilts.length > 0 || marketFilts.length > 0 || prodTypeFilts.length > 0 || repFilts.length > 0 || indFilts.length > 0 || cntryFilts.length > 0 || ctypeFilts.length > 0 || cstatFilts.length > 0 || probFilts.length > 0 || valFilts.length > 0 || !!soFilt || !!qname || !!qfrom || !!qto || !!efrom || !!eto || !!itemQ;
+  const anyFilter = stageFilts.length > 0 || marketFilts.length > 0 || prodTypeFilts.length > 0 || repFilts.length > 0 || indFilts.length > 0 || cntryFilts.length > 0 || ctypeFilts.length > 0 || cstatFilts.length > 0 || probFilts.length > 0 || valFilts.length > 0 || !!soFilt || !!qname || !!qfrom || !!qto || !!efrom || !!eto || !!itemQ || !!clientCode;
+
+  // The board is pinned to a client that is in somebody else's book, AND the
+  // viewer has asked to see only their own. Those two cannot both be true, so
+  // the board is empty for a reason worth printing rather than leaving the
+  // person to guess. See bug #250.
+  const pinFightsOwned = ownedOnly && !!pinnedClient
+    && pinnedClient.primary_rep_id != null
+    && String(pinnedClient.primary_rep_id) !== String(visUser.id);
   // Revenue (Invoiced) is client_revenue_monthly, which has no opportunity on it,
   // so only the client-level filters can reach it. When one of the others is in
   // force every tile around it moves and that one does not — say so on the tile
@@ -1043,7 +1070,37 @@ export default async function PipelinePage({
               { param: 'so',           label: 'Sales Order', values: soFilt ? [soFilt] : [],
                 valueLabels: SO_COVERAGE_LABELS },
               { param: 'item',         label: 'Quoted item', values: itemQ ? [itemQ] : [] },
+              // Arriving from a client record pins the board to that account.
+              // It is a filter like any other and now looks like one, with an
+              // × that takes you back to the whole board.
+              { param: 'client',       label: 'Client',   values: clientCode ? [clientCode] : [],
+                valueLabels: pinnedClient ? { [clientCode]: pinnedClient.legal_name } : undefined },
             ]} />
+          </div>
+        )}
+
+        {/* Nothing matched. Say which filters are fighting rather than
+            showing a page of zeros and letting it read as a broken feature. */}
+        {anyFilter && openOpps.length === 0 && (
+          <div style={{
+            marginBottom: 14, padding: '11px 14px', borderRadius: 7,
+            border: '1px solid var(--line)', background: 'var(--bg-sunk)',
+            fontSize: 12.5, color: 'var(--fg-2)', lineHeight: 1.55,
+          }}>
+            {pinFightsOwned ? (
+              <>
+                <strong style={{ color: 'var(--fg)' }}>No open opportunities, because two filters cancel out.</strong>
+                {' '}The board is pinned to <strong>{pinnedClient?.legal_name}</strong>, which is
+                {pinnedClient?.primary_rep ? <> {pinnedClient.primary_rep}&rsquo;s account</> : <> not yours</>},
+                and <strong>Only my accounts</strong> is ticked. Untick it to see this client, or
+                remove the <strong>Client</strong> filter above to see your own book.
+              </>
+            ) : (
+              <>
+                <strong style={{ color: 'var(--fg)' }}>No open opportunities match these filters.</strong>
+                {' '}Remove one above, or use Clear all.
+              </>
+            )}
           </div>
         )}
 

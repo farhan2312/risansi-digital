@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { EditOppDrawer, type EditableOpp } from './EditOppDrawer';
 import { fmtUsdFromCr } from '@/lib/risansi-utils';
 import { ALL_STAGES } from '@/lib/risansi-opportunity-fields';
+import { pctForProbabilityCode, probabilityCodeDisplay } from '@/lib/risansi-probability-codes';
 import { useTableSort, SortTH } from './SortTH';
 import { MobileSort } from './MobileSort';
 import type { SortableColumn } from '@/lib/risansi-table-sort';
@@ -26,6 +27,11 @@ const COLS: SortableColumn<EditableOpp>[] = [
   { key: 'client',  kind: 'text',   label: 'Client',               value: o => o.client_name },
   { key: 'stage',   kind: 'status', label: 'Stage', order: ALL_STAGES, value: o => o.stage },
   { key: 'value',   kind: 'number', label: 'Value',                value: o => o.value_cr },
+  // Sorted on the odds the code stands for, not on the code itself: the codes
+  // run 1 = 90% down to 4 = 10%, so sorting the label would put the least
+  // likely deals at the top and call it ascending.
+  { key: 'prob',    kind: 'number', label: 'Probability',
+    value: o => pctForProbabilityCode(o.probability_code) ?? -1 },
   // Project and type are two different things; joining them with a dot made
   // one column that reads "PCP · PCP" wherever the old product column holds a
   // copy of the type.
@@ -73,6 +79,7 @@ export function ActiveOppsTable({ opps, usdRate }: { opps: EditableOpp[]; usdRat
               <SortTH {...sortBy('client')}  style={TH}>Client</SortTH>
               <SortTH {...sortBy('stage')}   style={TH}>Stage</SortTH>
               <SortTH {...sortBy('value')}   style={TH} align="right">Value</SortTH>
+              <SortTH {...sortBy('prob')}    style={TH} align="right">Prob.</SortTH>
               <SortTH {...sortBy('product')} style={TH}>Project &amp; Notes</SortTH>
               <SortTH {...sortBy('eta')}     style={TH}>Expected Close</SortTH>
             </tr>
@@ -116,6 +123,25 @@ export function ActiveOppsTable({ opps, usdRate }: { opps: EditableOpp[]; usdRat
                         ≈ {fmtUsdFromCr(opp.value_cr, usdRate)}
                       </div>
                     ) : null}
+                  </td>
+                  {/* The odds, the way the kanban card already shows them.
+                      The code alone means nothing to anybody who has not
+                      memorised the scale, so the percentage leads and the
+                      code sits under it; the tooltip spells out both. */}
+                  <td data-label="Prob." style={{ ...TD, textAlign: 'right', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}
+                      title={probabilityCodeDisplay(opp.probability_code)}>
+                    {pctForProbabilityCode(opp.probability_code) != null ? (
+                      <>
+                        <div style={{ fontWeight: 600, color: 'var(--fg-2)' }}>
+                          {pctForProbabilityCode(opp.probability_code)}%
+                        </div>
+                        <div style={{ fontSize: 10, fontWeight: 400, color: 'var(--fg-3)', marginTop: 1 }}>
+                          code {opp.probability_code}
+                        </div>
+                      </>
+                    ) : (
+                      <span style={{ color: 'var(--fg-3)' }}>&mdash;</span>
+                    )}
                   </td>
                   <td data-label="Project & Notes" style={{ ...TD, maxWidth: 340 }}>
                     <div style={{ color: 'var(--fg)' }}>
