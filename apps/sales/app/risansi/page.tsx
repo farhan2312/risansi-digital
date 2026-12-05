@@ -9,7 +9,7 @@ import { OwnedOnlyToggle } from '@/components/risansi/OwnedOnlyToggle';
 import { RefreshButton } from '@/components/risansi/RefreshButton';
 import Link from 'next/link';
 import risansiPool from '@/lib/db-risansi';
-import { getCurrentUser, getSession, hasRole } from '@/lib/risansi-auth';
+import { getCurrentUser, getSession, hasRole, isView360 } from '@/lib/risansi-auth';
 import { clientStatusLabel, CLIENT_STATUSES } from '@/lib/risansi-client-status';
 import { SortableTH } from '@/components/risansi/SortableTH';
 import { sortRows, type SortableColumn } from '@/lib/risansi-table-sort';
@@ -157,7 +157,13 @@ export default async function ExecDashboardPage({ searchParams }: {
   // Only admin / sysadmin see the full company dashboard (incl. the target).
   // Reps AND managers always get the tour-scoped personal view — their tours'
   // numbers only, never the company-wide picture, and never the target.
-  const showFull = hasRole(role, 'admin');
+  //
+  // 360° View joins them, and it has to: the personal view below is built from
+  // the viewer's own rep row, and a 360 account owns no accounts, carries no
+  // pipeline and is assigned no visits. Ticking Dashboard for them would
+  // otherwise buy an empty page. The company view is what the role is for, and
+  // dashScope's predicates are already unscoped for it (see unscopedRead).
+  const showFull = hasRole(role, 'admin') || isView360(role);
 
   // Fiscal year (dynamic, April→March) — shared by both dashboard views and
   // every revenue query, so nothing goes stale when the year rolls over.
