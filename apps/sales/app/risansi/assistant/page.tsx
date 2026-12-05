@@ -67,20 +67,20 @@ function Unavailable({ canFix, reason }: { canFix: boolean; reason: 'role' | 'un
           </div>
           <div style={{ fontSize: 13, color: 'var(--fg-3)', lineHeight: 1.6 }}>
             {reason === 'role'
-              ? 'It reads every client, deal and balance in the company, so who can use it is decided one role at a time. Ask an administrator if you need it.'
+              ? 'It reads every client, deal and balance in the company, so who can use it is decided one role at a time. Ask a system admin if you need it.'
               : 'The connection to the agent has not been configured on this deployment. Nothing you do here will reach it until it is.'}
           </div>
           {canFix && (
             <div style={{ marginTop: 16 }}>
               <Link
-                href="/risansi/admin/assistant"
+                href="/risansi/admin/settings"
                 style={{
                   display: 'inline-block', padding: '8px 16px', borderRadius: 6,
                   border: '1px solid var(--line-strong)', color: 'var(--fg-2)',
                   fontSize: 12.5, textDecoration: 'none',
                 }}
               >
-                Assistant settings
+                Assistant access
               </Link>
             </div>
           )}

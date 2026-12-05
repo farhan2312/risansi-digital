@@ -8,10 +8,16 @@ import 'server-only';
  *   Gate 1 - who may ASK. A setting, `chatbot_enabled_roles` in app_settings,
  *            seeded to sysadmin alone. Read on every request so turning it on
  *            for reps is a click rather than a deploy.
- *   Gate 2 - who may CHANGE that setting. Hardcoded below to admin and
- *            sysadmin, and it must never read the setting itself. If both
- *            gates read one value, a bad edit locks everybody out of the
- *            screen that would undo it.
+ *   Gate 2 - who may CHANGE that setting. Hardcoded below to sysadmin, and it
+ *            must never read the setting itself. If both gates read one value,
+ *            a bad edit locks everybody out of the screen that would undo it.
+ *
+ * Gate 2 was admin AND sysadmin until 5 Dec 2026, which is why the toggle had
+ * a screen of its own: admins could reach it and the Settings page is
+ * sysadmin-only. Narrowed to sysadmin on Farhan's call, and the toggle moved
+ * into Settings, which gates on exactly this answer. An admin who follows an
+ * old link now gets Access Denied, which is correct rather than unfortunate -
+ * the thing behind the toggle reads every client in the company.
  *
  * The page gate is separate again and lives where every other one does
  * (lib/risansi-role-paths.ts); this file only answers "is this role allowed
@@ -28,7 +34,7 @@ export const CHATBOT_ROLES_KEY = 'chatbot_enabled_roles';
  * The roles the toggle offers, in ladder order.
  *
  * The four narrow roles - staff, viewer, registry, view_360 - are missing on
- * purpose, and the Assistant settings page says so in as many words. Each of
+ * purpose, and the Settings page says so in as many words. Each of
  * them reaches the portal through an allowlist of paths in
  * lib/risansi-role-paths.ts that does not name /risansi/assistant, so ticking
  * a box here would enable the API for somebody the layout still bounces off
@@ -39,11 +45,16 @@ export const CHATBOT_ROLES_KEY = 'chatbot_enabled_roles';
 export const CHATBOT_ELIGIBLE_ROLES = ['rep', 'manager', 'admin', 'sysadmin'] as const;
 export type ChatbotRole = (typeof CHATBOT_ELIGIBLE_ROLES)[number];
 
-/** Roles that can see and change the list. Hardcoded - see Gate 2 above. */
-export const CHATBOT_ADMIN_ROLES = ['admin', 'sysadmin'] as const;
-
+/**
+ * Who can see and change the list. Hardcoded - see Gate 2 above.
+ *
+ * The same answer as the Settings page's own gate, by design and not by
+ * coincidence: the toggle lives on that page, so if these two ever disagree
+ * the result is a form nobody can submit or one reachable by someone the page
+ * turns away. Change them together.
+ */
 export function maySetChatbotRoles(role: string | null | undefined): boolean {
-  return role === 'admin' || role === 'sysadmin';
+  return role === 'sysadmin';
 }
 
 /**

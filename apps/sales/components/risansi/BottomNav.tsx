@@ -52,7 +52,6 @@ const MORE_ADMIN: Item[] = [
   { href: '/risansi/admin/outstanding', label: 'Outstanding Upload',  Icon: Wallet },
   { href: '/risansi/admin/pumps',       label: 'Pump Ingestion',      Icon: Gauge },
   { href: '/risansi/admin/complaints',  label: 'Complaint Settings',  Icon: AlertTriangle },
-  { href: '/risansi/admin/assistant',   label: 'Assistant',           Icon: MessageSquare },
 ];
 
 const MORE_SYSADMIN: Item[] = [

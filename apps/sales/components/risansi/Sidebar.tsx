@@ -94,10 +94,11 @@ const ADMIN_NAV: NavItem[] = [
   // assigns to, and the overdue thresholds. Admin rather than sysadmin, because
   // the Complaint Team is who revises them.
   { id: 'complaints-admin', href: '/risansi/admin/complaints', label: 'Complaint Settings', Icon: IcAlert },
-  // Who may ask the assistant anything. Admin as well as sysadmin, on purpose:
-  // if the screen that undoes a bad edit were sysadmin-only, a sysadmin who
-  // ticked nothing would have shut the door on the room they were standing in.
-  { id: 'assistant-admin', href: '/risansi/admin/assistant', label: 'Assistant', Icon: IcChat },
+  // No 'Assistant' entry here any more. Who may ask the assistant anything is
+  // a sysadmin setting as of 5 Dec 2026, and it sits in the Assistant Access
+  // card on /risansi/admin/settings. An entry called "Assistant" one group
+  // away from the assistant itself read as a second assistant, which is how
+  // this came up.
 ];
 
 // GROUP 3 — System Admin (sysadmin only)
@@ -130,7 +131,6 @@ const PATH_TO_ID: [string, string][] = [
   ['/risansi/admin/outstanding', 'outstanding-admin'],
   ['/risansi/admin/pumps',      'pumps-admin'],
   ['/risansi/admin/complaints', 'complaints-admin'],
-  ['/risansi/admin/assistant',  'assistant-admin'],
   ['/risansi/admin/reps',       'reps-admin'],
   ['/risansi/admin/bugs',       'bugs-admin'],
   ['/risansi/exhibitions',      'exhibitions'],

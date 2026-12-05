@@ -3,10 +3,11 @@
 /**
  * Who may use the Sales Portal assistant.
  *
- * Gate 2 of the two in lib/risansi-chatbot.ts: admin AND sysadmin may change
- * the list, while the list itself starts at sysadmin only. The asymmetry is
- * the point. If this action read the setting to decide who may call it, one
- * bad edit would lock everybody out of the only screen that could undo it.
+ * Gate 2 of the two in lib/risansi-chatbot.ts: a sysadmin may change the list,
+ * and the list itself is a separate value that starts at sysadmin only. The
+ * two being separate is the point. If this action read the setting to decide
+ * who may call it, one bad edit would lock everybody out of the only screen
+ * that could undo it.
  */
 
 import { revalidatePath } from 'next/cache';
@@ -26,7 +27,7 @@ export async function setChatbotRoles(formData: FormData): Promise<SaveResult> {
   if (!maySetChatbotRoles(role)) {
     // Returned, not thrown: a Server Function is reachable by direct POST with
     // or without a button, and a thrown message is redacted in production.
-    return { ok: false, error: 'Only an administrator can change who may use the assistant.' };
+    return { ok: false, error: 'Only a system admin can change who may use the assistant.' };
   }
 
   // Read from the form rather than trusted: anything that is not one of the
@@ -70,7 +71,7 @@ export async function setChatbotRoles(formData: FormData): Promise<SaveResult> {
     metadata: { before, after },
   });
 
-  revalidatePath('/risansi/admin/assistant');
+  revalidatePath('/risansi/admin/settings');
   revalidatePath('/risansi/assistant');
   revalidatePath('/risansi');
   return { ok: true };
