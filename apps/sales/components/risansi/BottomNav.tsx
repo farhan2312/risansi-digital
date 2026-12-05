@@ -8,7 +8,7 @@ import {
   LayoutGrid, Building2, MapPinned, Receipt, Menu, X,
   GitBranch, RadioTower, ListChecks, Upload, Users, KeyRound,
   Network, ArchiveRestore, ClipboardList, Settings, Sun, Moon, LogOut, AlertTriangle, ListTodo, Gauge,
-  Store, BarChart3, Wallet, Bug,
+  Store, BarChart3, Wallet, Bug, MessageSquare,
 } from 'lucide-react';
 
 import { surfaceFor, surfaceMayOpen } from '@/lib/risansi-role-paths';
@@ -37,6 +37,10 @@ const MORE_SALES: Item[] = [
   { href: '/risansi/complaints',  label: 'Complaints',      Icon: AlertTriangle },
 ];
 
+// Not in MORE_SALES: it is the one entry whose audience is a setting rather
+// than a role, so it is added only when the layout says this person has it.
+const ASSISTANT_ITEM: Item = { href: '/risansi/assistant', label: 'Assistant', Icon: MessageSquare };
+
 // Manager-and-above analysis, matching the Sidebar's own review group.
 const MORE_REVIEW: Item[] = [
   { href: '/risansi/executive-review', label: 'Executive Review', Icon: BarChart3 },
@@ -48,6 +52,7 @@ const MORE_ADMIN: Item[] = [
   { href: '/risansi/admin/outstanding', label: 'Outstanding Upload',  Icon: Wallet },
   { href: '/risansi/admin/pumps',       label: 'Pump Ingestion',      Icon: Gauge },
   { href: '/risansi/admin/complaints',  label: 'Complaint Settings',  Icon: AlertTriangle },
+  { href: '/risansi/admin/assistant',   label: 'Assistant',           Icon: MessageSquare },
 ];
 
 const MORE_SYSADMIN: Item[] = [
@@ -65,12 +70,15 @@ function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(href + '/');
 }
 
-export function BottomNav({ role, user, viewPages }: {
+export function BottomNav({ role, user, viewPages, showAssistant = false }: {
   role: BottomNavRole;
   user: { name: string; email: string };
   /** 360° View only: the pages ticked for this account. The tab bar is built
    *  from them, so no tab bounces back. */
   viewPages?: readonly string[];
+  /** Is the assistant on for this person's role? A setting, not a property of
+   *  the role, so it arrives from the layout rather than being derived here. */
+  showAssistant?: boolean;
 }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -105,9 +113,12 @@ export function BottomNav({ role, user, viewPages }: {
         .filter(i => surfaceMayOpen(narrow, i.href))
         .sort((a, b) => (a.href === narrow.home ? -1 : b.href === narrow.home ? 1 : 0))
     : TABS;
-  const moreSales = narrow ? MORE_SALES.filter(i => surfaceMayOpen(narrow, i.href) && !tabs.includes(i)) : MORE_SALES;
+  const moreSales = [
+    ...(narrow ? MORE_SALES.filter(i => surfaceMayOpen(narrow, i.href) && !tabs.includes(i)) : MORE_SALES),
+    ...(showAssistant ? [ASSISTANT_ITEM] : []),
+  ];
   // Every group is included, so opening a sub-page still lights the More tab.
-  const moreActive = [...MORE_SALES, ...MORE_REVIEW, ...MORE_ADMIN, ...MORE_SYSADMIN]
+  const moreActive = [...MORE_SALES, ASSISTANT_ITEM, ...MORE_REVIEW, ...MORE_ADMIN, ...MORE_SYSADMIN]
     .some(i => isActive(pathname, i.href));
 
   function closeAnd() { setMoreOpen(false); }

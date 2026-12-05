@@ -35,6 +35,15 @@ export interface SidebarProps {
   /** 360° View only: the pages ticked for this account. Its menu is built from
    *  them, so the sidebar and the door cannot disagree. */
   viewPages?: readonly string[];
+  /**
+   * Is the assistant on for this person's role?
+   *
+   * Decided in the layout from `chatbot_enabled_roles`, which a sysadmin can
+   * change this afternoon, so it cannot be a property of the role the way
+   * every other entry here is. Hiding the link is cosmetic either way: the
+   * page and all four API routes check for themselves.
+   */
+  showAssistant?: boolean;
 }
 
 // ── Nav item definitions ───────────────────────────────────────
@@ -66,6 +75,8 @@ const SALES_NAV: NavItem[] = [
   // own figures, which they could already see elsewhere. Building one is rep
   // and above, decided on the page rather than here.
   { id: 'reports',   href: '/risansi/reports',  label: 'Reports',        Icon: IcChart },
+  // Shown only to the roles a sysadmin has enabled it for — see showAssistant.
+  { id: 'assistant', href: '/risansi/assistant', label: 'Assistant',     Icon: IcChat },
 ];
 
 // GROUP 2 — Admin (admin / sysadmin only)
@@ -78,6 +89,10 @@ const ADMIN_NAV: NavItem[] = [
   // assigns to, and the overdue thresholds. Admin rather than sysadmin, because
   // the Complaint Team is who revises them.
   { id: 'complaints-admin', href: '/risansi/admin/complaints', label: 'Complaint Settings', Icon: IcAlert },
+  // Who may ask the assistant anything. Admin as well as sysadmin, on purpose:
+  // if the screen that undoes a bad edit were sysadmin-only, a sysadmin who
+  // ticked nothing would have shut the door on the room they were standing in.
+  { id: 'assistant-admin', href: '/risansi/admin/assistant', label: 'Assistant', Icon: IcChat },
 ];
 
 // GROUP 3 — System Admin (sysadmin only)
@@ -110,6 +125,7 @@ const PATH_TO_ID: [string, string][] = [
   ['/risansi/admin/outstanding', 'outstanding-admin'],
   ['/risansi/admin/pumps',      'pumps-admin'],
   ['/risansi/admin/complaints', 'complaints-admin'],
+  ['/risansi/admin/assistant',  'assistant-admin'],
   ['/risansi/admin/reps',       'reps-admin'],
   ['/risansi/admin/bugs',       'bugs-admin'],
   ['/risansi/exhibitions',      'exhibitions'],
@@ -121,6 +137,7 @@ const PATH_TO_ID: [string, string][] = [
   ['/risansi/visits',           'field'],   // visit report/coverage routes belong to Field Activity
   ['/risansi/revenue',          'revenue'],
   ['/risansi/registry',         'registry'],
+  ['/risansi/assistant',        'assistant'],
   ['/risansi',                  'dash'],
 ];
 
@@ -137,7 +154,7 @@ function deriveActive(pathname: string): string {
 
 // ── Component ─────────────────────────────────────────────────
 
-export function Sidebar({ active, role, user, alerts = {}, pendingCount = 0, viewPages }: SidebarProps) {
+export function Sidebar({ active, role, user, alerts = {}, pendingCount = 0, viewPages, showAssistant = false }: SidebarProps) {
   const pathname = usePathname();
   const resolvedActive = active ?? deriveActive(pathname);
 
@@ -153,11 +170,14 @@ export function Sidebar({ active, role, user, alerts = {}, pendingCount = 0, vie
   // on Action Registry and the viewer on Client 360 — their landing page is
   // the first item in their own menu.
   const surface = surfaceFor(role, viewPages);
-  const salesNav = surface
+  const salesNav = (surface
     ? surface.navIds
         .map(id => SALES_NAV.find(i => i.id === id))
         .filter((i): i is NavItem => i != null)
-    : SALES_NAV;
+    : SALES_NAV
+  // The assistant is the one entry that is not a property of the role, so it
+  // is the one entry filtered here rather than by the allowlist above.
+  ).filter(i => i.id !== 'assistant' || showAssistant);
 
   return (
     <aside style={ASIDE}>
@@ -338,3 +358,4 @@ function IcBug()      { return ic(<><path d="M5.5 6.5a2.5 2.5 0 0 1 5 0v3a2.5 2.
 function IcTeam()     { return ic(<><circle cx="5.5" cy="6" r="2.3"/><circle cx="11" cy="6.5" r="1.9"/><path d="M1.5 13.5c0-2.3 1.8-3.8 4-3.8s4 1.5 4 3.8"/><path d="M10.5 10c2 0 4 1.3 4 3.5"/></>)(); }
 function IcUndo()     { return ic(<><path d="M2.5 7.5A5.5 5.5 0 1 1 4 12"/><path d="M2 4v3.5h3.5"/></>)(); }
 function IcChart()    { return ic(<><path d="M2.5 13.5V2.5"/><path d="M2.5 13.5h11"/><rect x="4.5" y="8" width="2.4" height="4"/><rect x="8" y="5.5" width="2.4" height="6.5"/><rect x="11.5" y="3" width="2.4" height="9"/></>)(); }
+function IcChat()     { return ic(<><path d="M2 3.5h12v8H6l-4 3z"/><path d="M5 6.5h6M5 9h4"/></>)(); }

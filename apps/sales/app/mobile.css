@@ -417,3 +417,23 @@
   .risansi-main .rt-row > span:first-child > span { display: block; margin-left: 0 !important; }
 
 }
+
+/* ── Assistant (/risansi/assistant) ─────────────────────────────
+   The conversation rail is 232px of a desktop and most of a phone, so on a
+   phone it becomes a drawer behind the History button instead. The page also
+   has its own composer pinned to the bottom, which must clear the tab bar
+   rather than sit under it — so this one page opts out of .risansi-main's
+   scroll padding and takes the inset itself. */
+@media (max-width: 767px) {
+  .asst-rail { display: none !important; }
+
+  .risansi-main:has(.asst-page) {
+    padding-bottom: 0 !important;
+    height: 100%;
+    overflow: hidden !important;
+  }
+  .asst-page {
+    height: calc(100% - 56px - env(safe-area-inset-bottom, 0px));
+  }
+  .asst-drawer { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+}

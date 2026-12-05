@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { getCurrentUser, getSession, hasRole, isView360 } from '@/lib/risansi-auth';
 import { mayOpen, narrowSurface, surfaceFor, surfaceMayOpen } from '@/lib/risansi-role-paths';
+import { mayUseChatbot } from '@/lib/risansi-chatbot';
 import { cache } from 'react';
 import { Sidebar } from '@/components/risansi';
 import type { SidebarRole } from '@/components/risansi/Sidebar';
@@ -157,6 +158,11 @@ export default async function RisansiLayout({ children }: { children: React.Reac
 
   const email       = session.user.email;
   const role        = session.user.role ?? 'rep';
+  // The assistant's audience is a setting a sysadmin can change this
+  // afternoon, not a property of the role, so it is read here rather than
+  // baked into the nav. Hiding the link is cosmetic: the page and all four
+  // API routes check the same setting for themselves.
+  const showAssistant = await mayUseChatbot(current);
   const fontClasses = `${ibmPlexSans.variable} ${ibmPlexMono.variable} ${instrumentSerif.variable}`;
 
   // Pending access requests count — only fetched for admin/sysadmin
@@ -187,6 +193,7 @@ export default async function RisansiLayout({ children }: { children: React.Reac
       <Sidebar
         role={toSidebarRole(role)}
         viewPages={current.viewPages}
+        showAssistant={showAssistant}
         pendingCount={pendingCount}
         user={{
           name:     session.user.name ?? email,
@@ -205,6 +212,7 @@ export default async function RisansiLayout({ children }: { children: React.Reac
       <BottomNav
         role={toSidebarRole(role)}
         viewPages={current.viewPages}
+        showAssistant={showAssistant}
         user={{ name: session.user.name ?? email, email }}
       />
 

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Topbar } from '@/components/risansi';
 import risansiPool from '@/lib/db-risansi';
 import { getCurrentUser } from '@/lib/risansi-auth';
@@ -66,6 +67,14 @@ export default async function SettingsPage() {
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 22, fontWeight: 500, letterSpacing: '-0.02em', color: 'var(--fg)' }}>Settings</div>
           <div style={{ fontSize: 12, color: 'var(--fg-3)', marginTop: 3 }}>Company-wide configuration</div>
+        </div>
+
+        {/* Lives on its own screen, not here: admins change it too, and this
+            page is sysadmin-only. See app/risansi/admin/assistant. */}
+        <div style={{ maxWidth: 460, marginBottom: 16, fontSize: 12, color: 'var(--fg-3)', lineHeight: 1.5 }}>
+          Who may use the assistant is set on{' '}
+          <Link href="/risansi/admin/assistant" style={{ color: 'var(--accent-fill)' }}>its own page</Link>,
+          where admins can reach it too.
         </div>
 
         <div style={{ maxWidth: 460, background: 'var(--bg-paper)', border: '1px solid var(--line)', borderRadius: 'var(--radius)', padding: 20 }}>
