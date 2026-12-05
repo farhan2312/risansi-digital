@@ -237,7 +237,7 @@ const RequisitionDetailPage = () => {
               </Button>
             )}
             <Button asChild variant="outline" className="bg-card">
-              <Link href="/dashboard">
+              <Link href="/testing-summary">
                 <ArrowLeft />
                 Back to testing summaries
               </Link>

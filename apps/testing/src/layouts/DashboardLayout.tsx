@@ -93,9 +93,9 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/overview", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/requisitions/new", label: "New Requisition", icon: FilePlus2, hideFor: ["view_360"] },
-  { href: "/dashboard", label: "Testing Summary", icon: ClipboardList },
+  { href: "/testing-summary", label: "Testing Summary", icon: ClipboardList },
   { href: "/pumps", label: "Report Compilation", icon: Layers },
   { href: "/reports", label: "Report Archive", icon: Archive },
   { href: "/performance", label: "VE & ME Performance", icon: Gauge },
@@ -133,8 +133,8 @@ interface Crumb {
  * clickable link, not just "Risansi" -- previously the only clickable
  * crumb from anywhere was the Dashboard link itself. */
 const pageTrail = (pathname: string): Crumb[] => {
-  if (pathname === "/overview") return [{ label: "Dashboard" }];
-  if (pathname === "/dashboard") return [{ label: "Testing Summary" }];
+  if (pathname === "/dashboard") return [{ label: "Dashboard" }];
+  if (pathname === "/testing-summary") return [{ label: "Testing Summary" }];
   if (pathname === "/pumps") return [{ label: "Report Compilation" }];
   if (pathname.startsWith("/pumps/")) {
     return [{ label: "Report Compilation", href: "/pumps" }, { label: "Pump Detail" }];
@@ -174,7 +174,7 @@ const pageTrail = (pathname: string): Crumb[] => {
   m = pathname.match(/^\/requisitions\/([^/]+)\/edit$/);
   if (m) {
     return [
-      { label: "Testing Summary", href: "/dashboard" },
+      { label: "Testing Summary", href: "/testing-summary" },
       { label: "Requisition Detail", href: `/requisitions/${m[1]}` },
       { label: "Edit Requisition" },
     ];
@@ -182,7 +182,7 @@ const pageTrail = (pathname: string): Crumb[] => {
   m = pathname.match(/^\/requisitions\/([^/]+)\/report\/observation$/);
   if (m) {
     return [
-      { label: "Testing Summary", href: "/dashboard" },
+      { label: "Testing Summary", href: "/testing-summary" },
       { label: "Requisition Detail", href: `/requisitions/${m[1]}` },
       { label: "Fill Observation Sheet" },
     ];
@@ -190,7 +190,7 @@ const pageTrail = (pathname: string): Crumb[] => {
   m = pathname.match(/^\/requisitions\/([^/]+)\/report\/viscosity-chart$/);
   if (m) {
     return [
-      { label: "Testing Summary", href: "/dashboard" },
+      { label: "Testing Summary", href: "/testing-summary" },
       { label: "Requisition Detail", href: `/requisitions/${m[1]}` },
       { label: "Fill Viscosity Correction Chart" },
     ];
@@ -198,13 +198,13 @@ const pageTrail = (pathname: string): Crumb[] => {
   m = pathname.match(/^\/requisitions\/([^/]+)\/report$/);
   if (m) {
     return [
-      { label: "Testing Summary", href: "/dashboard" },
+      { label: "Testing Summary", href: "/testing-summary" },
       { label: "Requisition Detail", href: `/requisitions/${m[1]}` },
       { label: "Fill Test Report" },
     ];
   }
   if (/^\/requisitions\/[^/]+$/.test(pathname)) {
-    return [{ label: "Testing Summary", href: "/dashboard" }, { label: "Requisition Detail" }];
+    return [{ label: "Testing Summary", href: "/testing-summary" }, { label: "Requisition Detail" }];
   }
   if (pathname === "/admin/users") return [{ label: "Users & Access" }];
   if (pathname === "/admin/bug-reports") return [{ label: "Bug Reports" }];
@@ -240,7 +240,7 @@ const PROFILE_ITEM =
 const SidebarBrand = () => {
   const { state } = useSidebar();
   return (
-    <Link href="/overview" className="block" aria-label="Pump Testing Portal - Dashboard">
+    <Link href="/dashboard" className="block" aria-label="Pump Testing Portal - Dashboard">
       {state === "collapsed" ? (
         <span className="flex size-8 items-center justify-center rounded-md bg-white text-sm font-black text-[#0a3d8f]">R</span>
       ) : (
@@ -605,7 +605,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
             <BreadcrumbList className="flex-nowrap text-[13px]">
               <BreadcrumbItem className="hidden sm:inline-flex">
                 <BreadcrumbLink asChild>
-                  <Link href="/overview" className="font-medium">
+                  <Link href="/dashboard" className="font-medium">
                     Risansi
                   </Link>
                 </BreadcrumbLink>

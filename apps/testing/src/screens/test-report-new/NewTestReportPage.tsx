@@ -10,7 +10,7 @@ const NewTestReportPage = () => {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace("/dashboard");
+    router.replace("/testing-summary");
   }, [router]);
 
   return null;
