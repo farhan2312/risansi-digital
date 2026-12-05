@@ -283,7 +283,13 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
 };
 /** What each level owes before it can be closed. */
 export const SEVERITY_REQUIRES: Record<Severity, string> = {
-  High: 'An investigation, a root cause, and a CAPA document before closure.',
+  // The CAPA document was on this list until 5 Dec 2026 and is not any more.
+  // A CAPA routinely lands a month or two after the complaint itself is
+  // finished — it is internal paperwork, and a vendor's is on the vendor's
+  // clock — so requiring it before closure held complaints open for a
+  // document nobody could produce yet. Both CAPA slots stay attachable after
+  // closure instead; see canAttachCapa.
+  High: 'An investigation and a root cause before closure.',
   Low: 'A corrective action, or remarks saying what was done.',
 };
 export const SEVERITY_TONE: Record<Severity, string> = {
@@ -835,6 +841,43 @@ export interface ComplaintForAccess {
  * in lib/risansi-settings — the flag is read by the caller, so this module
  * stays free of the database and its rules stay testable without one.
  */
+// ── The two CAPA documents ─────────────────────────────────────
+//
+// A complaint can owe two different CAPAs, and the attachment slots now say
+// which is which:
+//
+//   'capa'          the one asked OF THE VENDOR — page 5's capa_required.
+//   'capa_inhouse'  Risansi's own, the RIL/MKT/03 report — page 3's
+//                   capa_needed, which 52 complaints carry.
+//
+// The vendor slot keeps the bare category string it has always had, so the two
+// files already filed under it keep working and no link breaks. If one of them
+// is really the in-house report, whoever filed it can re-file it in two clicks
+// — guessing from a file name is not worth a migration over two rows.
+export const CAPA_VENDOR_CATEGORY  = 'capa';
+export const CAPA_INHOUSE_CATEGORY = 'capa_inhouse';
+export const CAPA_CATEGORIES: readonly string[] = [CAPA_VENDOR_CATEGORY, CAPA_INHOUSE_CATEGORY];
+export const isCapaCategory = (category: string) => CAPA_CATEGORIES.includes(category);
+
+/**
+ * May this person file or remove a CAPA document?
+ *
+ * Page 5's rule, with the Closed gate lifted. A CAPA is not a change to what
+ * the complaint says — it is the paperwork that follows it, and it arrives on
+ * its own schedule: a vendor's comes back when the vendor sends it, one or two
+ * months after everything else is finished and the complaint is rightly
+ * closed. Making people reopen a closed complaint, or ask for an unlock grant,
+ * to file a document that was always expected turned the honest answer
+ * ("closed, CAPA still to come") into a choice between leaving the complaint
+ * open and leaving the CAPA unfiled.
+ *
+ * Legacy complaints stay read-only: canEditPage refuses them before it reaches
+ * the Closed check, and nothing here changes that.
+ */
+export function canAttachCapa(user: Editor, c: ComplaintForAccess): boolean {
+  return canEditPage({ ...user, unlocked: true }, c, pageById(5) as ComplaintPage);
+}
+
 export function canEditPage(user: Editor, c: ComplaintForAccess, page: ComplaintPage): boolean {
   if (isAdminRole(user.role)) return true;
   if (user.override) return true;
@@ -903,7 +946,6 @@ export function statusAfterSavingPage(pageId: number, current: string): Complain
 export interface GateContext {
   values: ComplaintValues;
   severity: Severity | null;
-  hasCapaDocument: boolean;
 }
 
 /**
@@ -956,7 +998,14 @@ export function gateFor(from: string, to: ComplaintStatus, ctx: GateContext): st
   }
   if (to === 'Closed') {
     need.push(...missing(7));
-    if (sev === 'High' && !ctx.hasCapaDocument) need.push('CAPA document attached (page 6)');
+    // A High complaint used to need a CAPA document attached before it could
+    // close. Removed on request, 5 Dec 2026: the CAPA often arrives one or
+    // two months later, and a vendor's arrives when the vendor sends it, so
+    // the gate did not hold the work open — it held the RECORD open, and the
+    // complaint read as live long after everybody had finished with it. The
+    // document is still asked for, still tracked on the CAPA panel, and now
+    // attachable after closure (canAttachCapa), which is where the chasing
+    // belongs.
     if (v.material_returnable === true && v.returnable_status && !['Received', 'Closed'].includes(String(v.returnable_status))) {
       need.push(`Returnable material is still ${v.returnable_status}`);
     }

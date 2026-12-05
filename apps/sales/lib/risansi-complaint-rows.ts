@@ -118,7 +118,10 @@ export interface ComplaintListRow {
   /** Customer communication files (letters, emails, confirmations), for a link straight from the list. */
   customer_files: { id: number; file_name: string }[];
   /** How many documents are attached under CAPA. */
+  /** In-house CAPA documents filed — the test of whether capa_needed was answered. */
   capa_docs: number;
+  /** Vendor CAPA documents filed. Its own count: the two CAPAs are two documents. */
+  capa_vendor_docs: number;
 }
 
 export interface ComplaintFilters {
@@ -528,8 +531,13 @@ export async function loadComplaintRows(user: CurrentUser, opts: {
                          FROM complaint_parts p WHERE p.complaint_id = c.id), '[]'::json) AS parts,
              COALESCE((SELECT json_agg(json_build_object('id', a.id, 'file_name', a.file_name) ORDER BY a.uploaded_at)
                          FROM complaint_attachments a WHERE a.complaint_id = c.id AND a.category = 'customer'), '[]'::json) AS customer_files,
+             -- Two slots, two counts. capa_docs is the IN-HOUSE one, because
+             -- that is the document capa_needed asks for; the vendor's is its
+             -- own question (capa_required) and gets its own count.
              (SELECT count(*)::int FROM complaint_attachments a
-               WHERE a.complaint_id = c.id AND a.category = 'capa') AS capa_docs,
+               WHERE a.complaint_id = c.id AND a.category = 'capa_inhouse') AS capa_docs,
+             (SELECT count(*)::int FROM complaint_attachments a
+               WHERE a.complaint_id = c.id AND a.category = 'capa') AS capa_vendor_docs,
              au.name AS action_assigned_name, ru.name AS returnable_owner_name
         FROM complaints c
         LEFT JOIN users au ON au.id = c.action_assigned_to
@@ -572,6 +580,7 @@ export async function loadComplaintRows(user: CurrentUser, opts: {
       parts: Array.isArray(r.parts) ? r.parts : [],
       customer_files: Array.isArray(r.customer_files) ? r.customer_files : [],
       capa_docs: Number(r.capa_docs ?? 0),
+      capa_vendor_docs: Number(r.capa_vendor_docs ?? 0),
     };
   });
 
@@ -592,16 +601,24 @@ export async function loadComplaintRows(user: CurrentUser, opts: {
   // counted as a finished CAPA with nothing filed against it — and a customer
   // communication attached in the meantime made it look like the work had
   // been done. 29 of 39 read "Complaint finished" on that basis. The document
-  // is the deliverable, so the document is the test: category 'capa', which a
-  // communication attachment is not.
+  // is the deliverable, so the document is the test.
+  //
+  // Which document: the IN-HOUSE one. `capa_needed` is page 3's internal
+  // question, so the internal report answers it. The vendor's CAPA is page
+  // 5's separate question and is counted separately — before the slots were
+  // split, one category stood for both and the vendor's document could close
+  // out an internal CAPA that nobody had written.
   if (capa.progress === 'live') rows = rows.filter(r => r.capa_docs === 0);
   else if (capa.progress === 'done') rows = rows.filter(r => r.capa_docs > 0);
   if (capa.vendor) rows = rows.filter(r => r.capa_state === capa.vendor);
   if (f.pa === 'pending') rows = rows.filter(preventiveActionPending);
-  // Attached, or not. Applied here beside the other post-query filters rather
-  // than in the WHERE, so it narrows exactly the set the page already has.
-  if (f.capadocs === 'yes') rows = rows.filter(r => r.capa_docs > 0);
-  if (f.capadocs === 'no')  rows = rows.filter(r => r.capa_docs === 0);
+  // Attached, or not — either CAPA. The question this filter asks is whether
+  // anything at all has been filed, which is the pile worth chasing; the
+  // vendor/in-house split is what the CAPA panel above is for. Applied here
+  // beside the other post-query filters rather than in the WHERE, so it
+  // narrows exactly the set the page already has.
+  if (f.capadocs === 'yes') rows = rows.filter(r => r.capa_docs + r.capa_vendor_docs > 0);
+  if (f.capadocs === 'no')  rows = rows.filter(r => r.capa_docs + r.capa_vendor_docs === 0);
   if (f.visit === 'pending') rows = rows.filter(visitPending);
   else if (f.visit === 'planned') rows = rows.filter(r =>
     r.action_category === 'Visit Planned' || (r.action_categories ?? []).includes('Visit Planned'));

@@ -117,7 +117,7 @@ export function ComplaintStats({ s, href, hrefPatch, sel }: {
         <ChartPanel title="Action taken" note="Page 5's Action Taken, which is also what decides who the task is assigned to. Click to filter.">
           <Bars rows={s.byAction} href={v => href('action', v)} selected={sel.action} empty="No action recorded yet." />
         </ChartPanel>
-        <ChartPanel title="CAPA tracking" note="Raised, and whether the CAPA document is in. Finished means the document is attached — not that the complaint was closed. Click to filter.">
+        <ChartPanel title="CAPA tracking" note="Raised, and whether the in-house CAPA document is in. Finished means that document is attached — not that the complaint was closed, and not the vendor's CAPA, which is counted on its own below. Click to filter.">
           <Capa s={s} href={href} hrefPatch={hrefPatch} sel={sel} />
         </ChartPanel>
         <ChartPanel title="Responsible department" sub="who caused it" note="Derived from the root cause at investigation. Click to filter.">

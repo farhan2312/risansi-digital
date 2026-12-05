@@ -6,7 +6,7 @@ import { Topbar } from '@/components/risansi';
 import risansiPool from '@/lib/db-risansi';
 import { getCurrentUser, canAccessComplaint, canViewClient, hasRole } from '@/lib/risansi-auth';
 import {
-  PAGES, pageStep, pageBySlug, pageById, NEXT, canEditPage, canMove, gateFor, dwells, isOpenStatus,
+  PAGES, pageStep, pageBySlug, NEXT, canEditPage, canAttachCapa, canMove, gateFor, dwells, isOpenStatus,
   IMMEDIATE_RISK_FIELDS,
   SEVERITY_LABEL, SEVERITY_TONE, SEVERITY_REQUIRES, STATUS_TONE, missingOnPage,
   type ComplaintStatus, type ComplaintValues, type Severity,
@@ -145,11 +145,10 @@ export default async function ComplaintPage({ params, searchParams }: {
   const editor = { id: user.id, role: user.role, departments: user.departments,
     override: await complaintEditOverride(), unlocked: !!grant };
   const mayMove = canMove(editor, access);
-  const hasCapa = files.some(f => f.category === 'capa');
   const sev = (c.severity as Severity | null) ?? null;
 
   const gate: Partial<Record<ComplaintStatus, string[]>> = {};
-  for (const to of (NEXT[c.status as ComplaintStatus] ?? [])) gate[to] = gateFor(c.status, to, { values: c, severity: sev, hasCapaDocument: hasCapa });
+  for (const to of (NEXT[c.status as ComplaintStatus] ?? [])) gate[to] = gateFor(c.status, to, { values: c, severity: sev });
 
   const nowIso = new Date().toISOString();
   const life = dwells(logRows, nowIso);
@@ -168,7 +167,9 @@ export default async function ComplaintPage({ params, searchParams }: {
     : `${page.title} is edited by ${page.owner}${[4, 5, 7].includes(page.id) ? ', or whoever it is assigned to' : ''}.`;
   const pageHref = (s: string) => `/risansi/complaints/${id}?page=${s}`;
   const canEditFiles = canEditPage(editor, access, PAGES[0]);
-  const canEditCapa = canEditPage(editor, access, pageById(5)!);
+  // Not canEditPage: the CAPA slots stay open after closure, because a CAPA
+  // arrives on the vendor's clock and a month or two after everything else.
+  const canEditCapa = canAttachCapa(editor, access);
   const overdueTarget = c.target_completion_date && isOpenStatus(c.status) && String(c.target_completion_date).slice(0, 10) < nowIso.slice(0, 10);
   // Which of the four put this complaint at High. Under the S-grade there was
   // a separate Severe pill here saying the fact a second time, which with two
@@ -310,7 +311,8 @@ export default async function ComplaintPage({ params, searchParams }: {
             {page.id === 5 && (
               <div style={{ marginTop: 16 }}>
                 <div style={LBL}>Documents & attachments</div>
-                <ComplaintAttachments complaintId={id} files={files} canEdit={canEditFiles} canEditCapa={canEditCapa} only={['capa', 'customer', 'other', 'complaint']} />
+                <ComplaintAttachments complaintId={id} files={files} canEdit={canEditFiles} canEditCapa={canEditCapa}
+                  only={['capa', 'capa_inhouse', 'customer', 'other', 'complaint']} />
               </div>
             )}
             {page.id === 4 && legacy && c.root_cause == null && (

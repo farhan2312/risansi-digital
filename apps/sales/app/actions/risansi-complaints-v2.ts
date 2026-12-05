@@ -9,7 +9,7 @@ import { recordAudit } from '@/lib/audit';
 import { pushInApp } from '@/lib/risansi-inapp';
 import { sendNotification } from '@/lib/risansi-email';
 import {
-  pageById, PAGES, STATUSES, NEXT, canEditPage, canMove, gateFor, severityOf, holderFor, isFieldShown,
+  pageById, PAGES, STATUSES, NEXT, canEditPage, canAttachCapa, isCapaCategory, canMove, gateFor, severityOf, holderFor, isFieldShown,
   cascadeParent, costImpactForced, isImmediateResponse, statusAfterSavingPage,
   ADD_ON_LOOKUP_KINDS, CASCADING_LOOKUP_KINDS,
   responsibleDepartmentFor, routingOwner, IMMEDIATE_RISK_FIELDS, asList,
@@ -581,9 +581,10 @@ export async function moveComplaint(id: number, to: ComplaintStatus, note?: stri
   if (reopening && !note?.trim()) return fail('Say why it is being reopened.');
 
   const { rows: [cur] } = await risansiPool.query<ComplaintValues>('SELECT * FROM complaints WHERE id = $1', [id]);
-  const { rows: [capa] } = await risansiPool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM complaint_attachments WHERE complaint_id = $1 AND category = 'capa'`, [id]);
-  const need = gateFor(from, to, { values: cur, severity: (cur.severity as never) ?? null, hasCapaDocument: capa.n > 0 });
+  // The CAPA document used to be counted here and handed to the gate. It is
+  // not a gate any more — a CAPA lands after closure as often as before it —
+  // so there is nothing to count.
+  const need = gateFor(from, to, { values: cur, severity: (cur.severity as never) ?? null });
   if (need.length && !reopening) return fail(`Before ${to}: ${need.join(' · ')}.`);
 
   const holder = holderFor(to, cur);
@@ -637,10 +638,15 @@ export async function deleteComplaintAttachment(attachmentId: number): Promise<S
   if (!att) return fail('That file is already gone.');
   const a = await loadAccess(att.complaint_id);
   if (!a || !a.canSee) return fail('This complaint is not one you can see.');
-  const page = pageById(att.category === 'capa' ? 5 : 1)!;
-  if (!canEditPage(await editor(a.user, att.complaint_id), { ...a.row, worksClient: a.worksClient }, page) && !canEditPage(await editor(a.user, att.complaint_id), { ...a.row, worksClient: a.worksClient }, pageById(5)!)) {
-    return fail('Only somebody who can edit this complaint can remove its files.');
-  }
+  // A CAPA file follows the same rule as filing one: page 5's, closure
+  // included. Anything else needs the page it belongs to, or page 5 — which is
+  // how it has always been, and is why a CAPA owner can tidy up a stray file.
+  const who = await editor(a.user, att.complaint_id);
+  const access = { ...a.row, worksClient: a.worksClient };
+  const may = isCapaCategory(att.category)
+    ? canAttachCapa(who, access)
+    : canEditPage(who, access, pageById(1)!) || canEditPage(who, access, pageById(5)!);
+  if (!may) return fail('Only somebody who can edit this complaint can remove its files.');
   await risansiPool.query('DELETE FROM complaint_attachments WHERE id = $1', [attachmentId]);
   await recordAudit({ action: 'delete', entityType: 'complaint', entityId: att.complaint_id, entityLabel: a.row.complaint_no,
     summary: `Removed ${att.category} file ${att.file_name}`, actorEmail: a.user.email });

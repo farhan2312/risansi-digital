@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import risansiPool from '@/lib/db-risansi';
 import { getCurrentUser, canAccessComplaint, hasRole } from '@/lib/risansi-auth';
 import { recordAudit } from '@/lib/audit';
-import { canEditPage, pageById } from '@/lib/risansi-complaint-flow';
+import { canEditPage, canAttachCapa, pageById, isCapaCategory, CAPA_INHOUSE_CATEGORY } from '@/lib/risansi-complaint-flow';
 import { complaintEditOverride } from '@/lib/risansi-settings';
 
 export const runtime = 'nodejs';
@@ -17,17 +17,19 @@ const MAX_BYTES = 20_000_000;
 // few seconds of phone video clears 20 MB easily, and a whole site walkthrough
 // does not belong in a complaint record either way.
 const MAX_VIDEO_BYTES = 60_000_000;
-const CATEGORIES = new Set(['complaint', 'photo', 'capa', 'customer', 'other']);
+const CATEGORIES = new Set(['complaint', 'photo', 'capa', CAPA_INHOUSE_CATEGORY, 'customer', 'other']);
 const IS_VIDEO = /^video\//;
 const ALLOWED = /^(image\/(jpeg|png|webp|heic|heif)|video\/(mp4|quicktime|webm|3gpp|x-matroska|x-msvideo)|application\/pdf|application\/vnd\.(ms-excel|openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document))|application\/msword|text\/plain|message\/rfc822)$/;
 
 // Upload one file to a complaint: multipart with `file`, `category`, optional `caption`.
 //
-// The CAPA report goes here as category 'capa' — that is the closure gate for
-// an S1 or S2 complaint, so who may attach it follows page 5's edit rule; the
-// rest follow page 1's. Files are bytes in the row, like the photos before
-// them, because the portal has no blob store and 20 MB of PDF in Postgres is
-// fine at this volume.
+// The two CAPA reports — the vendor's as 'capa', Risansi's own as
+// 'capa_inhouse' — follow page 5's edit rule WITH the Closed gate lifted,
+// because a CAPA routinely arrives one or two months after the complaint is
+// finished and closed. Everything else follows page 1's rule, closure
+// included. Files are bytes in the row, like the photos before them, because
+// the portal has no blob store and 20 MB of PDF in Postgres is fine at this
+// volume.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
@@ -50,10 +52,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }>(`SELECT status, schema_version, complaint_type, investigation_assigned_to, action_assigned_to, returnable_owner, rep_user_id, reported_by_user
           FROM complaints WHERE id = $1`, [cid]);
     if (!c) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    const page = pageById(category === 'capa' ? 5 : 1)!;
+    const capa = isCapaCategory(category);
+    const page = pageById(capa ? 5 : 1)!;
+    const who = { id: user.id, role: user.role, departments: user.departments, override: await complaintEditOverride() };
     const may = hasRole(user.role, 'admin')
-      || canEditPage({ id: user.id, role: user.role, departments: user.departments, override: await complaintEditOverride() },
-                     { ...c, worksClient: true }, page);
+      || (capa ? canAttachCapa(who, { ...c, worksClient: true })
+               : canEditPage(who, { ...c, worksClient: true }, page));
     if (!may) return NextResponse.json({ error: `Only somebody who can edit ${page.title} can attach files here.` }, { status: 403 });
 
     const mime = file.type || 'application/octet-stream';
@@ -74,7 +78,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
        RETURNING id, category, file_name, mime_type, byte_size, caption, uploaded_by, uploaded_at::text AS uploaded_at`,
       [cid, category, (file.name || 'file').slice(0, 200), mime, buf.length, buf, caption, user.email]);
     await recordAudit({ action: 'create', entityType: 'complaint', entityId: cid,
-      summary: `Attached ${category === 'capa' ? 'the CAPA document' : `a ${category} file`}: ${file.name}`, actorEmail: user.email, actorRole: user.role });
+      summary: `Attached ${category === 'capa' ? 'the vendor CAPA' : category === CAPA_INHOUSE_CATEGORY ? 'the in-house CAPA' : `a ${category} file`}: ${file.name}`,
+      actorEmail: user.email, actorRole: user.role });
     return NextResponse.json({ attachment: rows[0] }, { status: 201 });
   } catch (err) {
     console.error('Complaint attachment upload error:', err);

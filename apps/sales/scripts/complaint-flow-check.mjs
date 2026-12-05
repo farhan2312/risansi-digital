@@ -57,41 +57,51 @@ const full = {
   so_no: 'SO1', ec_no: 'EC1', pump_serial_no: 'SN1', pump_model: 'M1',
   ...no, risk_safety: false, risk_shutdown: false, risk_pump_failure: false, risk_major_perf: false, risk_repeat_failure: false,
 };
-check('Open → Under Investigation with pages 1–3 complete: no gate', F.gateFor('Open', 'Under Investigation', { values: full, severity: 'Low', hasCapaDocument: false }), []);
+check('Open → Under Investigation with pages 1–3 complete: no gate', F.gateFor('Open', 'Under Investigation', { values: full, severity: 'Low' }), []);
 // The serial is not always on the pump or the paperwork (decided 18 Sep), so
 // its absence holds nothing back; a missing pump model still does.
 check('Open → Under Investigation with no pump serial: not held',
-  F.gateFor('Open', 'Under Investigation', { values: { ...full, pump_serial_no: '' }, severity: 'Low', hasCapaDocument: false }), []);
+  F.gateFor('Open', 'Under Investigation', { values: { ...full, pump_serial_no: '' }, severity: 'Low' }), []);
 check('Open → Under Investigation with no pump model: named',
-  F.gateFor('Open', 'Under Investigation', { values: { ...full, pump_model: '' }, severity: 'Low', hasCapaDocument: false }), ['Order & Pump: Model as per name plate']);
+  F.gateFor('Open', 'Under Investigation', { values: { ...full, pump_model: '' }, severity: 'Low' }), ['Order & Pump: Model as per name plate']);
 check('Open → Under Investigation with risk unanswered: asks for the risk page',
-  F.gateFor('Open', 'Under Investigation', { values: full, severity: null, hasCapaDocument: false }),
+  F.gateFor('Open', 'Under Investigation', { values: full, severity: null }),
   ['Risk & Criticality: answer the risk questions so the severity is known']);
 check('High criticality may not skip the investigation',
-  F.gateFor('Open', 'Action Pending', { values: full, severity: 'High', hasCapaDocument: false }).some(m => /investigated before anything else/.test(m)), true);
+  F.gateFor('Open', 'Action Pending', { values: full, severity: 'High' }).some(m => /investigated before anything else/.test(m)), true);
 check('Low may go Open → Resolved with remarks',
-  F.gateFor('Open', 'Resolved', { values: { ...full, status_remarks: 'sorted on the phone' }, severity: 'Low', hasCapaDocument: false }), []);
+  F.gateFor('Open', 'Resolved', { values: { ...full, status_remarks: 'sorted on the phone' }, severity: 'Low' }), []);
 check('Low Open → Resolved with neither action nor remarks: asks for one',
-  F.gateFor('Open', 'Resolved', { values: full, severity: 'Low', hasCapaDocument: false }), ['Corrective Action: action against complaint, or remarks for complaint status']);
+  F.gateFor('Open', 'Resolved', { values: full, severity: 'Low' }), ['Corrective Action: action against complaint, or remarks for complaint status']);
 const resolved = { ...full, root_cause: 'r', root_cause_category: 'Material', action_against: 'a', customer_confirmed: true,
   closure_summary: 's', customer_satisfied: true };
-check('High Resolved → Closed without a CAPA document: refused',
-  F.gateFor('Resolved', 'Closed', { values: resolved, severity: 'High', hasCapaDocument: false }), ['CAPA document attached (page 6)']);
-check('High Resolved → Closed with a CAPA document: allowed',
-  F.gateFor('Resolved', 'Closed', { values: resolved, severity: 'High', hasCapaDocument: true }), []);
+// The CAPA document stopped being a closure gate on 5 Dec 2026. A CAPA often
+// arrives one or two months after the complaint is finished, and a vendor's
+// arrives when the vendor sends it, so the gate held the record open rather
+// than the work. Inverted rather than deleted, so anyone reinstating it is
+// told it went on purpose: both slots stay attachable after closure instead.
+check('High Resolved → Closed no longer waits on a CAPA document',
+  F.gateFor('Resolved', 'Closed', { values: resolved, severity: 'High' }), []);
 check('Low Resolved → Closed needs no CAPA document',
-  F.gateFor('Resolved', 'Closed', { values: resolved, severity: 'Low', hasCapaDocument: false }), []);
+  F.gateFor('Resolved', 'Closed', { values: resolved, severity: 'Low' }), []);
+const capaStaff = { id: 9, role: 'staff', departments: ['Purchase'] };
+check('A CAPA may be filed on a closed complaint',
+  F.canAttachCapa(capaStaff, { status: 'Closed', schema_version: 2, complaint_type: 'Technical' }), true);
+check('A closed legacy complaint stays shut to CAPA files',
+  F.canAttachCapa(capaStaff, { status: 'Closed', schema_version: 1, complaint_type: 'Technical' }), false);
+check('Closure still locks page 5 itself for ordinary edits',
+  F.canEditPage(capaStaff, { status: 'Closed', schema_version: 2, complaint_type: 'Technical' }, F.pageById(5)), false);
 check('Closed blocked while a returnable is In Transit',
-  F.gateFor('Resolved', 'Closed', { values: { ...resolved, material_returnable: true, returnable_status: 'In Transit' }, severity: 'Low', hasCapaDocument: false }),
+  F.gateFor('Resolved', 'Closed', { values: { ...resolved, material_returnable: true, returnable_status: 'In Transit' }, severity: 'Low' }),
   ['Returnable material is still In Transit']);
 // The customer's yes is no longer a gate - the Complaint Team closes manually.
 // Inverted rather than deleted, so anyone reinstating the gate is told it went
 // on purpose and not by accident.
 check('Customer Confirmation Pending to Resolved no longer waits on the customer',
-  F.gateFor('Customer Confirmation Pending', 'Resolved', { values: { ...resolved, customer_confirmed: null }, severity: 'Low', hasCapaDocument: false }),
+  F.gateFor('Customer Confirmation Pending', 'Resolved', { values: { ...resolved, customer_confirmed: null }, severity: 'Low' }),
   []);
 check('Replacement Pending needs a replacement action category',
-  F.gateFor('Action Pending', 'Replacement Pending', { values: { ...resolved, action_categories: ['Repair'], action_category: 'Repair', action_assigned_to: 5, target_completion_date: '2026-10-01' }, severity: 'Low', hasCapaDocument: false }),
+  F.gateFor('Action Pending', 'Replacement Pending', { values: { ...resolved, action_categories: ['Repair'], action_category: 'Repair', action_assigned_to: 5, target_completion_date: '2026-10-01' }, severity: 'Low' }),
   ['Corrective Action: the action category must be a replacement']);
 check('Reopen: Closed → Under Investigation is a legal move', F.NEXT.Closed.includes('Under Investigation'), true);
 check('every status has somewhere to go', F.STATUSES.every(s => F.NEXT[s].length > 0), true);

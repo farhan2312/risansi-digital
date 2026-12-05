@@ -183,7 +183,7 @@ export function ComplaintFilterBar({ value, options, basePath }: {
             title="Who the action on page 5 is assigned to. Set from the Action taken answer unless somebody overrode it." />
           <Sel label="CAPA documents" v={value.capadocs} onChange={v => set({ capadocs: v })}
             opts={[['yes', 'CAPA documents attached'], ['no', 'No CAPA document']]}
-            title="Whether anything has been attached under CAPA. A complaint can need a CAPA and have nothing filed — that is the pile worth chasing." />
+            title="Whether anything has been attached under either CAPA slot, the vendor's or the in-house one. A complaint can need a CAPA and have nothing filed — that is the pile worth chasing." />
           <Sel label="Preventive action" v={value.pa} onChange={v => set({ pa: v })} opts={[['pending', 'Preventive action pending']]} title="Owed — a root cause, a corrective action or a CAPA — and not yet written" />
           <Sel label="Returnable" v={value.ret} onChange={v => set({ ret: v, rowner: v === 'yes' ? value.rowner : undefined })}
             opts={[['yes', 'Material to be returned'], ['no', 'Nothing to return']]}
