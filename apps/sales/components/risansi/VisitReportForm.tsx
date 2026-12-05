@@ -775,7 +775,7 @@ export function VisitReportForm({
 
         {/* RIL tab → editable client pumps (writes to client_pumps directly).
             Competitor tab → the existing equipment capture. */}
-        {eqTab === 'ril' && <ClientPumpEditor clientId={visit.client_id} onCount={setRilPumpCount} />}
+        {eqTab === 'ril' && <ClientPumpEditor clientId={visit.client_id} visitId={visit.id} onCount={setRilPumpCount} />}
 
         {/* cast avoids narrowing eqTab to 'competitor' so the inner tab checks still type-check */}
         {(eqTab as string) === 'competitor' && (<>

@@ -55,6 +55,8 @@ export default async function PumpAdminPage() {
            cp.entered_by
          FROM client_pumps cp
          JOIN clients c ON cp.client_id = c.id
+         -- What the last uploads wrote, removed pumps included: this is the
+         -- ingestion record, not the install base. Counts filter removed_at.
          WHERE cp.source = 'upload'
          ORDER BY cp.entered_at DESC NULLS LAST, cp.id DESC
          LIMIT 100`,

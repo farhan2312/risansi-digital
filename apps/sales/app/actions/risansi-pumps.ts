@@ -14,6 +14,7 @@ export type Result<T = null> = { ok: true; data: T } | { ok: false; error: strin
 const fail = (error: string) => ({ ok: false as const, error });
 const ok = <T,>(data: T): Result<T> => ({ ok: true, data });
 import risansiPool from '@/lib/db-risansi';
+import { recordAudit } from '@/lib/audit';
 import { pumpTextOrNull } from '@/lib/risansi-pump-text';
 
 // Each uploaded row is one installed pump (unique serial), matching the EC/Serial
@@ -85,6 +86,12 @@ export async function uploadPumps(rows: PumpPayloadRow[]): Promise<PumpUploadRes
     }
 
     // Upsert on serial (partial index uq_client_pumps_serial). Serial-less rows append.
+    //
+    // A removal is NOT undone here, unlike the two by-hand paths. This sheet is
+    // the ERP record of what was sold and shipped; a pump that left a plant was
+    // still sold, so it is in the export for ever. Reviving it on every upload
+    // would overwrite what a rep saw on site with what accounts shipped years
+    // ago. Only somebody entering the serial by hand says the pump is there.
     const res = await risansiPool.query<{ inserted: boolean }>(
       `INSERT INTO client_pumps
          (client_id, client_code, customer_code, customer_name, pump_model_plate,
@@ -206,7 +213,11 @@ export async function saveClientPump(input: ClientPumpInput): Promise<Result<{ i
        pump_model_plate = EXCLUDED.pump_model_plate, ec_number = EXCLUDED.ec_number,
        so_number = EXCLUDED.so_number, liquid = EXCLUDED.liquid,
        capacity = EXCLUDED.capacity, head = EXCLUDED.head,
-       entered_by = EXCLUDED.entered_by, entered_at = NOW()
+       entered_by = EXCLUDED.entered_by, entered_at = NOW(),
+       -- Entering the serial again says the pump is there. One serial is one
+       -- row, so a pump that was removed and came back revives rather than
+       -- colliding with its own history.
+       removed_at = NULL, removed_by = NULL, removed_reason = NULL, removed_on_visit = NULL
      RETURNING id`,
     [input.clientId, code, t(input.model), t(input.sr_no), t(input.ec_no), t(input.so_no),
      t(input.liquid), t(input.capacity), t(input.head), email],
@@ -215,11 +226,165 @@ export async function saveClientPump(input: ClientPumpInput): Promise<Result<{ i
   return ok({ id: rows[0].id });
 }
 
+/**
+ * The row behind a removal or a deletion, read before it is touched so the
+ * audit entry can name the pump rather than its id.
+ */
+interface PumpIdentity {
+  id: number; pump_model_plate: string | null; pump_sl_no: string | null;
+  ec_number: string | null; so_number: string | null;
+  liquid: string | null; capacity: string | null; head: string | null;
+  source: string; removed_at: Date | null; removed_by: string | null;
+}
+
+const readPump = async (id: number, clientId: number) => (
+  await risansiPool.query<PumpIdentity>(
+    `SELECT id, pump_model_plate, pump_sl_no, ec_number, so_number,
+            liquid, capacity, head, source, removed_at, removed_by
+       FROM client_pumps WHERE id = $1 AND client_id = $2`,
+    [id, clientId],
+  )).rows[0] ?? null;
+
+/** "4152 (SR 3307)" — enough to recognise the pump in a log line. */
+const pumpLabel = (p: PumpIdentity) => {
+  const bits = [p.pump_model_plate?.trim()].filter(Boolean) as string[];
+  const ids = [
+    p.pump_sl_no?.trim() && `SR ${p.pump_sl_no!.trim()}`,
+    !p.pump_sl_no?.trim() && p.ec_number?.trim() && `EC ${p.ec_number!.trim()}`,
+    !p.pump_sl_no?.trim() && !p.ec_number?.trim() && p.so_number?.trim() && `SO ${p.so_number!.trim()}`,
+  ].filter(Boolean) as string[];
+  const head = bits.length ? bits.join(' ') : 'Pump';
+  return ids.length ? `${head} (${ids.join(', ')})` : head;
+};
+
+const clientNameOf = async (clientId: number) => (
+  await risansiPool.query<{ name: string }>('SELECT name FROM clients WHERE id = $1', [clientId])
+).rows[0]?.name ?? null;
+
+/**
+ * A pump is no longer at the client's plant.
+ *
+ * This is the case the portal had no answer for. A rep visits a mill, counts
+ * four pumps where the record says five, and had only a Delete button — which
+ * ran a bare DELETE and left nothing behind. The install base quietly became
+ * four and the Client 360 said nothing about the fifth.
+ *
+ * The row is kept and stamped instead. Every count reads the live rows, so the
+ * figure drops the way the rep found it; the Client 360 lists the pump under
+ * Removed and the activity log carries the event, with who recorded it, when,
+ * and the visit it was recorded on. Deleting is still there, for the row that
+ * was typed in error — see deleteClientPump.
+ */
+export async function removeClientPump(
+  id: number,
+  clientId: number,
+  opts: { reason?: string | null; visitId?: number | null } = {},
+): Promise<Result> {
+  const user = await getCurrentUser();
+  const denied = await whyCannotWorkClient(user, clientId);
+  if (denied) return fail(denied);
+
+  const pump = await readPump(id, clientId);
+  if (!pump) return fail('That pump is not on this client any more.');
+  if (pump.removed_at) return fail('That pump is already recorded as removed.');
+
+  const reason = (opts.reason ?? '').trim() || null;
+  const visitId = Number.isInteger(opts.visitId) ? opts.visitId : null;
+
+  const { rowCount } = await risansiPool.query(
+    `UPDATE client_pumps
+        SET removed_at = NOW(), removed_by = $3, removed_reason = $4, removed_on_visit = $5
+      WHERE id = $1 AND client_id = $2 AND removed_at IS NULL`,
+    [id, clientId, user.email ?? null, reason, visitId],
+  );
+  if (rowCount !== 1) return fail('That pump could not be marked removed. Reload and try again.');
+
+  // "found gone on the visit of 5 Dec 2026" — the rep's own words for this.
+  // They counted four where the record said five; the log should say which
+  // visit that was, not just the minute the box was ticked.
+  const onVisit = visitId
+    ? (await risansiPool.query<{ when: string | null }>(
+        `SELECT to_char(COALESCE(visit_date, (check_in_time AT TIME ZONE 'Asia/Kolkata')::date), 'DD Mon YYYY') AS when
+           FROM visits WHERE id = $1 AND client_id = $2`, [visitId, clientId])).rows[0]?.when ?? null
+    : null;
+
+  await recordAudit({
+    action: 'remove',
+    entityType: 'client',
+    entityId: clientId,
+    entityLabel: await clientNameOf(clientId),
+    // The activity log reads this line. "Pump removed" is what it keys on, so
+    // the entry shows under its own label rather than as an equipment edit.
+    summary: `Pump removed from site: ${pumpLabel(pump)}`
+      + (reason ? ` — ${reason}` : '')
+      + (onVisit ? ` (found gone on the visit of ${onVisit})` : ''),
+    metadata: { pumpId: id, visitId, reason, pump },
+  });
+
+  revalidatePath(`/risansi/clients/${clientId}`);
+  return ok(null);
+}
+
+/** The removal was recorded in error: the pump is there after all. */
+export async function restoreClientPump(id: number, clientId: number): Promise<Result> {
+  const user = await getCurrentUser();
+  const denied = await whyCannotWorkClient(user, clientId);
+  if (denied) return fail(denied);
+
+  const pump = await readPump(id, clientId);
+  if (!pump) return fail('That pump is not on this client any more.');
+  if (!pump.removed_at) return fail('That pump is already on the install base.');
+
+  const { rowCount } = await risansiPool.query(
+    `UPDATE client_pumps
+        SET removed_at = NULL, removed_by = NULL, removed_reason = NULL, removed_on_visit = NULL
+      WHERE id = $1 AND client_id = $2 AND removed_at IS NOT NULL`,
+    [id, clientId],
+  );
+  if (rowCount !== 1) return fail('That pump could not be put back. Reload and try again.');
+
+  await recordAudit({
+    action: 'update',
+    entityType: 'client',
+    entityId: clientId,
+    entityLabel: await clientNameOf(clientId),
+    summary: `Pump put back on the install base: ${pumpLabel(pump)}`,
+    metadata: { pumpId: id, wasRemovedAt: pump.removed_at, wasRemovedBy: pump.removed_by },
+  });
+
+  revalidatePath(`/risansi/clients/${clientId}`);
+  return ok(null);
+}
+
+/**
+ * The row describes a pump that was never there: a typo, a duplicate, a line
+ * entered against the wrong client. It goes, because keeping it would put a
+ * pump on this client's history that never existed.
+ *
+ * A pump that WAS there and is not any more is a removal, not a deletion —
+ * removeClientPump above. The whole row goes into the audit entry either way,
+ * so a delete made in error can still be read back out of the log.
+ */
 export async function deleteClientPump(id: number, clientId: number): Promise<Result> {
   const user = await getCurrentUser();
   const denied = await whyCannotWorkClient(user, clientId);
   if (denied) return fail(denied);
-  await risansiPool.query(`DELETE FROM client_pumps WHERE id = $1 AND client_id = $2`, [id, clientId]);
+
+  const pump = await readPump(id, clientId);
+  const { rowCount } = await risansiPool.query(
+    `DELETE FROM client_pumps WHERE id = $1 AND client_id = $2`, [id, clientId]);
+
+  if (pump && rowCount === 1) {
+    await recordAudit({
+      action: 'delete',
+      entityType: 'client',
+      entityId: clientId,
+      entityLabel: await clientNameOf(clientId),
+      summary: `Pump record deleted as entered in error: ${pumpLabel(pump)}`,
+      metadata: { pumpId: id, pump },
+    });
+  }
+
   revalidatePath(`/risansi/clients/${clientId}`);
   return ok(null);
 }
@@ -307,7 +472,10 @@ export async function saveClientPumpBatch(
              capacity = EXCLUDED.capacity, head = EXCLUDED.head,
              so_number = EXCLUDED.so_number, ec_number = EXCLUDED.ec_number,
              batch_id = EXCLUDED.batch_id, entered_by = EXCLUDED.entered_by,
-             entered_at = NOW()`,
+             entered_at = NOW(),
+             -- The serial is being entered again, so the pump is there: a row
+             -- recorded as removed comes back rather than colliding.
+             removed_at = NULL, removed_by = NULL, removed_reason = NULL, removed_on_visit = NULL`,
           [input.clientId, code, ...shared, t(p.sr_no), t(p.so_no), t(p.ec_no), batchId, email],
         );
       }

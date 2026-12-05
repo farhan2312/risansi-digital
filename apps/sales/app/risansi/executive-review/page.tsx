@@ -244,7 +244,7 @@ export default async function ExecutiveReviewPage({ searchParams }: {
           `SELECT client_id, count(*)::int ril_pumps,
                   count(*) FILTER (WHERE ${PUMP_TYPE_SQL('pump_model_plate')} = 'PCP')::int ril_pcp_rec,
                   count(*) FILTER (WHERE ${PUMP_TYPE_SQL('pump_model_plate')} = 'MMP')::int ril_mmp_rec
-             FROM client_pumps WHERE client_id = ANY($1::int[]) GROUP BY 1`, [ids])).rows, []),
+             FROM client_pumps WHERE client_id = ANY($1::int[]) AND removed_at IS NULL GROUP BY 1`, [ids])).rows, []),
         // NB: `year` is reserved in Postgres — alias as yr.
         q<{ yr: number; nature: string; n: string }[]>(async () => (await risansiPool.query(
           `SELECT EXTRACT(YEAR FROM complaint_date)::int AS yr,
@@ -324,7 +324,7 @@ export default async function ExecutiveReviewPage({ searchParams }: {
       q<{ n: string }[]>(async () => (await risansiPool.query(
         `SELECT COALESCE((SELECT total_pumps FROM competitor_installed_base WHERE client_id=$1
                            ORDER BY assessed_at DESC NULLS LAST, id DESC LIMIT 1),
-                         (SELECT COALESCE(SUM(quantity),0) FROM client_pumps WHERE client_id=$1))::text n`, [cid])).rows, []),
+                         (SELECT COALESCE(SUM(quantity),0) FROM client_pumps WHERE client_id=$1 AND removed_at IS NULL))::text n`, [cid])).rows, []),
       q<{ fy: string; stage: string; v: string }[]>(async () => (await risansiPool.query(
         `SELECT ${FY_EXPR('COALESCE(quote_date, created_at::date)')} fy, stage,
                 SUM(COALESCE(offer_value_inr, value_cr * 10000000, 0))::text v

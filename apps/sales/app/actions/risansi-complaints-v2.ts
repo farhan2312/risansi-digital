@@ -792,6 +792,11 @@ export async function deleteComplaint(id: number): Promise<SaveResult> {
  * three are the same row of `client_pumps`. `ec_date` and `so_date` come back
  * cast to text: they are `date` columns, and a Date serialised to a client
  * component loses a day in IST.
+ *
+ * A pump recorded as removed still answers here. This asks what went out
+ * against a number, which does not change when the pump leaves the plant — and
+ * a complaint is often the reason it left. The install-base counts filter on
+ * removed_at; a history lookup must not.
  */
 export async function lookupPump(query: string, clientId?: number | null): Promise<Result<{
   so_no: string | null; so_date: string | null; ec_no: string | null; ec_date: string | null;
@@ -836,6 +841,9 @@ export async function lookupPump(query: string, clientId?: number | null): Promi
  * There is no Order Type (Pump / Spare) column on `client_pumps` — nothing in
  * the installed base records it — so that half of the document's request cannot
  * be answered from here.
+ *
+ * Removed pumps are in the list, for the same reason lookupPump keeps them: a
+ * complaint about a pump that has since been taken out still has to name it.
  */
 export interface ClientPumpOption {
   so_number: string | null; so_date: string | null; ec_number: string | null; ec_date: string | null;

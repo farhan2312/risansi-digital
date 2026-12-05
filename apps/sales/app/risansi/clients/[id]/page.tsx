@@ -454,13 +454,19 @@ export default async function ClientProfilePage({
     // 10. (was: users to escalate complaints to — the module owns that now)
     Promise.resolve(null),
 
-    // 11. RIL pump detail for this client (only the report fields)
+    // 11. RIL pump detail for this client (only the report fields).
+    //     Both states: the panel counts the installed ones and lists the
+    //     removed ones under their own heading. removed_at goes out as an ISO
+    //     string — a Date crossing into a client component is formatted twice,
+    //     once on the server and once in the browser, and the two disagree.
     q<PumpRow[]>(async () => (await risansiPool.query<PumpRow>(`
       SELECT id,
         pump_model_plate, quantity, customer_name AS supplier, ec_number, so_number, pump_sl_no,
-        liquid, capacity, head
+        liquid, capacity, head,
+        to_char(removed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS removed_at,
+        removed_by, removed_reason, removed_on_visit
       FROM client_pumps WHERE client_id = $1
-      ORDER BY id`, [client.id])).rows, []),
+      ORDER BY (removed_at IS NOT NULL), id`, [client.id])).rows, []),
 
     // 12. Client comments (newest first). ISO-UTC timestamps so new Date() in
     // the browser parses reliably across engines (Safari/Firefox included).
@@ -1742,6 +1748,12 @@ function activityKind(entityType: string, summary: string): { label: string; col
   if (entityType === 'opportunity' || entityType === 'pipeline') return { label: 'Opportunity', color: '#c69347' };
   // entity_type === 'client' — disambiguate by the summary text (opportunity
   // check comes before pump so "opportunity … pump" still reads as Opportunity).
+  // A pump that left the plant reads as its own event, not an equipment edit:
+  // it is the one line on this log somebody scrolls here to find. "Pump
+  // removed" and "put back" are the exact words removeClientPump and
+  // restoreClientPump write, which is why the match is on them.
+  if (s.includes('pump removed')) return { label: 'Pump removed', color: '#DC2626' };
+  if (s.includes('pump put back')) return { label: 'Pump back', color: '#1B873F' };
   if (s.includes('comment')) return { label: 'Comment', color: '#6366F1' };
   if (s.includes('contact')) return { label: 'Contact', color: '#0E7C6B' };
   if (s.includes('opportunity') || s.includes('quoted')) return { label: 'Opportunity', color: '#c69347' };

@@ -2,8 +2,10 @@
 
 import { useState, useMemo, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
-import { deleteClientPump } from '@/app/actions/risansi-pumps';
+import { deleteClientPump, removeClientPump, restoreClientPump } from '@/app/actions/risansi-pumps';
 import { PumpBatchForm, blankPumpBatch, type PumpBatchValue } from './PumpBatchForm';
+import { PumpRemoveBox } from './PumpRemoveBox';
+import { pumpOneLine, removedWhen } from '@/lib/risansi-pump-removal';
 
 export interface PumpRow {
   id: number;
@@ -17,6 +19,11 @@ export interface PumpRow {
   capacity: string | null;
   head: string | null;
   batch_id?: string | null;
+  /** Set when the pump is no longer at the plant. NULL = installed. */
+  removed_at?: string | null;
+  removed_by?: string | null;
+  removed_reason?: string | null;
+  removed_on_visit?: number | null;
 }
 
 const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -47,8 +54,20 @@ export function ClientPumps({ pumps, installedRil, clientName, clientId }: {
   const [draft, setDraft] = useState<PumpBatchValue | null>(null);
   const [busy, setBusy]   = useState(false);
   const [err, setErr]     = useState('');
+  const [removing, setRemoving] = useState<number | null>(null);
   const clientKey = norm(clientName);
-  const detailPumps = useMemo(() => pumps.reduce((s, p) => s + (p.quantity || 0), 0), [pumps]);
+
+  // The install base is the pumps that are there. A pump recorded as removed
+  // keeps its row — that is the whole point, so the client's history still has
+  // something to point at — but it is out of every count on this panel, which
+  // is what makes five become four when a rep records one gone.
+  const live = useMemo(() => pumps.filter(p => !p.removed_at), [pumps]);
+  const gone = useMemo(
+    () => pumps.filter(p => !!p.removed_at)
+               .sort((a, b) => String(b.removed_at).localeCompare(String(a.removed_at))),
+    [pumps],
+  );
+  const detailPumps = useMemo(() => live.reduce((s, p) => s + (p.quantity || 0), 0), [live]);
 
   // Show "Supplier" only when it's a different party (e.g. an EPC), not the
   // client itself — no point repeating the client's own name on every row.
@@ -60,21 +79,23 @@ export function ClientPumps({ pumps, installedRil, clientName, clientId }: {
 
   const visible = useMemo(() => {
     const s = q.trim().toLowerCase();
-    if (!s) return pumps;
-    return pumps.filter(p =>
+    if (!s) return live;
+    return live.filter(p =>
       [p.pump_model_plate, p.pump_sl_no, p.supplier, p.ec_number, p.so_number, p.liquid]
         .some(v => (v ?? '').toLowerCase().includes(s)));
-  }, [pumps, q]);
+  }, [live, q]);
 
-  const remove = async (id: number) => {
-    if (!window.confirm('Delete this pump record?')) return;
+  // One runner for the three ways a row can change state, so each of them says
+  // what went wrong in the same place instead of three copies of a try/catch.
+  const run = async (fn: () => Promise<{ ok: true } | { ok: false; error: string }>, whenItFails: string) => {
     setBusy(true); setErr('');
     try {
-      const res = await deleteClientPump(id, clientId);
+      const res = await fn();
       if (!res.ok) { setErr(res.error); return; }
+      setRemoving(null);
       router.refresh();
     }
-    catch (e) { setErr(e instanceof Error ? e.message : 'Delete failed'); }
+    catch (e) { setErr(e instanceof Error ? e.message : whenItFails); }
     finally { setBusy(false); }
   };
 
@@ -137,7 +158,7 @@ export function ClientPumps({ pumps, installedRil, clientName, clientId }: {
         )
       ) : (
         <>
-          {pumps.length > 6 && (
+          {live.length > 6 && (
             <div style={{ padding: '10px 14px 0' }}>
               <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search model, SR no, year…" style={SEARCH} />
             </div>
@@ -153,7 +174,14 @@ export function ClientPumps({ pumps, installedRil, clientName, clientId }: {
                   {p.quantity > 1 && <span style={QTY}>×{p.quantity}</span>}
                   <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
                     <button type="button" onClick={() => { setErr(''); setDraft(toBatch(p, pumps)); }} disabled={busy} style={MINI}>Edit</button>
-                    <button type="button" onClick={() => remove(p.id)} disabled={busy} style={{ ...MINI, color: 'var(--neg)', borderColor: 'rgba(220,38,38,0.4)' }}>Delete</button>
+                    <button
+                      type="button"
+                      onClick={() => { setErr(''); setRemoving(removing === p.id ? null : p.id); }}
+                      disabled={busy}
+                      style={{ ...MINI, ...(removing === p.id ? { color: 'var(--title)', borderColor: 'var(--accent-line)', background: 'var(--accent-soft)' } : {}) }}
+                    >
+                      Remove
+                    </button>
                   </div>
                 </div>
                 {/* Tier 2 — labelled detail */}
@@ -166,11 +194,62 @@ export function ClientPumps({ pumps, installedRil, clientName, clientId }: {
                   <KV k="SO No" v={p.so_number} mono />
                   {showSupplier(p.supplier) && <KV k="Supplier" v={p.supplier} span={3} />}
                 </div>
+                {removing === p.id && (
+                  <div style={{ marginTop: 9 }}>
+                    <PumpRemoveBox
+                      label={pumpOneLine(p)}
+                      busy={busy}
+                      onCancel={() => setRemoving(null)}
+                      onRemove={reason => run(() => removeClientPump(p.id, clientId, { reason }), 'Could not record the removal')}
+                      onDelete={() => run(() => deleteClientPump(p.id, clientId), 'Delete failed')}
+                    />
+                  </div>
+                )}
               </div>
             ))}
             {visible.length === 0 && <div style={{ fontSize: 12, color: 'var(--fg-3)', textAlign: 'center', padding: 16 }}>No pumps match.</div>}
           </div>
         </>
+      )}
+
+      {/* Removed from site — off the count above, still on the record. The
+          activity log carries the event; this is the standing list, so a rep
+          who removed the wrong pump can see it and put it back. */}
+      {gone.length > 0 && (
+        <div style={{ borderTop: '1px solid var(--line)', background: 'var(--bg-sunk)' }}>
+          <div style={{ padding: '10px 14px 4px', display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--fg-2)' }}>
+              Removed from site · {gone.length}
+            </span>
+            <span style={{ fontSize: 11, color: 'var(--fg-3)' }}>
+              not counted above
+            </span>
+          </div>
+          <div style={{ padding: '4px 12px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {gone.map(p => (
+              <div key={p.id} style={GONE_CARD}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5, fontWeight: 700, color: 'var(--fg-2)', textDecoration: 'line-through', textDecorationColor: 'var(--fg-4)' }}>
+                    {pumpOneLine(p)}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--fg-3)', marginTop: 2, lineHeight: 1.4 }}>
+                    {removedWhen(p.removed_at)}
+                    {p.removed_by ? ` · ${p.removed_by}` : ''}
+                    {p.removed_reason ? ` — ${p.removed_reason}` : ''}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => run(() => restoreClientPump(p.id, clientId), 'Could not put the pump back')}
+                  disabled={busy}
+                  style={{ ...MINI, flexShrink: 0 }}
+                >
+                  Put back
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -201,6 +280,7 @@ const TONE: Record<string, CSSProperties> = {
 };
 const SEARCH: CSSProperties = { width: '100%', padding: '7px 10px', fontSize: 12, fontFamily: 'inherit', background: 'var(--bg-paper)', border: '1px solid var(--line-strong)', borderRadius: 6, color: 'var(--fg)', outline: 'none', boxSizing: 'border-box' };
 const CARD: CSSProperties = { border: '1px solid var(--line)', borderRadius: 8, padding: '10px 12px', background: 'var(--bg-elev)' };
+const GONE_CARD: CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, border: '1px dashed var(--line-strong)', borderRadius: 8, padding: '8px 11px', background: 'var(--bg-paper)' };
 const QTY: CSSProperties = { fontSize: 10.5, fontWeight: 700, color: 'var(--title)', background: 'var(--accent-soft)', padding: '1px 7px', borderRadius: 999 };
 const KV_GRID: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(148px, 1fr))', gap: '8px 14px' };
 const MINI: CSSProperties = { padding: '4px 9px', fontSize: 11, fontWeight: 500, background: 'var(--bg-paper)', border: '1px solid var(--line-strong)', color: 'var(--fg-2)', borderRadius: 5, cursor: 'pointer', fontFamily: 'inherit' };

@@ -274,7 +274,10 @@ export const DATASET_SQL: Record<string, DatasetSql> = {
 
   pumps: {
     from: `client_pumps cp ${CLIENT_JOIN.replace('%FK%', 'cp.client_id')}`,
-    where: `c.deleted_at IS NULL`,
+    // The install base as it stands. A pump recorded as removed is off the
+    // plant, so it is out of every count here, the same way it is out of the
+    // Client 360 figure and the executive review.
+    where: `c.deleted_at IS NULL AND cp.removed_at IS NULL`,
     scopeCol: 'cp.client_id',
     // so_date is null on all 6,016 rows, so there is no date to offer and the
     // page date filter is reported as ignored rather than silently dropped.

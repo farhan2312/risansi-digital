@@ -116,8 +116,11 @@ export default async function ClientPrintPage({ params }: { params: Promise<{ id
                   value_cr DESC NULLS LAST`, [client.id],
     )).rows, [] as Record<string, unknown>[]),
     q(async () => (await risansiPool.query<Record<string, unknown>>(
-      `SELECT pump_model_plate, quantity, customer_name AS supplier, ec_number, so_number, pump_sl_no, liquid, capacity, head
-       FROM client_pumps WHERE client_id = $1 ORDER BY id`, [client.id],
+      // The install base as it stands: a pump recorded as removed is off the
+       // plant, so it is off the printed profile. The removal itself is on the
+       // Client 360 activity log, where the history belongs.
+       `SELECT pump_model_plate, quantity, customer_name AS supplier, ec_number, so_number, pump_sl_no, liquid, capacity, head
+       FROM client_pumps WHERE client_id = $1 AND removed_at IS NULL ORDER BY id`, [client.id],
     )).rows, [] as Record<string, unknown>[]),
     // The Comments box from Client 360, newest first as it reads on screen.
     // Capped: a client with two hundred notes should not turn a two-page profile

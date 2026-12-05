@@ -100,7 +100,7 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
     // blank. Grouped so near-duplicate pump rows collapse to one line.
     q(async () => (await risansiPool.query<Record<string, unknown>>(
       `SELECT pump_model_plate, liquid, capacity, head, COALESCE(SUM(quantity),0)::int AS qty
-         FROM client_pumps WHERE client_id = $1
+         FROM client_pumps WHERE client_id = $1 AND removed_at IS NULL
         GROUP BY pump_model_plate, liquid, capacity, head
         ORDER BY pump_model_plate NULLS LAST`, [cid],
     )).rows, [] as Record<string, unknown>[]),
