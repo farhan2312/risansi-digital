@@ -105,6 +105,25 @@ export const STAGE_RANK: Record<OppStage, number> = {
   Won: 4, Lost: 4, Dropped: 4,
 };
 
+/**
+ * Does this stage ask what the opportunity is worth?
+ *
+ * Prospect does not, and it is the only stage that does not. Read the field
+ * list below and it is already there — Total Offer and Probability are both
+ * first asked at Quoted, and a Budgetary Quotation IS a price, so everything
+ * from rank 2 up asks. This says the same thing in one expression, for the
+ * paths that write an opportunity without going through the form.
+ *
+ * It exists because of OPP-6171. A rep recorded a 200 LPM pump under Expansion
+ * on a visit to Multiwal Pulp & Board, typed 5,00,000 into the visit form's
+ * Value box, and left the stage at Prospect — so the board showed a Prospect
+ * card worth 5.0 L and 40%, two figures the Prospect stage never asks for and
+ * nobody could account for. The visit form was asking a question the stage
+ * does not.
+ */
+export const stageAsksValue = (stage: string | null | undefined): boolean =>
+  (STAGE_RANK[stage as OppStage] ?? STAGE_RANK.Prospect) > STAGE_RANK.Prospect;
+
 // A stage's probability used to be written into new opportunities as a default.
 // It is gone: the odds come from the probability code a rep enters, and nothing
 // else. See lib/risansi-probability-codes.ts.

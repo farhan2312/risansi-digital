@@ -8,6 +8,7 @@ import { recordAudit } from '@/lib/audit';
 import { withinVisitEditWindow, VISIT_EDIT_WINDOW_DAYS } from '@/lib/risansi-visit-edit-window';
 import { canEditVisitReport, getSession, whyCannotVisitClient } from '@/lib/risansi-auth';
 import { pctForProbabilityCode } from '@/lib/risansi-probability-codes';
+import { stageAsksValue } from '@/lib/risansi-opportunity-fields';
 import { isEpcOem } from '@/lib/risansi-client-types';
 import { notifyExpansionTagged } from '@/lib/risansi-email';
 import { pushInApp } from '@/lib/risansi-inapp';
@@ -152,11 +153,20 @@ export async function saveExpansionOpportunity(input: {
   }
 
   const product = input.product.trim() || 'Expansion';
-  const valueCr = input.valueInr && input.valueInr > 0 ? input.valueInr / 10_000_000 : null;
+  // A Prospect holds no value and no probability, whatever arrives here.
+  //
+  // The form does not ask for them at that stage any more, but an older tab, a
+  // debounced save posted as the stage changed, or anything else calling this
+  // action still could — and this is the path that produced OPP-6171's 5.0 L
+  // Prospect card. Decided here as well as in the form, the way cost impact is
+  // on a complaint: a figure the stage does not ask for never reaches the row.
+  const asksValue = stageAsksValue(input.stage);
+  const probabilityCode = asksValue ? input.probabilityCode : null;
+  const valueCr = asksValue && input.valueInr && input.valueInr > 0 ? input.valueInr / 10_000_000 : null;
   // The form captures the RIL probability code; the numeric % is derived from
   // it, and stays null when the rep left the code blank rather than defaulting
   // to a figure nobody chose.
-  const probability = pctForProbabilityCode(input.probabilityCode);
+  const probability = pctForProbabilityCode(probabilityCode);
 
   const tsmUserId       = input.tsmUserId ?? null;
   const tsmExternal     = input.tsmExternal?.trim() || null;
@@ -172,7 +182,7 @@ export async function saveExpansionOpportunity(input: {
          tsm_user_id = $12, tsm_external = $13, tsm_external_email = $14, updated_at = NOW()
        WHERE id = $1`,
       [existingId, repId, product, input.productType, input.stage,
-       valueCr, probability, input.probabilityCode, input.etaText, input.quoteRef, input.notes,
+       valueCr, probability, probabilityCode, input.etaText, input.quoteRef, input.notes,
        tsmUserId, tsmExternal, tsmExternalEmail],
     );
   } else {
@@ -184,7 +194,7 @@ export async function saveExpansionOpportunity(input: {
          auto_created, auto_source, created_by, created_at, updated_at
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,TRUE,'expansion_plan',$16,NOW(),NOW())`,
       [input.clientId, repId, input.visitId, product, input.productType, input.stage,
-       valueCr, probability, input.probabilityCode, input.etaText, input.quoteRef, input.notes,
+       valueCr, probability, probabilityCode, input.etaText, input.quoteRef, input.notes,
        tsmUserId, tsmExternal, tsmExternalEmail, session.user.email],
     );
     // Log only the initial creation, not the debounced updates that follow.

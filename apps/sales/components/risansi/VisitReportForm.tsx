@@ -7,7 +7,7 @@ import { CLIENT_TYPES, isEpcOem } from '@/lib/risansi-client-types';
 import { ClientPumpEditor } from './ClientPumpEditor';
 import { LogComplaintButton } from './LogComplaintButton';
 import { updateTaskStatus, deleteTask } from '@/app/actions/risansi-tasks';
-import { PRODUCT_TYPES } from '@/lib/risansi-opportunity-fields';
+import { PRODUCT_TYPES, stageAsksValue } from '@/lib/risansi-opportunity-fields';
 import { ResolveActionDialog, type ResolvingAction } from './ResolveActionDialog';
 import { AddActionForm } from './AddActionForm';
 import { PROBABILITY_CODES, probabilityCodeLabel } from '@/lib/risansi-probability-codes';
@@ -1902,6 +1902,16 @@ function ExpansionOpportunityForm({ visitId, clientId, clientName, repId, isClos
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mounted   = useRef(false);
 
+  // Moving the stage back to Prospect lets go of the two figures Prospect does
+  // not hold, rather than keeping them hidden and saving them anyway — a field
+  // that is not on screen must not still be in the row. Done on the change
+  // itself rather than in an effect watching the stage: it is the choice that
+  // drops them, not a later reaction to it.
+  const chooseStage = (next: string) => {
+    setStage(next);
+    if (!stageAsksValue(next)) { setValueInr(''); setProbabilityCode(''); }
+  };
+
   // Debounced live upsert: the opportunity is created/updated as the form is
   // filled and deleted when toggled to No. Skips the initial mount so opening
   // an existing report doesn't immediately re-write it.
@@ -1990,26 +2000,39 @@ function ExpansionOpportunityForm({ visitId, clientId, clientName, repId, isClos
             </div>
             <div>
               <label style={LBL}>Stage</label>
-              <select value={stage} onChange={e => setStage(e.target.value)} disabled={isClosed} style={INP}>
+              <select value={stage} onChange={e => chooseStage(e.target.value)} disabled={isClosed} style={INP}>
                 {['Prospect', 'Budgetary Quotation', 'Quoted', 'Negotiating'].map(s => <option key={s}>{s}</option>)}
               </select>
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div>
-              <label style={LBL}>Value (₹)</label>
-              <Input type="number" inputMode="numeric" step="1" min="0" placeholder="e.g. 2500000" value={valueInr} onChange={e => setValueInr(e.target.value)} disabled={isClosed} />
-              <div style={{ fontSize: 10, color: 'var(--fg-3)', marginTop: 3 }}>Full amount in rupees</div>
+          {/* A value and a probability only where the stage asks for them.
+              Prospect does not — it asks when the work is expected and what was
+              said, and nothing about price. Asking anyway is how OPP-6171 came
+              to show a 5.0 L Prospect card that nobody could account for. */}
+          {stageAsksValue(stage) ? (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div>
+                <label style={LBL}>Value (₹)</label>
+                <Input type="number" inputMode="numeric" step="1" min="0" placeholder="e.g. 2500000" value={valueInr} onChange={e => setValueInr(e.target.value)} disabled={isClosed} />
+                <div style={{ fontSize: 10, color: 'var(--fg-3)', marginTop: 3 }}>Full amount in rupees</div>
+              </div>
+              <div>
+                <label style={LBL}>Probability</label>
+                <select value={probabilityCode} onChange={e => setProbabilityCode(e.target.value)} disabled={isClosed} style={INP}>
+                  <option value="">—</option>
+                  {PROBABILITY_CODES.map(c => <option key={c.code} value={c.code}>{probabilityCodeLabel(c)}</option>)}
+                </select>
+              </div>
             </div>
-            <div>
-              <label style={LBL}>Probability</label>
-              <select value={probabilityCode} onChange={e => setProbabilityCode(e.target.value)} disabled={isClosed} style={INP}>
-                <option value="">—</option>
-                {PROBABILITY_CODES.map(c => <option key={c.code} value={c.code}>{probabilityCodeLabel(c)}</option>)}
-              </select>
+          ) : (
+            <div style={{ fontSize: 11.5, color: 'var(--fg-3)', lineHeight: 1.5, padding: '8px 10px', background: 'var(--bg-sunk)', border: '1px solid var(--line)', borderRadius: 6 }}>
+              A <strong>Prospect</strong> carries no value and no probability — those are asked once a price
+              goes out, on the opportunity itself. Say when it is expected and what was discussed; put any
+              indication of size in the notes. Choose <strong>Budgetary Quotation</strong> above if a figure
+              has already been given.
             </div>
-          </div>
+          )}
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
