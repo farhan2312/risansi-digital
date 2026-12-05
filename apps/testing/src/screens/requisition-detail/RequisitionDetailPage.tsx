@@ -25,7 +25,7 @@ import { headToKgcm2 } from "@/lib/unitConversion";
 import { formatDate, formatFileSize, formatNumber, installedPowerLabel, motorWithKw, targetDateFor } from "@/lib/formUtils";
 import {
   computeRequirementStatus,
-  ratedPowerKwFromRequisition,
+  powerLabel,
   unmetRequirementLabels,
 } from "@/lib/requirementCheck";
 import { dedupCheck, getRequisition, openAttachment, updateRequisition } from "@/services/testingService";
@@ -205,11 +205,6 @@ const RequisitionDetailPage = () => {
   const hasViscosityChart = requisition.reports?.some((r) => r.report_format === "viscosity-chart") ?? false;
   const canEditRequisition = currentUser?.role === "source" && requisition.created_by === currentUser.id;
   const headConvertedKgcm2 = headToKgcm2(requisition.head_kgcm2, requisition.head_unit, requisition.specific_gravity);
-  // Source team enters Power in HP; this section always shows it in KW.
-  // Same helper the report's Rated Power autofill uses: an explicitly stored
-  // power_kw wins (older rows hold real motor ratings like 5.5 / 15 / 75 kW,
-  // which beat an approximated HP x 0.746), otherwise it converts the HP.
-  const powerKw = ratedPowerKwFromRequisition(requisition);
   const target = targetDateFor(requisition);
   const reqPath = requisition.requisition_no ?? requisition.id;
 
@@ -268,7 +263,8 @@ const RequisitionDetailPage = () => {
           </Detail>
           <Detail label="Test Qty">{requisition.test_qty ?? "-"}</Detail>
           <Detail label="Specific Gravity">{formatNumber(requisition.specific_gravity)}</Detail>
-          <Detail label="Power (KW)">{powerKw !== undefined ? formatNumber(powerKw) : "-"}</Detail>
+          {/* Shown in the unit it was entered in, with the other unit alongside. */}
+          <Detail label="Power">{powerLabel(requisition)}</Detail>
           <Detail label="Head">
             {formatNumber(requisition.head_kgcm2)} {requisition.head_unit ?? ""}
             {headConvertedKgcm2 !== null && <span className="ml-1 text-xs font-normal text-muted-foreground">(= {formatNumber(headConvertedKgcm2)} KG/CM2)</span>}

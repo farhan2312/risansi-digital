@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ClipboardList, FilePlus2, FlaskConical, Gauge, Loader2, Paperclip, Send, TriangleAlert } from "lucide-react";
 import { normalizeModelOnChange, formatNumber } from "@/lib/formUtils";
 import { capacityToM3hr, headToKgcm2 } from "@/lib/unitConversion";
-import { ratedPowerKwFromRequisition } from "@/lib/requirementCheck";
+import { convertPower, POWER_UNITS, powerFieldsFromInput } from "@/lib/requirementCheck";
 import { autoResponsiblePerson } from "@/lib/requisitionAssignment";
 import { createRequisition, listPumpModels, uploadAttachment } from "@/services/testingService";
 import ScreenHeader from "@/components/ui/ScreenHeader";
@@ -75,8 +75,9 @@ const schema = z.object({
   test_qty: optionalNumber(z.coerce.number().int().positive()),
   qth: optionalNumber(z.coerce.number()),
   specific_gravity: optionalNumber(z.coerce.number()),
-  // Power is entered in HP only -- KW is derived, never typed in.
-  power_hp: optionalNumber(z.coerce.number()),
+  // Power is typed in HP or KW; it is saved in the unit picked (see powerFieldsFromInput).
+  power: optionalNumber(z.coerce.number()),
+  power_unit: z.enum(POWER_UNITS),
   head_kgcm2: optionalNumber(z.coerce.number()),
   head_unit: z.string().optional(),
   rpm: optionalNumber(z.coerce.number()),
@@ -110,6 +111,7 @@ const NewRequisitionPage = () => {
       category: CFT_CATEGORY,
       source_team: SOURCE_TEAMS[0],
       responsible_person: autoResponsiblePerson(CFT_CATEGORY),
+      power_unit: "HP",
     },
   });
   const category = watch("category");
@@ -135,11 +137,13 @@ const NewRequisitionPage = () => {
     capacityValue !== undefined && capacityValue !== ""
       ? capacityToM3hr(Number(capacityValue), capacityUnit, sg)
       : null;
-  // Power is entered in HP only; KW is always derived (1 HP = 0.746 kW).
+  // Power is typed in HP or KW; the hint shows it in the other unit (1 HP = 0.746 kW).
   // watch() types this as unknown because the field goes through zod's
   // preprocess wrapper; the helper takes the raw string/number either way.
-  const powerHpValue = watch("power_hp") as number | string | null | undefined;
-  const powerConvertedKw = ratedPowerKwFromRequisition({ power_hp: powerHpValue });
+  const powerValue = watch("power") as number | string | null | undefined;
+  const powerUnit = watch("power_unit") ?? "HP";
+  const powerConverted = convertPower(powerValue, powerUnit);
+  const powerOtherUnit = powerUnit === "HP" ? "KW" : "HP";
 
   useEffect(() => {
     listPumpModels()
@@ -153,7 +157,13 @@ const NewRequisitionPage = () => {
   const onSubmit = async (values: FormValues) => {
     setSubmitError("");
     try {
-      const requisition = await createRequisition(schema.parse(values));
+      const { power, power_unit, ...rest } = schema.parse(values);
+      const powerFields = powerFieldsFromInput(power, power_unit);
+      const requisition = await createRequisition({
+        ...rest,
+        power_hp: powerFields.power_hp ?? undefined,
+        power_kw: powerFields.power_kw ?? undefined,
+      });
       if (pendingFiles.length) {
         // Best-effort: the requisition itself is already created at this
         // point, so a flaky upload shouldn't block navigating to it -- any
@@ -344,11 +354,26 @@ const NewRequisitionPage = () => {
           </Field>
 
           <Field
-            label="Power (HP)"
-            htmlFor="power_hp"
-            hint={powerConvertedKw !== undefined ? <ConversionChip>= {formatNumber(powerConvertedKw)} KW</ConversionChip> : undefined}
+            label="Power"
+            htmlFor="power"
+            hint={
+              powerConverted !== undefined ? (
+                <ConversionChip>
+                  = {formatNumber(powerConverted)} {powerOtherUnit}
+                </ConversionChip>
+              ) : undefined
+            }
           >
-            <Input id="power_hp" type="number" step="any" {...register("power_hp")} className="bg-card" />
+            <div className="flex">
+              <Input id="power" type="number" step="any" {...register("power")} className={`bg-card ${GROUP_INPUT}`} />
+              <NativeSelect id="power_unit" aria-label="Power unit" {...register("power_unit")} wrapperClassName="w-[132px] shrink-0" className={GROUP_SELECT}>
+                {POWER_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
           </Field>
 
           <Field
