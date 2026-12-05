@@ -249,7 +249,7 @@ export const pumpModels = pgTable("pump_models", {
 // open them without a side-channel email. Stored inline (bytea) rather than
 // in object storage: this app has no file-storage service set up, and
 // Vercel Serverless Functions cap a request body at ~4.5MB regardless, so
-// uploads are capped at 4MB app-side (see attachments/route.ts) and the
+// uploads are capped at 500 KB app-side (lib/attachmentLimits.ts) and the
 // volume here stays modest enough for Postgres to carry comfortably.
 export const requisitionAttachments = pgTable("requisition_attachments", {
   id: uuid("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -267,7 +267,7 @@ export const requisitionAttachments = pgTable("requisition_attachments", {
 
 // "Report a Bug" widget, available to every logged-in user regardless of
 // role -- screenshot stored the same bytea-in-Postgres way as attachments
-// above, capped at 4MB app-side (see bug-reports/route.ts).
+// above, capped at 1 MB app-side (lib/attachmentLimits.ts).
 export const bugReports = pgTable("bug_reports", {
   id: uuid("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   type: varchar("type", { length: 20 }).default("bug"), // 'bug' | 'feature'

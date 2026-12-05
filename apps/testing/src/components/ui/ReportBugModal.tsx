@@ -5,9 +5,8 @@ import { usePathname } from "next/navigation";
 import "./EditPasswordModal.css";
 import "./ReportBugModal.css";
 import { submitBugReport, type NewBugReportInput } from "@/services/testingService";
+import { MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_LABEL } from "@/lib/attachmentLimits";
 import type { BugReportSeverity, BugReportType } from "@/types/testing";
-
-const MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024; // 4MB, matches the API's own cap.
 const SEVERITIES: BugReportSeverity[] = ["Low", "Medium", "High", "Critical"];
 
 interface ReportBugModalProps {
@@ -38,7 +37,7 @@ const ReportBugModal = ({ onClose }: ReportBugModalProps) => {
       return;
     }
     if (file.size > MAX_SCREENSHOT_BYTES) {
-      setError("Screenshot exceeds the 4MB limit.");
+      setError(`Screenshot exceeds the ${MAX_SCREENSHOT_LABEL} limit.`);
       return;
     }
     setError("");
@@ -168,7 +167,7 @@ const ReportBugModal = ({ onClose }: ReportBugModalProps) => {
           </div>
         </div>
 
-        <label>Screenshot (optional)</label>
+        <label>Screenshot (optional, max {MAX_SCREENSHOT_LABEL})</label>
         <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFile} style={{ display: "none" }} />
         <button type="button" className="bug-screenshot-picker" onClick={() => fileInputRef.current?.click()}>
           {screenshot ? `📎 ${screenshot.name}` : "📎 Click to attach an image"}

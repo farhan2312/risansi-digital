@@ -1,4 +1,5 @@
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_LABEL } from "@/lib/attachmentLimits";
 
 import { bugReportToDict, error, json } from "@/lib/api";
 import { getClientIp, logAudit } from "@/lib/audit";
@@ -9,7 +10,7 @@ import { PAGE_SIZE, parsePage } from "@/lib/pagination";
 
 export const dynamic = "force-dynamic";
 
-const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4MB -- see schema.ts comment on bugReports.
+const MAX_FILE_BYTES = MAX_SCREENSHOT_BYTES; // lib/attachmentLimits.ts
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const TYPES = new Set(["bug", "feature"]);
 const SEVERITIES = new Set(["Low", "Medium", "High", "Critical"]);
@@ -127,7 +128,7 @@ export async function POST(req: Request) {
       return error("Screenshot must be an image (JPEG/PNG/WEBP/GIF).", 400);
     }
     if (file.size > MAX_FILE_BYTES) {
-      return error("Screenshot exceeds the 4MB limit.", 400);
+      return error(`Screenshot exceeds the ${MAX_SCREENSHOT_LABEL} limit.`, 400);
     }
     screenshotFileName = file.name || "screenshot";
     screenshotMimeType = file.type;

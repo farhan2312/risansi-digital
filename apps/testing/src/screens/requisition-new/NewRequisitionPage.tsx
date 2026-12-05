@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ClipboardList, FilePlus2, FlaskConical, Gauge, Loader2, Paperclip, Send, TriangleAlert, UserCheck } from "lucide-react";
+import { ArrowLeft, ClipboardList, FilePlus2, FlaskConical, Gauge, Loader2, Paperclip, Send, TriangleAlert } from "lucide-react";
 import { normalizeModelOnChange, formatNumber } from "@/lib/formUtils";
 import { capacityToM3hr, headToKgcm2 } from "@/lib/unitConversion";
 import { ratedPowerKwFromRequisition } from "@/lib/requirementCheck";
@@ -14,11 +14,11 @@ import { autoResponsiblePerson } from "@/lib/requisitionAssignment";
 import { createRequisition, listPumpModels, uploadAttachment } from "@/services/testingService";
 import ScreenHeader from "@/components/ui/ScreenHeader";
 import NativeSelect from "@/components/ui/NativeSelect";
-import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { MAX_ATTACHMENT_LABEL } from "@/lib/attachmentLimits";
 import { AttachmentDropzone, ConversionChip, Field, FormSection } from "./parts";
 import {
   CAPACITY_UNITS,
@@ -28,6 +28,7 @@ import {
   MOTOR_RPM_OPTIONS,
   CFT_CATEGORY,
   REQUISITION_CATEGORIES,
+  RESPONSIBLE_PERSONS,
   SOURCE_TEAMS,
 } from "@/types/testing";
 
@@ -112,9 +113,15 @@ const NewRequisitionPage = () => {
     },
   });
   const category = watch("category");
+  const responsiblePerson = watch("responsible_person");
+  const autoPerson = autoResponsiblePerson(category);
+  // Filled in from the category until somebody picks a person by hand; after that a category change
+  // leaves their choice alone (they can switch back with "Use automatic").
+  const [personPickedByHand, setPersonPickedByHand] = useState(false);
   useEffect(() => {
-    setValue("responsible_person", autoResponsiblePerson(category));
-  }, [category, setValue]);
+    if (!personPickedByHand) setValue("responsible_person", autoResponsiblePerson(category));
+  }, [category, personPickedByHand, setValue]);
+  const responsiblePersonReg = register("responsible_person");
   const modelReg = register("model");
   const headValue = watch("head_kgcm2");
   const headUnit = watch("head_unit");
@@ -272,22 +279,49 @@ const NewRequisitionPage = () => {
             <Input id="date_of_requisition" type="date" {...register("date_of_requisition")} className="bg-card" />
           </Field>
 
-          <Field label="Responsible Person (RES.)" htmlFor="responsible_person" hint="Assigned automatically from the category." className="sm:col-span-2 lg:col-span-1">
-            {/* Set by category (EC-based -> Vikash, else Sachin), not picked by hand -- the server enforces the same rule. */}
-            <div className="relative">
-              <UserCheck className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-pos" aria-hidden="true" />
-              <Input
-                id="responsible_person"
-                value={autoResponsiblePerson(category)}
-                readOnly
-                aria-readonly="true"
-                className="cursor-default bg-muted/60 pr-14 pl-8 font-medium focus-visible:ring-0"
-              />
-              <Badge variant="secondary" className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full border-transparent bg-pos-soft text-[10px] font-semibold text-pos-strong">
-                Auto
-              </Badge>
-            </div>
-            <input type="hidden" {...register("responsible_person")} />
+          <Field
+            label="Responsible Person (RES.)"
+            htmlFor="responsible_person"
+            required
+            error={errors.responsible_person?.message}
+            hint={
+              responsiblePerson === autoPerson ? (
+                "Filled in from the category. You can change it."
+              ) : (
+                <span>
+                  Changed by hand.{" "}
+                  <button
+                    type="button"
+                    className="cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-accent hover:underline"
+                    onClick={() => {
+                      setPersonPickedByHand(false);
+                      setValue("responsible_person", autoPerson);
+                    }}
+                  >
+                    Use automatic ({autoPerson})
+                  </button>
+                </span>
+              )
+            }
+            className="sm:col-span-2 lg:col-span-1"
+          >
+            {/* Defaults from the category (EC-based -> Vikash, else Sachin); the server keeps the person
+             * picked here, and falls back to the same rule when none is sent. */}
+            <NativeSelect
+              id="responsible_person"
+              {...responsiblePersonReg}
+              onChange={(e) => {
+                setPersonPickedByHand(true);
+                void responsiblePersonReg.onChange(e);
+              }}
+            >
+              {RESPONSIBLE_PERSONS.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                  {p === autoPerson ? " (auto)" : ""}
+                </option>
+              ))}
+            </NativeSelect>
           </Field>
         </FormSection>
 
@@ -389,7 +423,7 @@ const NewRequisitionPage = () => {
           </FormSection>
         )}
 
-        <FormSection icon={Paperclip} title="Attachments" description="Offer, datasheet or drawing: PDF or image, max 4 MB each." tint="var(--warn)">
+        <FormSection icon={Paperclip} title="Attachments" description={`Offer, datasheet or drawing: PDF or image, max ${MAX_ATTACHMENT_LABEL} each.`} tint="var(--warn)">
           <AttachmentDropzone files={pendingFiles} onChange={setPendingFiles} />
         </FormSection>
 
