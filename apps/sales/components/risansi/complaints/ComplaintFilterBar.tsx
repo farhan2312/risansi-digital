@@ -6,6 +6,7 @@ import {
   DEPARTMENTS_LIST, SEVERITY_LABEL, SEVERITIES, HEADLINE_STATUSES, statusesFor, statusesUnderHeadline,
   STATE_LABEL, capaFilter, CAPA_PROGRESS, CAPA_PROGRESS_LABEL, VENDOR_CAPA_LABEL, type HeadlineStatus,
 } from '@/lib/risansi-complaint-flow';
+import { MultiSelectFilter } from '@/components/risansi/MultiSelectFilter';
 
 // The filters over the complaints list. Every control writes the URL, so the
 // analytics, the table and the export all read the same state, and a clicked
@@ -17,10 +18,13 @@ import {
 // the Complaint Team works with — "Replacement Pending" says who to chase and
 // "Action Taken" does not — so it stays on the row and in this dropdown.
 //
-// Requirement (A), pumps of H100 and above, is not here. Model Series is free
-// text by decision 12 and holds nothing on any complaint on file, so there is
-// no ordering to compare a size against; the note above the filter keys in
-// lib/risansi-complaint-rows.ts spells out why.
+// Model series takes several at a time — it is the one filter here that does,
+// because one pump family rarely answers a question on its own. It is still a
+// list of exact values rather than the size range requirement (A) asked for:
+// the column is free text and holds H90 beside H-90 beside 2H90, so there is
+// no ordering to compare a threshold against. The note under the filter keys
+// in lib/risansi-complaint-rows.ts spells out why, and what the dropdown's
+// order does about it.
 
 export interface FilterOptions {
   categories: string[]; subcategories: string[];
@@ -30,7 +34,9 @@ export interface FilterOptions {
   rootCauses: string[]; rootCauseSubs: string[];
   partTypes: string[]; partNames: string[]; mocs: string[];
   industries: string[]; clientTypes: string[]; actions: string[];
-  modelVersions: string[]; modelSeries: string[];
+  modelVersions: string[];
+  /** Several at a time, so these carry their own labels, counts and groups. */
+  modelSeries: { value: string; label: string; count: number; group?: string }[];
   reps: { id: number; name: string }[]; holders: { id: number; name: string }[];
   /** Named on page 5's "Action assigned to". */
   actionOwners: { id: number; name: string }[];
@@ -208,8 +214,18 @@ export function ComplaintFilterBar({ value, options, basePath }: {
           {options.modelVersions.length > 0 && (
             <Sel label="Version" v={value.mver} onChange={v => set({ mver: v })} opts={options.modelVersions.map(t => [t, t])} />
           )}
+          {/* The only multi-select on this bar. Checkboxes rather than a
+              dropdown because the question is usually about a group of
+              families, and asking it one at a time means reading two tables
+              and adding them up. It writes the URL itself, like every other
+              control here, so the table, the charts and the export follow. */}
           {options.modelSeries.length > 0 && (
-            <Sel label="Model series" v={value.mseries} onChange={v => set({ mseries: v })} opts={options.modelSeries.map(t => [t, t])} />
+            <MultiSelectFilter
+              param="mseries"
+              label="Model series"
+              options={options.modelSeries}
+              selected={(value.mseries ?? '').split(',').map(v => v.trim()).filter(Boolean)}
+            />
           )}
           {/* The old Defect Category wording, for the historical complaints the
               mapping could not read onto a new category without guessing. */}

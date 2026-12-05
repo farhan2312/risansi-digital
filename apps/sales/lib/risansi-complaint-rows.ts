@@ -186,7 +186,11 @@ export interface ComplaintFilters {
   linked?: string;
   /** Model version code, e.g. V06. Free text on the column, so matched exactly. */
   mver?: string;
-  /** Model series. Free text by decision 12 — see the note on MODEL_SERIES_UNORDERED. */
+  /**
+   * Model series, comma-separated: `H70,H100` asks for either. Free text on
+   * the column by decision 12, so the values are matched exactly rather than
+   * parsed — see the note below the filter keys.
+   */
   mseries?: string;
   /**
    * How far along: 'open' (untouched), 'partial' (started, not finished),
@@ -208,17 +212,27 @@ export const FILTER_KEYS: (keyof ComplaintFilters)[] = [
 ];
 
 /*
- * Why requirement (A), "pumps of H100 and above", is not a filter.
+ * Why requirement (A), "pumps of H100 and above", is a multi-select and not a
+ * range.
  *
- * It needs an ordering over pump sizes. `model_series` was made free text by
- * decision 12, and holds nothing on any of the 219 complaints on file; the
- * H-number is otherwise buried inside `pump_model`, where it appears as
- * RTOH**61100**ABBN, RTOHAG**10190**ABBN, PSLH**4160**AABN and ZLPRO300…,
- * three different encodings in which the digits after the H are not a size on
- * a single scale. Parsing "100" out of RTOH101100AABN and comparing it with
- * the 100 in PSLH101100AABN would produce a number the dashboard could sort
- * and nobody could trust. Until a series is captured as a bounded list, the
- * honest answer is that the filter cannot be built — see the report.
+ * `model_series` was empty on every complaint when that requirement was
+ * written. It is filled in now — 404 of 434 rows carry one — so the series IS
+ * a filter, and it takes several at a time, because one pump family rarely
+ * answers a question on its own.
+ *
+ * What it still cannot be is a threshold. The column is free text by decision
+ * 12 and the 49 distinct values prove it: H90 and H-90 are the same family
+ * spelled two ways, 2H90 and 4H85 count pumps rather than name a size, PRO300
+ * is a different scale altogether, and '10Nos' and '14 Nos' are quantities
+ * somebody typed into the wrong box. Sorting that into one ordering and
+ * calling everything past a line "H100 and above" would produce a number the
+ * dashboard could compare and nobody could trust.
+ *
+ * So the dropdown orders them the way a person reads them — the H family by
+ * size, the multi-pump codes and the PRO series after it, the typos last —
+ * and "H100 and above" is three ticks down a contiguous block. Both spellings
+ * of a series sit next to each other, visibly, rather than one being folded
+ * into the other behind the viewer's back.
  */
 
 /** Column sorts the list offers; anything else falls back to the default (open first, longest-sitting first). */
@@ -410,7 +424,14 @@ export async function loadComplaintRows(user: CurrentUser, opts: {
     conds.push(`(c.action_category = $${i} OR $${i} = ANY(c.action_categories))`);
   }
   if (f.mver) add('c.model_version = ?', f.mver);
-  if (f.mseries) add('c.model_series = ?', f.mseries);
+  // Several series at once. One pump family rarely answers a question on its
+  // own: "how are the H100s and H105s doing" is one question, and asking it
+  // one series at a time means reading two tables and adding them up. A link
+  // carrying a single value still means what it did.
+  if (f.mseries) {
+    const want = f.mseries.split(',').map(v => v.trim()).filter(Boolean);
+    if (want.length) add('c.model_series = ANY(?)', want);
+  }
   // Part type / name / MOC read page 2's own columns and the complaint_parts
   // rows that replaced them, so the drill-down works across both schemas.
   if (f.ptype) {

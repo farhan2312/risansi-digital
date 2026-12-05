@@ -46,6 +46,35 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
   const s = summariseComplaints(rows, dwells.filter(d => rows.some(r => r.id === d.complaint_id)));
 
   const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort();
+  // Model series, in the order somebody reads a pump list rather than the
+  // order a string sort puts them in — H15 before H100, not after it, and
+  // H90 next to the H-90 that is the same family spelled differently. Each
+  // one carries how many complaints are behind it, because the first thing
+  // anybody wants to know about a series is whether it is a real pile.
+  //
+  // Four groups, because the column holds four different kinds of thing: the
+  // H family, codes that count pumps instead of naming a size (2H90, 4H85),
+  // the PRO series on its own scale, and the quantities somebody typed into
+  // the wrong box. The last group sits last rather than being dropped — the
+  // rows are real complaints and have to stay reachable.
+  const seriesOptions = (xs: (string | null)[]) => {
+    const counts = new Map<string, number>();
+    for (const x of xs) if (x) counts.set(x, (counts.get(x) ?? 0) + 1);
+    const GROUPS = ['H series', 'Multiple pumps', 'PRO series', 'Not a series'];
+    const keyed = [...counts].map(([value, count]) => {
+      const h   = /^(\d*)\s*H-?\s*(\d+)(.*)$/i.exec(value);
+      const pro = /^PRO-?\s*(\d+)(.*)$/i.exec(value);
+      if (h) {
+        const mult = h[1] ? Number(h[1]) : 1;
+        return { value, count, group: GROUPS[mult > 1 ? 1 : 0], g: mult > 1 ? 1 : 0, mult, n: Number(h[2]), tail: h[3] };
+      }
+      if (pro) return { value, count, group: GROUPS[2], g: 2, mult: 1, n: Number(pro[1]), tail: pro[2] };
+      return { value, count, group: GROUPS[3], g: 3, mult: 1, n: 0, tail: value };
+    });
+    keyed.sort((a, b) =>
+      a.g - b.g || a.mult - b.mult || a.n - b.n || a.tail.localeCompare(b.tail) || a.value.localeCompare(b.value));
+    return keyed.map(({ value, count, group }) => ({ value, label: value, count, group }));
+  };
   const people = (pairs: [number | null, string | null][]) => {
     const m = new Map<number, string>();
     for (const [id, name] of pairs) if (id != null && name) m.set(id, name);
@@ -93,7 +122,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
     clientTypes: uniq(base.map(r => r.client_type)),
     actions: uniq(base.map(r => r.action_category)),
     modelVersions: uniq(base.map(r => r.model_version)),
-    modelSeries: uniq(base.map(r => r.model_series)),
+    modelSeries: seriesOptions(base.map(r => r.model_series)),
     reps: people(base.map(r => [r.rep_user_id, r.rep_name])),
     holders: people(base.map(r => [r.holder_user_id, r.holder_name])),
     // Who the ACTION is on, and who owes the returnable. Both are people
