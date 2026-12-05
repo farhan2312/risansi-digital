@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+
+import { AssistantAnswer } from './AssistantAnswer';
 
 /**
  * The assistant, as a page.
@@ -478,9 +478,7 @@ export function AssistantChat({ initialConversations }: { initialConversations: 
                     </div>
                   ) : (
                     <div>
-                      <div className="asst-md" style={{ fontSize: 13.5, color: 'var(--fg)', lineHeight: 1.6 }}>
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
-                      </div>
+                      <AssistantAnswer markdown={m.content} />
                       <div style={META}>
                         <span title={fullStamp(m.answeredAt ?? m.createdAt)} suppressHydrationWarning>
                           {clockOf(m.answeredAt ?? m.createdAt)}

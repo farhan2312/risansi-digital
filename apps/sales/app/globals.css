@@ -527,6 +527,19 @@ body {
 .asst-md > *:first-child { margin-top: 0; }
 .asst-md > *:last-child  { margin-bottom: 0; }
 
+/* Prose stops at about seventy characters. The thread is 760px wide, which is
+   a hundred characters at this size — far enough across that the eye loses
+   the next line on the way back. Tables and code blocks are left out of this
+   on purpose: a six-column breakdown wants every pixel the bubble has. */
+.asst-md > p,
+.asst-md > ul,
+.asst-md > ol,
+.asst-md > blockquote,
+.asst-md > h1,
+.asst-md > h2,
+.asst-md > h3,
+.asst-md > h4 { max-width: 72ch; }
+
 .asst-md p { margin: 0 0 10px; }
 .asst-md strong { font-weight: 600; color: var(--fg); }
 
@@ -543,6 +556,29 @@ body {
 
 .asst-md ul, .asst-md ol { margin: 0 0 10px; padding-left: 20px; }
 .asst-md li { margin: 3px 0; }
+
+/* The markers back. Tailwind's preflight sets list-style: none on every ul
+   and ol in the app, so a bulleted answer arrived as indented text with
+   nothing marking the items and a nested list read as a paragraph that had
+   lost its way. A second level takes a different mark, which is what tells
+   you it is a second level. */
+.asst-md ul { list-style: disc; }
+.asst-md ol { list-style: decimal; }
+.asst-md li > ul { list-style: circle; }
+.asst-md li > ol { list-style: lower-alpha; }
+.asst-md li::marker { color: var(--fg-3); }
+
+/* Two levels deep, which is as far as the agent goes: a point and the
+   figures behind it. The nested list sits tighter than a fresh list would and
+   keeps the indent short, so the sub-points read as part of the line above
+   rather than as a second list that happens to be pushed across. */
+.asst-md li > ul, .asst-md li > ol { margin: 4px 0 2px; padding-left: 17px; }
+.asst-md li li { margin: 2px 0; }
+
+/* A loose list — a blank line between the items — wraps each item in a <p>,
+   which would otherwise take the 10px paragraph margin inside every bullet. */
+.asst-md li > p { margin: 0 0 4px; }
+.asst-md li > p:last-child { margin-bottom: 0; }
 
 .asst-md blockquote {
   margin: 0 0 10px;
@@ -564,19 +600,34 @@ body {
   border-radius: 7px;
   background: var(--bg-sunk);
   border: 1px solid var(--line);
+  /* The SQL it ran. A long SELECT scrolls sideways rather than wrapping:
+     wrapped at the bubble edge it stops looking like a statement, and the
+     shape of the statement is the reason it is on screen. */
+  white-space: pre;
   overflow-x: auto;
+  tab-size: 2;
 }
-.asst-md pre code { padding: 0; background: none; }
+.asst-md pre code {
+  padding: 0;
+  background: none;
+  white-space: inherit;
+}
 
-/* Tables scroll sideways rather than squeezing a ten-column breakdown into
-   the width of a phone. */
-.asst-md table {
-  display: block;
-  width: max-content;
+/* Tables. A stage-by-stage breakdown runs five or six columns, so it scrolls
+   sideways inside the bubble instead of squeezing its figures together or
+   stretching the page. The scroll lives on a wrapper rather than on the table
+   itself (react-markdown builds it in AssistantChat), which leaves the table
+   a table: borders collapse and the stripes land on whole rows. */
+.asst-md .asst-md-scroll {
   max-width: 100%;
-  overflow-x: auto;
-  border-collapse: collapse;
   margin: 0 0 12px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.asst-md table {
+  margin: 0;
+  width: max-content;      /* the wrapper does the scrolling, so no max-width */
+  border-collapse: collapse;
   font-size: 12.5px;
 }
 .asst-md th, .asst-md td {
@@ -591,8 +642,23 @@ body {
   font-weight: 600;
   color: var(--fg);
 }
-/* The agent right-aligns numeric columns with markdown's --: syntax. */
-.asst-md th[align="right"], .asst-md td[align="right"] { text-align: right; }
+/* The header has to stay the header while you read down a column. */
+.asst-md thead th { border-bottom: 2px solid var(--line-strong); }
+
+/* Stripes, but only on a table long enough to lose your place in — :has()
+   counts the rows, so a three-row answer stays plain. --bg-elev sits between
+   the thread and the --bg-sunk header in both themes, so a striped row reads
+   as a row and not as a second heading. */
+.asst-md tbody:has(tr:nth-child(6)) tr:nth-child(even) { background: var(--bg-elev); }
+
+/* Right-aligned either because the agent said so with markdown's --: syntax,
+   or because remarkNumericAlign read the column and found it numeric.
+   Tabular figures so the digits line up down the column, which is the point
+   of right-aligning them in the first place. */
+.asst-md th[align="right"], .asst-md td[align="right"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .asst-md th[align="center"], .asst-md td[align="center"] { text-align: center; }
 
 .asst-md hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
