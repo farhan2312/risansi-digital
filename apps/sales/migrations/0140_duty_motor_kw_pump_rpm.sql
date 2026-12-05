@@ -23,6 +23,6 @@ ALTER TABLE complaint_parts ADD COLUMN IF NOT EXISTS motor_kw text;
 ALTER TABLE complaint_parts ADD COLUMN IF NOT EXISTS pump_rpm text;
 
 COMMENT ON COLUMN complaint_parts.motor_kw IS
-  'Motor rating as written, unit included (e.g. "7.5 kW"). Performance duty rows. See migration 0139.';
+  'Motor rating as written, unit included (e.g. "7.5 kW"). Performance duty rows. See migration 0140.';
 COMMENT ON COLUMN complaint_parts.pump_rpm IS
-  'Pump speed as written (e.g. "1450", "variable"). Performance duty rows. See migration 0139.';
+  'Pump speed as written (e.g. "1450", "variable"). Performance duty rows. See migration 0140.';
