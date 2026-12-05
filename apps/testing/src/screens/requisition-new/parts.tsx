@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { FileImage, FileText, UploadCloud, X, type LucideIcon } from "lucide-react";
 import { ATTACHMENT_ACCEPT, screenAttachments } from "@/components/ui/AttachmentsField";
+import { MAX_ATTACHMENT_LABEL } from "@/lib/attachmentLimits";
 import { Button } from "@/components/shadcn/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/shadcn/card";
 import { formatFileSize } from "@/lib/formUtils";
@@ -136,7 +137,7 @@ export const AttachmentDropzone = ({ files, onChange }: { files: File[]; onChang
         <span className="text-sm font-medium text-foreground">
           <span className="text-accent">Click to choose</span> or drag files here
         </span>
-        <span className="text-xs text-muted-foreground">PDF or image · up to 4 MB each</span>
+        <span className="text-xs text-muted-foreground">PDF or image · up to {MAX_ATTACHMENT_LABEL} each</span>
       </button>
       {pickError && (
         <span role="alert" className="text-xs font-medium text-neg">

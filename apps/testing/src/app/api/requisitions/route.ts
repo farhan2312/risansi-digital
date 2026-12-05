@@ -9,6 +9,7 @@ import { pumpTestReportPoints, pumpTestReports, testRequisitions, users } from "
 import { offsetFor, PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { isRaisedByGroup, raisedByGroup } from "@/lib/raisedBy";
 import { autoResponsiblePerson } from "@/lib/requisitionAssignment";
+import { RESPONSIBLE_PERSONS } from "@/types/testing";
 import { computeRequirementStatus, unmetRequirementLabels } from "@/lib/requirementCheck";
 
 export const dynamic = "force-dynamic";
@@ -302,9 +303,12 @@ export async function POST(req: Request) {
     }
   }
 
-  // Assignment follows the category (EC-based -> Vikash, everything else -> Sachin), never the
-  // request body -- see lib/requisitionAssignment.ts.
-  values.responsiblePerson = autoResponsiblePerson(values.category as string | undefined);
+  // The form fills the responsible person in from the category (EC-based -> Vikash, everything else
+  // -> Sachin) and lets it be changed. Keep a valid pick; otherwise fall back to that same rule.
+  const pickedPerson = typeof body.responsible_person === "string" ? body.responsible_person : "";
+  values.responsiblePerson = (RESPONSIBLE_PERSONS as readonly string[]).includes(pickedPerson)
+    ? pickedPerson
+    : autoResponsiblePerson(values.category as string | undefined);
 
   // "Submitted By" is always the logged-in creator, resolved server-side —
   // never trusted from the request body.

@@ -3,13 +3,14 @@
 import { useState, type ChangeEvent } from "react";
 import { formatFileSize } from "@/lib/formUtils";
 import type { RequisitionAttachment } from "@/types/testing";
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_LABEL } from "@/lib/attachmentLimits";
 import "./AttachmentsField.css";
 
-export const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024; // 4MB -- see schema.ts comment on requisitionAttachments.
+export { MAX_ATTACHMENT_BYTES };
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif"];
 export const ATTACHMENT_ACCEPT = ALLOWED_TYPES.join(",");
 
-/** Splits picked files into the ones an attachment may be (PDF or image, at most 4MB) and a
+/** Splits picked files into the ones an attachment may be (PDF or image, no bigger than MAX_ATTACHMENT_BYTES) and a
  * "name (reason)" line for each one that can't. */
 export const screenAttachments = (files: File[]): { accepted: File[]; rejected: string[] } => {
   const accepted: File[] = [];
@@ -20,7 +21,7 @@ export const screenAttachments = (files: File[]): { accepted: File[]; rejected: 
       continue;
     }
     if (f.size > MAX_ATTACHMENT_BYTES) {
-      rejected.push(`${f.name} (over 4MB)`);
+      rejected.push(`${f.name} (over ${MAX_ATTACHMENT_LABEL})`);
       continue;
     }
     accepted.push(f);
@@ -65,7 +66,7 @@ const AttachmentsField = ({
 
   return (
     <div className="field field-full">
-      <label htmlFor="attachments">Attachments (PDF or image, max 4MB each)</label>
+      <label htmlFor="attachments">Attachments (PDF or image, max {MAX_ATTACHMENT_LABEL} each)</label>
       <input id="attachments" type="file" multiple accept={ATTACHMENT_ACCEPT} onChange={handleFilesSelected} />
       {pickError && <span className="field-error">{pickError}</span>}
 

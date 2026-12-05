@@ -1,4 +1,5 @@
 import { desc, eq } from "drizzle-orm";
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_LABEL } from "@/lib/attachmentLimits";
 
 import { attachmentToDict, error, json } from "@/lib/api";
 import { getClientIp, logAudit } from "@/lib/audit";
@@ -9,7 +10,7 @@ import { findRequisitionByIdOrNo } from "@/lib/requisitionLookup";
 
 export const dynamic = "force-dynamic";
 
-const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4MB -- see schema.ts comment on requisitionAttachments.
+const MAX_FILE_BYTES = MAX_ATTACHMENT_BYTES; // lib/attachmentLimits.ts
 const ALLOWED_MIME_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 /** Same rule PATCH already applies to requisition intake fields: source can
@@ -92,7 +93,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return error("Only PDF and image files (JPEG/PNG/WEBP/GIF) are allowed.", 400);
   }
   if (file.size > MAX_FILE_BYTES) {
-    return error("File exceeds the 4MB limit.", 400);
+    return error(`File exceeds the ${MAX_ATTACHMENT_LABEL} limit.`, 400);
   }
   if (file.size === 0) {
     return error("File is empty.", 400);
