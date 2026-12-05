@@ -17,8 +17,8 @@ import { OpportunitiesTabs } from '@/components/risansi/OpportunitiesTabs';
 import { TextSearchFilter } from '@/components/risansi/TextSearchFilter';
 import { DateRangeFilter } from '@/components/risansi/DateRangeFilter';
 import { ForecastBar } from '@/components/risansi/ForecastBar';
-import { oppFilterQuery, repBookSql, marketSql, marketNamed,
-  MARKET_OPTIONS, MARKET_LABELS } from '@/lib/risansi-opp-filters';
+import { oppFilterQuery, repBookSql, marketSql, marketNamed, quotedItemSql,
+  OPP_FILTER_PARAMS, MARKET_OPTIONS, MARKET_LABELS } from '@/lib/risansi-opp-filters';
 import { OwnedOnlyToggle } from '@/components/risansi/OwnedOnlyToggle';
 import { LIVE_CLIENT, AND_LIVE_CLIENT } from '@/lib/risansi-opportunity-scope';
 import {
@@ -154,6 +154,11 @@ export default async function PipelinePage({
   // Quote Date range could never find one.
   const efrom = typeof sp.efrom === 'string' ? sp.efrom : '';
   const eto   = typeof sp.eto   === 'string' ? sp.eto   : '';
+  // Free text over the QUOTED ITEMS lines - model, specification, speed,
+  // geared motor. Its own box rather than another thing qname searches: qname
+  // answers "find this quote", and folding 4,000 line items into it would
+  // return quotes that merely mention a client's name in a specification.
+  const itemQ = typeof sp.item  === 'string' ? sp.item.trim() : '';
 
   // Value buckets (on value_cr, in Crores). Boundaries are constants we control,
   // so they inline safely (no params). Selecting several ORs their ranges.
@@ -278,6 +283,8 @@ export default async function PipelinePage({
   if (qto)   { conds.push(`o.quote_date <= $${idx}`); vals.push(qto);   idx++; }
   if (efrom) { conds.push(`o.enquiry_date >= $${idx}`); vals.push(efrom); idx++; }
   if (eto)   { conds.push(`o.enquiry_date <= $${idx}`); vals.push(eto);   idx++; }
+  // One placeholder read four times inside the EXISTS, so one value.
+  if (itemQ) { conds.push(quotedItemSql(`$${idx}`)); vals.push(`%${itemQ}%`); idx++; }
 
   // Per-user owner visibility — null for admin/sysadmin (no restriction).
   // Appended as raw text (integers inlined, no params) so $-indices are unchanged.
@@ -884,12 +891,12 @@ export default async function PipelinePage({
     ? Math.round((totalWon / (totalWon + totalLost)) * 100)
     : 0;
 
-  const anyFilter = stageFilts.length > 0 || marketFilts.length > 0 || prodTypeFilts.length > 0 || repFilts.length > 0 || indFilts.length > 0 || cntryFilts.length > 0 || ctypeFilts.length > 0 || cstatFilts.length > 0 || probFilts.length > 0 || valFilts.length > 0 || !!soFilt || !!qname || !!qfrom || !!qto || !!efrom || !!eto;
+  const anyFilter = stageFilts.length > 0 || marketFilts.length > 0 || prodTypeFilts.length > 0 || repFilts.length > 0 || indFilts.length > 0 || cntryFilts.length > 0 || ctypeFilts.length > 0 || cstatFilts.length > 0 || probFilts.length > 0 || valFilts.length > 0 || !!soFilt || !!qname || !!qfrom || !!qto || !!efrom || !!eto || !!itemQ;
   // Revenue (Invoiced) is client_revenue_monthly, which has no opportunity on it,
   // so only the client-level filters can reach it. When one of the others is in
   // force every tile around it moves and that one does not — say so on the tile
   // rather than letting it read as a figure that refused to respond.
-  const oppOnlyFilter = stageFilts.length > 0 || marketFilts.length > 0 || prodTypeFilts.length > 0 || probFilts.length > 0 || valFilts.length > 0 || !!soFilt || !!qname || !!qfrom || !!qto || !!efrom || !!eto;
+  const oppOnlyFilter = stageFilts.length > 0 || marketFilts.length > 0 || prodTypeFilts.length > 0 || probFilts.length > 0 || valFilts.length > 0 || !!soFilt || !!qname || !!qfrom || !!qto || !!efrom || !!eto || !!itemQ;
 
   // ── Clickable flow brackets ────────────────────────────────
   // See lib/risansi-pipeline-brackets.ts for what each one selects and why the
@@ -897,8 +904,19 @@ export default async function PipelinePage({
   const bracket = (k: Parameters<typeof bracketLink>[0]) => bracketLink(k, sp, stageFilts, soFilt);
 
   // Carry the active filters onto the Excel export so it matches what's on screen.
+  //
+  // Read off OPP_FILTER_PARAMS rather than a list written out here, which is
+  // how `market` came to be missing: the board gained that filter and this
+  // line did not, so an export taken with Export ticked quietly came down
+  // holding the domestic rows too. `country` is appended because it is this
+  // board's own filter and is not in the shared set.
   const exportParams = new URLSearchParams();
-  for (const k of ['stage', 'product_type', 'rep', 'industry', 'country', 'ctype', 'cstat', 'so', 'prob', 'val', 'qname', 'qfrom', 'qto', 'efrom', 'eto']) {
+  // `country`, `client` and `owned` are this board's own and are not in the
+  // shared set: the first is a filter only this page offers, the second is how
+  // you arrive here from a client record, and the third is the "Only my
+  // accounts" toggle. All three narrow what is on screen, so all three have to
+  // reach the sheet.
+  for (const k of [...OPP_FILTER_PARAMS, 'country', 'client', 'owned']) {
     const v = sp[k];
     if (typeof v === 'string' && v) exportParams.set(k, v);
   }
@@ -1000,6 +1018,10 @@ export default async function PipelinePage({
           <MultiSelectFilter param="prob"         label="Probability"  options={PROBABILITY_CODE_OPTIONS} selected={probFilts} />
           <MultiSelectFilter param="val"          label="Value"        options={VALUE_BUCKETS.map(b => b.label)} selected={valFilts} />
           <TextSearchFilter param="qname" placeholder="Quote no. / name…" />
+          {/* The quoted LINES, not the opportunity: a model, a specification,
+              a speed, or anything in the geared-motor text. "RTOH6170" here
+              finds every quote that has one on it. */}
+          <TextSearchFilter param="item" placeholder="Quoted item: model, spec…" width={210} />
           <DateRangeFilter fromParam="qfrom" toParam="qto" from={qfrom} to={qto} label="Quote Date" />
           <DateRangeFilter fromParam="efrom" toParam="eto" from={efrom} to={eto} label="Enquiry Date" />
         </div>
@@ -1020,6 +1042,7 @@ export default async function PipelinePage({
                 valueLabels: PROBABILITY_CODE_LABELS },
               { param: 'so',           label: 'Sales Order', values: soFilt ? [soFilt] : [],
                 valueLabels: SO_COVERAGE_LABELS },
+              { param: 'item',         label: 'Quoted item', values: itemQ ? [itemQ] : [] },
             ]} />
           </div>
         )}

@@ -8,6 +8,9 @@ import {
   type DashStage, type SelDim,
 } from '@/lib/risansi-stage-dashboard';
 import { loadStageRows, type StageDashRow } from '@/lib/risansi-stage-rows';
+import {
+  addQuotedItemsSheet, quotedItemsFor, type QuotedItemOwner,
+} from '@/lib/risansi-quoted-items';
 
 export const runtime = 'nodejs';
 
@@ -53,6 +56,7 @@ export async function GET(request: Request) {
   if (f.qname)           applied.push(['Search', f.qname]);
   if (f.qfrom || f.qto)  applied.push(['Quote date', `${f.qfrom || '…'} to ${f.qto || '…'}`]);
   if (f.efrom || f.eto)  applied.push(['Enquiry date', `${f.efrom || '…'} to ${f.eto || '…'}`]);
+  if (f.item)            applied.push(['Quoted item', f.item]);
   for (const [d, v] of Object.entries(sel) as [SelDim, string][]) applied.push([`Bar · ${DIM_LABEL[d]}`, v]);
 
   // Rep is the client's owner throughout. The "Raised for" column that used to
@@ -102,6 +106,25 @@ export async function GET(request: Request) {
       if (c.num) cell.alignment = { horizontal: 'right' };
     });
   });
+
+  // The quoted lines behind these rows, as a second sheet. Same columns as
+  // the full export's, from the same helper, so the two cannot drift.
+  //
+  // Scoped to `rows` - what is on screen after the bar selection - rather than
+  // to the whole stage, because that is what this export is: the view.
+  try {
+    const items  = await quotedItemsFor(rows.map(r => Number(r.id)));
+    const owners = new Map<number, QuotedItemOwner>(
+      rows.map(r => [Number(r.id), {
+        clientName: r.client_name, quoteRef: r.quote_ref, stage: r.stage,
+      }]),
+    );
+    addQuotedItemsSheet(wb, items, owners);
+  } catch (err) {
+    // The stage table is the sheet somebody asked for. A failure fetching the
+    // line items loses the second sheet, not the download.
+    console.error('[stage-export] quoted items failed, sheet omitted:', err);
+  }
 
   const buf = Buffer.from(await wb.xlsx.writeBuffer());
   return new NextResponse(new Uint8Array(buf), {

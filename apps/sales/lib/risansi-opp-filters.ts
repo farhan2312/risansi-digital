@@ -20,6 +20,38 @@
 import { soCoverageSql, isSoCoverage } from './risansi-pipeline-brackets';
 import { probabilityCodeSql, probabilityNamed } from './risansi-probability-codes';
 
+/**
+ * The quoted-item columns a search looks in, and the predicate over them.
+ *
+ * Here rather than in lib/risansi-quoted-items.ts, which reads them from
+ * here: that module is `server-only` and pulls in exceljs and the pool, and
+ * this one is pure so a page that only wants to build a WHERE clause can have
+ * it. One definition either way - a ninth field on the quotation form is
+ * added once, on the next line.
+ *
+ * Prices are deliberately not searched. "82210" typed into a box means a
+ * quote number far more often than an offer value, and a price matched as a
+ * substring would put 8221 and 182210 in the same result.
+ */
+export const QUOTED_ITEM_TEXT_COLS = [
+  'pump_model', 'detailed_specifications', 'pump_speed', 'geared_motor_detail',
+] as const;
+
+/**
+ * "This opportunity has a quoted line matching the text."
+ *
+ * `param` is read four times, so it must be ONE placeholder carrying an
+ * already-%-wrapped value. Measured on the live data (4,122 items across
+ * 2,578 opportunities): 11ms, planned as a hash semi-join off
+ * idx_opportunity_items_opp. No new index, and no trigram index either - at
+ * this size the scan over items is 9ms of the 11.
+ */
+export function quotedItemSql(param: string, alias = 'o'): string {
+  return `EXISTS (SELECT 1 FROM opportunity_items oi
+                   WHERE oi.opportunity_id = ${alias}.id
+                     AND (${QUOTED_ITEM_TEXT_COLS.map(c => `oi.${c} ILIKE ${param}`).join(' OR ')}))`;
+}
+
 export type SearchParams = Record<string, string | string[] | undefined>;
 
 /** Value buckets on value_cr, in Crores. Boundaries are constants we control. */
@@ -92,6 +124,14 @@ export interface OppFilters {
   /** Enquiry date range — the date that exists for a Prospect, which has no quote date. */
   efrom:     string;
   eto:       string;
+  /**
+   * Free text over the QUOTED ITEMS lines — model, specification, speed,
+   * geared motor. A separate box from `qname` on purpose: that one searches
+   * the opportunity's own quote ref, client and product, and folding the two
+   * together would mean a search for a client name also trawling 4,000 line
+   * items and returning quotes that merely mention it in a spec.
+   */
+  item:      string;
   /** ?rep=all — the reps-only scope toggle, not a rep selection. */
   showAllReps: boolean;
 }
@@ -120,6 +160,7 @@ export function parseOppFilters(sp: SearchParams): OppFilters {
     qto:      typeof sp.qto   === 'string' ? sp.qto   : '',
     efrom:    typeof sp.efrom === 'string' ? sp.efrom : '',
     eto:      typeof sp.eto   === 'string' ? sp.eto   : '',
+    item:     typeof sp.item  === 'string' ? sp.item.trim() : '',
     showAllReps: sp.rep === 'all',
   };
 }
@@ -218,6 +259,7 @@ export function buildOppFilter(f: OppFilters, scopedRepId: number | null, startI
   if (f.qto)   { conds.push(`o.quote_date <= $${idx}`); vals.push(f.qto);   idx++; }
   if (f.efrom) { conds.push(`o.enquiry_date >= $${idx}`); vals.push(f.efrom); idx++; }
   if (f.eto)   { conds.push(`o.enquiry_date <= $${idx}`); vals.push(f.eto);   idx++; }
+  if (f.item)  { conds.push(quotedItemSql(`$${idx}`));    vals.push(`%${f.item}%`); idx++; }
 
   return { conds, vals, nextIdx: idx };
 }
@@ -226,13 +268,14 @@ export function buildOppFilter(f: OppFilters, scopedRepId: number | null, startI
 export function anyOppFilter(f: OppFilters): boolean {
   return f.stage.length > 0 || f.market.length > 0 || f.prodType.length > 0 || f.rep.length > 0
     || f.industry.length > 0 || f.ctype.length > 0 || f.cstat.length > 0 || f.prob.length > 0
-    || f.val.length > 0 || !!f.so || !!f.qname || !!f.qfrom || !!f.qto || !!f.efrom || !!f.eto;
+    || f.val.length > 0 || !!f.so || !!f.qname || !!f.qfrom || !!f.qto || !!f.efrom || !!f.eto
+    || !!f.item;
 }
 
 /** The filter params, for carrying onto an export link or a stage page. */
 export const OPP_FILTER_PARAMS = [
   'stage', 'market', 'product_type', 'rep', 'industry', 'ctype', 'cstat', 'so', 'prob', 'val',
-  'qname', 'qfrom', 'qto', 'efrom', 'eto',
+  'qname', 'qfrom', 'qto', 'efrom', 'eto', 'item',
 ] as const;
 
 /** Copy the active filter params out of a query string. */

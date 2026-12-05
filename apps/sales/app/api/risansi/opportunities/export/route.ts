@@ -4,11 +4,17 @@ import { probabilityPctSql, probabilityCodeSql, probabilityNamed,
 import { join } from 'path';
 import ExcelJS from 'exceljs';
 import risansiPool from '@/lib/db-risansi';
-import { getCurrentUser, clientScopeSql , OWN_OPEN } from '@/lib/risansi-auth';
+import { getCurrentUser, clientScopeSql, ownedOnlySql, OWN_OPEN } from '@/lib/risansi-auth';
 import { DROP_REASONS, PRODUCT_TYPES as OPP_PRODUCT_TYPES } from '@/lib/risansi-opportunity-fields';
 import { APP_URL } from '@/lib/risansi-app-url';
 import { quotationExportLink, quotationRecordLabel } from '@/lib/risansi-quotation-link';
-import { repBookSql } from '@/lib/risansi-opp-filters';
+import {
+  MARKET_LABELS, marketNamed, marketSql, quotedItemSql, repBookSql,
+} from '@/lib/risansi-opp-filters';
+import {
+  addQuotedItemsSheet, groupItems, quotedItemsFor, summariseItems,
+  type QuotedItemOwner, type QuotedItemRow,
+} from '@/lib/risansi-quoted-items';
 import { LIVE_CLIENT } from '@/lib/risansi-opportunity-scope';
 import { clientStatusLabel } from '@/lib/risansi-client-status';
 
@@ -118,6 +124,11 @@ export async function GET(req: Request) {
   const prodTypeFilts = parseList(params.get('product_type'));
   const repFilts      = params.get('rep') && params.get('rep') !== 'all' ? parseList(params.get('rep')) : [];
   const indFilts      = parseList(params.get('industry'));
+  const cntryFilts    = parseList(params.get('country'));
+  // DOMESTIC / EXPORT / Unrecorded, on the opportunity's own column. The board
+  // has had both of these for a while and this export read neither, so an
+  // export taken with Export ticked came down holding the domestic rows too.
+  const marketFilts   = parseList(params.get('market'));
   const ctypeFilts    = parseList(params.get('ctype'));
   // clients.status, a separate column from client_type — the two share one
   // dropdown on the board and AND here the same way they do there.
@@ -133,6 +144,14 @@ export async function GET(req: Request) {
   const qto   = (params.get('qto')   ?? '').trim();
   const efrom = (params.get('efrom') ?? '').trim();
   const eto   = (params.get('eto')   ?? '').trim();
+  // Arriving from a client narrows the board to that account, and the export
+  // link carries it, so the export narrows with it.
+  const clientCode = (params.get('client') ?? '').trim();
+  // The "Only my accounts" toggle. Read here for the same reason as the rest:
+  // the sheet has to be the thing that was on screen.
+  // Free text over the quoted line items - model, specification, speed,
+  // geared motor. Same box as the board's, carried through on the link.
+  const itemQ = (params.get('item')  ?? '').trim();
 
   const conds: string[] = [];
   const vals: (string | number | string[])[] = [];
@@ -144,6 +163,14 @@ export async function GET(req: Request) {
   if (prodTypeFilts.length) { conds.push(`o.product_type = ANY($${idx}::text[])`);     vals.push(prodTypeFilts); idx++; }
   if (repFilts.length)      { conds.push(repBookSql(`$${idx}::text[]`)); vals.push(repFilts); idx++; }
   if (indFilts.length)      { conds.push(`c.industry = ANY($${idx}::text[])`);          vals.push(indFilts);      idx++; }
+  if (cntryFilts.length)    { conds.push(`c.country = ANY($${idx}::text[])`);            vals.push(cntryFilts);    idx++; }
+  if (marketFilts.length) {
+    // Unrecorded is a NULL test and inlines; only the named values take a
+    // parameter. Same shape as the board's.
+    const mNamed = marketNamed(marketFilts);
+    const msql = marketSql('o.market', marketFilts, `$${idx}::text[]`);
+    if (msql) { conds.push(msql); if (mNamed.length) { vals.push(mNamed); idx++; } }
+  }
   if (ctypeFilts.length)    { conds.push(`c.client_type = ANY($${idx}::text[])`);       vals.push(ctypeFilts);    idx++; }
   if (cstatFilts.length)    { conds.push(`c.status = ANY($${idx}::text[])`);             vals.push(cstatFilts);    idx++; }
   if (probFilts.length) {
@@ -165,6 +192,14 @@ export async function GET(req: Request) {
   if (qto)   { conds.push(`o.quote_date <= $${idx}`); vals.push(qto);   idx++; }
   if (efrom) { conds.push(`o.enquiry_date >= $${idx}`); vals.push(efrom); idx++; }
   if (eto)   { conds.push(`o.enquiry_date <= $${idx}`); vals.push(eto);   idx++; }
+  if (itemQ) { conds.push(quotedItemSql(`$${idx}`)); vals.push(`%${itemQ}%`); idx++; }
+  if (clientCode) { conds.push(`c.code = $${idx}`); vals.push(clientCode); idx++; }
+  if (params.get('owned') === '1') {
+    // Narrows, never widens: ANDed on top of the visibility scope already
+    // pushed above, exactly as the board folds it into every fragment.
+    const ownSql = ownedOnlySql(user, 'o.client_id');
+    if (ownSql) conds.push(`(${ownSql})`);
+  }
   const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 
   // Human-readable list for the "Filters Applied" sheet.
@@ -173,6 +208,8 @@ export async function GET(req: Request) {
   if (prodTypeFilts.length) appliedFilters.push(['Product Type', prodTypeFilts.join(', ')]);
   if (repFilts.length)      appliedFilters.push(['Rep / Tour', repFilts.join(', ')]);
   if (indFilts.length)      appliedFilters.push(['Industry', indFilts.join(', ')]);
+  if (cntryFilts.length)    appliedFilters.push(['Country', cntryFilts.join(', ')]);
+  if (marketFilts.length)   appliedFilters.push(['Market', marketFilts.map(m => MARKET_LABELS[m] ?? m).join(', ')]);
   if (ctypeFilts.length)    appliedFilters.push(['Client Type', ctypeFilts.join(', ')]);
   if (cstatFilts.length)    appliedFilters.push(['Client Status', cstatFilts.map(clientStatusLabel).join(', ')]);
   if (probFilts.length)     appliedFilters.push(['Probability code', probFilts.map(p => PROBABILITY_CODE_LABELS[p] ?? p).join(', ')]);
@@ -183,9 +220,13 @@ export async function GET(req: Request) {
   if (qto)   appliedFilters.push(['Quote date to', qto]);
   if (efrom) appliedFilters.push(['Enquiry date from', efrom]);
   if (eto)   appliedFilters.push(['Enquiry date to', eto]);
+  if (itemQ) appliedFilters.push(['Quoted item search', itemQ]);
+  if (clientCode) appliedFilters.push(['Client code', clientCode]);
+  if (params.get('owned') === '1') appliedFilters.push(['Only my accounts', 'Yes']);
 
   let rows: Row[] = [];
   let sos: So[] = [];
+  let items: QuotedItemRow[] = [];
   try {
     rows = (await risansiPool.query<Row>(
       `SELECT o.id,
@@ -243,11 +284,16 @@ export async function GET(req: Request) {
          ORDER BY so.opportunity_id, so.so_date, so.id`,
       vals as (string | number)[],
     )).rows;
+    // The QUOTED ITEMS lines of every opportunity in this export. Loaded off
+    // the ids already fetched rather than by repeating `where`, which would
+    // mean maintaining the same predicate in a third query.
+    items = await quotedItemsFor(rows.map(r => r.id));
   } catch (err) {
     console.error('[opportunities/export] query failed:', err);
     return new NextResponse('Export failed', { status: 500 });
   }
 
+  const itemsByOpp = groupItems(items);
   const soByOpp = new Map<number, So[]>();
   for (const s of sos) { const a = soByOpp.get(s.opportunity_id) ?? []; a.push(s); soByOpp.set(s.opportunity_id, a); }
 
@@ -298,8 +344,19 @@ export async function GET(req: Request) {
     { h: 'Revised Offer Date', w: 15, f: r => r.revised_offer_date ?? '', date: true },
     { h: 'Offer Revision History', w: 42, f: r => r.offer_revision_history ?? '' },
     { h: 'RIL Rep', w: 14, f: r => r.ril_rep ?? '' },
+    // opportunities.pump_model / pump_qty: one pump per opportunity, which is
+    // what the form asked for before QUOTED ITEMS existed. Kept because the
+    // re-ingest reads them; the real lines are the column below and the
+    // Quoted Items sheet.
     { h: 'Pump Model', w: 22, f: r => r.pump_model ?? '' },
     { h: 'Pump Qty', w: 10, f: r => (r.pump_qty ?? ''), num: true },
+    // Every quoted line flattened into one cell, so a pivot or a Ctrl-F over
+    // this sheet alone still finds a model. Geared motor is left out of it -
+    // it is a sentence, sometimes three, and it would be the whole cell. The
+    // Quoted Items sheet carries it in full.
+    { h: 'Quoted Items (full detail on the Quoted Items sheet)', w: 60,
+      f: r => summariseItems(itemsByOpp.get(r.id)) },
+    { h: 'Quoted Lines', w: 11, f: r => (itemsByOpp.get(r.id)?.length ?? 0) || '', num: true },
     { h: 'Negotiation Notes', w: 30, f: r => r.negotiation_notes ?? '' },
     { h: 'Notes', w: 30, f: r => r.notes ?? '' },
     { h: 'Final Value (₹)', w: 15, f: r => rupees(r.final_value_cr), fmt: '#,##0', num: true },
@@ -424,6 +481,12 @@ export async function GET(req: Request) {
       }
     }
   });
+
+  // ── Quoted Items sheet — one row per quoted line ───────────────
+  const owners = new Map<number, QuotedItemOwner>(
+    rows.map(r => [r.id, { clientName: r.client_name, quoteRef: r.quote_ref, stage: r.stage }]),
+  );
+  addQuotedItemsSheet(wb, items, owners);
 
   // ── Filters Applied sheet — what was in effect for this export ──
   const fws = wb.addWorksheet('Filters Applied');
