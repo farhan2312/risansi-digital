@@ -349,7 +349,20 @@ export function VisitReportForm({
     { key: 'checkin',   label: 'Check-in',  title: 'Check in',              desc: 'Confirm your GPS check-in for this visit.', show: true },
     { key: 'details',   label: 'Details',   title: 'Visit details',         desc: 'Purpose and outcome of the visit.',         show: true },
     { key: 'contacts',  label: 'Contacts',  title: 'Contacts',              desc: 'People you met / manage at this client.',   show: true },
-    { key: 'sugar1',    label: 'Pumps',     title: 'RIL pump install base', desc: 'Screw & rota pumps installed at the plant.', show: isSugar },
+    // "RIL pump install base" was step 4 on a sugar visit and is gone.
+    //
+    // It asked for nine numbers — screw pumps by application, rota pumps by
+    // application — and three steps later the Equipment step asks for the same
+    // install base properly, pump by pump, with model, serial, SO and EC, into
+    // client_pumps. 6,438 pumps are on file that way. Two aggregate totals of
+    // the same install base can only disagree, and 230 of the 336 sugar
+    // reports carry the nine numbers because reps typed their figures twice.
+    //
+    // Nothing reads them on screen and nothing in the Client 360 touches them:
+    // the only readers are the printed visit report, which still draws the
+    // matrix for the 3,762 pumps recorded that way, and the visit export's
+    // Sugar RIL Pumps sheet, which derives its columns from the rows. Both
+    // keep working on every report already filed.
     { key: 'sugar2',    label: 'Commercial',title: 'Commercial discussion', desc: 'Complaints, payments and purchasing.',       show: isSugar },
     { key: 'nonsugar',  label: 'Industry',  title: 'Industry report',       desc: 'Products dealt and equipment observed.',     show: !isSugar },
     { key: 'equipment', label: 'Equipment', title: 'Equipment & competition', desc: 'RIL and competitor pumps seen.',           show: true },
@@ -698,20 +711,11 @@ export function VisitReportForm({
       </div>{/* end contacts */}
 
 
-      {/* ══ STEP: Sugar — RIL pump install base ══ */}
-      <div style={{ display: curKey === 'sugar1' ? 'flex' : 'none', flexDirection: 'column', gap: 12 }}>
-        {isSugar && (
-          <FormSection title="RIL Pump Install Base" icon="🍬">
-            <SugarSection report={sugarReport} visitId={visit.id} disabled={disabled} queueSave={queueSave} hasComplaints={hasComplaints} setHasComplaints={setHasComplaints} part="pumps" />
-          </FormSection>
-        )}
-      </div>{/* end sugar1 */}
-
       {/* ══ STEP: Sugar — Commercial discussion ══ */}
       <div style={{ display: curKey === 'sugar2' ? 'flex' : 'none', flexDirection: 'column', gap: 12 }}>
         {isSugar && (
           <FormSection title="Commercial Discussion" icon="💬">
-            <SugarSection report={sugarReport} visitId={visit.id} disabled={disabled} queueSave={queueSave} hasComplaints={hasComplaints} setHasComplaints={setHasComplaints} part="commercial" />
+            <SugarSection report={sugarReport} visitId={visit.id} disabled={disabled} queueSave={queueSave} hasComplaints={hasComplaints} setHasComplaints={setHasComplaints} />
           </FormSection>
         )}
       </div>{/* end sugar2 */}
@@ -1649,71 +1653,32 @@ function CheckInButton({ visitId, onDone }: { visitId: string; onDone: () => voi
   );
 }
 
+/**
+ * The commercial half of a sugar visit report.
+ *
+ * It had a pump half too — nine boxes counting RIL screw and rota pumps by
+ * application, which were step 4 of the wizard. Removed: the Equipment step
+ * three screens later captures the same install base pump by pump into
+ * client_pumps, with model, serial, SO and EC, and two aggregate totals of the
+ * same thing can only disagree with each other. Nothing writes the nine
+ * columns now; the printed report and the export still read them, so the 230
+ * reports that carry a count still show it.
+ */
 function SugarSection({
-  report, visitId, disabled, queueSave, hasComplaints, setHasComplaints, part = 'all',
+  report, visitId, disabled, queueSave, hasComplaints, setHasComplaints,
 }: {
   report: Record<string, unknown> | null;
   visitId: string; disabled: boolean;
   queueSave: (field: string, value: unknown) => void;
   hasComplaints: boolean; setHasComplaints: (v: boolean) => void;
-  part?: 'all' | 'pumps' | 'commercial';
 }) {
-  const SCREW_APPS = ['molasses', 'magma', 'syrup', 'massecuite', 'melt', 'dosing', 'other'];
-  const ROTA_APPS  = ['magma', 'massecuite'];
-
-  const sugarField = (col: string) => Number(report?.[col] ?? 0);
-
   // Each Yes/No toggle needs its OWN controlled state — binding `value` to the
   // static report data left these stuck on their initial value when clicked.
   const [hasOutstanding, setHasOutstanding] = useState(!!(report?.has_outstanding_issues));
   const [pricesCaptured, setPricesCaptured] = useState(!!(report?.competitor_prices_captured));
 
-  const showPumps = part === 'all' || part === 'pumps';
-  const showCommercial = part === 'all' || part === 'commercial';
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {showPumps && (<>
-      {/* RIL Screw counts */}
-      <div>
-        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--title)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.06em' }}>RIL Screw Pumps Installed</div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {SCREW_APPS.map(app => (
-            <div key={app} style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 10, color: 'var(--fg-3)', textTransform: 'capitalize', marginBottom: 4 }}>{app}</div>
-              <input
-                type="number" inputMode="numeric" min={0}
-                defaultValue={sugarField(`ril_screw_${app}`)}
-                disabled={disabled}
-                onChange={e => queueSave(`ril_screw_${app}`, parseInt(e.target.value) || 0)}
-                style={{ ...INP, width: 60, textAlign: 'center' }}
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* RIL Rota counts */}
-      <div>
-        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--title)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.06em' }}>RIL Rota Pumps Installed</div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {ROTA_APPS.map(app => (
-            <div key={app} style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: 10, color: 'var(--fg-3)', textTransform: 'capitalize', marginBottom: 4 }}>{app}</div>
-              <input
-                type="number" inputMode="numeric" min={0}
-                defaultValue={sugarField(`ril_rota_${app}`)}
-                disabled={disabled}
-                onChange={e => queueSave(`ril_rota_${app}`, parseInt(e.target.value) || 0)}
-                style={{ ...INP, width: 60, textAlign: 'center' }}
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-      </>)}
-
-      {showCommercial && (<>
       {/* Commercial discussion */}
       <div>
         <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--title)', marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Commercial Discussion</div>
@@ -1772,7 +1737,6 @@ function SugarSection({
         disabled={disabled}
         onChange={v => { setPricesCaptured(v); queueSave('competitor_prices_captured', v); }}
       />
-      </>)}
     </div>
   );
 }

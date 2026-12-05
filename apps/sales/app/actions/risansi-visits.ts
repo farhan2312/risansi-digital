@@ -278,6 +278,12 @@ const SAFE_VISIT_COLS = new Set([
 ]);
 
 const SAFE_SUGAR_COLS = new Set([
+  // The nine RIL install-base counts. Nothing asks for them any more — the
+  // step that did was removed on 5 Dec 2026 in favour of the Equipment step's
+  // pump-by-pump capture into client_pumps. They stay writable rather than
+  // being struck off: a rep with the old step still open would otherwise have
+  // their autosave refused mid-visit, and the columns are read by the printed
+  // report and the export for the 230 reports that already carry them.
   'ril_screw_molasses', 'ril_screw_magma', 'ril_screw_syrup',
   'ril_screw_massecuite', 'ril_screw_melt', 'ril_screw_dosing',
   'ril_screw_other', 'ril_rota_magma', 'ril_rota_massecuite',
