@@ -1324,7 +1324,8 @@ export const INVOICE_FIELDS: OrderField[] = [
   { column: "challan_quantity", label: "Challan Qty",   type: "int",    group: "Invoice", dependsOn: [{ column: "bill_type", value: "Challan" }] },
   { column: "fr_reason",        label: "FR Reason",     type: "select", options: FR_REASON_OPTIONS, group: "Invoice", dependsOn: [{ column: "bill_type", value: "Challan" }] },
 
-  // Phase 2 — dispatch details.
+  // Phase 2 — dispatch details. The day it goes out: a must (dispatchDateMissing).
+  { column: "dispatch_date", label: "Dispatch Date", type: "date", group: "Dispatch" },
   {
     column: "delivery_type",
     label: "Delivery Type",

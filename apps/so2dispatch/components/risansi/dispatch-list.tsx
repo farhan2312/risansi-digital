@@ -83,6 +83,7 @@ export function DispatchList({
               str(inv.invoice_quantity) && `Qty ${str(inv.invoice_quantity)}`,
               str(inv.other_value) && `Other charges ₹${money.format(Number(inv.other_value))}`);
         const dispatchLine = line(
+          day(inv.dispatch_date) && `Dispatched ${day(inv.dispatch_date)}`,
           str(inv.delivery_mode),
           str(inv.transporter_name),
           str(inv.vehicle_no),

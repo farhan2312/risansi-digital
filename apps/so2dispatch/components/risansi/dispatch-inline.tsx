@@ -138,7 +138,7 @@ export function DispatchInline({
                   {step(
                     done.dispatch,
                     str(inv.delivery_mode),
-                    str(inv.transporter_name) || str(inv.courier_mode) || str(inv.vehicle_no) || undefined
+                    [day(inv.dispatch_date), str(inv.transporter_name) || str(inv.courier_mode) || str(inv.vehicle_no)].filter(Boolean).join(" · ") || undefined
                   )}
                 </td>
                 <td className="py-2 pr-2">

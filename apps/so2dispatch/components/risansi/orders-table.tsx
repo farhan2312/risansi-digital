@@ -374,7 +374,7 @@ function DispatchDocCells({ docs, onOpen }: { docs: SoDispatchDocs | undefined; 
         invoices.length
           ? invoices.map((v, i) =>
               s(v.delivery_mode) ? (
-                <DocLine key={i} main={s(v.delivery_mode)} sub={[s(v.transporter_name), s(v.courier_mode), s(v.vehicle_no)].filter(Boolean).join(" · ")} />
+                <DocLine key={i} main={s(v.delivery_mode)} sub={[s(v.dispatch_date) && formatDate(s(v.dispatch_date)), s(v.transporter_name), s(v.courier_mode), s(v.vehicle_no)].filter(Boolean).join(" · ")} />
               ) : (
                 <DocLine key={i} main="Dispatch pending" tone="pending" />
               )

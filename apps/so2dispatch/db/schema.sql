@@ -3857,3 +3857,10 @@ DROP TABLE IF EXISTS order_qap_files;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS drg_checker_id UUID REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS drg_checker_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS drg_checker_by UUID REFERENCES users(id) ON DELETE SET NULL;
+
+-- Dispatch's Dispatch Date: the day a dispatch went out, a must on its
+-- Dispatch step. Dispatches already out took their invoice (or challan) date.
+ALTER TABLE order_invoices ADD COLUMN IF NOT EXISTS dispatch_date DATE;
+UPDATE order_invoices SET dispatch_date = COALESCE(invoice_date, challan_date)
+ WHERE dispatch_date IS NULL AND NULLIF(btrim(delivery_mode), '') IS NOT NULL
+   AND COALESCE(invoice_date, challan_date) IS NOT NULL;
