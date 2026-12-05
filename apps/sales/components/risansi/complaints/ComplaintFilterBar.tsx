@@ -76,7 +76,7 @@ export function ComplaintFilterBar({ value, options, basePath }: {
   // The second row: everything that is not the question people open the page
   // with. Opened automatically when one of its filters is already in force, so
   // a shared link never hides the filter that is shaping the table.
-  const MORE = ['dept', 'holder', 'dcat', 'resp', 'rcc', 'rcs', 'ptype', 'pname', 'moc', 'ctype', 'action', 'aowner', 'capa', 'capastage', 'pa', 'capadocs', 'ret', 'rowner', 'visit', 'mver', 'mseries', 'era', 'client', 'rep', 'linked'];
+  const MORE = ['dept', 'holder', 'dcat', 'resp', 'rcc', 'rcs', 'ptype', 'pname', 'moc', 'ctype', 'action', 'aowner', 'capa', 'capastage', 'pa', 'capadocs', 'ret', 'retstage', 'rowner', 'fr', 'visit', 'mver', 'mseries', 'era', 'client', 'rep', 'linked'];
   const moreOn = MORE.filter(k => value[k]).length;
   // Read through the old flat values too, so a link carrying ?capa=pending
   // shows as Yes + Nothing back rather than as an unrecognised choice.
@@ -185,9 +185,17 @@ export function ComplaintFilterBar({ value, options, basePath }: {
             opts={[['yes', 'CAPA documents attached'], ['no', 'No CAPA document']]}
             title="Whether anything has been attached under either CAPA slot, the vendor's or the in-house one. A complaint can need a CAPA and have nothing filed — that is the pile worth chasing." />
           <Sel label="Preventive action" v={value.pa} onChange={v => set({ pa: v })} opts={[['pending', 'Preventive action pending']]} title="Owed — a root cause, a corrective action or a CAPA — and not yet written" />
-          <Sel label="Returnable" v={value.ret} onChange={v => set({ ret: v, rowner: v === 'yes' ? value.rowner : undefined })}
+          <Sel label="Returnable" v={value.ret} onChange={v => set({ ret: v, rowner: v === 'yes' ? value.rowner : undefined, retstage: v === 'yes' ? value.retstage : undefined })}
             opts={[['yes', 'Material to be returned'], ['no', 'Nothing to return']]}
             title="Page 7's first question." />
+          {/* Where it has got to. Offered only alongside Yes, like the owner
+              below it, because "still out" is not a question about a complaint
+              with nothing to return. */}
+          {value.ret === 'yes' && (
+            <Sel label="Returnable stage" v={value.retstage} onChange={v => set({ retstage: v })}
+              opts={[['out', 'Still out'], ['back', 'Received or closed']]}
+              title="Received and Closed are back; Pending, In Transit and nothing-recorded are still out." joined />
+          )}
           {/* Only with Yes, because that is the only time the question has an
               answer — the form hides the field the same way. */}
           {value.ret === 'yes' && (
@@ -195,6 +203,11 @@ export function ComplaintFilterBar({ value, options, basePath }: {
               opts={options.returnableOwners.map(p => [String(p.id), p.name] as [string, string])}
               title="Who is responsible for getting the material back." joined />
           )}
+          {/* Red money. Selected on the rupees, not on the Yes/No beside
+              them: the flag is set on more complaints than a figure is. */}
+          <Sel label="Red money" v={value.fr} onChange={v => set({ fr: v })}
+            opts={[['any', 'Cost us money (FR)'], ['transport', 'FR transport charged'], ['material', 'FR material charged']]}
+            title="Complaints carrying an FR transport or FR material figure — what a free replacement cost us." />
           <Sel label="Visit" v={value.visit} onChange={v => set({ visit: v })} opts={[['pending', 'Visit pending'], ['planned', 'Visit planned — any']]} />
           <Sel label="Responsible" v={value.resp} onChange={v => set({ resp: v })} opts={options.responsibles.map(t => [t, t])} />
           <Sel label="Root cause" v={value.rcc} onChange={v => set({ rcc: v, rcs: undefined })} opts={options.rootCauses.map(t => [t, t])} />

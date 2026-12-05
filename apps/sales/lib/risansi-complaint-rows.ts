@@ -2,7 +2,7 @@ import risansiPool from '@/lib/db-risansi';
 import { complaintVisibilitySql, type CurrentUser } from '@/lib/risansi-auth';
 import {
   HEADLINE_STATUSES, headlineStatus, isOpenStatus, statusesFor, statusesUnderHeadline,
-  overdueFor, isImmediateResponse, capaFilter,
+  overdueFor, isImmediateResponse, capaFilter, returnableIsBack,
   type HeadlineStatus, type OverdueKind, type Severity,
 } from '@/lib/risansi-complaint-flow';
 // The thresholds have one loader, in the module that owns the three
@@ -115,9 +115,18 @@ export interface ComplaintListRow {
    *  value, which left no way to answer what free replacements cost in freight
    *  alone. Rupees. Null where that half was not charged. */
   fr_transport_value: string | null; fr_material_value: string | null;
+  /**
+   * Page 6's returnable material: whether any is owed, where it has got to,
+   * and what it is worth. `returnable_status` is one of Pending · In Transit ·
+   * Received · Closed, and null on 45 of the 46 complaints that owe
+   * something — which is the finding the Returnable tracking panel puts on
+   * screen rather than hiding inside an "open" count.
+   */
+  material_returnable: boolean | null;
+  returnable_status: string | null;
+  returnable_amount: string | null; returnable_item_value: string | null;
   /** Customer communication files (letters, emails, confirmations), for a link straight from the list. */
   customer_files: { id: number; file_name: string }[];
-  /** How many documents are attached under CAPA. */
   /** In-house CAPA documents filed — the test of whether capa_needed was answered. */
   capa_docs: number;
   /** Vendor CAPA documents filed. Its own count: the two CAPAs are two documents. */
@@ -177,6 +186,19 @@ export interface ComplaintFilters {
   aowner?: string;
   /** 'yes' | 'no' — material to be returned (page 7). */
   ret?: string;
+  /**
+   * How far the returnable has got: 'out' (Pending, In Transit, or nothing
+   * recorded) or 'back' (Received or Closed). Only means anything alongside
+   * ret=yes, which is the only way the dashboard offers it.
+   */
+  retstage?: string;
+  /**
+   * The money a free replacement cost us — "red money". 'any' is either half,
+   * 'transport' and 'material' are the two halves on their own. A figure
+   * rather than a flag: fr_transport_applicable can be Yes with nothing
+   * entered, and a card that totals rupees has to select on rupees.
+   */
+  fr?: string;
   /** users.id — who is responsible for the returnable (page 7). Only means
    *  anything alongside ret=yes, which is also the only way it is offered. */
   rowner?: string;
@@ -212,6 +234,7 @@ export const FILTER_KEYS: (keyof ComplaintFilters)[] = [
   'overdue', 'from', 'to', 'rcc', 'rcs', 'ptype', 'pname', 'moc', 'client', 'ind', 'ctype', 'action',
   'capa', 'capastage', 'pa', 'capadocs', 'aowner', 'ret', 'rowner',
   'visit', 'severe', 'unregistered', 'linked', 'mver', 'mseries',
+  'retstage', 'fr',
 ];
 
 /*
@@ -393,6 +416,12 @@ export async function loadComplaintRows(user: CurrentUser, opts: {
   if (f.ret === 'yes') conds.push('c.material_returnable IS TRUE');
   else if (f.ret === 'no') conds.push('(c.material_returnable IS NOT TRUE)');
   if (f.rowner) add('c.returnable_owner = ?', Number(f.rowner));
+  // Red money, selected on the rupees rather than on the Yes/No beside them:
+  // fr_transport_applicable is true on 57 complaints and a figure is entered
+  // on 48, so the flag and the money do not answer the same question.
+  if (f.fr === 'any')            conds.push('(COALESCE(c.fr_transport_value, 0) > 0 OR COALESCE(c.fr_material_value, 0) > 0)');
+  else if (f.fr === 'transport') conds.push('COALESCE(c.fr_transport_value, 0) > 0');
+  else if (f.fr === 'material')  conds.push('COALESCE(c.fr_material_value, 0) > 0');
   if (f.status && f.status !== 'open' && f.status !== 'closed') add('c.status = ?', f.status);
   if (f.sev === 'none') conds.push('c.severity IS NULL AND c.schema_version >= 2');
   else if (f.sev) add('c.severity = ?', f.sev);
@@ -506,6 +535,9 @@ export async function loadComplaintRows(user: CurrentUser, opts: {
              c.challan_no, c.challan_date::text AS challan_date,
              c.fr_transport_value::text AS fr_transport_value,
              c.fr_material_value::text AS fr_material_value,
+             c.material_returnable, c.returnable_status,
+             c.returnable_amount::text AS returnable_amount,
+             c.returnable_item_value::text AS returnable_item_value,
              c.responsible_department, c.channel,
              c.complaint_date::text AS complaint_date, c.created_at::text AS created_at,
              c.resolved_at::text AS resolved_at, c.closed_at::text AS closed_at,
@@ -619,6 +651,11 @@ export async function loadComplaintRows(user: CurrentUser, opts: {
   // narrows exactly the set the page already has.
   if (f.capadocs === 'yes') rows = rows.filter(r => r.capa_docs + r.capa_vendor_docs > 0);
   if (f.capadocs === 'no')  rows = rows.filter(r => r.capa_docs + r.capa_vendor_docs === 0);
+  // Where the returnable has got to. Post-query beside the others, and only
+  // over the complaints that owe something: "out" on a complaint with nothing
+  // to return is not a meaningful row.
+  if (f.retstage === 'out')  rows = rows.filter(r => r.material_returnable === true && !returnableIsBack(r.returnable_status));
+  if (f.retstage === 'back') rows = rows.filter(r => r.material_returnable === true && returnableIsBack(r.returnable_status));
   if (f.visit === 'pending') rows = rows.filter(visitPending);
   else if (f.visit === 'planned') rows = rows.filter(r =>
     r.action_category === 'Visit Planned' || (r.action_categories ?? []).includes('Visit Planned'));

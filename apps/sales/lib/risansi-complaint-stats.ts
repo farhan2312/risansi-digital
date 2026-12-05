@@ -1,5 +1,5 @@
 import {
-  STATUSES, LEGACY_STATUSES, HEADLINE_STATUSES, isOpenStatus,
+  STATUSES, LEGACY_STATUSES, HEADLINE_STATUSES, isOpenStatus, returnableIsBack,
   type HeadlineStatus, type Severity,
 } from '@/lib/risansi-complaint-flow';
 import {
@@ -86,6 +86,51 @@ export interface CapaCounts {
   vendor: number;
 }
 
+/**
+ * Returnable material, page 6's half of a complaint.
+ *
+ * `out` deliberately counts the complaints with no status recorded. A
+ * returnable nobody has said anything about is not back, and rolling it into a
+ * third "unknown" bucket would leave the panel reading 1 out, 1 back and 44
+ * nowhere. `noStatus` names it separately so the real problem — the field is
+ * not being filled — is on screen rather than inferred.
+ */
+export interface ReturnableCounts {
+  /** Material is owed back. */
+  owed: number;
+  /** Owed, and not yet Received or Closed. */
+  out: number;
+  /** Owed, and Received or Closed. */
+  back: number;
+  /** Owed, with no status recorded at all. A subset of `out`. */
+  noStatus: number;
+  /** Pending · In Transit · Received · Closed · not recorded, as they stand. */
+  byStatus: Bar[];
+  /** What is out there, in rupees, where a figure was entered. */
+  valueOut: number;
+}
+
+/**
+ * Red money: what a free replacement cost Risansi.
+ *
+ * Two figures, never one. Transport and material were being added together
+ * into a single challan value until the form was split, which left no way to
+ * answer what free replacements cost in freight alone — so the card shows the
+ * total and both halves, and `challan_value` and `fr_freight` are not in it:
+ * they are the retired columns the split replaced and are empty on every
+ * complaint.
+ */
+export interface RedMoney {
+  transport: number; transportCount: number;
+  material: number;  materialCount: number;
+  /** Transport plus material. */
+  total: number;
+  /** Complaints carrying either figure. Not the sum of the two counts — most carry both. */
+  complaints: number;
+  /** The heaviest few, so a total has something behind it. */
+  top: { id: number; complaint_no: string; client: string | null; amount: number }[];
+}
+
 export interface ComplaintSummary {
   total: number; workflow: number; legacy: number;
   open: number; closed: number;
@@ -131,6 +176,8 @@ export interface ComplaintSummary {
   byClientType: Bar[];
   byRep: Bar[];
   capa: CapaCounts;
+  returnable: ReturnableCounts;
+  redMoney: RedMoney;
   preventivePending: number;
   visitPending: number;
   /** Damage → Joint → part → MOC. Empty branches are dropped. */
@@ -416,6 +463,44 @@ export function summariseComplaints(rows: ComplaintListRow[], dwells: HolderDwel
     vendor: rows.filter(r => r.capa_required === true).length,
   };
 
+  // ── Returnable material ───────────────────────────────────────
+  const owed = rows.filter(r => r.material_returnable === true);
+  const money = (v: string | null) => {
+    const n = Number(v ?? 0);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const RET_STATUSES = ['Pending', 'In Transit', 'Received', 'Closed'];
+  const out = owed.filter(r => !returnableIsBack(r.returnable_status));
+  const returnable: ReturnableCounts = {
+    owed: owed.length,
+    out: out.length,
+    back: owed.length - out.length,
+    noStatus: owed.filter(r => !r.returnable_status).length,
+    byStatus: [
+      ...RET_STATUSES.map(st => ({ key: st, label: st, count: owed.filter(r => r.returnable_status === st).length })),
+      { key: 'none', label: 'Not recorded', count: owed.filter(r => !r.returnable_status).length },
+    ].filter(b => b.count > 0),
+    // The declared value of what is still out, where somebody entered one.
+    // returnable_item_value is what the material is worth; returnable_amount
+    // is the freight on the slip, which is not the same money.
+    valueOut: out.reduce((t, r) => t + money(r.returnable_item_value), 0),
+  };
+
+  // ── Red money: what free replacements cost us ─────────────────
+  const withFr = rows
+    .map(r => ({ r, amount: money(r.fr_transport_value) + money(r.fr_material_value) }))
+    .filter(x => x.amount > 0);
+  const redMoney: RedMoney = {
+    transport:      rows.reduce((t, r) => t + money(r.fr_transport_value), 0),
+    transportCount: rows.filter(r => money(r.fr_transport_value) > 0).length,
+    material:       rows.reduce((t, r) => t + money(r.fr_material_value), 0),
+    materialCount:  rows.filter(r => money(r.fr_material_value) > 0).length,
+    total:          withFr.reduce((t, x) => t + x.amount, 0),
+    complaints:     withFr.length,
+    top: withFr.sort((a, b) => b.amount - a.amount).slice(0, 5)
+      .map(({ r, amount }) => ({ id: r.id, complaint_no: r.complaint_no, client: r.client_name ?? null, amount })),
+  };
+
   return {
     total: rows.length, workflow: wf.length, legacy: rows.length - wf.length,
     open: openRows.length, closed: closedRows.length,
@@ -451,7 +536,7 @@ export function summariseComplaints(rows: ComplaintListRow[], dwells: HolderDwel
     byChannel: count(rows, r => r.channel, { overdue: r => r.overdue }),
     byClientType: count(rows, r => r.client_type, { overdue: r => r.overdue }),
     byRep: count(openRows, r => r.rep_name ?? (r.rep_user_id ? `#${r.rep_user_id}` : 'No rep'), { overdue: r => r.overdue }),
-    capa,
+    capa, returnable, redMoney,
     preventivePending: rows.filter(preventiveActionPending).length,
     visitPending: rows.filter(visitPending).length,
     drill: drillTree(rows),

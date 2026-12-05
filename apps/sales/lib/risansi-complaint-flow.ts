@@ -943,6 +943,19 @@ export function statusAfterSavingPage(pageId: number, current: string): Complain
   return null;
 }
 
+/**
+ * The returnable statuses that mean the material is no longer out there.
+ *
+ * Named once because three places ask the question: the closure gate below,
+ * the Returnable tracking panel on the dashboard, and the filter behind it.
+ * Pending and In Transit are still out; a complaint with nothing recorded is
+ * also still out, because nobody has said otherwise.
+ */
+export const RETURNABLE_BACK: readonly string[] = ['Received', 'Closed'];
+
+export const returnableIsBack = (status: string | null | undefined) =>
+  !!status && RETURNABLE_BACK.includes(status);
+
 export interface GateContext {
   values: ComplaintValues;
   severity: Severity | null;
@@ -1006,7 +1019,7 @@ export function gateFor(from: string, to: ComplaintStatus, ctx: GateContext): st
     // document is still asked for, still tracked on the CAPA panel, and now
     // attachable after closure (canAttachCapa), which is where the chasing
     // belongs.
-    if (v.material_returnable === true && v.returnable_status && !['Received', 'Closed'].includes(String(v.returnable_status))) {
+    if (v.material_returnable === true && v.returnable_status && !returnableIsBack(String(v.returnable_status))) {
       need.push(`Returnable material is still ${v.returnable_status}`);
     }
   }

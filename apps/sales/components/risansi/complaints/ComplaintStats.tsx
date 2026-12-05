@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ChartPanel, StageKpi, NoData } from '@/components/risansi/StageCharts';
 import { StatusChart } from './StatusChart';
 import { SEVERITY_TONE, capaFilter, CAPA_PROGRESS_LABEL, type Severity, type CapaProgress } from '@/lib/risansi-complaint-flow';
+import { fmtInr, fmtInrFull } from '@/lib/risansi-exhibition-fields';
 import type { ComplaintSummary, Bar, CategoryBar, DrillNode, ClientBar } from '@/lib/risansi-complaint-stats';
 
 // The dashboard above the complaints list.
@@ -71,6 +72,25 @@ export function ComplaintStats({ s, href, hrefPatch, sel }: {
         <Tile label="Last 30 days" value={`${s.raised30} / ${s.closed30}`}
           sub={`raised / closed · ${net > 0 ? `the backlog grew by ${net}` : net < 0 ? `the backlog shrank by ${-net}` : 'the backlog held'} · ${s.open} open in all`}
           color={net > 0 ? 'var(--warn)' : net < 0 ? 'var(--pos)' : undefined} />
+        {/* Red money: what free replacements have cost us. A tile rather than
+            only a panel, because it is the one figure on this page measured in
+            rupees and it was not on the page at all — the two columns were in
+            the table and nowhere else, so nobody could say what a year of free
+            replacements came to without exporting and summing by hand. */}
+        <Tile label="Red money" value={fmtInr(s.redMoney.total)}
+          sub={s.redMoney.complaints
+            ? `on ${s.redMoney.complaints} complaint${s.redMoney.complaints === 1 ? '' : 's'} · transport ${fmtInr(s.redMoney.transport)} · material ${fmtInr(s.redMoney.material)}`
+            : 'no free replacement has been costed yet'}
+          foot={s.redMoney.complaints ? `exactly ${fmtInrFull(s.redMoney.total)}` : undefined}
+          href={s.redMoney.complaints ? href('fr', 'any') : undefined} on={sel.fr === 'any'}
+          color={s.redMoney.total > 0 ? 'var(--neg)' : undefined} />
+        <Tile label="Returnable out" value={String(s.returnable.out)}
+          sub={s.returnable.owed
+            ? `of ${s.returnable.owed} owed back · ${s.returnable.back} received or closed${s.returnable.valueOut > 0 ? ` · ${fmtInr(s.returnable.valueOut)} out there` : ''}`
+            : 'nothing owed back'}
+          href={s.returnable.owed ? hrefPatch({ ret: 'yes', retstage: 'out' }) : undefined}
+          on={sel.ret === 'yes' && sel.retstage === 'out'}
+          color={s.returnable.out ? 'var(--warn)' : undefined} />
         <Tile label="Repeat · linked" value={String(s.linkedCount)}
           sub={s.repeatRate == null ? 'flagged at closure, or linked to an original' : `${pct(s.repeatRate)} of rated · ${s.reopened} reopened`}
           href={href('linked', '1')} on={sel.linked === '1'}
@@ -126,6 +146,19 @@ export function ComplaintStats({ s, href, hrefPatch, sel }: {
         <ChartPanel title="Raised vs closed" sub="last 12 months" note="Raised by complaint date, closed by the month it was resolved or closed.">
           <PairBars points={s.months} />
         </ChartPanel>
+      </div>
+
+      <div className="stage-grid-4">
+        <ChartPanel title="Returnable tracking" sub="page 6's material"
+          note="Complaints that owe material back, and whether it has arrived. Received and Closed count as back; Pending, In Transit and nothing-recorded are still out. Click to filter.">
+          <Returnable s={s} hrefPatch={hrefPatch} sel={sel} />
+        </ChartPanel>
+        <div className="stage-span-2">
+          <ChartPanel title="Red money" sub="what free replacements cost us"
+            note="FR transport and FR material, added up over every complaint in view. The two are kept apart because they are different money — freight is not the part. Click a half to see only the complaints carrying it.">
+            <RedMoneyPanel s={s} href={href} sel={sel} />
+          </ChartPanel>
+        </div>
       </div>
 
       <div className="stage-grid-4">
@@ -279,6 +312,122 @@ function Categories({ rows, href, selected }: { rows: CategoryBar[]; href: (v: s
         <span><Swatch c="var(--pos)" /> closed</span>
         <span><Swatch c="var(--accent)" /> avg days to close</span>
         <span style={{ marginLeft: 'auto' }}>open · to close</span>
+      </div>
+    </div>
+  );
+}
+
+// ── Returnable material: owed, out, back ───────────────────────
+
+function Returnable({ s, hrefPatch, sel }: {
+  s: ComplaintSummary;
+  hrefPatch: (patch: Record<string, string | undefined>) => string;
+  sel: Record<string, string | undefined>;
+}) {
+  const r = s.returnable;
+  if (!r.owed) return <NoData msg="No complaint in view owes material back." />;
+  // Built like the CAPA panel beside it, and for the same reason: the top row
+  // is the whole Yes pile and the two under it are slices of it, each one a
+  // link that writes the same params the filter bar writes.
+  const lines: [string, string | undefined, number, string, string][] = [
+    ['Owed back',  undefined, r.owed, 'Page 6 says material is to be returned', 'var(--accent)'],
+    ['Still out',  'out',     r.out,  'Owed, and not yet marked Received or Closed — nothing recorded counts as still out', 'var(--warn)'],
+    ['Back',       'back',    r.back, 'Received, or the returnable was closed off', 'var(--pos)'],
+  ];
+  const max = Math.max(r.owed, 1);
+  const chosen = sel.ret === 'yes';
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {lines.map(([label, stage, n, why, hue]) => {
+        const on = chosen && (sel.retstage ?? undefined) === stage;
+        return (
+          <a key={label} title={why}
+            href={hrefPatch(on ? { ret: undefined, retstage: undefined } : { ret: 'yes', retstage: stage })}
+            style={{ ...ROW, opacity: chosen && !on ? 0.4 : 1, outline: on ? '2px solid var(--accent)' : 'none' }}>
+            <span style={{ ...LBL, flex: '0 1 120px' }}>{label}</span>
+            <div style={{ flex: 1, minWidth: 40, height: 12, background: 'var(--bg-sunk)', borderRadius: 4, overflow: 'hidden' }}>
+              <div style={{ width: `${(n / max) * 100}%`, height: '100%', background: `color-mix(in oklab, ${hue} 60%, transparent)` }} />
+            </div>
+            <span style={NUM}>{n}</span>
+          </a>
+        );
+      })}
+      <div style={{ borderTop: '1px solid var(--line-2)', marginTop: 4, paddingTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {r.byStatus.map(b => (
+          <div key={b.key} style={{ ...ROW, cursor: 'default', fontSize: 11 }}>
+            <span style={{ ...LBL, flex: 1, color: b.key === 'none' ? 'var(--warn)' : 'var(--fg-3)' }}>{b.label}</span>
+            <span style={{ ...NUM, color: b.key === 'none' ? 'var(--warn)' : 'var(--fg-3)' }}>{b.count}</span>
+          </div>
+        ))}
+        {/* The number worth saying out loud. "Still out" reads like a logistics
+            figure; most of it is simply a field nobody filled in. */}
+        {r.noStatus > 0 && (
+          <div style={{ fontSize: 10.5, color: 'var(--fg-3)', lineHeight: 1.45, marginTop: 2 }}>
+            {r.noStatus} of the {r.owed} have no returnable status recorded, so they count as out until somebody says otherwise.
+          </div>
+        )}
+        {r.valueOut > 0 && (
+          <div style={{ fontSize: 10.5, color: 'var(--fg-3)', lineHeight: 1.45 }}>
+            {fmtInrFull(r.valueOut)} of declared item value is still out, over the few complaints where a figure was entered.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Red money: the two halves of a free replacement ────────────
+
+function RedMoneyPanel({ s, href, sel }: {
+  s: ComplaintSummary; href: (k: string, v: string) => string;
+  sel: Record<string, string | undefined>;
+}) {
+  const m = s.redMoney;
+  if (!m.total) return <NoData msg="No free replacement has been costed yet." />;
+  // Bars scaled against the larger half, so the split is readable rather than
+  // both halves pinned near the end of the track.
+  const max = Math.max(m.transport, m.material, 1);
+  const halves: [string, 'transport' | 'material', number, number][] = [
+    ['FR transport', 'transport', m.transport, m.transportCount],
+    ['FR material',  'material',  m.material,  m.materialCount],
+  ];
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <a href={href('fr', 'any')} title="Every complaint carrying either figure"
+        style={{ ...ROW, opacity: sel.fr && sel.fr !== 'any' ? 0.4 : 1, outline: sel.fr === 'any' ? '2px solid var(--accent)' : 'none' }}>
+        <span style={{ ...LBL, flex: 1, fontWeight: 700, color: 'var(--fg)' }}>Total</span>
+        <span style={{ ...NUM, fontSize: 13, color: 'var(--neg)' }}>{fmtInrFull(m.total)}</span>
+      </a>
+      {halves.map(([label, key, value, count]) => {
+        const on = sel.fr === key;
+        return (
+          <a key={key} href={href('fr', key)} title={`${count} complaint${count === 1 ? '' : 's'} carry an ${label} figure`}
+            style={{ ...ROW, opacity: sel.fr && !on ? 0.4 : 1, outline: on ? '2px solid var(--accent)' : 'none' }}>
+            <span style={{ ...LBL, flex: '0 1 110px' }}>{label}</span>
+            <div style={{ flex: 1, minWidth: 40, height: 12, background: 'var(--bg-sunk)', borderRadius: 4, overflow: 'hidden' }}>
+              <div style={{ width: `${(value / max) * 100}%`, height: '100%', background: 'color-mix(in oklab, var(--neg) 55%, transparent)' }} />
+            </div>
+            <span style={{ ...NUM, width: 86 }}>{fmtInrFull(value)}</span>
+            <span style={{ ...NUM, width: 26, color: 'var(--fg-4)', fontSize: 10.5 }}>{count}</span>
+          </a>
+        );
+      })}
+      <div style={{ borderTop: '1px solid var(--line-2)', marginTop: 4, paddingTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--fg-3)' }}>
+          Heaviest {m.top.length === 1 ? 'complaint' : `${m.top.length}`}
+        </div>
+        {m.top.map(t => (
+          <Link key={t.id} href={`/risansi/complaints/${t.id}`} style={{ ...ROW, textDecoration: 'none', color: 'inherit' }}
+            title={t.client ?? undefined}>
+            <span style={{ ...LBL, flex: '0 0 auto', fontFamily: 'var(--font-mono)', color: 'var(--fg-2)' }}>{t.complaint_no}</span>
+            <span style={{ ...LBL, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--fg-3)' }}>{t.client ?? '—'}</span>
+            <span style={{ ...NUM, width: 86 }}>{fmtInrFull(t.amount)}</span>
+          </Link>
+        ))}
+        <div style={{ fontSize: 10.5, color: 'var(--fg-3)', lineHeight: 1.45, marginTop: 2 }}>
+          {m.complaints} of {s.total} complaints in view carry a figure. Transport and material are counted
+          separately because most of these carry both.
+        </div>
       </div>
     </div>
   );
