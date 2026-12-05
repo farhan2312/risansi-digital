@@ -613,6 +613,65 @@ body {
   white-space: inherit;
 }
 
+/* "How this was achieved" — the query, folded away.
+
+   The reader asked what the pipeline is worth, not how it was counted, and a
+   screenful of SELECT above the figure buries the figure. So the block sits
+   closed behind a quiet pill: small, grey, no accent, nothing that reads as a
+   call to action. Somebody checking a number they doubt still gets there in
+   one click; everybody else never sees a keyword.
+
+   AssistantAnswer renders every fenced block this way, and the <details> is a
+   React element rather than markup from the model. */
+.asst-md .asst-md-how { margin: 0 0 12px; }
+
+.asst-md .asst-md-how > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-sunk);
+  color: var(--fg-3);
+  font-size: 11.5px;
+  line-height: 1.55;
+  cursor: pointer;
+  user-select: none;
+  /* Both forms: Safari needs the ::-webkit- pseudo-element, everything else
+     takes list-style. Without them the native triangle sits outside the pill
+     and the shape stops being a button. */
+  list-style: none;
+}
+.asst-md .asst-md-how > summary::-webkit-details-marker { display: none; }
+
+/* Our own triangle, inside the pill, pointing where it opens. */
+.asst-md .asst-md-how > summary::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-left: 4px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  transition: transform 120ms ease;
+}
+.asst-md .asst-md-how[open] > summary::before { transform: rotate(90deg); }
+
+.asst-md .asst-md-how > summary:hover {
+  color: var(--fg-2);
+  border-color: var(--line-strong);
+}
+.asst-md .asst-md-how > summary:focus-visible {
+  outline: 2px solid var(--accent-fill);
+  outline-offset: 2px;
+}
+
+.asst-md .asst-md-how > pre { margin: 8px 0 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .asst-md .asst-md-how > summary::before { transition: none; }
+}
+
 /* Tables. A stage-by-stage breakdown runs five or six columns, so it scrolls
    sideways inside the bubble instead of squeezing its figures together or
    stretching the page. The scroll lives on a wrapper rather than on the table

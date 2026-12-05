@@ -3,6 +3,7 @@
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { remarkDropCodeLabel } from './remarkDropCodeLabel';
 import { remarkNumericAlign } from './remarkNumericAlign';
 
 /**
@@ -33,15 +34,42 @@ import { remarkNumericAlign } from './remarkNumericAlign';
 // make every table on a phone its own scroll container. Without it the two
 // fight: the table is squeezed back to the width of the bubble and the columns
 // past the edge are clipped with no way to reach them.
+// The SQL the agent ran, folded away.
+//
+// It used to open the answer: a screenful of SELECT above the number somebody
+// asked for. The people who use this read pipeline and outstanding balances,
+// not statements, and leading with the query asks them to scroll past the one
+// thing they cannot read to reach the one thing they wanted.
+//
+// So it keeps, but closed, under a label that says what it is for rather than
+// what it contains. "How this was achieved" is a question an end user might
+// actually have; "SQL" is an answer to a question they did not ask. The word
+// does not appear on the button, and remarkDropCodeLabel takes it out of the
+// line above too.
+//
+// Closed, not deleted. The query is how anybody checks a figure they doubt,
+// and that audience is real - it is just one click away rather than in the
+// way. <details> is the whole mechanism: it works before hydration, it prints
+// open, Ctrl+F finds the text inside it in Chrome, and it is keyboard- and
+// screen-reader-addressable without a line of JavaScript.
+//
+// This is a React element, not parsed HTML. Nothing the model writes becomes
+// markup - rehype-raw stays off.
 const COMPONENTS: Components = {
   table: ({ children }) => (
     <div className="asst-md-scroll">
       <table className="r-own-scroll">{children}</table>
     </div>
   ),
+  pre: ({ children }) => (
+    <details className="asst-md-how">
+      <summary>How this was achieved</summary>
+      <pre>{children}</pre>
+    </details>
+  ),
 };
 
-const PLUGINS = [remarkGfm, remarkNumericAlign];
+const PLUGINS = [remarkGfm, remarkDropCodeLabel, remarkNumericAlign];
 
 export function AssistantAnswer({ markdown }: { markdown: string }) {
   return (
