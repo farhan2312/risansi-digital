@@ -180,7 +180,7 @@ const NewRequisitionPage = () => {
         subtitle="Log a testing request as received from the source team."
         actions={
           <Button asChild variant="outline" className="bg-card">
-            <Link href="/dashboard">
+            <Link href="/testing-summary">
               <ArrowLeft />
               Testing Summary
             </Link>
@@ -434,7 +434,7 @@ const NewRequisitionPage = () => {
             {pendingFiles.length > 0 && ` ${pendingFiles.length} file${pendingFiles.length === 1 ? "" : "s"} will upload after submitting.`}
           </span>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" className="bg-card" onClick={() => router.push("/dashboard")}>
+            <Button type="button" variant="outline" className="bg-card" onClick={() => router.push("/testing-summary")}>
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>

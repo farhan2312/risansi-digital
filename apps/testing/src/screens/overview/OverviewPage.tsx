@@ -139,11 +139,11 @@ const OverviewPage = () => {
   const [drillHref, setDrillHref] = useState<string | null>(null);
   const openDrillDown = (e: React.MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    // Clicks inside the drill-down itself (its "Open full page" link is a /dashboard? link too) are real
+    // Clicks inside the drill-down itself (its "Open full page" link is a /testing-summary? link too) are real
     // navigation -- React bubbles them up here through the dialog's portal, so they are let through by hand.
     if ((e.target as HTMLElement).closest('[role="dialog"]')) return;
     const target = (e.target as HTMLElement).closest("a")?.getAttribute("href");
-    if (!target || !/^\/(dashboard|reports)\?/.test(target)) return;
+    if (!target || !/^\/(testing-summary|reports)\?/.test(target)) return;
     // Runs in the capture phase (see onClickCapture below): next/link's own click handler would otherwise
     // fire first and navigate away, so this has to stop the click before it reaches the link.
     e.preventDefault();
@@ -194,7 +194,7 @@ const OverviewPage = () => {
       if (status) params.set("status", status);
       for (const [k, v] of Object.entries(extra)) params.set(k, v);
       const qs = params.toString();
-      return `/dashboard${qs ? `?${qs}` : ""}`;
+      return `/testing-summary${qs ? `?${qs}` : ""}`;
     },
     [range.from, range.to, category, model, status]
   );
@@ -234,7 +234,7 @@ const OverviewPage = () => {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild variant="outline" className="bg-card">
-          <Link href="/dashboard">
+          <Link href="/testing-summary">
             <ClipboardList />
             Testing Summary
           </Link>
@@ -797,7 +797,7 @@ const OverviewPage = () => {
               if (category === "Uncategorised") return null;
               const { from, to } = monthRange(month);
               const params = new URLSearchParams({ category, from, to });
-              return `/dashboard?${params.toString()}`;
+              return `/testing-summary?${params.toString()}`;
             }}
           />
         </DashCard>
@@ -836,7 +836,7 @@ const OverviewPage = () => {
                     <TableCell>
                       {d.ec_quotation_no ? (
                         <Link
-                          href={`/dashboard?${new URLSearchParams({ ec: d.ec_quotation_no }).toString()}`}
+                          href={`/testing-summary?${new URLSearchParams({ ec: d.ec_quotation_no }).toString()}`}
                           className="text-[13px] text-foreground hover:text-accent hover:underline"
                           title="Show every requisition with this EC / Quotation No."
                         >

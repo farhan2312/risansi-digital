@@ -15,7 +15,7 @@ import { StatusBadge } from "@/screens/overview/parts/badges";
 import type { ArchiveReportSummary, RequisitionStatus, TestRequisition } from "@/types/testing";
 
 interface DrillDownModalProps {
-  /** The same "/dashboard?..." or "/reports?..." link the Overview card used to navigate to. */
+  /** The same "/testing-summary?..." or "/reports?..." link the Overview card used to navigate to. */
   href: string;
   onClose: () => void;
 }

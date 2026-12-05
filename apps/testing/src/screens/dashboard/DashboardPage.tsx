@@ -96,7 +96,7 @@ const DashboardPage = () => {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [reportResultCounts, setReportResultCounts] = useState({ green: 0, red: 0 });
-  // Lets a link like /dashboard?status=Pending (the Overview page's
+  // Lets a link like /testing-summary?status=Pending (the Overview page's
   // Requisitions by Status card) land here pre-filtered, instead of always
   // opening on "All" and making the user click the tab themselves.
   const [activeStatus, setActiveStatus] = useState<RequisitionStatus | "All">(() => {
@@ -121,7 +121,7 @@ const DashboardPage = () => {
   const [ecFilter, setEcFilter] = useState(() => (searchParams.get("ec") ?? "").trim());
   // "Open" / "Overdue" / "Due in 5 days" -- Overview KPI drill-downs.
   const [scopeFilter, setScopeFilter] = useState(() => fromQuery(searchParams.get("scope"), SCOPE_OPTIONS.map((o) => o.value)));
-  // Overview drill-downs (/dashboard?category=...&from=...&to=...) land here
+  // Overview drill-downs (/testing-summary?category=...&from=...&to=...) land here
   // pre-filtered. Only values the dropdowns actually offer are accepted, so a
   // stale or hand-edited link can never leave a select showing a blank value.
   const [categoryFilter, setCategoryFilter] = useState(() =>

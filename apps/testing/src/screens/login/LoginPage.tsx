@@ -262,7 +262,7 @@ const LoginPage = () => {
       // verified session itself once we land inside the (dashboard) route
       // group, so there's nothing to stash here.
       await login(email.trim(), password);
-      router.push("/overview");
+      router.push("/dashboard");
     } catch (err) {
       setFormError(errorMessage(err, "Unable to sign in. Please try again."));
     } finally {
