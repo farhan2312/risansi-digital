@@ -8,7 +8,7 @@ import { useParams, useRouter } from "next/navigation";
 import "../requisition-new/NewRequisitionPage.css";
 import { normalizeModelOnChange, normalizeMotorRpm, formatNumber } from "@/lib/formUtils";
 import { capacityToM3hr, headToKgcm2 } from "@/lib/unitConversion";
-import { ratedPowerKwFromRequisition } from "@/lib/requirementCheck";
+import { convertPower, POWER_UNITS, powerFieldsFromInput, powerInputFromRequisition } from "@/lib/requirementCheck";
 import AttachmentsField from "@/components/ui/AttachmentsField";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { SkeletonPage } from "@/components/ui/Skeleton";
@@ -51,8 +51,9 @@ const schema = z.object({
   test_qty: optionalNumber(z.coerce.number().int().positive()),
   qth: optionalNumber(z.coerce.number()),
   specific_gravity: optionalNumber(z.coerce.number()),
-  // Power is entered in HP only -- KW is derived, never typed in.
-  power_hp: optionalNumber(z.coerce.number()),
+  // Power is typed in HP or KW; it is saved in the unit picked (see powerFieldsFromInput).
+  power: optionalNumber(z.coerce.number()),
+  power_unit: z.enum(POWER_UNITS),
   head_kgcm2: optionalNumber(z.coerce.number()),
   head_unit: z.string().optional(),
   rpm: optionalNumber(z.coerce.number()),
@@ -100,11 +101,13 @@ const EditRequisitionPage = () => {
     capacityValue !== undefined && capacityValue !== ""
       ? capacityToM3hr(Number(capacityValue), capacityUnit, sg)
       : null;
-  // Power is entered in HP only; KW is always derived (1 HP = 0.746 kW).
+  // Power is typed in HP or KW; the hint shows it in the other unit (1 HP = 0.746 kW).
   // watch() types this as unknown because the field goes through zod's
   // preprocess wrapper; the helper takes the raw string/number either way.
-  const powerHpValue = watch("power_hp") as number | string | null | undefined;
-  const powerConvertedKw = ratedPowerKwFromRequisition({ power_hp: powerHpValue });
+  const powerValue = watch("power") as number | string | null | undefined;
+  const powerUnit = watch("power_unit") ?? "HP";
+  const powerConverted = convertPower(powerValue, powerUnit);
+  const powerOtherUnit = powerUnit === "HP" ? "KW" : "HP";
 
   useEffect(() => {
     if (!id) return;
@@ -123,7 +126,8 @@ const EditRequisitionPage = () => {
           test_qty: r.test_qty ?? undefined,
           qth: r.qth ?? undefined,
           specific_gravity: r.specific_gravity ?? undefined,
-          power_hp: r.power_hp ?? undefined,
+          power: powerInputFromRequisition(r).value,
+          power_unit: powerInputFromRequisition(r).unit,
           head_kgcm2: r.head_kgcm2 ?? undefined,
           head_unit: r.head_unit ?? "",
           rpm: r.rpm ?? undefined,
@@ -142,7 +146,8 @@ const EditRequisitionPage = () => {
   const onSubmit = async (values: FormValues) => {
     setSubmitError("");
     try {
-      await updateRequisition(id, schema.parse(values));
+      const { power, power_unit, ...rest } = schema.parse(values);
+      await updateRequisition(id, { ...rest, ...powerFieldsFromInput(power, power_unit) });
       if (pendingFiles.length) {
         // Best-effort, same as New Requisition: the edit itself already
         // saved, so a flaky upload here shouldn't block navigating away.
@@ -307,11 +312,24 @@ const EditRequisitionPage = () => {
           </div>
 
           <div className="field">
-            <label htmlFor="power_hp">Power (HP)</label>
-            <input id="power_hp" type="number" step="any" {...register("power_hp")} />
-            {powerConvertedKw !== undefined && (
-              <span className="unit-hint">= {formatNumber(powerConvertedKw)} KW</span>
+            <label htmlFor="power">Power</label>
+            <input id="power" type="number" step="any" {...register("power")} />
+            {powerConverted !== undefined && (
+              <span className="unit-hint">
+                = {formatNumber(powerConverted)} {powerOtherUnit}
+              </span>
             )}
+          </div>
+
+          <div className="field">
+            <label htmlFor="power_unit">Power Unit</label>
+            <select id="power_unit" {...register("power_unit")}>
+              {POWER_UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="field">

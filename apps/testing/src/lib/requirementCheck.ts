@@ -132,3 +132,55 @@ export const ratedPowerKwFromRequisition = (requisition: {
   }
   return undefined;
 };
+
+/** Units the requisition form takes Power in. Whichever is picked is saved
+ * as typed (HP in power_hp, KW in power_kw) and the other column is cleared,
+ * so a 5.5 KW motor stays 5.5 KW instead of becoming an approximate 7.37 HP. */
+export const POWER_UNITS = ["HP", "KW"] as const;
+export type PowerUnit = (typeof POWER_UNITS)[number];
+
+const hasValue = (v: number | string | null | undefined) => v !== null && v !== undefined && v !== "";
+
+/** The other unit's figure, for the "= …" hint beside the Power field. */
+export const convertPower = (value: number | string | null | undefined, from: PowerUnit): number | undefined => {
+  if (!hasValue(value)) return undefined;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return undefined;
+  return from === "HP" ? Math.round(n * 0.746 * 10000) / 10000 : Math.round((n / 0.746) * 100) / 100;
+};
+
+/** Form Power + unit -> the two stored columns. The unused one is null so an
+ * edit that switches unit clears the old figure rather than leaving it to win. */
+export const powerFieldsFromInput = (
+  value: number | string | null | undefined,
+  unit: PowerUnit
+): { power_hp: number | null; power_kw: number | null } => {
+  const n = hasValue(value) && Number.isFinite(Number(value)) ? Number(value) : null;
+  return unit === "KW" ? { power_hp: null, power_kw: n } : { power_hp: n, power_kw: null };
+};
+
+/** Stored columns -> form Power + unit. KW wins when both are present, the
+ * same rule ratedPowerKwFromRequisition uses. */
+export const powerInputFromRequisition = (requisition: {
+  power_kw?: number | string | null;
+  power_hp?: number | string | null;
+}): { value: number | undefined; unit: PowerUnit } => {
+  if (hasValue(requisition.power_kw)) return { value: Number(requisition.power_kw), unit: "KW" };
+  if (hasValue(requisition.power_hp)) return { value: Number(requisition.power_hp), unit: "HP" };
+  return { value: undefined, unit: "HP" };
+};
+
+const trim3 = (n: number) => String(Number(n.toFixed(3)));
+
+/** "3 HP (2.24 KW)" / "5.5 KW (7.37 HP)" -- Power in the unit it was entered
+ * in, with the other unit alongside. "-" when no power is recorded. */
+export const powerLabel = (requisition: {
+  power_kw?: number | string | null;
+  power_hp?: number | string | null;
+}): string => {
+  const { value, unit } = powerInputFromRequisition(requisition);
+  if (value === undefined || !Number.isFinite(value)) return "-";
+  const other = convertPower(value, unit);
+  const otherUnit = unit === "HP" ? "KW" : "HP";
+  return other === undefined ? `${trim3(value)} ${unit}` : `${trim3(value)} ${unit} (${trim3(other)} ${otherUnit})`;
+};

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { createCalendarEvent, listCalendarEcOptions, listCalendarRequisitionOptions, updateCalendarEvent } from "@/services/calendarService";
 import { getRequisition, listPumpModels } from "@/services/testingService";
 import { formatDate, targetDateFor } from "@/lib/formUtils";
+import { powerLabel } from "@/lib/requirementCheck";
 import {
   CALENDAR_EVENT_STATUSES,
   RESPONSIBLE_PERSONS,
@@ -61,7 +62,7 @@ const RequisitionSummary = ({ r }: { r: TestRequisition }) => {
     ["Test Qty", dash(r.test_qty)],
     ["QTH", dash(r.qth)],
     ["Specific Gravity", dash(r.specific_gravity)],
-    ["Power (HP / kW)", `${dash(r.power_hp)} / ${dash(r.power_kw)}`],
+    ["Power", powerLabel(r)],
     ["Head", withUnit(r.head_kgcm2, r.head_unit)],
     ["RPM / Motor RPM", `${dash(r.rpm)} / ${dash(r.motor_rpm)}`],
     ["Required Capacity", withUnit(r.req_capacity, r.req_capacity_unit)],
