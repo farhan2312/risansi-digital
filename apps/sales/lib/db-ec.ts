@@ -24,7 +24,7 @@ import { Pool } from 'pg';
  * SMALL ON PURPOSE
  *
  * Four portals share this server's connections, and this one asks two
- * questions on one page. `max: 4` against the sales pool's 15.
+ * questions on one page. `max: 3` against the sales pool's 8.
  *
  * BUILT ON FIRST USE, NEVER AT IMPORT
  *
@@ -55,8 +55,10 @@ function create(): Pool {
     password: process.env.DB_PASSWORD,
     ssl:      { rejectUnauthorized: process.env.DB_SSL_INSECURE !== '1' },
     options:  '-c default_transaction_read_only=on',
-    max:                     4,
-    idleTimeoutMillis:       120_000,
+    max:                     3,
+    // 45 seconds, matching db-risansi.ts — see the note there, written on the
+    // day this server ran out of connections.
+    idleTimeoutMillis:       45_000,
     connectionTimeoutMillis: 10_000,
   });
   // An idle client that dies takes the process with it otherwise.
