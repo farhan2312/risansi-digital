@@ -53,32 +53,39 @@ export interface RoleSurface {
   navIds: string[];
 }
 
+// Everyone's page, narrow roles included. It shows the reader the bugs THEY
+// reported and nothing else, so there is no surface here to widen: a role that
+// can open the portal at all can be trusted with its own reports. Named rather
+// than spelled out four times, so adding a narrow role cannot quietly omit it.
+const MY_BUGS = '/risansi/my-bugs';
+const MY_BUGS_NAV = 'my-bugs';
+
 export const NARROW_ROLES: Record<string, RoleSurface> = {
   // Complaints, and the client an arriving complaint is about.
   staff: {
-    paths: ['/risansi/clients', '/risansi/complaints', '/print/client'],
+    paths: ['/risansi/clients', '/risansi/complaints', '/print/client', MY_BUGS],
     home: '/risansi/complaints',
     navLabel: 'Complaints',
-    navIds: ['client360', 'complaints'],
+    navIds: ['client360', 'complaints', MY_BUGS_NAV],
   },
 
   // Look a client up. Added 16 Oct 2026: twelve of the thirteen admins owned no
   // accounts and held admin purely to read Client 360, so this is that, and
   // only that. The whole page, read-only, exportable.
   viewer: {
-    paths: ['/risansi/clients', '/print/client'],
+    paths: ['/risansi/clients', '/print/client', MY_BUGS],
     home: '/risansi/clients',
     navLabel: 'Clients',
-    navIds: ['client360'],
+    navIds: ['client360', MY_BUGS_NAV],
   },
 
   // The Action Registry, plus the clients actions are raised against — an
   // action hangs off a client, so the register is unusable without it.
   registry: {
-    paths: ['/risansi/clients', '/risansi/registry', '/print/client'],
+    paths: ['/risansi/clients', '/risansi/registry', '/print/client', MY_BUGS],
     home: '/risansi/registry',
     navLabel: 'Actions',
-    navIds: ['registry', 'client360'],
+    navIds: ['registry', 'client360', MY_BUGS_NAV],
   },
 
   // 360° View. The one surface that is DATA rather than a list written here:
@@ -93,11 +100,11 @@ export const NARROW_ROLES: Record<string, RoleSurface> = {
   // layout refuses everything this one in particular cannot. Both fail closed:
   // an unreadable tick list is no pages, never all of them.
   [VIEW_360]: {
-    paths: ALL_VIEW_PATHS.prefix,
+    paths: [...ALL_VIEW_PATHS.prefix, MY_BUGS],
     exactPaths: ALL_VIEW_PATHS.exact,
     home: NO_PAGES_HREF,
     navLabel: '360° View',
-    navIds: VIEW_PAGES.map(p => p.navId),
+    navIds: [...VIEW_PAGES.map(p => p.navId), MY_BUGS_NAV],
   },
 };
 

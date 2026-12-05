@@ -77,6 +77,11 @@ const SALES_NAV: NavItem[] = [
   { id: 'reports',   href: '/risansi/reports',  label: 'Reports',        Icon: IcChart },
   // Shown only to the roles a sysadmin has enabled it for — see showAssistant.
   { id: 'assistant', href: '/risansi/assistant', label: 'Assistant',     Icon: IcChat },
+  // Last, and open to everyone including the narrow roles. The query behind it
+  // is `reporter_email = me`, so it can only ever show the reader their own
+  // reports — there is no scoping decision to get wrong, and until it existed a
+  // report vanished from its reporter's view the moment it was filed.
+  { id: 'my-bugs',   href: '/risansi/my-bugs',  label: 'My Bugs',        Icon: IcBug },
 ];
 
 // GROUP 2 — Admin (admin / sysadmin only)
