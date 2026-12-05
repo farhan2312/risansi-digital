@@ -1,5 +1,6 @@
 "use server";
 
+import { dispatchDateMissing } from "@/lib/dispatch-steps";
 import { revalidatePath } from "next/cache";
 import { query, withTransaction } from "@/lib/db";
 import type { NewBoiItem } from "@/lib/orders";
@@ -1592,6 +1593,11 @@ export async function updateOrderChildAction(
   const clean = Object.fromEntries(
     Object.entries(values).filter(([k]) => allowed.has(k))
   );
+  // Dispatch: the Dispatch step's Dispatch Date is a must.
+  if (tbl === "order_invoices") {
+    const missing = dispatchDateMissing(clean);
+    if (missing) return { ok: false, error: missing };
+  }
   // Purchase: an item ordered from a vendor needs its RIL PO No.
   if (tbl === "order_boi_items" && clean.vendor_order === "Yes" && !String(clean.ril_po_no ?? "").trim()) {
     return { ok: false, error: "Order placed to vendor: RIL PO No. is required." };

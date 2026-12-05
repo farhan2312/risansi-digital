@@ -4174,6 +4174,10 @@ function orderListClauses(
     } else if (f.dateField === "so_date") clauses.push(range("o.so_date"));
     else if (f.dateField === "dispatch_target") clauses.push(range("o.dispatch_target_date"));
     else if (f.dateField === "to_be_dispatch") clauses.push(range("o.final_dispatch_target_date"));
+    else if (f.dateField === "dispatch_date") {
+      // Any of the SO's dispatches that went out in the range.
+      clauses.push(`EXISTS (SELECT 1 FROM order_invoices dd WHERE dd.order_id = o.id AND ${range("dd.dispatch_date")})`);
+    }
     else if (f.dateField === "readiness") {
       clauses.push(`EXISTS (SELECT 1 FROM order_items s JOIN order_planning rpl ON rpl.item_id = s.id
                              WHERE s.order_id = o.id AND ${range("rpl.planning_readiness_date")})`);
@@ -7052,6 +7056,10 @@ function pipelineRowWhere(f: OrderListFilter): { where: string; params: unknown[
     } else if (f.dateField === "so_date") clauses.push(range("o.so_date"));
     else if (f.dateField === "dispatch_target") clauses.push(range("o.dispatch_target_date"));
     else if (f.dateField === "to_be_dispatch") clauses.push(range("o.final_dispatch_target_date"));
+    else if (f.dateField === "dispatch_date") {
+      // Any of the SO's dispatches that went out in the range.
+      clauses.push(`EXISTS (SELECT 1 FROM order_invoices dd WHERE dd.order_id = o.id AND ${range("dd.dispatch_date")})`);
+    }
     else if (f.dateField === "ec_date") clauses.push(range("it.ec_date"));
     else if (f.dateField === "po_date") clauses.push(range("o.customer_po_date"));
     else if (f.dateField === "complaint_date") clauses.push(range("o.complaint_date"));

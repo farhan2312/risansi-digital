@@ -134,6 +134,12 @@ Save this invoice value anyway?`)) return;
       id = made.id;
       setInvoiceId(id);
     }
+    // The Dispatch step: its Dispatch Date is a must.
+    if (step === "dispatch" && !(values.dispatch_date ?? "").trim()) {
+      setSaving(false);
+      setError("Dispatch Date is required.");
+      return;
+    }
     const link = (values.lr_link ?? "").trim();
     if (step === "docket" && link && !/^https?:\/\//i.test(link)) {
       setSaving(false);
@@ -222,7 +228,10 @@ Save this invoice value anyway?`)) return;
         <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2">
           {fields.map((f) => (
             <label key={f.column} className="block text-sm">
-              <span className="mb-1 block text-[13px] font-medium text-brand-label">{f.label}</span>
+              <span className="mb-1 block text-[13px] font-medium text-brand-label">
+                {f.label}
+                {f.column === "dispatch_date" && <span className="text-danger"> *</span>}
+              </span>
               {f.type === "select" ? (
                 <select
                   value={values[f.column] ?? ""}

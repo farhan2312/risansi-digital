@@ -58,6 +58,11 @@ export function dispatchStage(inv: Row, billType: unknown): string {
   return "Started";
 }
 
+/** The Dispatch step's must: its Dispatch Date (the form and the server check it). */
+export function dispatchDateMissing(values: Row): string | null {
+  return "dispatch_date" in values && !has(values.dispatch_date) ? "Dispatch Date is required." : null;
+}
+
 /** The first step not yet done — where Continue opens. */
 export function nextStep(inv: Row, billType: unknown): DispatchStepKey {
   const done = stepsDone(inv, billType);
