@@ -57,6 +57,13 @@ interface PartRow {
   liquid: string | null; head: string | null; capacity: string | null;
 }
 
+/** One item sent back to the customer, from complaint_replacements. */
+interface ReplacementRow {
+  complaint_id: number; sort_order: number;
+  part_type: string | null; part_name: string | null; quantity: string | null;
+  moc: string | null; remarks: string | null;
+}
+
 /** Everything the columns need that is not on the row itself. */
 interface Ctx {
   names: Map<number, string>;
@@ -222,6 +229,17 @@ const PART_COLS: { label: string; width: number; get: (p: PartRow) => Cell }[] =
   { label: 'Capacity', width: 12, get: p => p.capacity },
 ];
 
+// What was SENT, as against PART_COLS which is what failed. Deliberately the
+// same first four labels: the point of using one part vocabulary for both is
+// that somebody can line the two sheets up.
+const REPL_COLS: { label: string; width: number; get: (r: ReplacementRow) => Cell }[] = [
+  { label: 'Item type', width: 20, get: r => r.part_type },
+  { label: 'Item sent', width: 22, get: r => r.part_name },
+  { label: 'Qty', width: 8, get: r => num(r.quantity) },
+  { label: 'MOC', width: 18, get: r => r.moc },
+  { label: 'Remarks', width: 40, get: r => r.remarks },
+];
+
 function headerCell(ws: ExcelJS.Worksheet, row: number, colIx: number, label: string, width: number) {
   const cell = ws.getCell(row, colIx);
   cell.value = label;
@@ -251,7 +269,8 @@ export async function GET(request: Request) {
 
   const ids = rows.map(r => r.id);
   const [
-    { rows: fullRows }, { rows: userRows }, { rows: oemRows }, { rows: noRows }, { rows: partRows }, thresholds,
+    { rows: fullRows }, { rows: userRows }, { rows: oemRows }, { rows: noRows }, { rows: partRows },
+    { rows: replacementRows }, thresholds,
   ] = await Promise.all([
     // Date columns are cast ::text here as well as on the row loader: SELECT *
     // hands a `date` back as a JS Date that an IST render moves a day, and the
@@ -285,11 +304,20 @@ export async function GET(request: Request) {
            FROM complaint_parts WHERE complaint_id = ANY($1::int[])
           ORDER BY complaint_id, sort_order, id`, [ids])
       : Promise.resolve({ rows: [] as PartRow[] }),
+    ids.length
+      ? risansiPool.query<ReplacementRow>(
+        `SELECT complaint_id, sort_order, part_type, part_name, quantity::text AS quantity, moc, remarks
+           FROM complaint_replacements WHERE complaint_id = ANY($1::int[])
+          ORDER BY complaint_id, sort_order, id`, [ids])
+      : Promise.resolve({ rows: [] as ReplacementRow[] }),
     loadSlaThresholds(),
   ]);
 
   const parts = new Map<number, PartRow[]>();
   for (const p of partRows) parts.set(p.complaint_id, [...(parts.get(p.complaint_id) ?? []), p]);
+
+  const replacements = new Map<number, ReplacementRow[]>();
+  for (const r of replacementRows) replacements.set(r.complaint_id, [...(replacements.get(r.complaint_id) ?? []), r]);
 
   const ctx: Ctx = {
     names: new Map(userRows.map(u => [u.id, u.name])),
@@ -381,7 +409,46 @@ export async function GET(request: Request) {
     }
   }
 
-  // ── Sheet 3 · Historical ───────────────────────────────────────────────
+  // ── Sheet 3 · Replacements ────────────────────────────────
+  //
+  // What was sent back, against what failed on the Parts sheet. Always added,
+  // empty or not, for the same reason that one is: an empty sheet says these
+  // complaints cost us no material, which is an answer worth being able to
+  // read. A missing sheet reads as the export having forgotten to ask.
+
+  const wr = wb.addWorksheet('Replacements', { views: [{ state: 'frozen', xSplit: 2, ySplit: 2 }] });
+  const rHead = ['Complaint no.', 'Client', 'Action taken', '#', ...REPL_COLS.map(c => c.label)];
+  const rWidth = [14, 30, 26, 5, ...REPL_COLS.map(c => c.width)];
+  const rTitle = wr.getCell('A1');
+  const totalSent = replacementRows.reduce((n, x) => n + (Number(x.quantity) || 0), 0);
+  rTitle.value = `Replacement items — what was sent back, ${replacementRows.length} row${replacementRows.length === 1 ? '' : 's'} `
+    + `across ${replacements.size} complaint${replacements.size === 1 ? '' : 's'}, ${totalSent} item${totalSent === 1 ? '' : 's'} in all`;
+  rTitle.font = { size: 11, bold: true, color: { argb: NAVY } };
+  rHead.forEach((h, i) => headerCell(wr, 2, i + 1, h, rWidth[i]));
+  wr.getRow(2).height = 26;
+  wr.autoFilter = { from: { row: 2, column: 1 }, to: { row: 2, column: rHead.length } };
+
+  let rr = 3;
+  for (const r of rows) {
+    const mine = replacements.get(r.id) ?? [];
+    const f: Record<string, unknown> = full.get(r.id) ?? {};
+    for (const x of mine) {
+      const line = wr.getRow(rr++);
+      writeCell(line.getCell(1), r.complaint_no);
+      writeCell(line.getCell(2), r.client_name);
+      // Free Replacement / Replace Material / Paid Replacement is the column
+      // somebody reads this sheet to break down by, and it lives on the
+      // complaint rather than on the item.
+      // text[], so it is joined rather than stringified - a cell reading
+      // "Free Replacement,Site Visit" is not a reading of it.
+      const taken = f.action_categories;
+      writeCell(line.getCell(3), Array.isArray(taken) ? (taken.join(', ') || null) : (taken as string | null) ?? null);
+      writeCell(line.getCell(4), x.sort_order + 1);
+      REPL_COLS.forEach((c, i) => writeCell(line.getCell(5 + i), c.get(x)));
+    }
+  }
+
+  // ── Sheet 4 · Historical ───────────────────────────────────────────────
 
   const histCols = HISTORICAL.filter(h => fullRows.some(r => r[h.col] != null && r[h.col] !== ''));
   if (histCols.length > 0) {

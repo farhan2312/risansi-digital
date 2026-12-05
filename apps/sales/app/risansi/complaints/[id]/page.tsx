@@ -15,6 +15,7 @@ import { ComplaintPageForm, type UserOpt, type OemOpt } from '@/components/risan
 import { ClosedEditPanel } from '@/components/risansi/complaints/ClosedEditPanel';
 import { activeGrant } from '@/lib/risansi-complaint-unlock';
 import type { ComplaintPartRow } from '@/components/risansi/complaints/ComplaintPartsEditor';
+import type { ComplaintReplacementRow } from '@/components/risansi/complaints/ComplaintReplacementsEditor';
 import { ComplaintTimeline } from '@/components/risansi/complaints/ComplaintTimeline';
 import { ComplaintMoveBar } from '@/components/risansi/complaints/ComplaintMoveBar';
 import { ComplaintAttachments, type AttachmentMeta } from '@/components/risansi/complaints/ComplaintAttachments';
@@ -54,7 +55,7 @@ export default async function ComplaintPage({ params, searchParams }: {
   const user = await getCurrentUser();
   if (!user.email || !(await canAccessComplaint(user, id))) notFound();
 
-  const [{ rows: [c] }, { rows: userRows }, { rows: lookupRows }, { rows: cascadeRows }, { rows: oems }, { rows: partRows }, { rows: logRows }, { rows: files }, { rows: notes }] = await Promise.all([
+  const [{ rows: [c] }, { rows: userRows }, { rows: lookupRows }, { rows: cascadeRows }, { rows: oems }, { rows: partRows }, { rows: replacementRows }, { rows: logRows }, { rows: files }, { rows: notes }] = await Promise.all([
     risansiPool.query<ComplaintValues & {
       id: number; complaint_no: string; status: string; schema_version: number; client_id: number | null;
       client_name: string | null; client_code: string | null; rep_name: string | null; reporter_name: string | null;
@@ -103,6 +104,14 @@ export default async function ComplaintPage({ params, searchParams }: {
       SELECT id, sort_order, part_type, part_name, quantity::text AS quantity, moc, vendor_name,
              mfg_date::text AS mfg_date, part_code, ec_no, ec_date::text AS ec_date, liquid, head, capacity
         FROM complaint_parts WHERE complaint_id = $1 ORDER BY sort_order, id`, [id]),
+    // What was sent back to the customer, for page 5. `quantity` is numeric
+    // and is cast to text for the same reason the parts rows are: a number
+    // crossing into a client component is fine, but the editor holds every
+    // cell as a string and round-tripping it through one keeps the blank,
+    // the zero and the half distinguishable.
+    risansiPool.query<ComplaintReplacementRow>(`
+      SELECT id, part_type, part_name, quantity::text AS quantity, moc, remarks
+        FROM complaint_replacements WHERE complaint_id = $1 ORDER BY sort_order, id`, [id]),
     risansiPool.query<{ to_status: string; holder_department: string | null; holder_user_id: number | null; holder_name: string | null; created_at: string; note: string | null; actor: string | null; from_status: string | null }>(`
       SELECT l.to_status, l.from_status, l.holder_department, l.holder_user_id, u.name AS holder_name, l.created_at::text AS created_at, l.note,
              COALESCE(a.name, l.actor_email) AS actor
@@ -295,7 +304,8 @@ export default async function ComplaintPage({ params, searchParams }: {
               <ClosedEditPanel complaintId={id} grant={grant} mayUnlock={mayUnlockClosed} />
             )}
             <ComplaintPageForm key={page.id} complaintId={id} clientId={c.client_id} page={page} initial={c} oems={oems}
-              lookups={lookups} cascades={cascades} parts={partRows} users={userRows} canEdit={canEditThis} whyNot={whyNot} />
+              lookups={lookups} cascades={cascades} parts={partRows} replacements={replacementRows}
+              users={userRows} canEdit={canEditThis} whyNot={whyNot} />
             {page.id === 5 && (
               <div style={{ marginTop: 16 }}>
                 <div style={LBL}>Documents & attachments</div>

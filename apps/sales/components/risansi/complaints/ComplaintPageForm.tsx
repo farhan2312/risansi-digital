@@ -11,6 +11,7 @@ import {
 } from '@/lib/risansi-complaint-flow';
 import { ComplaintLinkPicker } from './ComplaintLinkPicker';
 import { ComplaintPartsEditor, type ComplaintPartRow } from './ComplaintPartsEditor';
+import { ComplaintReplacementsEditor, type ComplaintReplacementRow } from './ComplaintReplacementsEditor';
 
 // One page of a complaint, drawn from the catalogue in lib/risansi-complaint-flow.
 //
@@ -34,7 +35,7 @@ export interface UserOpt { id: number; name: string; role?: string | null; depar
 /** A client with client_type = 'OEM', for the "supply through an OEM" picker. */
 export interface OemOpt { id: number; name: string; code: string | null }
 
-export function ComplaintPageForm({ complaintId, clientId, page, initial, lookups, cascades, users, oems = [], parts, canEdit, whyNot }: {
+export function ComplaintPageForm({ complaintId, clientId, page, initial, lookups, cascades, users, oems = [], parts, replacements, canEdit, whyNot }: {
   complaintId: number;
   clientId: number | null;
   page: ComplaintPage;
@@ -46,6 +47,13 @@ export function ComplaintPageForm({ complaintId, clientId, page, initial, lookup
   oems?: OemOpt[];
   /** The complaint's `complaint_parts` rows, for page 2's parts editor. */
   parts?: ComplaintPartRow[];
+  /**
+   * The complaint's `complaint_replacements` rows, for page 5's items editor.
+   *
+   * Page 5 also receives `parts`, which page 2 owns: the two lists usually
+   * start the same, so the editor offers to copy one into the other.
+   */
+  replacements?: ComplaintReplacementRow[];
   canEdit: boolean;
   /** One sentence on why the page is read-only, when it is. */
   whyNot?: string | null;
@@ -256,6 +264,14 @@ export function ComplaintPageForm({ complaintId, clientId, page, initial, lookup
         <ComplaintPartsEditor complaintId={complaintId} category={(initial.complaint_category as string | null) ?? null}
           initial={parts ?? []} lookups={lookups} cascades={cascades} canEdit={canEdit}
           suggestions={{ ec_no: suggestions.ec_no ?? [] }} />
+      )}
+
+      {/* What was actually sent back, with quantities. The fields above say a
+          replacement happened and what it cost; until this list existed,
+          nothing said what it was. */}
+      {page.id === 5 && (
+        <ComplaintReplacementsEditor complaintId={complaintId} initial={replacements ?? []}
+          parts={parts ?? []} lookups={lookups} cascades={cascades} canEdit={canEdit} />
       )}
     </div>
   );

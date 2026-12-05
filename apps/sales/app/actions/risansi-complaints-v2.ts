@@ -987,6 +987,11 @@ const PART_DATE_COLS = ['mfg_date', 'ec_date'] as const;
 
 const partText = (v: unknown) => { const s = String(v ?? '').trim(); return s ? s.slice(0, 200) : null; };
 const partDate = (v: unknown) => { const s = String(v ?? '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; };
+// Longer than partText allows, because a remark is a sentence rather than a
+// value off a list: "sent short, two to follow on the next challan" does not
+// fit in 200 characters and is exactly the kind of thing worth keeping.
+const remarkText = (v: unknown) => { const s = String(v ?? '').trim(); return s ? s.slice(0, 1000) : null; };
+
 const partQty = (v: unknown) => {
   if (v == null || String(v).trim() === '') return null;
   const n = Number(String(v).replace(/[,\s]/g, ''));
@@ -1080,3 +1085,130 @@ export async function saveComplaintParts(complaintId: number, rows: ComplaintPar
   return { ok: true };
 }
 
+
+// ── Replacement items ──────────────────────────────────────────
+//
+// What was sent back to the customer, one row per item, with quantities.
+//
+// Page 5 already records that a replacement happened — the action category,
+// the FR EC, the challan, the dispatch date, two value figures. It has never
+// recorded WHAT was sent, so "which part do we replace most" and "how many of
+// it did we give away this year" are questions the register cannot answer
+// however carefully the boxes are filled.
+//
+// Deliberately NOT a flag on complaint_parts. That table is what FAILED, and
+// the two lists differ constantly: a stator that failed goes back as a whole
+// joint, a joint as three of its children, and some complaints are answered
+// with a visit and no replacement at all. Same two dropdowns though, so the
+// failure counts and the replacement counts are drawn against one vocabulary
+// rather than two spellings of it.
+
+export interface ComplaintReplacementInput {
+  part_type?: string | null;
+  part_name?: string | null;
+  quantity?: string | number | null;
+  moc?: string | null;
+  remarks?: string | null;
+}
+
+const REPL_TEXT_COLS = ['part_type', 'part_name', 'moc'] as const;
+
+/**
+ * Replace the replacement list on a complaint with the rows the editor holds.
+ *
+ * Delete-then-insert in one transaction, the same shape as saveComplaintParts:
+ * the editor owns the whole list, so a save that failed half way through would
+ * otherwise leave a list that is neither the old one nor the new one.
+ *
+ * Gated on page 5, which is the page the editor lives on — so the Quotation
+ * Team, Billing, Purchase, QC, the Complaint Team and whoever the action is
+ * assigned to can all fill it, and nobody else can.
+ */
+export async function saveComplaintReplacements(
+  complaintId: number, rows: ComplaintReplacementInput[],
+): Promise<SaveResult> {
+  const id = Number(complaintId);
+  if (!Number.isInteger(id)) return fail('No such complaint.');
+  const page = pageById(5)!;
+  const a = await loadAccess(id);
+  if (!a || !a.canSee) return fail('This complaint is not one you can see.');
+  const { user, row } = a;
+  if (!canEditPage(await editor(user, id), { ...row, worksClient: a.worksClient }, page)) {
+    return fail(row.schema_version < 2
+      ? 'This is a legacy complaint, shown as it was recorded. Its replacement items cannot be edited.'
+      : row.status === 'Closed'
+        ? 'This complaint is closed. Use “Edit this closed complaint” to correct it, or reopen it from Closure & Review if there is more work to do.'
+        : `Replacement items are edited by ${page.owner}. Ask the Complaint Team.`);
+  }
+
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length > 200) return fail('That is more than 200 replacement items on one complaint. Split it, or raise a second complaint.');
+
+  // Cleaned, then the blank ones dropped: the editor always keeps an empty row
+  // at the bottom waiting to be filled, and saving must not store it.
+  const clean = list.map(r => {
+    const out: Record<string, unknown> = {};
+    for (const k of REPL_TEXT_COLS) out[k] = partText(r[k]);
+    out.remarks = remarkText(r.remarks);
+    out.quantity = partQty(r.quantity);
+    return out;
+  }).filter(r => Object.values(r).some(v => v != null));
+
+  // Part Type off its own list, Part Name off the slice under that type —
+  // exactly as page 2 validates, so a replacement cannot be filed under a
+  // name that does not exist beneath its type. A type with nothing seeded
+  // under it takes whatever was typed, which is the Add On case.
+  const types = await lookupValues('part_type', null);
+  const namesByType = new Map<string, Set<string>>();
+  for (const [i, r] of clean.entries()) {
+    const t = r.part_type as string | null;
+    if (t && types.size && !types.has(t)) return fail(`Row ${i + 1}: "${t}" is not a part type.`);
+    const n = r.part_name as string | null;
+    if (!n || !t) continue;
+    if (!namesByType.has(t)) namesByType.set(t, await lookupValues('part_name', t));
+    const allowed = namesByType.get(t)!;
+    if (allowed.size && !allowed.has(n)) return fail(`Row ${i + 1}: "${n}" is not a part under ${t}.`);
+  }
+
+  // A quantity is what the table exists for, so a row naming an item without
+  // one is refused rather than stored as a null nobody can sum.
+  for (const [i, r] of clean.entries()) {
+    if (r.part_name && r.quantity == null) {
+      return fail(`Row ${i + 1}: how many ${String(r.part_name)} were sent? A replacement item needs a quantity.`);
+    }
+  }
+
+  const conn = await risansiPool.connect();
+  try {
+    await conn.query('BEGIN');
+    await conn.query('DELETE FROM complaint_replacements WHERE complaint_id = $1', [id]);
+    for (const [i, r] of clean.entries()) {
+      await conn.query(
+        `INSERT INTO complaint_replacements (complaint_id, sort_order, part_type, part_name, quantity, moc, remarks)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [id, i, r.part_type, r.part_name, r.quantity, r.moc, r.remarks]);
+    }
+    await conn.query('UPDATE complaints SET updated_at = now() WHERE id = $1', [id]);
+    await conn.query('COMMIT');
+  } catch (e) {
+    await conn.query('ROLLBACK').catch(() => {});
+    console.error('[saveComplaintReplacements]', e);
+    return fail('The replacement items could not be saved — please try again.');
+  } finally { conn.release(); }
+
+  // No advanceAfterPageSave. statusAfterSavingPage only moves a complaint on
+  // page 2, so the call would be a no-op today — but listing what was replaced
+  // is not the same event as completing the corrective action, and a status
+  // rule added later should not start firing on it by inheritance.
+  await recordAudit({
+    action: 'update', entityType: 'complaint', entityId: id, entityLabel: row.complaint_no,
+    summary: `Replacement items: ${clean.length} item${clean.length === 1 ? '' : 's'}`
+      + (clean.length
+        ? ` — ${clean.map(r => `${r.part_name ?? r.part_type ?? '?'} × ${r.quantity ?? '?'}`).join(', ').slice(0, 160)}`
+        : ''),
+    actorEmail: user.email,
+  });
+
+  revalidatePath(`/risansi/complaints/${id}`); revalidatePath('/risansi/complaints');
+  return { ok: true };
+}

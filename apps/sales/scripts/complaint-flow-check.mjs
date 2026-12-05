@@ -124,7 +124,11 @@ check('…but does when named as the action assignee, on page 5', F.canEditPage(
 check('staff with no department edits nothing', F.PAGES.every(pg => !F.canEditPage(nobody, live, pg)), true);
 check('admin edits everything', F.PAGES.every(pg => F.canEditPage(admin, live, pg)), true);
 check('a legacy record is read-only for the team', F.canEditPage(team, { ...live, schema_version: 1 }, p(1)), false);
-check('a closed record is read-only for the team', F.canEditPage(team, { ...live, status: 'Closed' }, p(8)), false);
+// p(7), not p(8). There is no page 8 — pageById returns null for it, and
+// canEditPage refuses a Closed complaint on line one, before it ever touches
+// the page argument. So this read as passing while testing nothing: it would
+// have passed with any page, present or absent.
+check('a closed record is read-only for the team', F.canEditPage(team, { ...live, status: 'Closed' }, p(7)), false);
 check('Purchase edits CAPA & documents', F.canEditPage({ id: 9, role: 'staff', departments: ['Purchase'] }, live, p(5)), true);
 check('Billing edits returnable', F.canEditPage({ id: 9, role: 'staff', departments: ['Billing Team'] }, live, p(6)), true);
 
