@@ -636,6 +636,10 @@ body {
   text-align: left;
   vertical-align: top;
   white-space: nowrap;
+  /* Tabular figures on every cell, not only the right-aligned ones: a column
+     of counts lines up digit over digit either way, and a cell of words does
+     not notice. */
+  font-variant-numeric: tabular-nums;
 }
 .asst-md th {
   background: var(--bg-sunk);
@@ -651,14 +655,13 @@ body {
    as a row and not as a second heading. */
 .asst-md tbody:has(tr:nth-child(6)) tr:nth-child(even) { background: var(--bg-elev); }
 
-/* Right-aligned either because the agent said so with markdown's --: syntax,
-   or because remarkNumericAlign read the column and found it numeric.
-   Tabular figures so the digits line up down the column, which is the point
-   of right-aligning them in the first place. */
-.asst-md th[align="right"], .asst-md td[align="right"] {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
+/* Alignment comes from the agent's own --: markers or from remarkNumericAlign
+   reading the column, and either way it arrives as mdast's align. These
+   selectors are the fallback, not the working path: react-markdown turns that
+   align into an inline text-align style before it reaches the DOM, so on the
+   current version nothing matches here and the inline style does the work.
+   Kept for the day a renderer writes the attribute instead. */
+.asst-md th[align="right"], .asst-md td[align="right"] { text-align: right; }
 .asst-md th[align="center"], .asst-md td[align="center"] { text-align: center; }
 
 .asst-md hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }

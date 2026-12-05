@@ -27,10 +27,16 @@ import { remarkNumericAlign } from './remarkNumericAlign';
 // scroll goes on a wrapper around the table rather than on the table itself,
 // which leaves the table a table: its borders collapse and a striped row is a
 // whole row.
+//
+// r-own-scroll is the portal's own marker for a table that already sits in a
+// scroll box, and mobile.css excludes those from the rule that would otherwise
+// make every table on a phone its own scroll container. Without it the two
+// fight: the table is squeezed back to the width of the bubble and the columns
+// past the edge are clipped with no way to reach them.
 const COMPONENTS: Components = {
   table: ({ children }) => (
     <div className="asst-md-scroll">
-      <table>{children}</table>
+      <table className="r-own-scroll">{children}</table>
     </div>
   ),
 };
