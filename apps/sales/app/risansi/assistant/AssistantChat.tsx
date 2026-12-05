@@ -86,7 +86,18 @@ export function AssistantChat({ initialConversations }: { initialConversations: 
   // two calls inside the same millisecond can.
   const tmpRef   = useRef(0);
 
-  useEffect(() => () => { aliveRef.current = false; runRef.current += 1; }, []);
+  // Set on the way in as well as cleared on the way out, which is not
+  // belt-and-braces: Strict Mode mounts, runs the cleanup, and mounts again in
+  // development, and a ref survives that simulated remount. Clearing it in the
+  // cleanup alone left it false for the rest of the dev session, and every
+  // guard above then read "this component is gone" — the thread sat on
+  // Loading, the conversation list stayed empty, and pollFor returned before
+  // its first request, so an answer that had already landed was never
+  // collected. Production never double-invokes, which is why this survived.
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; runRef.current += 1; };
+  }, []);
 
   const scrollDown = useCallback(() => {
     requestAnimationFrame(() => {
