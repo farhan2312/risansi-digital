@@ -45,8 +45,14 @@ export const LEGACY_STATUSES = ['Open', 'In Progress', 'Awaiting Client', 'Resol
 export const isOpenStatus = (s: string) => s !== 'Resolved' && s !== 'Feedback' && s !== 'Closed';
 
 /**
- * The five words the business uses for where a complaint is: Open, Action
- * Taken, Resolved, Closed, Feedback (decision 1).
+ * The words the business uses for where a complaint is: Open, Action Taken,
+ * Feedback, Closed.
+ *
+ * Resolved was a fifth and is gone from this list as of 5 Dec 2026 — the
+ * business does not use the word, and a complaint that is resolved is closed.
+ * It is folded into Closed below rather than deleted, because rows already
+ * carry it and a headline that cannot name a stored status drops those rows
+ * off the tile entirely.
  *
  * These are a grouping over the eight statuses, not a replacement for them.
  * The sub-stage is what the team works with — "Replacement Pending" tells you
@@ -55,7 +61,7 @@ export const isOpenStatus = (s: string) => s !== 'Resolved' && s !== 'Feedback' 
  * dashboard tile and a complaint page can disagree about granularity without
  * disagreeing about fact.
  */
-export const HEADLINE_STATUSES = ['Open', 'Action Taken', 'Resolved', 'Feedback', 'Closed'] as const;
+export const HEADLINE_STATUSES = ['Open', 'Action Taken', 'Feedback', 'Closed'] as const;
 export type HeadlineStatus = typeof HEADLINE_STATUSES[number];
 
 /**
@@ -69,7 +75,9 @@ export const HEADLINE_OF: Record<string, HeadlineStatus> = {
   'Action Pending': 'Action Taken',
   'Replacement Pending': 'Action Taken',
   'Customer Confirmation Pending': 'Action Taken',
-  'Resolved': 'Resolved',
+  // Not a headline of its own any more: resolved IS closed. Rows stored as
+  // Resolved keep reading correctly through this map.
+  'Resolved': 'Closed',
   'Feedback': 'Feedback',
   'Closed': 'Closed',
   'In Progress': 'Open',              // ≡ Under Investigation
@@ -861,14 +869,18 @@ export function canMove(user: Editor, c: ComplaintForAccess): boolean {
 
 // ── Transitions and gates ──────────────────────────────────────────────────
 
+// Resolved is exit-only as of 5 Dec 2026. No transition leads INTO it, so no
+// complaint can become Resolved again; the rows already sitting there keep
+// their way out, which is why the key stays. Everywhere it used to be offered
+// now offers Closed, because that is what the step always meant.
 export const NEXT: Record<ComplaintStatus, ComplaintStatus[]> = {
-  'Open':                          ['Under Investigation', 'Action Pending', 'Resolved'],
-  'Under Investigation':           ['Action Pending', 'Customer Confirmation Pending', 'Resolved'],
-  'Action Pending':                ['Replacement Pending', 'Customer Confirmation Pending', 'Resolved'],
-  'Replacement Pending':           ['Customer Confirmation Pending', 'Resolved'],
-  'Customer Confirmation Pending': ['Resolved', 'Action Pending'],
-  // Feedback is optional on the way out: a complaint may close straight from
-  // Resolved, or sit in Feedback while the client is asked how it went.
+  'Open':                          ['Under Investigation', 'Action Pending', 'Closed'],
+  'Under Investigation':           ['Action Pending', 'Customer Confirmation Pending', 'Closed'],
+  'Action Pending':                ['Replacement Pending', 'Customer Confirmation Pending', 'Closed'],
+  'Replacement Pending':           ['Customer Confirmation Pending', 'Closed'],
+  'Customer Confirmation Pending': ['Closed', 'Action Pending'],
+  // Feedback is optional on the way out: a complaint may close straight, or
+  // sit in Feedback while the client is asked how it went.
   'Resolved':                      ['Feedback', 'Closed', 'Under Investigation'],
   'Feedback':                      ['Closed', 'Under Investigation'],
   'Closed':                        ['Under Investigation'],

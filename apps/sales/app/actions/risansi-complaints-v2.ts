@@ -980,9 +980,10 @@ export interface ComplaintPartInput {
   vendor_name?: string | null; mfg_date?: string | null; part_code?: string | null;
   ec_no?: string | null; ec_date?: string | null;
   liquid?: string | null; head?: string | null; capacity?: string | null;
+  motor_kw?: string | null; pump_rpm?: string | null;
 }
 
-const PART_TEXT_COLS = ['part_type', 'part_name', 'moc', 'vendor_name', 'part_code', 'ec_no', 'liquid', 'head', 'capacity'] as const;
+const PART_TEXT_COLS = ['part_type', 'part_name', 'moc', 'vendor_name', 'part_code', 'ec_no', 'liquid', 'head', 'capacity', 'motor_kw', 'pump_rpm'] as const;
 const PART_DATE_COLS = ['mfg_date', 'ec_date'] as const;
 
 const partText = (v: unknown) => { const s = String(v ?? '').trim(); return s ? s.slice(0, 200) : null; };
@@ -1061,10 +1062,12 @@ export async function saveComplaintParts(complaintId: number, rows: ComplaintPar
     for (const [i, r] of clean.entries()) {
       await conn.query(
         `INSERT INTO complaint_parts (complaint_id, sort_order, part_type, part_name, quantity, moc,
-                                      vendor_name, mfg_date, part_code, ec_no, ec_date, liquid, head, capacity)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+                                      vendor_name, mfg_date, part_code, ec_no, ec_date, liquid, head, capacity,
+                                      motor_kw, pump_rpm)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
         [id, i, r.part_type, r.part_name, r.quantity, r.moc, r.vendor_name, r.mfg_date,
-         r.part_code, r.ec_no, r.ec_date, r.liquid, r.head, r.capacity]);
+         r.part_code, r.ec_no, r.ec_date, r.liquid, r.head, r.capacity,
+         r.motor_kw, r.pump_rpm]);
     }
     await conn.query('UPDATE complaints SET updated_at = now() WHERE id = $1', [id]);
     await conn.query('COMMIT');

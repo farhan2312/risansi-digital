@@ -102,7 +102,8 @@ export default async function ComplaintPage({ params, searchParams }: {
     // editor — a Date serialised to a client component loses a day in IST.
     risansiPool.query<ComplaintPartRow>(`
       SELECT id, sort_order, part_type, part_name, quantity::text AS quantity, moc, vendor_name,
-             mfg_date::text AS mfg_date, part_code, ec_no, ec_date::text AS ec_date, liquid, head, capacity
+             mfg_date::text AS mfg_date, part_code, ec_no, ec_date::text AS ec_date, liquid, head, capacity,
+             motor_kw, pump_rpm
         FROM complaint_parts WHERE complaint_id = $1 ORDER BY sort_order, id`, [id]),
     // What was sent back to the customer, for page 5. `quantity` is numeric
     // and is cast to text for the same reason the parts rows are: a number

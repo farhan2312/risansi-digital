@@ -28,6 +28,7 @@ export interface ComplaintPartRow {
   vendor_name: string | null; mfg_date: string | null; part_code: string | null;
   ec_no: string | null; ec_date: string | null;
   liquid: string | null; head: string | null; capacity: string | null;
+  motor_kw: string | null; pump_rpm: string | null;
 }
 
 /** The lookup parent whose children are a joint's parts. */
@@ -79,6 +80,10 @@ const PERF_COLS: Col[] = [
   { key: 'liquid', label: 'Liquid', kind: 'text', width: 150 },
   { key: 'head', label: 'Head', kind: 'text', width: 100 },
   { key: 'capacity', label: 'Capacity', kind: 'text', width: 100 },
+  // What was driving it. A duty is missed as often by the motor or the speed
+  // as by anything about the pump, and neither was askable until now.
+  { key: 'motor_kw', label: 'Motor kW', kind: 'text', width: 95, hint: 'Rating as written, e.g. 7.5 kW' },
+  { key: 'pump_rpm', label: 'Pump RPM', kind: 'text', width: 95, hint: 'Speed as written, e.g. 1450' },
   { key: 'moc', label: 'MOC', kind: 'text', width: 120 },
   { key: 'quantity', label: 'Qty', kind: 'qty', width: 68 },
   { key: 'ec_no', label: 'EC no.', kind: 'text', width: 120 },
@@ -88,6 +93,7 @@ const PERF_COLS: Col[] = [
 const BLANK: ComplaintPartRow = {
   part_type: null, part_name: null, quantity: null, moc: null, vendor_name: null,
   mfg_date: null, part_code: null, ec_no: null, ec_date: null, liquid: null, head: null, capacity: null,
+  motor_kw: null, pump_rpm: null,
 };
 
 const isEmptyRow = (r: ComplaintPartRow) =>

@@ -80,11 +80,11 @@ export function ComplaintStats({ s, href, hrefPatch, sel }: {
       <div className="stage-grid-4">
         <StatusChart
           anySelected={!!sel.headline || !!sel.status || !!sel.state}
-          noteSummary="The five names the business uses, over the eight sub-stages. Red part is overdue. Click to filter."
+          noteSummary="The four names the business uses, over the sub-stages beneath them. Red part is overdue. Click to filter."
           noteStages="Count in each sub-stage now, and the average days a complaint spends there. Click a stage to filter."
           summary={s.byHeadline.map(h => ({
             key: h.key, label: h.label, count: h.count, overdue: h.overdue,
-            done: h.key === 'Resolved' || h.key === 'Closed' || h.key === 'Feedback',
+            done: h.key === 'Closed' || h.key === 'Feedback',
             href: href('headline', h.key), on: sel.headline === h.key,
             note: h.stages.length > 1 ? `${h.stages.length} stages` : (h.stages[0] ?? undefined),
           }))}

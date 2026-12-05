@@ -55,6 +55,7 @@ interface PartRow {
   vendor_name: string | null; mfg_date: string | null; part_code: string | null;
   ec_no: string | null; ec_date: string | null;
   liquid: string | null; head: string | null; capacity: string | null;
+  motor_kw: string | null; pump_rpm: string | null;
 }
 
 /** One item sent back to the customer, from complaint_replacements. */
@@ -227,6 +228,8 @@ const PART_COLS: { label: string; width: number; get: (p: PartRow) => Cell }[] =
   { label: 'Liquid', width: 18, get: p => p.liquid },
   { label: 'Head', width: 12, get: p => p.head },
   { label: 'Capacity', width: 12, get: p => p.capacity },
+  { label: 'Motor kW', width: 12, get: p => p.motor_kw },
+  { label: 'Pump RPM', width: 12, get: p => p.pump_rpm },
 ];
 
 // What was SENT, as against PART_COLS which is what failed. Deliberately the
@@ -300,7 +303,8 @@ export async function GET(request: Request) {
       ? risansiPool.query<PartRow>(
         `SELECT complaint_id, sort_order, part_type, part_name, quantity::text AS quantity, moc,
                 vendor_name, mfg_date::text AS mfg_date, part_code,
-                ec_no, ec_date::text AS ec_date, liquid, head, capacity
+                ec_no, ec_date::text AS ec_date, liquid, head, capacity,
+                motor_kw, pump_rpm
            FROM complaint_parts WHERE complaint_id = ANY($1::int[])
           ORDER BY complaint_id, sort_order, id`, [ids])
       : Promise.resolve({ rows: [] as PartRow[] }),
