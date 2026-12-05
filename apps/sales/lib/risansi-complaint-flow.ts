@@ -507,7 +507,13 @@ export const PAGES: ComplaintPage[] = [
       { name: 'root_cause_category', label: 'Root cause category', type: 'select', lookup: 'root_cause_category', required: true, hint: 'Human Error, Design or Process.' },
       { name: 'root_cause_sub', label: 'Root cause sub-cause', type: 'select', lookup: 'root_cause_sub', parentField: 'root_cause_category', hint: 'The list follows the category. Only the Human Error causes are seeded so far; the rest come from the Complaint team.' },
       { name: 'root_cause', label: 'Complaint root cause', type: 'long', required: true, hint: 'In words: what actually happened, beyond the two answers above.' },
-      { name: 'internal_remarks', label: 'Internal discussion / analysis remarks', type: 'long' },
+      // Saving this also writes it onto the complaint's trail, with the name
+      // of whoever saved it and the time. The box used to be the only home for
+      // the engineering discussion, which meant the next person to open the
+      // page wrote over what the last one had decided; the field still holds
+      // the standing answer and the trail now holds the history.
+      { name: 'internal_remarks', label: 'Internal discussion / analysis remarks', type: 'long',
+        hint: 'The standing answer. Each save is kept on the complaint\u2019s trail at the bottom of the page, with your name and the time, so nothing written here is lost to the next edit.' },
       { name: 'corrective_action_required', label: 'Corrective action', type: 'bool', hint: 'Yes opens page 5.' },
       // Derived from the root cause by responsibleDepartmentFor, not carried
       // from registration — registration no longer asks. Still a select, so a

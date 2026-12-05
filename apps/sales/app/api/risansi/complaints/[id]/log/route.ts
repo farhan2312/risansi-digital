@@ -17,7 +17,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const [updates, photos] = await Promise.all([
     risansiPool.query(
-      `SELECT id, body, entry_date::text AS entry_date, created_by, created_at::text AS created_at
+      `SELECT id, body, kind, entry_date::text AS entry_date, created_by, created_at::text AS created_at
          FROM complaint_updates WHERE complaint_id = $1
         ORDER BY COALESCE(entry_date::timestamptz, created_at), id`,
       [cid],

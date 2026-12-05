@@ -118,7 +118,7 @@ export async function unlockClosedComplaint(id: number, reason: string): Promise
     // On the complaint's own timeline, not only in the admin audit. The people
     // who read this complaint next are the ones who need to know it was opened.
     await risansiPool.query(
-      `INSERT INTO complaint_updates (complaint_id, body, created_by) VALUES ($1, $2, $3)`,
+      `INSERT INTO complaint_updates (complaint_id, body, created_by, kind) VALUES ($1, $2, $3, 'system')`,
       [id, `Opened for correction while closed, for ${GRANT_HOURS} hours — ${why}`, user.email]);
 
     await recordAudit({
@@ -458,6 +458,24 @@ export async function saveComplaintPage(id: number, pageId: number, input: Recor
     `UPDATE complaints SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`,
     [id, ...keys.map(k => changed[k])]);
 
+  // The internal discussion, kept rather than overwritten.
+  //
+  // `internal_remarks` is one textarea on page 4, so for as long as it was the
+  // only home for the engineering discussion, the next person to open the page
+  // wrote over whatever the last one had decided. 94 complaints carry text in
+  // it with no author and no date, because the column has neither. Every save
+  // of it now also lands on the complaint's trail, with the name of whoever
+  // saved it and the time — the field still shows the latest, and the trail
+  // shows how it got there.
+  if ('internal_remarks' in changed) {
+    const note = String(changed.internal_remarks ?? '').trim();
+    if (note) {
+      await risansiPool.query(
+        `INSERT INTO complaint_updates (complaint_id, body, created_by, kind) VALUES ($1, $2, $3, 'analysis')`,
+        [id, note, user.email ?? 'system']).catch(e => console.error('[saveComplaintPage] trail entry', e));
+    }
+  }
+
   // Assigning a page's owner puts the complaint in their inbox.
   for (const k of ['investigation_assigned_to', 'action_assigned_to', 'returnable_owner'] as const) {
     if (changed[k] && changed[k] !== cur[k]) {
@@ -654,20 +672,41 @@ export async function deleteComplaintAttachment(attachmentId: number): Promise<S
   return { ok: true };
 }
 
-// ── Notes ──────────────────────────────────────────────────────────────────
+// ── The trail ──────────────────────────────────────────────────────────────
 
-/** A note on the complaint, from anyone who can see it. Goes to whoever holds it now, and the raiser. */
-export async function addComplaintNote(id: number, body: string): Promise<SaveResult> {
+/**
+ * An entry on the complaint's trail, from anyone who can see it.
+ *
+ * Two kinds. A `note` is anything worth having on the record that is not a
+ * field. An `analysis` is the engineering discussion that used to live only in
+ * page 4's Internal discussion box; written here it also updates that field,
+ * but only for somebody who may edit page 4 — the trail is open to everybody
+ * who can see the complaint, and a field is not.
+ *
+ * Either way it goes to whoever holds the complaint now, and to the raiser.
+ */
+export async function addComplaintNote(id: number, body: string, kind: 'note' | 'analysis' = 'note'): Promise<SaveResult> {
   const text = String(body ?? '').trim();
   if (!text) return fail('Write something first.');
+  const entryKind = kind === 'analysis' ? 'analysis' : 'note';
   const a = await loadAccess(id);
   if (!a || !a.canSee) return fail('This complaint is not one you can see.');
-  await risansiPool.query('INSERT INTO complaint_updates (complaint_id, body, created_by) VALUES ($1, $2, $3)', [id, text, a.user.email ?? 'system']);
+  await risansiPool.query('INSERT INTO complaint_updates (complaint_id, body, created_by, kind) VALUES ($1, $2, $3, $4)',
+    [id, text, a.user.email ?? 'system', entryKind]);
+  // An analysis written on the trail becomes page 4's standing answer, so the
+  // page and the trail do not drift. Skipped silently for somebody who cannot
+  // edit page 4: their entry is still on the trail, which is the record, and a
+  // refusal here would read as "your analysis was not saved" when it was.
+  if (entryKind === 'analysis'
+      && canEditPage(await editor(a.user, id), { ...a.row, worksClient: a.worksClient }, pageById(4)!)) {
+    await risansiPool.query('UPDATE complaints SET internal_remarks = $2 WHERE id = $1', [id, text]);
+  }
   await risansiPool.query('UPDATE complaints SET updated_at = now() WHERE id = $1', [id]);
   const { rows: [h] } = await risansiPool.query<{ holder_user_id: number | null; holder_department: string | null }>(
     'SELECT holder_user_id, holder_department FROM complaint_stage_log WHERE complaint_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1', [id]);
   const me = a.user.id;
-  const card = { kind: 'complaint_update', title: `Note on ${a.row.complaint_no}`, body: text.slice(0, 300), link: `/risansi/complaints/${id}`, subject: `Note on complaint ${a.row.complaint_no}` };
+  const what = entryKind === 'analysis' ? 'Analysis on' : 'Note on';
+  const card = { kind: 'complaint_update', title: `${what} ${a.row.complaint_no}`, body: text.slice(0, 300), link: `/risansi/complaints/${id}`, subject: `${what} complaint ${a.row.complaint_no}` };
   const people = [h?.holder_user_id, a.row.reported_by_user, a.row.rep_user_id].filter((x): x is number => x != null && x !== me);
   if (people.length) await pushInApp([...new Set(people)], { ...card, section: 'Complaints', actor: a.user.email ?? '', entityType: 'complaint' }).catch(() => {});
   if (h?.holder_department && h.holder_user_id == null && h.holder_department !== 'Customer') await notifyDepartment(h.holder_department, a.user.email ?? '', card);

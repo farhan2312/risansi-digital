@@ -19,7 +19,8 @@ import type { ComplaintReplacementRow } from '@/components/risansi/complaints/Co
 import { ComplaintTimeline } from '@/components/risansi/complaints/ComplaintTimeline';
 import { ComplaintMoveBar } from '@/components/risansi/complaints/ComplaintMoveBar';
 import { ComplaintAttachments, type AttachmentMeta } from '@/components/risansi/complaints/ComplaintAttachments';
-import { ComplaintNotes, type NoteRow } from '@/components/risansi/complaints/ComplaintNotes';
+import { ComplaintTrail } from '@/components/risansi/complaints/ComplaintTrail';
+import { buildTrail, type TrailNoteRow } from '@/lib/risansi-complaint-trail';
 
 // Every date field of the form, re-selected as text after `c.*`.
 //
@@ -123,10 +124,13 @@ export default async function ComplaintPage({ params, searchParams }: {
     risansiPool.query<AttachmentMeta>(`
       SELECT id, category, file_name, mime_type, byte_size, caption, uploaded_by, uploaded_at::text AS uploaded_at
         FROM complaint_attachments WHERE complaint_id = $1 ORDER BY uploaded_at`, [id]),
-    risansiPool.query<NoteRow>(`
-      SELECT u.body, u.created_by, u.created_at::text AS created_at, a.name AS author
+    // The trail's own entries: notes, saved analyses, and what the portal
+    // recorded. The status moves come from the stage log above and are merged
+    // in by buildTrail, so there is one list in one order.
+    risansiPool.query<TrailNoteRow>(`
+      SELECT u.id, u.body, u.kind, u.created_by, u.created_at::text AS created_at, a.name AS author
         FROM complaint_updates u LEFT JOIN users a ON lower(a.email) = lower(u.created_by)
-       WHERE u.complaint_id = $1 AND u.body NOT LIKE 'Status changed to %' ORDER BY u.created_at DESC LIMIT 100`, [id]),
+       WHERE u.complaint_id = $1 AND u.body NOT LIKE 'Status changed to %' ORDER BY u.created_at DESC LIMIT 200`, [id]),
   ]);
   if (!c) notFound();
 
@@ -149,6 +153,12 @@ export default async function ComplaintPage({ params, searchParams }: {
 
   const gate: Partial<Record<ComplaintStatus, string[]>> = {};
   for (const to of (NEXT[c.status as ComplaintStatus] ?? [])) gate[to] = gateFor(c.status, to, { values: c, severity: sev });
+
+  // Notes, saved analyses, portal entries and every status move, as one list
+  // newest first. Three separate blocks used to show parts of this, and the
+  // internal discussion was not in any of them — it was a field the next edit
+  // overwrote.
+  const trail = buildTrail(notes, logRows);
 
   const nowIso = new Date().toISOString();
   const life = dwells(logRows, nowIso);
@@ -329,30 +339,25 @@ export default async function ComplaintPage({ params, searchParams }: {
             now" still answers the question the bars were for, across every
             complaint rather than one at a time.
 
-            Notes on moves moved down into Notes below rather than going with
+            Notes on moves moved into the trail below rather than going with
             it. Those are sentences people typed while moving a complaint along,
-            not a figure this page worked out, and they are the one part of the
-            panel that cannot be recovered from somewhere else. */}
+            and they belong on the same list as everything else that happened
+            to it. */}
 
-        {/* Notes */}
+        {/* The trail. On every page tab, which is where it was already, and
+            now holding what the three separate lists held between them. */}
         <div style={{ ...PANEL, padding: '14px 16px' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Notes</div>
-          {logRows.some(l => l.note) && (
-            <div style={{ marginBottom: 12 }}>
-              <div style={LBL}>Notes on moves</div>
-              {logRows.filter(l => l.note).map((l, i) => (
-                <div key={i} style={{ fontSize: 12, padding: '6px 0', borderBottom: '1px solid var(--line-2)' }}>
-                  <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--fg-3)', fontSize: 11 }}>{day(l.created_at)}</span>
-                  <span style={{ margin: '0 8px', color: 'var(--fg-3)' }}>{l.from_status ? `${l.from_status} → ` : ''}{l.to_status}</span>
-                  <span>{l.note}</span>
-                  {l.actor && <span style={{ color: 'var(--fg-3)' }}> — {l.actor}</span>}
-                </div>
-              ))}
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+            <div style={{ fontSize: 13, fontWeight: 600 }}>Trail</div>
+            <div style={{ fontSize: 11, color: 'var(--fg-3)' }}>
+              Everything that happened to this complaint, newest first — notes, the internal analysis as it was saved, and every status move.
             </div>
-          )}
+          </div>
           {(c.assigned_name || c.assigned_to_external) ? <div style={{ fontSize: 12, color: 'var(--fg-2)', marginBottom: 6 }}>Originally escalated to {c.assigned_name ?? String(c.assigned_to_external)}.</div> : null}
           {c.resolution ? <div style={{ fontSize: 12, color: 'var(--fg-2)', marginBottom: 10, whiteSpace: 'pre-wrap' }}><b>Resolution on record:</b> {String(c.resolution)}</div> : null}
-          <ComplaintNotes complaintId={id} notes={notes} isAdmin={hasRole(user.role, 'admin')} />
+          <ComplaintTrail complaintId={id} entries={trail} isAdmin={hasRole(user.role, 'admin')}
+            canWrite={!legacy}
+            whyNot={legacy ? 'This is a legacy complaint, recorded before the workflow. It is shown as it was and nothing is added to it.' : undefined} />
         </div>
       </div>
     </div>
