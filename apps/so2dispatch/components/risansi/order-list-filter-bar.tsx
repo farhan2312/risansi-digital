@@ -574,8 +574,8 @@ export function OrderListFilterBar({
             onChange={(next) => setParams({ bmode: next })}
           />
         )}
-        {/* The Dashboard, the Orders list and Purchase: Project or Regular order. */}
-        {(!dept || dept === "purchase") && (
+        {/* The Dashboard, the Orders list, Purchase and Drawing: Project or Regular order. */}
+        {(!dept || dept === "purchase" || dept === "drawing") && (
           <MultiSelectFilter
             label="SO category"
             allLabel="Any category"
