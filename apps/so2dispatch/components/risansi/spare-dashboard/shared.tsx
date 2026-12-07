@@ -30,11 +30,12 @@ export const DISPATCH_COLOR: Record<string, string> = {
   "Fully dispatch": "var(--viz-aqua)",
   "Dispatch hold": "var(--viz-orange)",
   "LOT dispatch": "var(--viz-blue)",
+  "LOT dispatch - Pending": "var(--viz-violet)",
   "Pending": "var(--viz-yellow)",
   "Not at Dispatch yet": "var(--viz-seq-2)",
   "Cancelled / Diverted": "var(--viz-gray)",
 };
-export const DISPATCH_ORDER = ["Fully dispatch", "Dispatch hold", "LOT dispatch", "Pending", "Not at Dispatch yet", "Cancelled / Diverted"];
+export const DISPATCH_ORDER = ["Fully dispatch", "Dispatch hold", "LOT dispatch", "LOT dispatch - Pending", "Pending", "Not at Dispatch yet", "Cancelled / Diverted"];
 
 /** The dispatch mix as the donut draws it. */
 export function dispatchData(mix: Bucket[]): Datum[] {

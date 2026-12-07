@@ -8,7 +8,7 @@ import { ASSEMBLY_STATE_SQL } from "@/lib/orders";
 import type { Bucket } from "@/lib/spare-dashboard";
 
 /** The SO's stages its ECs all share: closed, held, or at Dispatch. */
-const SO_WIDE = ["Cancelled / Diverted", "On hold", "Dispatch hold", "Fully dispatch", "LOT dispatch", "Pending"];
+const SO_WIDE = ["Cancelled / Diverted", "On hold", "Dispatch hold", "Fully dispatch", "LOT dispatch", "LOT dispatch - Pending", "Pending"];
 
 type EcFacts = {
   order_id: string;

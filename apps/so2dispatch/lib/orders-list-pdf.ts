@@ -305,6 +305,7 @@ const PUMP_REP_LABEL: Record<PumpStage, string | null> = {
   "Pending": "Fully packed, not dispatched",
   "Dispatch hold": "Dispatch hold",
   "LOT dispatch": "Lot dispatched",
+  "LOT dispatch - Pending": "Lot dispatch - Pending",
   "Fully dispatch": "Fully dispatched",
   "Cancelled / Diverted": null,
 };

@@ -23,6 +23,7 @@ const STAGE_COLOR: Record<PumpStage, string> = {
   "Pending": "var(--viz-seq-8)",
   "Dispatch hold": "var(--viz-orange)",
   "LOT dispatch": "var(--viz-violet)",
+  "LOT dispatch - Pending": "var(--viz-blue)",
   "Fully dispatch": "var(--viz-aqua)",
   "Cancelled / Diverted": "var(--viz-gray)",
 };
@@ -64,6 +65,7 @@ const REP_GROUPS: RepGroup<PumpRepStage>[] = [
       { stage: "Pending", label: "Pending" },
       { stage: "Dispatch hold", label: "Dispatch hold", tone: "orange" },
       { stage: "LOT dispatch", label: "LOT dispatch" },
+      { stage: "LOT dispatch - Pending", label: "LOT dispatch - Pending" },
       { stage: "Fully dispatch", label: "Fully dispatch", tone: "aqua" },
       { stage: "Cancelled / Diverted", label: "Cancelled", tone: "rose" },
     ],
