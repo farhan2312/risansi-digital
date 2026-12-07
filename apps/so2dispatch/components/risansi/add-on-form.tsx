@@ -53,10 +53,7 @@ export function AddOnForm({
   boiFlag,
   item,
   onClose,
-  stock = false,
 }: {
-  /** The SO is a Stock SO: its pumps have no BOI and no base plate. */
-  stock?: boolean;
   orderId: string;
   soLabel: string;
   // The SO's Order Type (Pump/Spare) drives which form is rendered. Falls back
@@ -71,7 +68,7 @@ export function AddOnForm({
 }) {
   const router = useRouter();
   const isSpare = orderType === "Spare";
-  const fields = addOnFieldsFor(orderType).filter((f) => !(stock && (f.column === "boi" || f.column === "base_plate")));
+  const fields = addOnFieldsFor(orderType);
   const editing = !!item;
   // EC No. opens with all but its own number: "EC/26/1/1833/" from the SO
   // No. (soLabel is it, when the SO has one). The whole stays editable.

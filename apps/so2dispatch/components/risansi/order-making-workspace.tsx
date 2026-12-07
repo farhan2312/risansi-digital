@@ -58,8 +58,8 @@ import {
   numberFormatNote,
   withoutBarePrefix,
   ONLY_BILLING,
-  STOCK,
   isStock,
+  isChallanMode,
   isOnlyBilling,
   PUMP_LIKE,
   type OrderField,
@@ -1053,7 +1053,6 @@ export function OrderMakingWorkspace({
             orderId={editEc.row.id}
             soLabel={str(editEc.row.so_no) || `#${editEc.row.sl_no}`}
             orderType={str(editEc.row.order_type) || null}
-            stock={isStock(editEc.row)}
             item={editEc.item}
             onClose={() => setEditEc(null)}
           />
@@ -1063,7 +1062,6 @@ export function OrderMakingWorkspace({
             orderId={addFor.id}
             soLabel={str(addFor.so_no) || `#${addFor.sl_no}`}
             orderType={str(addFor.order_type) || null}
-            stock={isStock(addFor)}
             boiFlag={addFor.boi}
             onClose={() => setAddFor(null)}
           />
@@ -1213,7 +1211,7 @@ function OrderMakingEdit({
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (mode === "po" && values.bill_mode !== STOCK && !values.client_code?.trim()) {
+    if (mode === "po" && !values.client_code?.trim()) {
       setError("Client Code is required.");
       return;
     }
@@ -1268,7 +1266,7 @@ function OrderMakingEdit({
 
   // A Challan order is worth 0 INR: its value and currency are set, not typed.
   const challanLocked = (f: OrderField) =>
-    read("bill_mode") === "FR" && (f.column === "order_value" || f.column === "order_currency");
+    isChallanMode(read("bill_mode")) && (f.column === "order_value" || f.column === "order_currency");
   const input = (f: OrderField) => {
     const on = !challanLocked(f) && !isAutoGross(f.column, read("order_currency"));
     return f.type === "select" ? (
@@ -1281,7 +1279,6 @@ function OrderMakingEdit({
       >
         <option value="">—</option>
         {selectOptionsFor(f, read(f.column))
-          .filter((o) => f.column !== "bill_mode" || !row || (isStock(row) ? o.value === STOCK : o.value !== STOCK))
           .map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -1331,9 +1328,7 @@ function OrderMakingEdit({
                   : "fill the Sales Order details; the client and PO are Order Making PO's"
                 : read("bill_mode") === ONLY_BILLING
                   ? "Only Billing: no ECs, terms, target dates or clearance — it goes to no department"
-                  : read("bill_mode") === STOCK
-                    ? "Stock: SO No., Date and its ECs alone — no client. Central gives its SO Sent to PPC Date; Drawing, Planning and Assembly work on it, it is not packed or dispatched"
-                    : "Central Visibility is told once the SO details are in, and fills the terms, target dates and ECs"}
+                  : "Central Visibility is told once the SO details are in, and fills the terms, target dates and ECs"}
             </p>
           </div>
           <button
@@ -1347,7 +1342,7 @@ function OrderMakingEdit({
           </button>
         </div>
 
-        {mode === "po" && read("bill_mode") !== STOCK && <ClientLookup onSelect={applyClient} label="Fill client details from directory" />}
+        {mode === "po" && <ClientLookup onSelect={applyClient} label="Fill client details from directory" />}
 
         {error && (
           <div role="alert" className="mb-3 rounded-[10px] border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">

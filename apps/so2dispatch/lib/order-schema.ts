@@ -149,20 +149,20 @@ export const BILL_MODE_OPTIONS = [
   { value: "Only Billing", label: "Only Billing" },
   { value: "Stock", label: "Stock" },
 ];
-export const BILL_TYPE_FOR_MODE: Record<string, string> = { Billing: "Tax Invoice", FR: "Challan", "Only Billing": "Tax Invoice", Stock: "" };
+export const BILL_TYPE_FOR_MODE: Record<string, string> = { Billing: "Tax Invoice", FR: "Challan", "Only Billing": "Tax Invoice", Stock: "Challan" };
 
 /**
- * Bill Mode Stock: an SO made for stock, not for a client. Order Making gives
- * it an SO No. and Date, Order Type and Bill Mode, and its ECs; it goes to
- * Operation and Central Visibility gives its SO Sent to PPC Date — nothing
- * else (no client, figures, terms, documents, targets or clearance). Only
- * Drawing, Planning and Assembly work on it (a Spare: Planning alone): it is
- * not packed or dispatched, and has no BOI or base plate. Chosen only on a
- * new SO; an SO stays Stock, or not, for good.
+ * Bill Mode Stock: an SO made for stock. It goes with a Challan and is handled
+ * exactly as an FR: the same form (complaint details, no quotation or PO, a 0
+ * value, no payment terms) and the same work in every department.
  */
 export const STOCK = "Stock";
-/** Besides Order Making's own hold, what a Stock SO carries. */
-export const STOCK_COLUMNS = ["order_type", "bill_mode", "so_no", "so_date", "ec_sent_operation_date", "so_handover_date"];
+/** The Bill Modes that go with a Challan and are handled alike: FR and Stock. */
+export const CHALLAN_MODES = ["FR", STOCK];
+/** Whether a Bill Mode is FR or Stock (handled as an FR). */
+export function isChallanMode(mode: unknown): boolean {
+  return CHALLAN_MODES.includes(String(mode ?? "").trim());
+}
 /** Whether an SO is a Stock SO (its Bill Mode). */
 export function isStock(row: object | null | undefined): boolean {
   return String((row as { bill_mode?: unknown } | null | undefined)?.bill_mode ?? "").trim() === STOCK;
@@ -528,17 +528,17 @@ export const ORDER_SECTIONS: OrderSection[] = [
       { column: "so_reference", label: "SO Reference", type: "text", dependsOn: [{ column: "bill_mode", value: ONLY_BILLING }], group: "Purchase Order" },
       { column: "only_billing_remarks", label: "Remarks", type: "text", dependsOn: [{ column: "bill_mode", value: ONLY_BILLING }], group: "Purchase Order" },
       // An FR stands on a complaint instead.
-      { column: "complaint_no", label: "Complaint No.", type: "text", dependsOn: [{ column: "bill_mode", value: "FR" }], group: "Purchase Order" },
-      { column: "complaint_date", label: "Complaint Date", type: "date", dependsOn: [{ column: "bill_mode", value: "FR" }], group: "Purchase Order" },
+      { column: "complaint_no", label: "Complaint No.", type: "text", dependsOn: [{ column: "bill_mode", value: CHALLAN_MODES }], group: "Purchase Order" },
+      { column: "complaint_date", label: "Complaint Date", type: "date", dependsOn: [{ column: "bill_mode", value: CHALLAN_MODES }], group: "Purchase Order" },
       // Which EC the complaint is about: the earlier supply this FR replaces.
-      { column: "complaint_ec_no", label: "Complaint Against EC No.", type: "text", dependsOn: [{ column: "bill_mode", value: "FR" }], group: "Purchase Order" },
-      { column: "quotation_no", label: "Quotation No.", type: "text", dependsOn: [{ column: "bill_mode", value: ["FR", ONLY_BILLING], not: true }], group: "Purchase Order" },
-      { column: "po_no", label: "Purchase Order Number", type: "text", dependsOn: [{ column: "bill_mode", value: ["FR", ONLY_BILLING], not: true }], group: "Purchase Order" },
-      { column: "customer_po_date", label: "Purchase Order Date", type: "date", dependsOn: [{ column: "bill_mode", value: ["FR", ONLY_BILLING], not: true }], group: "Purchase Order" },
+      { column: "complaint_ec_no", label: "Complaint Against EC No.", type: "text", dependsOn: [{ column: "bill_mode", value: CHALLAN_MODES }], group: "Purchase Order" },
+      { column: "quotation_no", label: "Quotation No.", type: "text", dependsOn: [{ column: "bill_mode", value: [...CHALLAN_MODES, ONLY_BILLING], not: true }], group: "Purchase Order" },
+      { column: "po_no", label: "Purchase Order Number", type: "text", dependsOn: [{ column: "bill_mode", value: [...CHALLAN_MODES, ONLY_BILLING], not: true }], group: "Purchase Order" },
+      { column: "customer_po_date", label: "Purchase Order Date", type: "date", dependsOn: [{ column: "bill_mode", value: [...CHALLAN_MODES, ONLY_BILLING], not: true }], group: "Purchase Order" },
       // A project or a regular order: how the SO is classed.
-      { column: "so_category", label: "SO Category", type: "select", options: SO_CATEGORY_OPTIONS, dependsOn: [{ column: "bill_mode", value: ["FR", ONLY_BILLING], not: true }], group: "Purchase Order" },
+      { column: "so_category", label: "SO Category", type: "select", options: SO_CATEGORY_OPTIONS, dependsOn: [{ column: "bill_mode", value: [...CHALLAN_MODES, ONLY_BILLING], not: true }], group: "Purchase Order" },
       // A Project SO says which project.
-      { column: "project_details", label: "Project Details", type: "text", multiline: true, dependsOn: [{ column: "bill_mode", value: ["FR", ONLY_BILLING], not: true }, { column: "so_category", value: "Project" }], group: "Purchase Order" },
+      { column: "project_details", label: "Project Details", type: "text", multiline: true, dependsOn: [{ column: "bill_mode", value: [...CHALLAN_MODES, ONLY_BILLING], not: true }, { column: "so_category", value: "Project" }], group: "Purchase Order" },
       {
         column: "order_value",
         label: "Purchase/Sales Order Value (without GST)",
@@ -677,8 +677,8 @@ export const ORDER_SECTIONS: OrderSection[] = [
         label: "Payment Terms",
         type: "text",
         readOnly: true,
-        // A replacement (FR) is not paid for: no payment terms.
-        dependsOn: [{ column: "bill_mode", value: "FR", not: true }],
+        // A replacement (FR) or a Stock SO is not paid for: no payment terms.
+        dependsOn: [{ column: "bill_mode", value: CHALLAN_MODES, not: true }],
         group: "Terms & Conditions",
       },
       // The terms as the PO worded them, in free text — kept beside the
@@ -1048,18 +1048,6 @@ for (const s of ORDER_SECTIONS) {
   );
 }
 
-// A Stock SO asks for STOCK_COLUMNS and Order Making's hold alone: the
-// client, figures, terms, documents, target dates and clearance do not apply
-// to it — not shown, not saved, never a gap.
-for (const s of ORDER_SECTIONS) {
-  if (s.table !== "orders") continue;
-  s.fields = s.fields.map((f) =>
-    f.group === "Order Making Hold" || STOCK_COLUMNS.includes(f.column)
-      ? f
-      : { ...f, dependsOn: [...(f.dependsOn ?? []), { column: "bill_mode", value: STOCK, not: true }] }
-  );
-}
-
 export const SECTION_BY_TABLE = new Map<OrderTable, OrderSection>(
   ORDER_SECTIONS.map((s) => [s.table, s])
 );
@@ -1134,8 +1122,7 @@ export function orderMakingRequired(
       : mode === "so"
         ? SO_DETAIL_COLUMNS.includes(f.column)
         : f.group === "Purchase Order" &&
-          // A Stock SO's No. and Date are the PO's to fill: it has no Sales Order figures.
-          (!SO_DETAIL_COLUMNS.includes(f.column) || (read?.("bill_mode") === STOCK && ["so_no", "so_date"].includes(f.column))) &&
+          !SO_DETAIL_COLUMNS.includes(f.column) &&
           f.column !== "order_fx_rate" &&
           !/remarks/i.test(f.column)
   );
@@ -1570,7 +1557,7 @@ export const FR_ZERO_COLUMNS = ["discount_percent", "packing_forwarding_percent"
 
 /** An FR SO's blank figures as 0 — what its form opens with. */
 export function withFrZeros<T extends Record<string, unknown>>(values: T): T {
-  if (String(values.bill_mode ?? "") !== "FR") return values;
+  if (!isChallanMode(values.bill_mode)) return values;
   const next: Record<string, unknown> = { ...values };
   // Its order value too: a replacement is worth nothing.
   for (const c of ["order_value", ...FR_ZERO_COLUMNS]) if (String(next[c] ?? "").trim() === "") next[c] = "0";
@@ -1591,11 +1578,11 @@ export function withValueRules<T extends Record<string, unknown>>(
   if (column === "bill_mode") {
     next.bill_type = BILL_TYPE_FOR_MODE[value] ?? "";
   }
-  if ((column === "bill_type" && value === "Challan") || (column === "bill_mode" && value === "FR")) {
+  if ((column === "bill_type" && value === "Challan") || (column === "bill_mode" && isChallanMode(value))) {
     next.order_value = "0";
     next.order_currency = "INR";
   }
-  if (column === "bill_mode" && value === "FR") {
+  if (column === "bill_mode" && isChallanMode(value)) {
     for (const c of FR_ZERO_COLUMNS) next[c] = "0";
   }
   // A new SO No. still at its prefix follows the SO Date's year.
@@ -1607,7 +1594,7 @@ export function withValueRules<T extends Record<string, unknown>>(
     next.so_reference = soNoPrefix(next.so_date);
   }
   // An FR order is a replacement: its terms say so.
-  if (column === "bill_mode" && value === "FR" && !String(next.payment_terms_remarks ?? "").trim()) {
+  if (column === "bill_mode" && isChallanMode(value) && !String(next.payment_terms_remarks ?? "").trim()) {
     next.payment_terms_remarks = FR_PAYMENT_TERMS_REMARKS;
   }
   // A Spare has no bought-out items and no quality documents.

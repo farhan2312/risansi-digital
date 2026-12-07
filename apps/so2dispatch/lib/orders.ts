@@ -81,6 +81,7 @@ import {
   coerceField,
   withoutBarePrefix,
   ONLY_BILLING,
+  isChallanMode,
   ONLY_BILLING_CLEAR_FIGURES_SQL,
   canonicalZone,
   canonicalClientField,
@@ -462,8 +463,8 @@ export async function createOrder(
         // A reason only goes with a Hold.
         input.clearance_status === "Hold" ? nullify(input.clearance_hold_reason) : null,
         input.clearance_status === "Hold" ? nullify(input.clearance_remarks) : null,
-        // An FR's complaint EC only goes with an FR.
-        input.bill_mode === "FR" ? nullify(input.complaint_ec_no) : null,
+        // An FR's (or Stock SO's) complaint EC only goes with one.
+        isChallanMode(input.bill_mode) ? nullify(input.complaint_ec_no) : null,
         nullify(input.file_no),
         toNumeric(input.discount_percent),
         toNumeric(input.gst_percent),
@@ -477,9 +478,9 @@ export async function createOrder(
         // The QC documents, only when Quality is needed.
         input.qc_required === "Yes" ? nullify(input.qc_documents) : null,
         // Project or Regular order — not asked of an FR or an Only Billing SO.
-        input.bill_mode === "FR" || input.bill_mode === ONLY_BILLING ? null : nullify(input.so_category),
+        isChallanMode(input.bill_mode) || input.bill_mode === ONLY_BILLING ? null : nullify(input.so_category),
         // Project Details only go with a Project.
-        input.bill_mode !== "FR" && input.bill_mode !== ONLY_BILLING && input.so_category === "Project" ? nullify(input.project_details) : null,
+        !isChallanMode(input.bill_mode) && input.bill_mode !== ONLY_BILLING && input.so_category === "Project" ? nullify(input.project_details) : null,
         // Purchase documents: not on a Spare, and which only with a Yes.
         input.order_type === "Spare" ? null : nullify(input.purchase_docs_required),
         input.order_type !== "Spare" && input.purchase_docs_required === "Yes" ? nullify(input.purchase_docs) : null,
@@ -6108,7 +6109,7 @@ export async function listBoiVendors(): Promise<string[]> {
 /** Billing and Dispatch queue: one page of SOs, filtered in SQL. */
 /** Dispatch's queue: open, released SOs (not Only Billing) with a numbered packing slip — nothing to send before. */
 export function dispatchQueueSql(): string {
-  return `${orderOpenSql("o")} AND ${releasedSql("o")} AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> 'Stock' AND EXISTS (SELECT 1 FROM order_packing_slips ps
+  return `${orderOpenSql("o")} AND ${releasedSql("o")} AND NOT ${onlyBillingSql("o")} AND EXISTS (SELECT 1 FROM order_packing_slips ps
                                          WHERE ps.order_id = o.id AND ps.kind = 'actual'
                                            AND NULLIF(btrim(ps.packing_slip_no), '') IS NOT NULL)`;
 }

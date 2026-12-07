@@ -30,7 +30,7 @@ import {
 import { DELIVERY_OFFSETS, pumpDeliveryRules, spareDeliveryDate, spareDeliveryRules } from "@/lib/target-rules";
 import { NewOrderTerms, blankTermLine, termLineValues, termLinesError, type NewTermLine } from "./new-order-terms";
 import { MultiSelectField } from "./multi-select-field";
-import { QC_DOCUMENT_OPTIONS } from "@/lib/order-schema";
+import { QC_DOCUMENT_OPTIONS, isChallanMode } from "@/lib/order-schema";
 
 type FieldType = "text" | "date" | "number" | "select" | "multiselect";
 type Field = {
@@ -80,8 +80,7 @@ const SECTIONS: Section[] = [
         name: "bill_mode",
         label: "Bill Mode",
         type: "select",
-        // A Stock SO is Order Making's to create (its own form).
-        options: BILL_MODE_OPTIONS.filter((o) => o.value !== "Stock"),
+        options: BILL_MODE_OPTIONS,
       },
       // Only Billing stands on the SO it bills for, and why.
       { name: "so_reference", label: "SO Reference", type: "text", dependsOn: { name: "bill_mode", value: ONLY_BILLING } },
@@ -374,10 +373,12 @@ export function OrderForm() {
   const applies = (field: Field) =>
     (!onlyBilling || CLIENT_NAMES.has(field.name) || ONLY_BILLING_COLUMNS.includes(field.name)) &&
     (!field.dependsOn ||
-      ((values[field.dependsOn.name] ?? "") === field.dependsOn.value) === !field.dependsOn.not);
+      // A Stock SO takes an FR's fields: its Bill Mode reads as FR here.
+      ((field.dependsOn.name === "bill_mode" && isChallanMode(values.bill_mode) ? "FR" : (values[field.dependsOn.name] ?? "")) === field.dependsOn.value) ===
+        !field.dependsOn.not);
   // A Challan / FR order is worth 0 INR: its value and currency are set, not typed.
   const challanLocked = (field: Field) =>
-    values.bill_mode === "FR" && (field.name === "order_value" || field.name === "order_currency");
+    isChallanMode(values.bill_mode) && (field.name === "order_value" || field.name === "order_currency");
 
   // Picking a client from the Market Intell directory fills the Client
   // section; everything else on the form is left untouched.
@@ -416,7 +417,7 @@ export function OrderForm() {
     }
 
     // An FR order is a replacement: no payment terms.
-    const lines = values.bill_mode === "FR" || onlyBilling ? [] : termLines.filter((l) => l.term);
+    const lines = isChallanMode(values.bill_mode) || onlyBilling ? [] : termLines.filter((l) => l.term);
     const termsProblem = termLinesError(lines);
     if (termsProblem) {
       setError(termsProblem);

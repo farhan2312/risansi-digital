@@ -456,23 +456,7 @@ export function deptQueueSql(dept: DeptKey, alias = "o"): string {
 export function deptInvolvementSql(dept: DeptKey, alias = "o"): string {
   // A cancelled or diverted order is nobody's work; nor an Only Billing one,
   // which stays on Order Making and the Orders list.
-  return `(${deptOwnInvolvementSql(dept, alias)}) AND ${orderOpenSql(alias)} AND NOT ${onlyBillingSql(alias)} AND ${stockDeptSql(dept, alias)}`;
-}
-
-/** A Stock SO (Bill Mode Stock): made for stock — lib/order-schema STOCK. */
-export function stockSql(alias = "o"): string {
-  return `COALESCE(${alias}.bill_mode, '') = 'Stock'`;
-}
-
-/**
- * A Stock SO is Drawing's, Planning's and (a pump's) Assembly's alone: no
- * Purchase, Quality, Proforma Invoice, Accounts or Dispatch, and a Spare one
- * is Planning's only (Assembly & Packing only packs a Spare).
- */
-function stockDeptSql(dept: DeptKey, alias: string): string {
-  if (dept === "drawing" || dept === "planning") return "TRUE";
-  if (dept === "assembly") return `(NOT ${stockSql(alias)} OR lower(btrim(COALESCE(${alias}.order_type, ''))) <> 'spare')`;
-  return `NOT ${stockSql(alias)}`;
+  return `(${deptOwnInvolvementSql(dept, alias)}) AND ${orderOpenSql(alias)} AND NOT ${onlyBillingSql(alias)}`;
 }
 
 /** Only Billing: the SO stays on Order Making and the Orders list — no department has work on it. */

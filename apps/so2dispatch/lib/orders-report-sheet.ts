@@ -3,7 +3,7 @@ import "server-only";
 // pop-up's Excel view shows: every column of the list but Chat, one row per
 // SO, Spare and Pump each with the columns its own view has.
 
-import { billModeLabel, PAYMENT_HOLD_VALUE, READY_LOT_LIMIT, termPaymentStatus } from "@/lib/order-schema";
+import { billModeLabel, isChallanMode, PAYMENT_HOLD_VALUE, READY_LOT_LIMIT, termPaymentStatus } from "@/lib/order-schema";
 import { CLOSED, assemblyView, ecQuantityOf, orderStatusOf, planningText, reachedAssembly, reachedDepts, reachedDispatch } from "@/lib/order-row-view";
 import { PACKED_FOR, PACKING_IN_PROGRESS, lotOnSlip, type SoLot } from "@/lib/ready-lots";
 import { day, statusTone, type ReportSheet, type SheetCell, type Tone } from "@/lib/planning-report-sheet";
@@ -32,7 +32,7 @@ function termLabel(t: Row): string {
 
 /** Each payment term with its PI and what came in, as the list's cell reads. */
 function paymentText(o: OrderListRow): string {
-  if (o.bill_mode === "FR") return "Replacement · no payment terms";
+  if (isChallanMode(o.bill_mode)) return "Replacement · no payment terms";
   const terms = (o.term_lines ?? []) as Row[];
   const pis = (o.pi_docs ?? []) as Row[];
   const piFor = new Map(pis.filter((p) => str(p.payment_term_id)).map((p) => [str(p.payment_term_id), p]));

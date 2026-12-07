@@ -174,8 +174,8 @@ export function checklistPointsSql(o: string): string {
 }
 
 /** The checklist filter on Order Making: its SO or PO part still to fill, any part, all filled, verification still to do, or all verified. */
-/** Bill Modes that need no checklist: an FR (a replacement) and an Only Billing SO. */
-export const CHECKLIST_EXEMPT_BILL_MODES = ["FR", "Only Billing"];
+/** Bill Modes that need no checklist: an FR (a replacement), a Stock SO (handled as an FR) and an Only Billing SO. */
+export const CHECKLIST_EXEMPT_BILL_MODES = ["FR", "Stock", "Only Billing"];
 
 /** Whether the SO needs a checklist at all. */
 export function checklistRequired(row: object): boolean {

@@ -1,7 +1,7 @@
 import "server-only";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from "pdf-lib";
 import { sanitize, wrap } from "@/lib/pdf-text";
-import { billModeLabel, PAYMENT_HOLD_VALUE, termPaymentStatus } from "@/lib/order-schema";
+import { billModeLabel, isChallanMode, PAYMENT_HOLD_VALUE, termPaymentStatus } from "@/lib/order-schema";
 import { CLOSED, READY, assemblyView, planningText, reachedAssembly, reachedDepts, reachedDispatch } from "@/lib/order-row-view";
 import type { BillingQueueRow, DeptCell, OrderListRow, SoDeptStatus } from "@/lib/orders";
 import type { KpiCard, KpiTone } from "@/lib/kpis";
@@ -502,7 +502,7 @@ function buildRow(o: OrderListRow, status: SoDeptStatus | undefined, billing?: B
     pay.push({ text: piLine(pi), color: C.muted });
     payment(str(pi.pi_payment_status), str(pi.pi_amount_received), str(pi.pi_confirmed_date), str(pi.pi_hold_reason));
   });
-  if (o.bill_mode === "FR") pay.splice(0, pay.length, { text: "Replacement · no payment terms", color: C.muted });
+  if (isChallanMode(o.bill_mode)) pay.splice(0, pay.length, { text: "Replacement · no payment terms", color: C.muted });
   else if (!pay.length) pay.push({ text: "No payment terms yet", color: C.muted });
 
   const readiness =

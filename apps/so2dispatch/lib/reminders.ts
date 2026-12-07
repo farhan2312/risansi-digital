@@ -176,9 +176,7 @@ export async function listReminders(
           -- Nor one Central Visibility has not yet cleared or held: no department sees it.
           -- Held by Central Visibility, no one may work on it: no reminders until cleared.
           AND EXISTS (SELECT 1 FROM orders oo WHERE oo.id = r.id AND ${orderOpenSql("oo")} AND ${releasedSql("oo")} AND NOT ${onlyBillingSql("oo")}
-                        AND COALESCE(oo.clearance_status, '') <> 'Hold'
-                        -- A Stock SO: Drawing's, Planning's and Assembly's dates alone.
-                        AND (COALESCE(oo.bill_mode, '') <> 'Stock' OR r.dept IN ('drawing', 'planning', 'assembly')))
+                        AND COALESCE(oo.clearance_status, '') <> 'Hold')
         ORDER BY r.days_left ASC, r.sl_no ASC`,
       [filter]
     );

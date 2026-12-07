@@ -27,7 +27,7 @@ import { OrderThread } from "./order-thread";
 import type { TargetRevision } from "@/lib/target-dates";
 import { SoSections } from "./so-sections";
 import { HoldBanner } from "./hold-badge";
-import { isOnlyBilling, isStock, PUMP_LIKE } from "@/lib/order-schema";
+import { isOnlyBilling, PUMP_LIKE } from "@/lib/order-schema";
 
 export { invoiceRowHeader } from "./so-sections";
 
@@ -320,7 +320,6 @@ export function OrderDetail({
           orderId={orderId}
           soLabel={soLabel}
           orderType={str(order.order_type) || null}
-          stock={isStock(order)}
           boiFlag={str(order.boi) || null}
           onClose={() => setAddOpen(false)}
         />

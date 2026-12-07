@@ -98,9 +98,6 @@ import {
   ONLY_BILLING,
   ONLY_BILLING_CLEAR_FIGURES_SQL,
   isOnlyBilling,
-  STOCK,
-  STOCK_COLUMNS,
-  isStock,
 } from "@/lib/order-schema";
 import {
   getClientByCode,
@@ -227,15 +224,7 @@ export async function createOrderAction(
     ) as NewOrderInput;
     if (input.order_type === "Spare") input = { ...input, boi: "No", qc_required: "No" };
   }
-  // A Stock SO carries its SO No. and Date, Order Type and Bill Mode (and
-  // Order Making's hold and handover) alone: no client, figures or anything
-  // a department would bill, buy or test against.
-  const stock = input.bill_mode === STOCK;
-  if (stock) {
-    const keep = new Set([...STOCK_COLUMNS, "om_status", "om_hold_reason", "om_hold_remarks"]);
-    input = { ...(Object.fromEntries(Object.entries(input).filter(([k]) => keep.has(k))) as NewOrderInput), boi: "No", qc_required: "No" };
-  }
-  if (!stock && !(input.client_code ?? "").trim()) {
+  if (!(input.client_code ?? "").trim()) {
     return { ok: false, error: "Client Code is required." };
   }
   if (opts?.orderMakingForm && isOrderMaking(user.role)) {
@@ -484,8 +473,6 @@ export async function createItemAction(
   const itemInput: NewItemInput = {
     ...input,
     item_type: (order.order.order_type as string | null) ?? input.item_type,
-    // A Stock SO's pump: no bought-out items and no base plate.
-    ...(isStock(order.order) ? { boi: "No", base_plate: "No" } : {}),
   };
   const ecLink = cleanEcLink(input.ec_link);
   if (ecLink === null) return { ok: false, error: EC_LINK_BAD };
@@ -857,14 +844,6 @@ export async function updateOrderSectionAction(
 
   // Non-central users can't edit fields marked centralOnly (filled by Mitali).
   let allowedValues = values;
-  // Stock is chosen on a new SO and stays: an SO does not become Stock, nor stop being it.
-  if (table === "orders" && "bill_mode" in values) {
-    const was = String((await getOrderDetail(id))?.order.bill_mode ?? "").trim();
-    const now = String(values.bill_mode ?? "").trim();
-    if (was !== now && (was === STOCK || now === STOCK)) {
-      return { ok: false, error: was === STOCK ? "A Stock SO stays Stock." : "Stock is chosen only on a new SO." };
-    }
-  }
   // Order Making PO: Client, Purchase Order and Sales Order details. Order
   // Making SO: the Sales Order details only.
   if (orderMaker) {
@@ -1058,11 +1037,6 @@ export async function updateOrderSectionAction(
       const before = await getItemDetail(id);
       const itemLock = lockReason(tbl, before?.order as never, user.role);
       if (itemLock) return { ok: false, error: itemLock };
-      // A Stock SO's EC: no bought-out items and no base plate.
-      if (tbl === "order_items" && isStock(before?.order)) {
-        if ("boi" in allowedValues) allowedValues = { ...allowedValues, boi: "No" };
-        if ("base_plate" in allowedValues) allowedValues = { ...allowedValues, base_plate: "No" };
-      }
       // A Spare's readiness lots ride along with Planning's form.
       let lots: ReadyLot[] | null = null;
       const lotsJson = allowedValues[READY_LOTS_FIELD];
@@ -1937,7 +1911,7 @@ async function drawingHandoffs(id: string): Promise<DrawingHandoffs | null> {
 async function markReplacementTerms(orderId: string): Promise<void> {
   await query(
     `UPDATE orders SET payment_terms_remarks = $2
-      WHERE id = $1 AND bill_mode = 'FR' AND NULLIF(btrim(payment_terms_remarks), '') IS NULL`,
+      WHERE id = $1 AND bill_mode IN ('FR', 'Stock') AND NULLIF(btrim(payment_terms_remarks), '') IS NULL`,
     [orderId, FR_PAYMENT_TERMS_REMARKS]
   );
 }
