@@ -394,7 +394,7 @@ function sparePlanBucket(o: OrderListRow, status: SoDeptStatus | undefined): str
   const lots = o.lots ?? [];
   const packed = lots.length
     ? !!lots[lots.length - 1].packed_date
-    : ["fully dispatch", "lot dispatch"].includes((o.dispatch_status ?? "").toLowerCase());
+    : /^(fully dispatch|lot dispatch)/.test((o.dispatch_status ?? "").toLowerCase());
   return packed ? null : READY_NOT_PACKED;
 }
 
@@ -540,7 +540,7 @@ function buildRow(o: OrderListRow, status: SoDeptStatus | undefined, billing?: B
         {
           text: dispatch,
           bold: true,
-          color: closed ? C.red : dispatchKey === "fully dispatch" ? C.green : dispatchKey === "lot dispatch" ? C.blue : C.amber,
+          color: closed ? C.red : dispatchKey === "fully dispatch" ? C.green : dispatchKey.startsWith("lot dispatch") ? C.blue : C.amber,
         },
       ],
       ecs: [{ text: String(o.ec_count ?? 0) }],
@@ -569,7 +569,7 @@ function buildRow(o: OrderListRow, status: SoDeptStatus | undefined, billing?: B
     pills: closed
       ? [{ name: dispatch, label: "", tone: "na" }]
       : reachedDepts(o, status).map((t) => ({ name: t.name, label: t.cell.label, tone: t.cell.label === "Hold" ? "hold" : t.cell.state })),
-    tone: closed ? "closed" : dispatchKey === "fully dispatch" ? "full" : dispatchKey === "lot dispatch" ? "lot" : null,
+    tone: closed ? "closed" : dispatchKey === "fully dispatch" ? "full" : dispatchKey.startsWith("lot dispatch") ? "lot" : null,
   };
 }
 

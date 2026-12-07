@@ -38,7 +38,7 @@ export const STAGES = [
 const STAGE_CARDS = [
   ["dispatch:Fully dispatch:", "Fully dispatch"],
   ["dispatch:LOT dispatch:", "LOT dispatch"],
-  ["dispatch:LOT dispatch - Final lot pending:", "LOT dispatch"],
+  ["dispatch:LOT dispatch - Pending:", "LOT dispatch"],
   ["dispatch:Hold:", "Dispatch hold"],
   ["dispatch:Pending:", "Pending"],
   ["packing:Fully packed", "Fully packed"],

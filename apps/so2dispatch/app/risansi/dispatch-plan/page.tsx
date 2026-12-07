@@ -8,7 +8,7 @@ import { DISPATCH_PLAN_DAYS, type DispatchPlanRow, type DispatchPlanStage } from
 import { selectDispatchPlan } from "@/lib/dispatch-plan-report";
 import { ReportDialogButton } from "@/components/risansi/report-dialog";
 import { boiStatus } from "@/lib/dept-view";
-import { FINAL_LOT_PENDING } from "@/lib/order-schema";
+import { LOT_DISPATCH_PENDING } from "@/lib/order-schema";
 import { UrlSearchInput } from "@/components/risansi/url-table";
 import { SortHeader } from "@/components/risansi/sort-header";
 import { DispatchPlanFilters, DispatchPlanKindToggle } from "@/components/risansi/dispatch-plan-filters";
@@ -501,12 +501,8 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                       ) : (
                         <>
                           <Chip tone={r.status.startsWith("LOT dispatch") ? "part" : "pending"}>
-                            {r.status === "LOT dispatch" ? "Lot dispatch" : r.status === FINAL_LOT_PENDING ? "Lot dispatch, final lot pending" : r.status}
+                            {r.status === "LOT dispatch" ? "Lot dispatch" : r.status === LOT_DISPATCH_PENDING ? "Lot dispatch - Pending" : r.status}
                           </Chip>
-                          {/* Final lot pending: why it waits. */}
-                          {r.status === FINAL_LOT_PENDING && r.hold_reason && (
-                            <div className="mt-1 max-w-[14rem] whitespace-normal text-xs text-sky-700 dark:text-sky-300">{r.hold_reason}</div>
-                          )}
                         </>
                       )}
                     </td>

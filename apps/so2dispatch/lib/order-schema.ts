@@ -328,15 +328,16 @@ export const DISPATCH_STATUS_OPTIONS = opts([
 ]);
 
 /**
- * Dispatch's own word between Lot and Fully dispatched: lots have gone, the
- * final one is still to go — set by hand, with why (free text, required).
+ * A Lot dispatch with new packing slips waiting: lots have gone out and a
+ * numbered slip filed since has not. Worked out from the slips
+ * (recomputeDispatchStatus); plain "LOT dispatch" has no slip waiting.
  */
-export const FINAL_LOT_PENDING = "LOT dispatch - Final lot pending";
+export const LOT_DISPATCH_PENDING = "LOT dispatch - Pending";
 
-/** A dispatch status set by hand with its reason to show under it: Hold, Final lot pending. */
+/** A dispatch status set by hand with its reason to show under it: Hold, or a Lot dispatch set by hand. */
 export function dispatchStatusHasReason(override: unknown): boolean {
-  const s = String(override ?? "").trim();
-  return s === "Hold" || s === FINAL_LOT_PENDING;
+  const v = String(override ?? "").trim();
+  return v === "Hold" || v === "LOT dispatch";
 }
 
 /**
@@ -347,8 +348,8 @@ export const ORDER_STATUS_OPTIONS = opts([
   "Pending",
   "LOT dispatch",
   "Fully dispatch",
-  // Lots gone, the final one pending (Dispatch's, with a free-text reason).
-  FINAL_LOT_PENDING,
+  // Lots gone, new packing slips waiting to go (worked out from the slips).
+  LOT_DISPATCH_PENDING,
   // Dispatch holds it, for one of DISPATCH_HOLD_REASONS.
   "Hold",
   "Cancelled by client",

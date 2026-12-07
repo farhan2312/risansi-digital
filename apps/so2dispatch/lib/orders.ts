@@ -92,7 +92,7 @@ import {
   type OrderTable,
   PUMP_TYPE_OPTIONS,
   OM_TAT_DAYS,
-  FINAL_LOT_PENDING,
+  LOT_DISPATCH_PENDING,
 } from "@/lib/order-schema";
 
 const UUID_RE =
@@ -1948,6 +1948,12 @@ export async function recomputeDispatchStatus(orderId: string): Promise<void> {
                    -- SO Fully dispatched by itself.
                    AND NOT EXISTS (${UNSENT_PACKED_LOT_SQL("o")})
                     THEN 'Fully dispatch'
+                  -- Lots have gone and a numbered slip filed since waits to go.
+                  WHEN EXISTS (SELECT 1 FROM order_packing_slips s
+                                WHERE s.order_id = o.id AND s.kind = 'actual'
+                                  AND NULLIF(btrim(s.packing_slip_no), '') IS NOT NULL
+                                  AND NOT EXISTS (${SENT_SLIPS_SQL("o")} AND l.packing_slip_id = s.id))
+                    THEN ${lit(LOT_DISPATCH_PENDING)}
                   ELSE 'LOT dispatch'
                 END
               WHEN inv.n IS NULL OR inv.n = 0 THEN 'Pending'
@@ -5097,7 +5103,7 @@ export function pumpOrderCards(): KpiCardDef[] {
     card("Packing", "pkg_full", "Fully packed", `${soStageStatusSql("packing", "o")} = '${pkgFull}'`, "done"),
     card("Dispatch", "dsp_pending", "Pending", deptStatusPredicate("dispatch", PENDING), "pending"),
     card("Dispatch", "dsp_lot", "LOT dispatch", deptStatusPredicate("dispatch", "LOT dispatch"), "part"),
-    card("Dispatch", "dsp_final", FINAL_LOT_PENDING, deptStatusPredicate("dispatch", FINAL_LOT_PENDING), "part"),
+    card("Dispatch", "dsp_final", LOT_DISPATCH_PENDING, deptStatusPredicate("dispatch", LOT_DISPATCH_PENDING), "part"),
     card("Dispatch", "dsp_full", "Fully dispatch", deptStatusPredicate("dispatch", "Fully dispatch"), "done"),
     card("Dispatch", "dsp_hold", "Dispatch hold", deptStatusPredicate("dispatch", "Hold"), "danger"),
   ];
@@ -5195,7 +5201,7 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
     })),
     card("Dispatch", "dispatch", PENDING, "Pending"),
     card("Dispatch", "dispatch", "LOT dispatch", "LOT dispatch"),
-    card("Dispatch", "dispatch", FINAL_LOT_PENDING, FINAL_LOT_PENDING),
+    card("Dispatch", "dispatch", LOT_DISPATCH_PENDING, LOT_DISPATCH_PENDING),
     card("Dispatch", "dispatch", "Fully dispatch", "Fully dispatch"),
     card("Dispatch", "dispatch", "Hold", "Dispatch hold"),
   ];
@@ -5231,7 +5237,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
   // Not at Dispatch yet is the Orders list's filter, never a Dispatch card.
   const own = statusesFor(dept, types).filter((st) => (st !== HOLD || dept === "dispatch") && st !== NOT_AT_DISPATCH);
   // Dispatch: in the order an SO goes — Pending, LOT dispatch, Final lot pending, Fully dispatch — then its own Hold.
-  const DISPATCH_ORDER = [PENDING, "LOT dispatch", FINAL_LOT_PENDING, "Fully dispatch", HOLD];
+  const DISPATCH_ORDER = [PENDING, "LOT dispatch", LOT_DISPATCH_PENDING, "Fully dispatch", HOLD];
   const statuses =
     dept === "dispatch" ? [...DISPATCH_ORDER.filter((st) => own.includes(st)), ...own.filter((st) => !DISPATCH_ORDER.includes(st))] : own;
   const planning = dept === "planning";

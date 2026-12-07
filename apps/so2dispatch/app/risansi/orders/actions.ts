@@ -74,7 +74,7 @@ import {
 import {
   CHILD_FIELDS,
   ORDER_STATUS_OPTIONS,
-  FINAL_LOT_PENDING,
+  LOT_DISPATCH_PENDING,
   splitHoldReason,
   PAYMENT_HOLD_VALUE,
   PAYMENT_STATUS_OPTIONS,
@@ -2159,7 +2159,7 @@ const ROLE_BY_DEPT: Record<DeptKey, string> = {
 export type SetOrderStatusResult = { ok: true } | { ok: false; error: string };
 
 /** The dispatch states Dispatch may set by hand. */
-const DISPATCH_MANUAL_STATUSES = ["Pending", "LOT dispatch", FINAL_LOT_PENDING, "Fully dispatch", "Hold"];
+const DISPATCH_MANUAL_STATUSES = ["Pending", "LOT dispatch", "Fully dispatch", "Hold"];
 
 /**
  * Central Visibility sets an order's status by hand: cancelled by the client,
@@ -2193,10 +2193,8 @@ export async function setOrderStatusAction(
   if (next === "Hold" && !splitHoldReason(why).reason) {
     return { ok: false, error: "Choose why the dispatch is on hold." };
   }
-  // Final lot pending says why the last lot waits (free text).
-  if (next === FINAL_LOT_PENDING && !why) {
-    return { ok: false, error: "Say why the final lot is pending." };
-  }
+  // LOT dispatch - Pending is worked out from the packing slips, never set by hand.
+  if (next === LOT_DISPATCH_PENDING) return { ok: false, error: "Lot dispatch - Pending follows the packing slips; it is not set by hand." };
   const closing = isClosedStatus(next);
   if (closing && !why) {
     return { ok: false, error: "Say why — a reason is needed to cancel or divert an order." };
