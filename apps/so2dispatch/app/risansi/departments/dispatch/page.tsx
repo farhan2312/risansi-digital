@@ -59,7 +59,7 @@ export default async function DispatchWorkspacePage({
   // which are this department's work.
   const [queue, filterOptions] = await Promise.all([
     listOrdersForBillingPage({
-      kpis: deptKpiCards("dispatch", [], false),
+      kpis: deptKpiCards("dispatch", filter.types, false),
       inHand: true,
       page: parsePage(page),
       search: parseQuery(q),

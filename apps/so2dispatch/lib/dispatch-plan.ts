@@ -1,8 +1,7 @@
 import "server-only";
 import { query } from "@/lib/db";
-import { FINAL_LOT_PENDING, PUMP_LIKE } from "@/lib/order-schema";
+import { PUMP_LIKE } from "@/lib/order-schema";
 
-const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 import { SO_PACKING_STATUSES, basePlateSql, basePlateStepsSql, soStageStatusSql, woodenBoxSql } from "@/lib/assembly";
 import { boiReceivedSql, omClearSql, onlyBillingSql, orderOpenSql, orderStatusSql, releasedSql } from "@/lib/dept-view";
 
@@ -262,7 +261,7 @@ export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise
                  THEN NULLIF(concat_ws(' · ', NULLIF(btrim(so.accounts_hold_reason), ''), NULLIF(btrim(so.accounts_hold_remarks), '')), '') END AS accounts_hold_reason,
             EXISTS (SELECT 1 FROM order_packing_slips ps WHERE ps.order_id = so.id AND ps.kind = 'actual'
                        AND NULLIF(btrim(ps.packing_slip_no), '') IS NOT NULL) AS in_dispatch,
-            CASE WHEN so.status_override IN ('Hold', ${lit(FINAL_LOT_PENDING)}) THEN NULLIF(btrim(so.status_reason), '') END AS hold_reason,
+            CASE WHEN so.status_override = 'Hold' THEN NULLIF(btrim(so.status_reason), '') END AS hold_reason,
             ${orderStatusSql("so")} AS status
        FROM so
        JOIN ready r ON r.order_id = so.id

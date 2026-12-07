@@ -19,6 +19,7 @@ const STAGE_COLOR: Record<Stage, string> = {
   "Pending": "var(--viz-seq-6)",
   "Dispatch hold": "var(--viz-orange)",
   "LOT dispatch": "var(--viz-seq-6)",
+  "LOT dispatch - Pending": "var(--viz-blue)",
   "Fully dispatch": "var(--viz-aqua)",
   "Cancelled / Diverted": "var(--viz-gray)",
 };
@@ -52,6 +53,7 @@ const REP_GROUPS: RepGroup<RepStage>[] = [
       { stage: "Pending", label: "Pending" },
       { stage: "Dispatch hold", label: "Dispatch hold", tone: "orange" },
       { stage: "LOT dispatch", label: "LOT dispatch" },
+      { stage: "LOT dispatch - Pending", label: "LOT dispatch - Pending" },
       { stage: "Fully dispatch", label: "Fully dispatch", tone: "aqua" },
       { stage: "Cancelled / Diverted", label: "Cancelled", tone: "rose" },
     ],

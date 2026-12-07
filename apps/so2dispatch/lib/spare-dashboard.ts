@@ -27,6 +27,7 @@ export const STAGES = [
   "Pending",
   "Dispatch hold",
   "LOT dispatch",
+  "LOT dispatch - Pending",
   "Fully dispatch",
   "Cancelled / Diverted",
 ] as const;
@@ -38,7 +39,7 @@ export const STAGES = [
 const STAGE_CARDS = [
   ["dispatch:Fully dispatch:", "Fully dispatch"],
   ["dispatch:LOT dispatch:", "LOT dispatch"],
-  ["dispatch:LOT dispatch - Final lot pending:", "LOT dispatch"],
+  ["dispatch:LOT dispatch - Pending:", "LOT dispatch - Pending"],
   ["dispatch:Hold:", "Dispatch hold"],
   ["dispatch:Pending:", "Pending"],
   ["packing:Fully packed", "Fully packed"],
@@ -138,7 +139,7 @@ export type SpareDashboard = {
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const DAY = 86400000;
 const days = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);/** The stages Dispatch has the SO at (a numbered packing slip), or closed. */
-const DISPATCH_STAGES: readonly Stage[] = ["Fully dispatch", "LOT dispatch", "Dispatch hold", "Pending", "Cancelled / Diverted"];
+const DISPATCH_STAGES: readonly Stage[] = ["Fully dispatch", "LOT dispatch", "LOT dispatch - Pending", "Dispatch hold", "Pending", "Cancelled / Diverted"];
 
 /** By Rep's Planning and Packing columns: each department's own card. */
 const REP_CARDS: RepCardStage<RepStage>[] = [
@@ -244,6 +245,7 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
   const dispatchMix = [
     mix("Fully dispatch", (s) => s.stage === "Fully dispatch"),
     mix("LOT dispatch", (s) => s.stage === "LOT dispatch"),
+    mix("LOT dispatch - Pending", (s) => s.stage === "LOT dispatch - Pending"),
     mix("Dispatch hold", (s) => s.stage === "Dispatch hold"),
     mix("Pending", (s) => s.stage === "Pending"),
     mix("Not at Dispatch yet", (s) => !DISPATCH_STAGES.includes(s.stage)),

@@ -1,7 +1,7 @@
 import "server-only";
 import { listDispatchPlan, type DispatchPlanRow, type DispatchPlanStage } from "@/lib/dispatch-plan";
 import { boiStatus } from "@/lib/dept-view";
-import { FINAL_LOT_PENDING, termPaymentStatus } from "@/lib/order-schema";
+import { LOT_DISPATCH_PENDING, termPaymentStatus } from "@/lib/order-schema";
 import { day, type ReportSheet, type SheetCell, type Tone } from "@/lib/planning-report-sheet";
 import {
   DP_DATE_FIELDS,
@@ -141,8 +141,8 @@ function boxCell(a: DispatchPlanRow["alignment"]): [string, Tone | null] {
 function statusCell(r: DispatchPlanRow): [string, Tone | null] {
   if (r.dispatch_hold) return [["Dispatch hold", r.hold_reason].filter(Boolean).join("\n"), "red"];
   if (!r.in_dispatch) return [dispatchWord(r), "muted"];
-  const word = r.status === "LOT dispatch" ? "Lot dispatch" : r.status === FINAL_LOT_PENDING ? "Lot dispatch, final lot pending" : r.status;
-  return [[word, r.status === FINAL_LOT_PENDING ? r.hold_reason : null].filter(Boolean).join("\n"), r.status.startsWith("LOT dispatch") ? "blue" : "amber"];
+  const word = r.status === "LOT dispatch" ? "Lot dispatch" : r.status === LOT_DISPATCH_PENDING ? "Lot dispatch - Pending" : r.status;
+  return [word, r.status.startsWith("LOT dispatch") ? "blue" : "amber"];
 }
 
 type Col = { label: string; width: number; numeric?: boolean; pumpOnly?: boolean; cell: (r: DispatchPlanRow) => SheetCell | [SheetCell, Tone | null] };

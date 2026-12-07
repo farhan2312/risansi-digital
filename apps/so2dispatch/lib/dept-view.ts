@@ -523,7 +523,7 @@ export function dispatchRowTone(row: Record<string, unknown>): string | null {
   const s = String(row.so_dispatch_status ?? row.dispatch_status ?? "").trim().toLowerCase();
   return s === "fully dispatch"
     ? FULLY_DISPATCHED_ROW
-    : s === "lot dispatch"
+    : s.startsWith("lot dispatch")
       ? LOT_DISPATCHED_ROW
       : s === "hold"
         ? DISPATCH_HOLD_ROW

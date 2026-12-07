@@ -46,6 +46,7 @@ export const PUMP_STAGES = [
   "Pending",
   "Dispatch hold",
   "LOT dispatch",
+  "LOT dispatch - Pending",
   "Fully dispatch",
   "Cancelled / Diverted",
 ] as const;
@@ -143,6 +144,7 @@ export function stageOf(dispatchStatus: string, s: PumpSummary | undefined): Pum
   // Held by Central Visibility: Hold in every department, Dispatch's too.
   if (dispatch === "Hold" || s?.held) return "Dispatch hold";
   if (dispatch === "Fully dispatch") return "Fully dispatch";
+  if (dispatch === "LOT dispatch - Pending") return "LOT dispatch - Pending";
   if (dispatch.startsWith("LOT dispatch")) return "LOT dispatch";
   if (!s) return "Date awaited";
   if (s.packing.status === "Fully packed") return "Pending";
@@ -195,7 +197,7 @@ const DEPTS: { key: string; label: string; href: string }[] = [
 const STAGE_CARDS = [
   ["dsp_full", "Fully dispatch"],
   ["dsp_lot", "LOT dispatch"],
-  ["dsp_final", "LOT dispatch"],
+  ["dsp_final", "LOT dispatch - Pending"],
   ["dsp_hold", "Dispatch hold"],
   ["dsp_pending", "Pending"],
   ["pkg_part", "Partially packed"],
@@ -209,7 +211,7 @@ const STAGE_CARDS = [
 ] as const;
 
 /** The stages Dispatch has the SO at (a numbered packing slip), or closed. */
-const DISPATCH_STAGES: readonly PumpStage[] = ["Fully dispatch", "LOT dispatch", "Dispatch hold", "Pending", "Cancelled / Diverted"];
+const DISPATCH_STAGES: readonly PumpStage[] = ["Fully dispatch", "LOT dispatch", "LOT dispatch - Pending", "Dispatch hold", "Pending", "Cancelled / Diverted"];
 
 /** By Rep's Planning, Assembly and Packing columns: each department's own card. */
 const REP_CARDS: RepCardStage<PumpRepStage>[] = [
@@ -333,6 +335,7 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
   const dispatchMix = [
     mix("Fully dispatch", (s) => s.stage === "Fully dispatch"),
     mix("LOT dispatch", (s) => s.stage === "LOT dispatch"),
+    mix("LOT dispatch - Pending", (s) => s.stage === "LOT dispatch - Pending"),
     mix("Dispatch hold", (s) => s.stage === "Dispatch hold"),
     mix("Pending", (s) => s.stage === "Pending"),
     mix("Not at Dispatch yet", (s) => !DISPATCH_STAGES.includes(s.stage)),
