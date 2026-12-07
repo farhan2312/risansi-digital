@@ -1,8 +1,7 @@
 import "server-only";
 import { query } from "@/lib/db";
-import { LOT_DISPATCH_PENDING, PUMP_LIKE } from "@/lib/order-schema";
+import { PUMP_LIKE } from "@/lib/order-schema";
 
-const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 import { SO_PACKING_STATUSES, basePlateSql, basePlateStepsSql, soStageStatusSql, woodenBoxSql } from "@/lib/assembly";
 import { boiReceivedSql, omClearSql, onlyBillingSql, orderOpenSql, orderStatusSql, releasedSql } from "@/lib/dept-view";
 
