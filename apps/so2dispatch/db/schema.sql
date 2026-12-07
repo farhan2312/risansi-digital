@@ -3864,3 +3864,13 @@ ALTER TABLE order_invoices ADD COLUMN IF NOT EXISTS dispatch_date DATE;
 UPDATE order_invoices SET dispatch_date = COALESCE(invoice_date, challan_date)
  WHERE dispatch_date IS NULL AND NULLIF(btrim(delivery_mode), '') IS NOT NULL
    AND COALESCE(invoice_date, challan_date) IS NOT NULL;
+
+-- ===========================================================================
+-- PI payment reminder remarks
+-- ===========================================================================
+-- A PI whose payment has not come in 7 days after its PI date is listed in
+-- Proforma Invoice's payment reminder pop-up (lib/payment-reminders.ts); the
+-- follow-up remark on it, who wrote it and when.
+ALTER TABLE order_billing_docs ADD COLUMN IF NOT EXISTS pi_payment_remarks TEXT;
+ALTER TABLE order_billing_docs ADD COLUMN IF NOT EXISTS pi_payment_remarks_at TIMESTAMPTZ;
+ALTER TABLE order_billing_docs ADD COLUMN IF NOT EXISTS pi_payment_remarks_by TEXT;

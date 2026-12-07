@@ -6,6 +6,7 @@ import { Receipt } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
 import {
   canEditChild,
+  canEditSection,
   canViewDepartment,
 } from "@/lib/roles";
 import {
@@ -27,6 +28,8 @@ import { deptKpiCards } from "@/lib/orders";
 import { DEPT_VIEWS } from "@/lib/dept-view";
 import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { PageHeading } from "@/components/risansi/page-heading";
+import { PaymentReminderButton } from "@/components/risansi/payment-reminder-dialog";
+import { listPaymentReminders } from "@/lib/payment-reminders";
 
 export const metadata: Metadata = {
   title: "Proforma Invoice | Risansi",
@@ -58,7 +61,7 @@ export default async function BillingWorkspacePage({
   // Which SO a notification link should open on. Without a link this is
   // immediate; everything else below loads side by side.
   const focusOrderId = await resolveFocusOrderId(thread ?? edit);
-  const [queue, filterOptions] = await Promise.all([
+  const [queue, filterOptions, reminders] = await Promise.all([
     listOrdersForBillingPage({
       kpis: deptKpiCards("billing", [], DEPT_VIEWS.billing.hasTarget),
       page: parsePage(page),
@@ -70,6 +73,8 @@ export default async function BillingWorkspacePage({
       extraRestrict: pendencyFilterSql("billing", parsePendencyFilter((key) => params[key], "billing")),
     }),
     listOrderListOptions(filter),
+    // PIs unpaid 7 days after their PI date; a Rep sees only their own SOs.
+    listPaymentReminders((filter as { repScope?: string[] }).repScope),
   ]);
 
   // Unread discussion messages per SO, for the row badge.
@@ -102,6 +107,10 @@ export default async function BillingWorkspacePage({
       <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
         {/* Every SO in the queue as filtered: the PDF or the Excel. */}
         <div className="ml-auto flex items-center gap-2">
+          <PaymentReminderButton
+            reminders={reminders}
+            canEdit={canEditChild(user.role, "order_billing_docs") || canEditSection(user.role, "order_accounts")}
+          />
           <ReportDialogButton title="Proforma Invoice report" href={reportHref} />
         </div>
       </div>
