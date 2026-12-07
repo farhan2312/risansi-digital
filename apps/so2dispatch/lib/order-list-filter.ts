@@ -35,6 +35,7 @@ import {
   type DeptFilterKey,
   HOLD_BY,
   HOLD_BY_LABEL,
+  NOT_AT_DISPATCH,
   type HoldBy,
 } from "@/lib/dept-status";
 
@@ -365,7 +366,8 @@ export function parseOrderListFilter(
     clients: [...new Set((get("client") ?? "").split("|").map((v) => v.trim()).filter(Boolean))],
     types: list(get("type")),
     dept,
-    deptStatuses: statuses,
+    // Dispatch's own queue holds only SOs that reached it: "Not at Dispatch yet" finds none there.
+    deptStatuses: queue === "dispatch" ? statuses.filter((s) => s !== NOT_AT_DISPATCH) : statuses,
     deptStatusMulti: opts.noDispatchTarget ? parseDeptStatusMulti(get("dsm")) : {},
     signOff,
     dateField,

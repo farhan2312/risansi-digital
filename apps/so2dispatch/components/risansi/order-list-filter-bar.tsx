@@ -17,6 +17,7 @@ import {
   LIST_DEPT_LABELS,
   listStatusesFor,
   type ListDeptKey,
+  NOT_AT_DISPATCH,
 } from "@/lib/dept-status";
 import {
   CLEARANCE_FILTER_OPTIONS,
@@ -450,7 +451,8 @@ export function OrderListFilterBar({
           <MultiSelectFilter
             label="Status"
             allLabel="Any status"
-            options={statusesFor(activeDept, filter.types)}
+            // Dispatch's own page lists only SOs that have reached it: no "Not at Dispatch yet".
+            options={statusesFor(activeDept, filter.types).filter((s) => !(dept === "dispatch" && s === NOT_AT_DISPATCH))}
             selected={filter.deptStatuses}
             onChange={(next) => setParams({ dstatus: next })}
             // Planning: whether a ready EC is packed yet, on the same EC.
