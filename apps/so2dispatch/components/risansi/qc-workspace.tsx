@@ -12,7 +12,7 @@ import type { OrderListOptions } from "@/lib/orders";
 import type { PageResult } from "@/lib/pagination";
 import type { DeptCompletion } from "@/lib/dept-completion";
 import type { KpiCard } from "@/lib/kpis";
-import { saveQcLinksAction } from "@/app/risansi/orders/qc-actions";
+import { saveQcLinksAction, saveQcTpiAction } from "@/app/risansi/orders/qc-actions";
 import { HoldBadge } from "./hold-badge";
 import { QapTag } from "./qap-tag";
 import { isQapSo } from "@/lib/qap";
@@ -252,6 +252,15 @@ export function QcWorkspace({
           <span className="text-xs text-muted">Not specified</span>
         );
       },
+    },
+    {
+      // Third-party inspection on the SO: Quality marks Yes / No.
+      key: "tpi",
+      label: "TPI",
+      thClass: "whitespace-nowrap",
+      tdClass: "whitespace-nowrap",
+      cell: (g) => <TpiCell key={`${g.key}:${str(g.head.qc_tpi)}`} orderId={g.key} value={str(g.head.qc_tpi)} canEdit={canEdit} />,
+      list: true,
     },
     {
       key: "state",
@@ -876,5 +885,46 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
         )}
       </div>
     </div>
+  );
+}
+
+/** The SO's TPI (third-party inspection): Quality picks Yes / No; others read it. */
+function TpiCell({ orderId, value, canEdit }: { orderId: string; value: string; canEdit: boolean }) {
+  const router = useRouter();
+  const [current, setCurrent] = useState(value);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const tone = current === "Yes" ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : current === "No" ? "bg-slate-100 text-slate-700 ring-slate-200" : "bg-surface text-muted ring-card-border";
+  if (!canEdit) {
+    return current ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${tone}`}>{current}</span> : <span className="text-muted">—</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      <select
+        aria-label="TPI"
+        value={current}
+        disabled={busy}
+        onChange={async (e) => {
+          const next = e.target.value;
+          const prev = current;
+          setCurrent(next);
+          setBusy(true);
+          setError("");
+          const r = await saveQcTpiAction(orderId, next);
+          setBusy(false);
+          if (!r.ok) {
+            setCurrent(prev);
+            setError(r.error);
+          } else router.refresh();
+        }}
+        className={`h-7 rounded-md px-1.5 text-xs font-semibold ring-1 ring-inset ${tone}`}
+      >
+        <option value="">—</option>
+        <option value="Yes">Yes</option>
+        <option value="No">No</option>
+      </select>
+      {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" />}
+      {error && <span className="text-[11px] text-rose-600">{error}</span>}
+    </span>
   );
 }

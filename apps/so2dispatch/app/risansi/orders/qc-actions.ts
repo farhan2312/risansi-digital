@@ -103,3 +103,31 @@ export async function saveQcLinksAction(itemId: string, sent: QcLink[]): Promise
     return { ok: false, error: "Could not save the QC documents." };
   }
 }
+
+/** Quality marks whether the SO has a TPI (third-party inspection): Yes, No, or blank. */
+export async function saveQcTpiAction(orderId: string, value: string): Promise<QcResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!canEditQcDocuments(user.role)) return { ok: false, error: "Only Quality can mark TPI." };
+  if (!UUID_RE.test(orderId)) return { ok: false, error: "SO not found." };
+  const next = value === "Yes" || value === "No" ? value : null;
+  const r = await query<{ before: string | null }>(
+    `UPDATE orders o SET qc_tpi = $2 FROM orders old
+      WHERE o.id = $1 AND old.id = o.id RETURNING old.qc_tpi AS before`,
+    [orderId, next]
+  );
+  if (!r.rowCount) return { ok: false, error: "SO not found." };
+  const before = r.rows[0].before;
+  if ((before ?? null) !== next) {
+    await logAudit({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "order.update",
+      category: "activity",
+      target: "Quality",
+      details: `TPI: ${before ?? "—"} → ${next ?? "—"}`,
+      subject: { orderId, soNo: (await getOrderLabel(orderId)) ?? orderId },
+    });
+  }
+  revalidatePath("/risansi/departments/qc");
+  return { ok: true };
+}

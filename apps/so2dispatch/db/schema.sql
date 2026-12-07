@@ -3874,3 +3874,9 @@ UPDATE order_invoices SET dispatch_date = COALESCE(invoice_date, challan_date)
 ALTER TABLE order_billing_docs ADD COLUMN IF NOT EXISTS pi_payment_remarks TEXT;
 ALTER TABLE order_billing_docs ADD COLUMN IF NOT EXISTS pi_payment_remarks_at TIMESTAMPTZ;
 ALTER TABLE order_billing_docs ADD COLUMN IF NOT EXISTS pi_payment_remarks_by TEXT;
+
+-- ===========================================================================
+-- Quality: TPI (third-party inspection) on the SO
+-- ===========================================================================
+-- Quality marks each SO Yes / No, beside Docs Needed on its page. Blank until marked.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS qc_tpi TEXT;

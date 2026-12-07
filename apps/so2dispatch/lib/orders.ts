@@ -2895,7 +2895,7 @@ export async function listItemsForSection(
       ? `, COALESCE((SELECT jsonb_agg(jsonb_build_object('doc_type', ql.doc_type, 'link', ql.link,
                      'submitted_date', to_char(ql.submitted_date, 'YYYY-MM-DD'), 'remarks', ql.remarks))
                      FROM order_qc_doc_links ql WHERE ql.item_id = it.id), '[]'::jsonb) AS qc_links,
-         (${spareEcSql("it", "o")}) AS is_spare,
+         (${spareEcSql("it", "o")}) AS is_spare, o.qc_tpi,
          COALESCE((SELECT jsonb_agg(to_jsonb(rv) ORDER BY rv.seq)
                      FROM order_drawing_revisions rv
                     WHERE rv.item_id = it.id AND rv.doc_type = 'GAD'), '[]'::jsonb) AS gad_versions,
