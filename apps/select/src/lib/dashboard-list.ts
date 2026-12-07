@@ -10,6 +10,8 @@ import { commercialStatusSql, enquiryFilterSql, enquiryStatusSql } from "@/lib/e
 // filters as getDashboardData, so a list always adds up to its card:
 //   since / until : bound the enquiry's (or tag's) created_at
 //   mineUserId    : only enquiries assigned to that user
+// Each row shows who the enquiry is assigned to (and when) and its enquiry date, not
+// who created it (user, 2026-12-07); the enquiry search matches the assignee's name.
 // Enquiry status is the Technical status, the same as the dashboard and Enquiries list;
 // side "commercial" lists (and shows) a pump's Commercial status instead.
 
@@ -71,17 +73,17 @@ export async function getDashboardList({
       db
         .select({ total: sql<number>`count(*)::int` })
         .from(projects)
-        .leftJoin(users, eq(users.id, projects.createdBy))
+        .leftJoin(users, eq(users.id, projects.assignedTo))
         .where(where),
       db
         .select({
           project: projects,
           status: rollup,
-          createdByName: users.name,
+          assignedToName: users.name,
           tagCount: sql<number>`(select count(*)::int from ${enquiryTags} t where t.project_id = projects.id)`,
         })
         .from(projects)
-        .leftJoin(users, eq(users.id, projects.createdBy))
+        .leftJoin(users, eq(users.id, projects.assignedTo))
         .where(where)
         .orderBy(desc(projects.createdAt), desc(projects.id))
         .limit(lim)
@@ -96,7 +98,9 @@ export async function getDashboardList({
         client: r.project.name,
         customer: r.project.customerName,
         status: r.status,
-        createdByName: r.createdByName,
+        assignedToName: r.assignedToName,
+        assignedAt: r.project.assignedAt ? new Date(r.project.assignedAt).toISOString() : null,
+        enquiryDate: r.project.enquiryDate,
         createdAt: r.project.createdAt ? new Date(r.project.createdAt).toISOString() : null,
         tagCount: r.tagCount,
       })),
@@ -132,13 +136,13 @@ export async function getDashboardList({
         project: projects,
         liquid: generalInfoInput.media,
         model: generalInfoInput.selectedModel,
-        createdByName: users.name,
+        assignedToName: users.name,
         awaiting: awaitingSteps,
       })
       .from(enquiryTags)
       .innerJoin(projects, eq(projects.id, enquiryTags.projectId))
       .leftJoin(generalInfoInput, eq(generalInfoInput.tagId, enquiryTags.id))
-      .leftJoin(users, eq(users.id, projects.createdBy))
+      .leftJoin(users, eq(users.id, projects.assignedTo))
       .where(where);
   const [[{ total }], rows] = await Promise.all([
     db
@@ -167,7 +171,9 @@ export async function getDashboardList({
         client: r.project.name,
         customer: r.project.customerName,
         status: r.project.status,
-        createdByName: r.createdByName,
+        assignedToName: r.assignedToName,
+        assignedAt: r.project.assignedAt ? new Date(r.project.assignedAt).toISOString() : null,
+        enquiryDate: r.project.enquiryDate,
       },
     })),
   };

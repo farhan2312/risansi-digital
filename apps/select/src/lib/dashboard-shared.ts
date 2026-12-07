@@ -92,7 +92,11 @@ export interface DashboardListEnquiry {
   client: string;
   customer: string | null;
   status: string;
-  createdByName: string | null;
+  /** Who the enquiry is assigned to and when, and its enquiry date - the lists show
+   *  these, not who created it (user, 2026-12-07). */
+  assignedToName: string | null;
+  assignedAt: string | null;
+  enquiryDate: string | null;
   createdAt: string | null;
   tagCount: number;
 }
@@ -113,7 +117,9 @@ export interface DashboardListTag {
     client: string;
     customer: string | null;
     status: string | null;
-    createdByName: string | null;
+    assignedToName: string | null;
+    assignedAt: string | null;
+    enquiryDate: string | null;
   };
 }
 

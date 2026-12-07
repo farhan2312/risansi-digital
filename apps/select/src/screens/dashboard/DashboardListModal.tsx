@@ -47,6 +47,26 @@ const StatusBadge = ({ status }: { status: string | null | undefined }) => (
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
+/** Who the enquiry is assigned to with the assigned date, then its enquiry date - not who
+ *  created it (user, 2026-12-07). */
+function Assigned({ enquiry }: { enquiry: { assignedToName: string | null; assignedAt: string | null; enquiryDate: string | null } }) {
+  return (
+    <>
+      <span className="block">
+        {enquiry.assignedToName ? (
+          <>
+            <span className="text-foreground">{enquiry.assignedToName}</span>
+            {enquiry.assignedAt && <> · assigned {fmtDate(enquiry.assignedAt)}</>}
+          </>
+        ) : (
+          <span className="italic">Not assigned</span>
+        )}
+      </span>
+      <span className="block">Enquiry dt. {fmtDate(enquiry.enquiryDate)}</span>
+    </>
+  );
+}
+
 /**
  * The list behind a Dashboard KPI card. Loaded BATCH rows at a time as it is
  * scrolled, and searched on the server, with
@@ -185,7 +205,7 @@ export default function DashboardListModal({
             icon={<Search />}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={isTags ? "Search tag, enquiry no., client, media, model…" : "Search enquiry no., client, customer, creator…"}
+            placeholder={isTags ? "Search tag, enquiry no., client, media, model…" : "Search enquiry no., client, customer, assigned to…"}
           />
         </div>
 
@@ -221,9 +241,7 @@ export default function DashboardListModal({
                           {r.tagCount} tag{r.tagCount === 1 ? "" : "s"}
                         </span>
                       )}
-                      <span className="block">
-                        {r.createdByName || "—"} · {fmtDate(r.createdAt)}
-                      </span>
+                      <Assigned enquiry={r} />
                     </span>
                   </button>
                 </li>
@@ -247,9 +265,7 @@ export default function DashboardListModal({
                     </span>
                     <span className="text-right text-[11.5px] text-muted-foreground">
                       <span className="block font-mono">{r.model || "No model yet"}</span>
-                      <span className="block">
-                        {r.enquiry.createdByName || "—"} · {fmtDate(r.createdAt)}
-                      </span>
+                      <Assigned enquiry={r.enquiry} />
                     </span>
                   </button>
                 </li>
