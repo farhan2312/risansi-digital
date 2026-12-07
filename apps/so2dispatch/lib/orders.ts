@@ -4946,7 +4946,7 @@ async function countKpis(
         ? `count(*) FILTER (WHERE ${c.sql})::int AS k${i}`
         : `count(*)::int AS k${i}`,
     // The card's second figure, summed over the same SOs.
-    ...(c.also ? [`COALESCE(sum(${c.also.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}, 0)::int AS a${i}`] : []),
+    ...(c.also ? [`COALESCE(round(sum(${c.also.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}), 0)::${c.also.money ? "bigint" : "int"} AS a${i}`] : []),
     ...(c.also2 ? [`COALESCE(round(sum(${c.also2.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}), 0)::${c.also2.money ? "bigint" : "int"} AS b${i}`] : []),
     // How many of the card's SOs Central Visibility holds (still counted in it: the hold is a badge).
     ...(c.held
@@ -4970,7 +4970,7 @@ async function countKpis(
       measure: c.measure ? "sum" : undefined,
       ...(c.money ? { money: true } : {}),
       count: Number(row[`k${i}`] ?? 0),
-      ...(c.also ? { also: { label: c.also.label, count: Number(row[`a${i}`] ?? 0), ...(c.also.under ? { under: true } : {}) } } : {}),
+      ...(c.also ? { also: { label: c.also.label, count: Number(row[`a${i}`] ?? 0), ...(c.also.under ? { under: true } : {}), ...(c.also.money ? { money: true } : {}) } } : {}),
       ...(c.also2 ? { also2: { label: c.also2.label, count: Number(row[`b${i}`] ?? 0), ...(c.also2.money ? { money: true } : {}) } } : {}),
       ...(c.note ? { note: c.note } : {}),
       ...(c.held ? { heldCount: Number(row[`h${i}`] ?? 0) } : {}),
@@ -5415,10 +5415,15 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     c.key.startsWith("s:") ? { ...c, held: CV_HOLD_SQL } : c
   );
   if (dept === "dispatch") {
-    // Dispatch: beside every card's SOs, the pumps they hold (Pump ECs' quantity) and their cumulative Gross Order Value.
+    // Dispatch: beside every card's SOs, the pumps they hold (Pump ECs' quantity; not in the Spare view) and their cumulative Gross Order Value.
     const pumps = `(SELECT COALESCE(sum(s.quantity), 0) FROM order_items s WHERE s.order_id = o.id AND NOT (${spareEcSql("s", "o")}))`;
+    const gross = "COALESCE(o.taxable_value, 0)";
     return withHeld.map((c) =>
-      c.measure ? c : { ...c, also: { label: "pumps", measure: pumps }, also2: { label: "gross", measure: "COALESCE(o.taxable_value, 0)", money: true } }
+      c.measure
+        ? c
+        : spare && !pump
+          ? { ...c, also: { label: "gross", measure: gross, money: true } }
+          : { ...c, also: { label: "pumps", measure: pumps }, also2: { label: "gross", measure: gross, money: true } }
     );
   }
   return pumpPlanning ? withHeld.map((c) => (c.measure ? c : { ...c, also: { label: "pumps", measure: pumpQty } })) : withHeld;

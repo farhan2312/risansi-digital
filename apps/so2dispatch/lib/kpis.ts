@@ -21,7 +21,7 @@ export type KpiCardDef = {
   /** A heading the card sits under (the Orders page groups its cards by department). */
   group?: string;
   /** A second figure over the card's SOs, beside the count (Planning's Pump view: the pumps they hold). */
-  also?: { label: string; measure: string; under?: boolean };
+  also?: { label: string; measure: string; under?: boolean; money?: boolean };
   /** A third figure beside the second (Quality's Pending / Overdue: the ECs, then the pumps). */
   also2?: { label: string; measure: string; money?: boolean };
   /** The card's rule in a line, shown small under its label. */
@@ -66,7 +66,7 @@ export function cardBaseGet(get: (key: string) => string | undefined): (key: str
 /** A card as shown: its count (and its second figure, when it has one). */
 export type KpiCard = Omit<KpiCardDef, "sql" | "also" | "also2" | "held"> & {
   count: number;
-  also?: { label: string; count: number; under?: boolean };
+  also?: { label: string; count: number; under?: boolean; money?: boolean };
   also2?: { label: string; count: number; money?: boolean };
   heldCount?: number;
 };
