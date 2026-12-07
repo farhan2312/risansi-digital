@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EcKindToggle } from "./planning-pump-table";
-import { AlertTriangle, Check, ChevronDown, PackageCheck, PackageX, PauseCircle, Receipt, SlidersHorizontal, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, PackageX, PauseCircle, Receipt, SlidersHorizontal, X } from "lucide-react";
 import { UrlSearchInput, useUrlTable } from "./url-table";
 import { FilterCount, MultiSelectFilter, SingleSelectFilter, filterChip, useShownValue } from "./multi-select-filter";
 import { DEPT_VIEWS } from "@/lib/dept-view";
@@ -813,23 +813,6 @@ export function OrderListFilterBar({
             Packed, no slip
           </button>
         )}
-        {/* Dispatch comes after Assembly & Packing: this is the shortlist
-            of orders they have packed and that have not gone out. */}
-        {activeDept === "dispatch" && (
-          <button
-            type="button"
-            onClick={() => setParams({ ready: filter.ready ? null : "1" })}
-            aria-pressed={filter.ready}
-            className={`inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-[13px] font-medium transition-colors ${
-              filter.ready
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700"
-                : "border-input-border text-foreground hover:bg-background"
-            }`}
-          >
-            <PackageCheck className="h-3.5 w-3.5" />
-            Ready to dispatch
-          </button>
-        )}
         <SingleSelectFilter
           label="Date"
           showDefault
@@ -864,6 +847,8 @@ export function OrderListFilterBar({
               return !dept || ["planning", "assembly", "billing", "dispatch"].includes(activeDept ?? "");
             // A dispatch's Dispatch Date: Dispatch's and the Orders list's.
             if (f.value === "dispatch_date") return ordersPage || activeDept === "dispatch";
+            // An invoice's Invoice Date: Dispatch's.
+            if (f.value === "invoice_date") return activeDept === "dispatch";
             // Central Visibility's To Be Dispatch Date: Planning's, Assembly's and Packing's.
             if (f.value === "to_be_dispatch") return !dept || ["planning", "assembly"].includes(activeDept ?? "");
             // Assembly & Packing's planned assembly date (pump lots).

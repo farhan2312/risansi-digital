@@ -64,8 +64,8 @@ function CountFigures({ c, className }: { c: KpiCard; className: string }) {
         <span className="ml-0.5 text-[10px] font-semibold text-muted">{c.also.label}</span>
       </span>
       {c.also2 && (
-        <span className="text-[0.8em]">
-          {c.also2.count}
+        <span className="text-[0.8em]" title={c.also2.money ? `₹${c.also2.count.toLocaleString("en-IN")}` : undefined}>
+          {c.also2.money ? inr(c.also2.count) : c.also2.count}
           <span className="ml-0.5 text-[10px] font-semibold text-muted">{c.also2.label}</span>
         </span>
       )}

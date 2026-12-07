@@ -4177,6 +4177,9 @@ function orderListClauses(
     else if (f.dateField === "dispatch_date") {
       // Any of the SO's dispatches that went out in the range.
       clauses.push(`EXISTS (SELECT 1 FROM order_invoices dd WHERE dd.order_id = o.id AND ${range("dd.dispatch_date")})`);
+    } else if (f.dateField === "invoice_date") {
+      // Any of the SO's invoices dated in the range.
+      clauses.push(`EXISTS (SELECT 1 FROM order_invoices di WHERE di.order_id = o.id AND ${range("di.invoice_date")})`);
     }
     else if (f.dateField === "readiness") {
       clauses.push(`EXISTS (SELECT 1 FROM order_items s JOIN order_planning rpl ON rpl.item_id = s.id
@@ -4949,7 +4952,7 @@ async function countKpis(
         : `count(*)::int AS k${i}`,
     // The card's second figure, summed over the same SOs.
     ...(c.also ? [`COALESCE(sum(${c.also.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}, 0)::int AS a${i}`] : []),
-    ...(c.also2 ? [`COALESCE(sum(${c.also2.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}, 0)::int AS b${i}`] : []),
+    ...(c.also2 ? [`COALESCE(round(sum(${c.also2.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}), 0)::${c.also2.money ? "bigint" : "int"} AS b${i}`] : []),
     // How many of the card's SOs Central Visibility holds (still counted in it: the hold is a badge).
     ...(c.held
       ? [
@@ -4973,7 +4976,7 @@ async function countKpis(
       ...(c.money ? { money: true } : {}),
       count: Number(row[`k${i}`] ?? 0),
       ...(c.also ? { also: { label: c.also.label, count: Number(row[`a${i}`] ?? 0), ...(c.also.under ? { under: true } : {}) } } : {}),
-      ...(c.also2 ? { also2: { label: c.also2.label, count: Number(row[`b${i}`] ?? 0) } } : {}),
+      ...(c.also2 ? { also2: { label: c.also2.label, count: Number(row[`b${i}`] ?? 0), ...(c.also2.money ? { money: true } : {}) } } : {}),
       ...(c.note ? { note: c.note } : {}),
       ...(c.held ? { heldCount: Number(row[`h${i}`] ?? 0) } : {}),
     }));
@@ -5416,6 +5419,13 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
   const withHeld = (planning && spare && !pump ? groupSpareCards(cards) : pumpPlanning ? groupPumpCards(cards) : cards).map((c) =>
     c.key.startsWith("s:") ? { ...c, held: CV_HOLD_SQL } : c
   );
+  if (dept === "dispatch") {
+    // Dispatch: beside every card's SOs, the pumps they hold (Pump ECs' quantity) and their cumulative Gross Order Value.
+    const pumps = `(SELECT COALESCE(sum(s.quantity), 0) FROM order_items s WHERE s.order_id = o.id AND NOT (${spareEcSql("s", "o")}))`;
+    return withHeld.map((c) =>
+      c.measure ? c : { ...c, also: { label: "pumps", measure: pumps }, also2: { label: "gross", measure: "COALESCE(o.taxable_value, 0)", money: true } }
+    );
+  }
   return pumpPlanning ? withHeld.map((c) => (c.measure ? c : { ...c, also: { label: "pumps", measure: pumpQty } })) : withHeld;
 }
 
@@ -7059,6 +7069,9 @@ function pipelineRowWhere(f: OrderListFilter): { where: string; params: unknown[
     else if (f.dateField === "dispatch_date") {
       // Any of the SO's dispatches that went out in the range.
       clauses.push(`EXISTS (SELECT 1 FROM order_invoices dd WHERE dd.order_id = o.id AND ${range("dd.dispatch_date")})`);
+    } else if (f.dateField === "invoice_date") {
+      // Any of the SO's invoices dated in the range.
+      clauses.push(`EXISTS (SELECT 1 FROM order_invoices di WHERE di.order_id = o.id AND ${range("di.invoice_date")})`);
     }
     else if (f.dateField === "ec_date") clauses.push(range("it.ec_date"));
     else if (f.dateField === "po_date") clauses.push(range("o.customer_po_date"));

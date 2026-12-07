@@ -64,6 +64,8 @@ export const ORDER_DATE_FIELDS = [
   { value: "dispatch_target", label: "Dispatch target" },
   // The day a dispatch went out (its Dispatch Date): Dispatch's and the Orders list's.
   { value: "dispatch_date", label: "Dispatch date" },
+  // An invoice's Invoice Date: Dispatch's.
+  { value: "invoice_date", label: "Invoice date" },
   // Central Visibility's To Be Dispatch Date (set on the Dispatch Plan): Planning's, Assembly's and Packing's.
   { value: "to_be_dispatch", label: "To be dispatch date" },
   { value: "so_date", label: "SO date" },
@@ -326,6 +328,8 @@ export function parseOrderListFilter(
           ? (dept ? "so_date" : fallbackDate)
         : dateFieldRaw === "dispatch_date" && queue && queue !== "dispatch"
           ? "so_date"
+        : dateFieldRaw === "invoice_date" && queue !== "dispatch"
+          ? (dept ? "so_date" : fallbackDate)
         : dateFieldRaw === "to_be_dispatch" && dept && !["planning", "assembly"].includes(dept)
           ? "so_date"
         : dateFieldRaw === "assembly_plan" && dept && dept !== "assembly"
