@@ -2750,13 +2750,8 @@ export async function listOrdersForSection(
     .map(([t, a]) => `LEFT JOIN ${t} ${a} ON ${a}.order_id = o.id`)
     .join("\n       ");
 
-  // Accounts is not involved for Challan orders — Billing collects payment
-  // against the challan directly, so those SOs shouldn't sit in the Accounts
-  // queue at all.
+  // Accounts sees FR (Challan) SOs too: its queue (deptQueueSql) decides which.
   const clauses: string[] = [];
-  if (table === "order_accounts") {
-    clauses.push(`COALESCE(o.bill_type, '') <> 'Challan'`);
-  }
   if (orderIds) clauses.push(`o.id = ANY($1)`);
   const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
 
@@ -6015,8 +6010,7 @@ export async function listOrdersForSectionPage(
     search: opts.search,
     focusOrderId: opts.focusOrderId ?? null,
     orderBy: queueOrderBy(opts.sort),
-    // Accounts is not involved for Challan orders, so they must be out of
-    // the count as well as out of the rows.
+    // The department's own queue, for the count as well as the rows.
     restrict: deptForTable(table)
       ? deptQueueSql(deptForTable(table)!)
       : "TRUE",

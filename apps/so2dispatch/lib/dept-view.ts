@@ -271,7 +271,8 @@ export const DEPT_VIEWS: Record<DeptKey, DeptView> = {
     // A Challan order carries no receivable; a paid-after-receipt one has
     // nothing to confirm until the money simply arrives.
     na: (r) => same(r.bill_type, "challan") || paidAfterReceipt(r),
-    hidden: (r) => same(r.bill_type, "challan"),
+    // …but Accounts sees an FR (Challan) SO, to clear or hold it.
+    hidden: never,
     target: () => null,
     hasTarget: false,
   },
@@ -490,10 +491,15 @@ function deptOwnInvolvementSql(dept: DeptKey, alias: string): string {
     // A Challan order has no PI and no A/R: its challan is filed by Dispatch.
     // Nor is an SO theirs before it has payment terms and an EC.
     case "billing":
-    case "accounts":
       return `lower(coalesce(${alias}.bill_type, '')) <> 'challan'
               AND EXISTS (SELECT 1 FROM order_payment_terms dpt WHERE dpt.order_id = ${alias}.id)
               AND EXISTS (SELECT 1 FROM order_items dit WHERE dit.order_id = ${alias}.id)`;
+    // Accounts sees an FR (Challan) SO too, once it has an EC: no receivable,
+    // but Accounts can still clear or hold it.
+    case "accounts":
+      return `EXISTS (SELECT 1 FROM order_items dit WHERE dit.order_id = ${alias}.id)
+              AND (lower(coalesce(${alias}.bill_type, '')) = 'challan'
+                   OR EXISTS (SELECT 1 FROM order_payment_terms dpt WHERE dpt.order_id = ${alias}.id))`;
     default:
       return "TRUE";
   }
