@@ -255,6 +255,30 @@ export function DrawingWorkspace({
       ),
     },
     {
+      // Project or Regular order; a Project's details under it.
+      key: "so_category",
+      label: "SO Category",
+      cell: (g) => {
+        const cat = str(g.head.so_category);
+        const details = str(g.head.project_details);
+        if (!cat) return <span className="text-muted">—</span>;
+        return (
+          <span className="block w-40 text-xs leading-snug">
+            {cat === "Project" ? (
+              <span className="inline-flex rounded-md bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-800">Project</span>
+            ) : (
+              <span className="block">{cat}</span>
+            )}
+            {cat === "Project" && details && (
+              <span title={details} className="mt-1 line-clamp-3 whitespace-pre-line text-[11px] text-muted">
+                {details}
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
+    {
       key: "target",
       label: "Drawing Target",
       head: <SortHeader label="Drawing Target" sortKey="drg_target_date" />,

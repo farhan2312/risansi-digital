@@ -2019,6 +2019,9 @@ export const DRAWING_CONTEXT_FIELDS: OrderField[] = [
   ...SO_CONTEXT_FIELDS,
   { column: "po_no", label: "PO No.", type: "text" },
   { column: "customer_po_date", label: "PO Date", type: "date" },
+  // Project or Regular order, and a Project's details (Order Making's, read only).
+  { column: "so_category", label: "SO Category", type: "text" },
+  { column: "project_details", label: "Project Details", type: "text" },
   { column: "drg_target_date", label: "Target Date for Drawing", type: "date" },
   // Drawing's own: when it says the SO's drawings will be ready (set on its page, with history).
   { column: "drg_readiness_date", label: "Expected DRG Readiness Date", type: "date" },
