@@ -37,6 +37,7 @@ import {
   soQcState,
 } from "@/lib/qc-filter";
 import { qcCards } from "@/lib/dept-cards";
+import { qualityNoQueueSql } from "@/lib/dept-view";
 import { withoutClient } from "@/lib/client-visibility";
 import { canSeeClient } from "@/lib/roles";
 import { homeFor, mayOpenPage } from "@/lib/view-pages";
@@ -79,6 +80,8 @@ export default async function QcWorkspacePage({
   const canEdit = canEditQcDocuments(user.role);
   // Quality's own filters: the SO's Open / Closed and each EC's documents status.
   const qcFilter = parseQcFilter((key) => params[key]);
+  // Quality Yes (the SO names its documents) or Quality No (a PDI for each EC).
+  const qcNo = params.qcq === "no";
   const { alignment } = pickAlignment((key) => params[key]);
   // The cards: SOs open and closed (and overdue), then the ECs by documents
   // status — those count ECs, and filter like the rest.
@@ -98,6 +101,7 @@ export default async function QcWorkspacePage({
         page: parsePage(page),
         search: parseQuery(q),
         noClientSearch: !canSeeClient(user.role),
+        queueSql: qcNo ? qualityNoQueueSql() : undefined,
         focusOrderId,
         filter,
         sort: parseQueueSort(params.sort),
@@ -170,7 +174,11 @@ export default async function QcWorkspacePage({
       <PageHeading
         icon={<ClipboardCheck />}
         title="Quality"
-        description="The QC documents each SO needs are set on the order. Give them per EC, once its last lot is aligned: within 24 hours (its Quality target), after which it is Overdue."
+        description={
+          qcNo
+            ? "SOs with Quality not required: give a PDI for each EC (link, date, remarks), once its last lot is aligned: within 24 hours, after which it is Overdue."
+            : "The QC documents each SO needs are set on the order. Give them per EC, once its last lot is aligned: within 24 hours (its Quality target), after which it is Overdue."
+        }
       />
 
       <RemindersPanel reminders={reminders.map((r) => withoutClient(r, user.role))} showClient={false} focusInQueue />
@@ -188,6 +196,7 @@ export default async function QcWorkspacePage({
         unreadThreads={unreadThreads}
         filterOptions={filterOptions}
         pendency={pendency}
+        qcNo={qcNo}
         split={viewModeOf((await cookies()).get(VIEW_MODE_COOKIE)?.value) === "split"}
       />
     </div>

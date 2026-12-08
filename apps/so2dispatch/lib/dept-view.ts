@@ -453,6 +453,15 @@ export function deptQueueSql(dept: DeptKey, alias = "o"): string {
   return `${deptInvolvementSql(dept, alias)} AND ${releasedSql(alias)}`;
 }
 
+/**
+ * Quality's page, Quality No: the SOs whose Quality is not required — Quality
+ * gives only a PDI for each EC. (Quality's own queue, deptQueueSql, is
+ * Quality Yes; nowhere else counts these as Quality's.)
+ */
+export function qualityNoQueueSql(alias = "o"): string {
+  return `lower(coalesce(${alias}.qc_required, '')) <> 'yes' AND ${orderOpenSql(alias)} AND NOT ${onlyBillingSql(alias)} AND ${releasedSql(alias)}`;
+}
+
 export function deptInvolvementSql(dept: DeptKey, alias = "o"): string {
   // A cancelled or diverted order is nobody's work; nor an Only Billing one,
   // which stays on Order Making and the Orders list.

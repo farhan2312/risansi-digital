@@ -55,10 +55,12 @@ export function soQcState(ecs: Row[]): string {
 
 const lit = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
-/** The documents the SO (alias o) names, lower-cased, of those Quality knows. */
+/** The documents the SO (alias o) needs, lower-cased: those it names, of those Quality knows; with Quality not required, its PDI. */
 const neededSql = (o: string) =>
   `(SELECT lower(d) FROM unnest(ARRAY[${QC_DOC_TYPES.map(lit).join(", ")}]::text[]) d
-     WHERE lower(d) IN (SELECT lower(btrim(x)) FROM unnest(string_to_array(COALESCE(${o}.qc_documents, ''), ',')) x))`;
+     WHERE CASE WHEN COALESCE(${o}.qc_required, '') = 'Yes'
+                THEN d <> 'PDI' AND lower(d) IN (SELECT lower(btrim(x)) FROM unnest(string_to_array(COALESCE(${o}.qc_documents, ''), ',')) x)
+                ELSE d = 'PDI' END)`;
 
 const TODAY_IST = "(now() AT TIME ZONE 'Asia/Kolkata')::date";
 

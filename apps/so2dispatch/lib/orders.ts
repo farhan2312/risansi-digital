@@ -2855,7 +2855,8 @@ export async function listItemsForSection(
   // QC is involved only when the SO's Quality Required is Yes; Drawing not on
   // a Spare EC.
   const clauses: string[] = [];
-  if (table === "order_qc") {
+  // (Quality's page reads its own SOs, Quality Yes or No: by id.)
+  if (table === "order_qc" && !orderIds) {
     clauses.push(`o.qc_required = 'Yes'`);
   }
   if (deptForTable(table) === "drawing") {
@@ -5986,18 +5987,21 @@ export async function listItemsForSectionPage(
     kpiRestrict?: string;
     /** Search SO No. and EC No. only, not the client (a department that never sees it). */
     noClientSearch?: boolean;
+    /** In place of the department's own queue (Quality's page, Quality No). */
+    queueSql?: string;
   }
 ): Promise<PageResult<Row> & { kpis?: KpiCard[] }> {
   // A department does not see an order it has nothing to do with (QC when
   // the SO says QC is not needed). One rule, in lib/dept-view.
   const dept = deptForTable(table);
-  const restrict = `${dept ? deptQueueSql(dept) : "TRUE"} AND (${opts.extraRestrict ?? "TRUE"})`;
+  const queue = opts.queueSql ?? (dept ? deptQueueSql(dept) : "TRUE");
+  const restrict = `${queue} AND (${opts.extraRestrict ?? "TRUE"})`;
   const items = sectionItemsSql(dept);
 
   const { ids, total, page, kpis } = await pageOfOrderIds({
     kpis: opts.kpis
       ? {
-          restrict: `${dept ? deptQueueSql(dept) : "TRUE"} AND (${opts.kpiRestrict ?? "TRUE"}) AND ${items}`,
+          restrict: `${queue} AND (${opts.kpiRestrict ?? "TRUE"}) AND ${items}`,
           cards: opts.kpis,
         }
       : undefined,

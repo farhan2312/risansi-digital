@@ -3897,3 +3897,9 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_for_stock_at TIMESTAMPTZ;
 -- documents Central Visibility picked for it, comma-separated, of 'QAP' and
 -- 'Technical Datasheet' — NULL: not picked yet, both needed.
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS qap_required_kinds TEXT;
+
+-- Quality No SOs: Quality's page still takes a PDI document per EC (link,
+-- date, remarks).
+ALTER TABLE order_qc_doc_links DROP CONSTRAINT IF EXISTS order_qc_doc_links_doc_type_check;
+ALTER TABLE order_qc_doc_links ADD CONSTRAINT order_qc_doc_links_doc_type_check
+    CHECK (doc_type IN ('MTC', 'IIR', 'Dimensional Report', 'QAP', 'Test Report', 'Photos', 'Packing Details', 'PDI'));

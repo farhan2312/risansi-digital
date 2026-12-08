@@ -6,15 +6,20 @@
 import { isWebLink, splitLinks } from "@/lib/doc-links";
 
 // (QAP is not one of them: Central gives a QAP SO's documents, lib/qap.)
-export const QC_DOC_TYPES = ["MTC", "IIR", "Dimensional Report", "Test Report", "Photos"] as const;
+// PDI is a Quality No SO's one document — never named on the order.
+export const QC_DOC_TYPES = ["MTC", "IIR", "Dimensional Report", "Test Report", "Photos", "PDI"] as const;
 export type QcDocType = (typeof QC_DOC_TYPES)[number];
 
 type Row = Record<string, unknown>;
 
-/** The documents an SO (or an EC row carrying its SO's columns) needs: its QC Documents. */
+/**
+ * The documents an SO (or an EC row carrying its SO's columns) needs: its QC
+ * Documents; with Quality not required (a row that carries qc_required), its PDI.
+ */
 export function requiredQcDocs(order: Row): QcDocType[] {
+  if (order.qc_required !== undefined && String(order.qc_required ?? "") !== "Yes") return ["PDI"];
   const picked = String(order.qc_documents ?? "").split(",").map((v) => v.trim().toLowerCase());
-  return QC_DOC_TYPES.filter((d) => picked.includes(d.toLowerCase()));
+  return QC_DOC_TYPES.filter((d) => d !== "PDI" && picked.includes(d.toLowerCase()));
 }
 
 export type QcLink = { doc_type: string; link: string; submitted_date: string; remarks: string };

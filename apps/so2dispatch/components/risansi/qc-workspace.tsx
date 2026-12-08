@@ -114,7 +114,10 @@ export function QcWorkspace({
   assembly = {},
   pendency = {},
   split: splitView = false,
+  qcNo = false,
 }: {
+  /** Quality No: the SOs with Quality not required, a PDI for each EC. */
+  qcNo?: boolean;
   /** The split view (the profile menu's switch): the SO list, the SO picked beside it. */
   split?: boolean;
   /** Why each Open SO is still pending with Quality (remarks), by SO id. */
@@ -566,6 +569,26 @@ export function QcWorkspace({
 
   return (
     <div>
+      {!embedded && (
+        <div className="mb-3 inline-flex rounded-lg border border-border bg-surface p-0.5" role="group" aria-label="Quality required">
+          {([
+            ["Quality Yes", false],
+            ["Quality No", true],
+          ] as const).map(([label, no]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={qcNo === no}
+              onClick={() => qcNo !== no && setParams({ qcq: no ? "no" : null })}
+              className={`rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${
+                qcNo === no ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-background hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className={embedded ? "hidden" : "mb-3"}>
         {filterOptions ? (
           <OrderListFilterBar
