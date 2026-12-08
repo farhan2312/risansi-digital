@@ -49,7 +49,7 @@ export const ERP_SO_FIELDS: ErpField[] = [
   { name: "sl_no", label: "Sl. No.", type: "integer" },
   { name: "version_no", label: "SO version", type: "integer", note: "0 as first made; goes up each time the SO is revised" },
   { name: "created_at", label: "SO made in the portal", type: "timestamp", note: "ISO 8601, UTC" },
-  { name: "updated_at", label: "Last change to a field here", type: "timestamp", note: "ISO 8601, UTC — the SO's, an EC's, a payment term's or a BOI item's; not department work" },
+  { name: "updated_at", label: "SO last changed", type: "timestamp", note: "ISO 8601, UTC" },
   ...fromSchema(sectionFields("core").filter((f) => !f.orderMakingOnly)),
 ];
 
@@ -72,23 +72,6 @@ export const ERP_BOI_FIELDS: ErpField[] = [
   { name: "seq", label: "BOI line no. on the EC", type: "integer", note: "1, 2, 3…" },
   ...fromSchema(BOI_ITEM_FIELDS.filter((f) => f.group === "Item")),
 ];
-
-/**
- * The columns whose change counts as the SO changing for the ERP (the DB's
- * erp_api_columns, which its triggers read): every field given, less the ids,
- * line numbers and timestamps.
- */
-export function erpTrackedColumns(): [table: string, column: string][] {
-  const skip = new Set(["id", "seq", "sl_no", "created_at", "updated_at"]);
-  return (
-    [
-      ["orders", ERP_SO_FIELDS],
-      ["order_items", ERP_EC_FIELDS],
-      ["order_payment_terms", ERP_TERM_FIELDS],
-      ["order_boi_items", ERP_BOI_FIELDS],
-    ] as const
-  ).flatMap(([t, fields]) => fields.filter((f) => !skip.has(f.name)).map((f): [string, string] => [t, f.name]));
-}
 
 /** A value as the API gives it: blanks as null, numbers as numbers, a choices field as a list. */
 export function erpValue(field: ErpField, raw: unknown): unknown {

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { createApiKey, revokeApiKey } from "@/lib/api-keys";
-import { getErpOrder, getErpOrdersForDay } from "@/lib/erp-api";
+import { getErpOrder, getErpOrdersCreatedOn } from "@/lib/erp-api";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -58,15 +58,12 @@ export async function revokeApiKeyAction(id: string): Promise<{ ok: true } | { o
 
 /** What the API gives for an SO, an EC or a day — Admin's preview on the docs page (no key needed). */
 export async function previewErpOrderAction(
-  by: { soNo?: string; ecNo?: string; createdOn?: string; updatedOn?: string; page?: string }
+  by: { soNo?: string; ecNo?: string; createdOn?: string; page?: string }
 ): Promise<{ ok: true; json: string } | { ok: false; error: string }> {
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") return { ok: false, error: "Admin only." };
   try {
-    const day = by.createdOn ?? by.updatedOn;
-    const r = day != null
-      ? await getErpOrdersForDay({ kind: by.createdOn != null ? "created" : "updated", day, page: by.page })
-      : await getErpOrder(by);
+    const r = by.createdOn != null ? await getErpOrdersCreatedOn({ day: by.createdOn, page: by.page }) : await getErpOrder(by);
     return r.ok ? { ok: true, json: JSON.stringify(r.body, null, 2) } : { ok: false, error: `${r.status}: ${r.error}` };
   } catch (e) {
     console.error("previewErpOrderAction", e);

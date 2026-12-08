@@ -183,16 +183,16 @@ function Keys({ keys }: { keys: ApiKeyRow[] }) {
 }
 
 function TryIt() {
-  const [kind, setKind] = useState<"so" | "ec" | "created" | "updated">("so");
+  const [kind, setKind] = useState<"so" | "ec" | "created">("so");
   const [value, setValue] = useState("");
   const [page, setPage] = useState("1");
-  const byDay = kind === "created" || kind === "updated";
+  const byDay = kind === "created";
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<{ ok: boolean; text: string } | null>(null);
   async function run() {
     setBusy(true);
     const r = await previewErpOrderAction(
-      kind === "so" ? { soNo: value } : kind === "ec" ? { ecNo: value } : kind === "created" ? { createdOn: value, page } : { updatedOn: value, page }
+      kind === "so" ? { soNo: value } : kind === "ec" ? { ecNo: value } : { createdOn: value, page }
     );
     setBusy(false);
     setOut(r.ok ? { ok: true, text: r.json } : { ok: false, text: r.error });
@@ -204,7 +204,7 @@ function TryIt() {
           value={kind}
           onChange={(e) => {
             const next = e.target.value as typeof kind;
-            if ((next === "created" || next === "updated") !== byDay) setValue("");
+            if ((next === "created") !== byDay) setValue("");
             setKind(next);
           }}
           className={input}
@@ -212,7 +212,6 @@ function TryIt() {
           <option value="so">SO No.</option>
           <option value="ec">EC No.</option>
           <option value="created">Created on</option>
-          <option value="updated">Updated on</option>
         </select>
         {byDay ? (
           <>
@@ -325,11 +324,11 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
 }`;
   const daySample = `{
   "api_version": "${version}",
-  "updated_on": "2026-12-07",
+  "created_on": "2026-12-07",
   "page": 1,
   "per_page": 50,
-  "total": 89,
-  "next_page": 2,
+  "total": 10,
+  "next_page": null,
   "orders": [
     { "id": "6f1c…", "so_no": "SO26/1/2067", …the SO as above, with payment_terms and ecs… },
     …
@@ -381,14 +380,11 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
           <div>
             <h3 className="mb-1 font-semibold">4 · Get a day&apos;s SOs</h3>
             <p className="mb-2 text-muted-foreground">
-              <span className="font-mono text-foreground">GET /orders?created_on=YYYY-MM-DD</span> — SOs made in the portal that day.{" "}
-              <span className="font-mono text-foreground">GET /orders?updated_on=YYYY-MM-DD</span> — SOs changed that day in a field
-              this API gives: the SO&apos;s, an EC&apos;s, a payment term&apos;s or a BOI item&apos;s, or an EC / term / BOI item added
-              or removed. A new SO counts as changed the day it is made, so this one call covers both. Department work (drawing,
-              quality, dispatch…) does not count. Days are India time.
+              <span className="font-mono text-foreground">GET /orders?created_on=YYYY-MM-DD</span> — SOs made in the portal that day
+              (India time), whatever their SO Date.
             </p>
             <div className="space-y-2">
-              <Code>{`curl -H "Authorization: Bearer <key>" "${base}/orders?updated_on=2026-12-07"`}</Code>
+              <Code>{`curl -H "Authorization: Bearer <key>" "${base}/orders?created_on=2026-12-07"`}</Code>
               <Code>{`Invoke-RestMethod -Uri "${base}/orders?created_on=2026-12-07&page=2" -Headers @{ Authorization = "Bearer <key>" }`}</Code>
             </div>
             <div className="mt-2">
@@ -403,12 +399,8 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
                 Each SO in <span className="font-mono">orders</span> is in full, the same as asking for it by SO No.
               </li>
               <li>
-                Daily: just after midnight, ask for yesterday&apos;s <span className="font-mono">updated_on</span>. For each SO, update
-                the ERP&apos;s record with that <span className="font-mono">id</span>, or make one if there is none.
-              </li>
-              <li>
-                An SO is listed under the day of its latest change (and the day it was made): ask for each day as it ends, not weeks
-                later.
+                Daily: just after midnight, ask for yesterday&apos;s <span className="font-mono">created_on</span> and add each SO
+                to the ERP, keyed on its <span className="font-mono">id</span>.
               </li>
             </ul>
           </div>
@@ -417,10 +409,7 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
             <h3 className="mb-1 font-semibold">5 · What comes back</h3>
             <Code copy={false}>{sample}</Code>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-              <li>
-                Dates: YYYY-MM-DD. <span className="font-mono">created_at</span> / <span className="font-mono">updated_at</span>: ISO 8601
-                in UTC; <span className="font-mono">updated_at</span> is the last change to a field given here, not department work.
-              </li>
+              <li>Dates: YYYY-MM-DD. <span className="font-mono">updated_at</span>: ISO 8601 in UTC.</li>
               <li>Numbers are numbers; amounts are without GST unless the field says otherwise, in the SO&apos;s currency (order_currency).</li>
               <li>A “choices” field is a list, e.g. qc_documents: [&quot;MTC&quot;, &quot;IIR&quot;].</li>
               <li>
@@ -442,7 +431,7 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
               <table className="w-full text-xs">
                 <tbody className="divide-y divide-card-border">
                   {[
-                    ["400", "None of so_no, ec_no, created_on, updated_on given, more than one, or a bad date / page."],
+                    ["400", "None of so_no, ec_no, created_on given, more than one, or a bad date / page."],
                     ["401", "No key, a wrong key, or a revoked one."],
                     ["404", "No SO with that SO No. / no EC with that EC No."],
                     ["409", "More than one SO matches — the portal team corrects the duplicate."],
