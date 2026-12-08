@@ -215,20 +215,6 @@ export function QcWorkspace({
       ),
     },
     {
-      // The earliest Quality target among its ECs not yet submitted (each EC's: its earliest lot aligned and not in + 24 hours).
-      key: "target",
-      label: "Quality Target",
-      thClass: "whitespace-nowrap",
-      tdClass: "whitespace-nowrap",
-      cell: (g) => {
-        const open = g.ecs.filter((r) => ecQcStatus(r) !== QC_SUBMITTED);
-        const next = open.map((r) => trailOf(r)?.target ?? "").filter(Boolean).sort()[0];
-        const late = open.some((r) => ecQcOverdue(trailOf(r)?.lots ?? []));
-        return next ? <span className={late ? "font-semibold text-rose-600" : ""}>{formatDate(next)}</span> : <span className="text-muted">—</span>;
-      },
-      list: true,
-    },
-    {
       // Central Visibility's date for it to go out (Dispatch Plan).
       key: "tbd",
       label: "To Be Dispatch Date",
