@@ -38,8 +38,8 @@ export default async function DeptBoardPage({
   const filter = boardFilterOf(user, (k) => sp[k]);
   const loaded = await loadDeptPage(filter, dept.key);
   const { cards, kind, today } = loaded;
-  // No client name leaves the server for those who may not see it.
-  const rows = showClient ? loaded.rows : loaded.rows.map((r) => ({ ...r, client: "" }));
+  // No client name nor order value leaves the server for those who may not see clients.
+  const rows = showClient ? loaded.rows : loaded.rows.map((r) => ({ ...r, client: "", value: 0 }));
   const query = new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => e[1] !== undefined)).toString();
 
   return (
@@ -53,6 +53,7 @@ export default async function DeptBoardPage({
         scope={describeOrderListFilter(filter)}
         query={query}
         showClient={showClient}
+        showValue={showClient}
         navDepts={all ? undefined : own}
         back={all ? undefined : { href: dept.page, label: dept.label }}
       />

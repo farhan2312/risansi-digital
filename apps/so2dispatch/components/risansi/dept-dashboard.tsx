@@ -7,7 +7,7 @@
 // The SOs themselves are listed on the department's own page.
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { INDIA_MAP, INDIA_ZONE_LABEL, INDIA_ZONE_PATHS, INDIA_ZONE_STATES } from "@/lib/india-zone-map";
 import {
   AlertTriangle,
@@ -33,6 +33,9 @@ import { cardHref, DEPT_ICON, splitCards } from "./dept-board";
 
 const nf = new Intl.NumberFormat("en-IN");
 /** Colours for a status chart: the palette in its fixed order, never cycled past eight. */
+/** Order values on the page: hidden from those who may not see them (as client names). */
+const ShowValue = createContext(true);
+
 const SERIES = ["var(--viz-blue)", "var(--viz-orange)", "var(--viz-aqua)", "var(--viz-yellow)", "var(--viz-violet)", "var(--viz-red)", "var(--viz-green)", "var(--viz-gray)"];
 const fmtDate = (d: string | null) =>
   d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "—";
@@ -65,11 +68,14 @@ export function DeptDashboard({
   scope,
   query,
   showClient = true,
+  showValue = true,
   navDepts,
   back,
 }: {
   /** Client names and the Top clients chart: not for those who may not see clients. */
   showClient?: boolean;
+  /** Order values (every rupee figure): not for those who may not see them. */
+  showValue?: boolean;
   /** The departments to switch between (a department's own people: their own); every one by default. */
   navDepts?: BoardDeptKey[];
   /** Where the back link goes (a department's own page); the Orders page by default. */
@@ -96,6 +102,7 @@ export function DeptDashboard({
   const bothKinds = !("pumpOnly" in meta && meta.pumpOnly);
   const total = rows.length;
   const totalValue = sumValue(rows);
+  const mv = (v: number) => (showValue ? money(v) : null);
 
   // A card's SOs, and their order value (every SO for All SOs; none for a sum like ECs).
   const rowsOf = (c: KpiCard) =>
@@ -162,7 +169,7 @@ export function DeptDashboard({
   const clients = top((r) => [r.client || "—"], 8);
   const valueTip = (d: { label: string; count: number; value?: number }) => (
     <>
-      <span className="font-semibold">{d.label}</span> · {d.count} SOs · {money(d.value ?? 0)}
+      <span className="font-semibold">{d.label}</span> · {d.count} SOs{showValue && <> · {money(d.value ?? 0)}</>}
     </>
   );
 
@@ -173,7 +180,7 @@ export function DeptDashboard({
     tone: "info",
     text: (
       <>
-        <b>{nf.format(total)} SOs</b> worth <b>{money(totalValue)}</b> are on {meta.label}&apos;s page in this view
+        <b>{nf.format(total)} SOs</b>{showValue && <> worth <b>{money(totalValue)}</b></>} are on {meta.label}&apos;s page in this view
         {all?.also || totals.some((t) => t.key !== "all") ? (
           <>
             , holding{" "}
@@ -194,7 +201,7 @@ export function DeptDashboard({
       tone: biggest.tone === "done" ? "good" : "info",
       text: (
         <>
-          Most of them — <b>{nf.format(biggest.count)}</b> ({pct(biggest.count, total)}%, {money(valueOf(biggest) ?? 0)}) — are at <b>{strip(biggest.label)}</b>.
+          Most of them — <b>{nf.format(biggest.count)}</b> ({pct(biggest.count, total)}%{showValue && <>, {money(valueOf(biggest) ?? 0)}</>}) — are at <b>{strip(biggest.label)}</b>.
         </>
       ),
     });
@@ -205,7 +212,7 @@ export function DeptDashboard({
       tone: "bad",
       text: (
         <>
-          <b>{nf.format(lateRows.length)} SOs</b> ({money(sumValue(lateRows))}) are past {meta.label}&apos;s target — on average{" "}
+          <b>{nf.format(lateRows.length)} SOs</b>{showValue && <> ({money(sumValue(lateRows))})</>} are past {meta.label}&apos;s target — on average{" "}
           <b>{Math.round(lateDays.reduce((a, d) => a + d, 0) / lateDays.length)} days</b> late, the longest {Math.max(...lateDays)} days.
         </>
       ),
@@ -224,7 +231,7 @@ export function DeptDashboard({
           {held.map((c, i) => (
             <span key={c.key}>
               {i ? ", " : ""}
-              <b>{nf.format(c.count)}</b> {strip(c.label).toLowerCase()} ({money(valueOf(c) ?? 0)})
+              <b>{nf.format(c.count)}</b> {strip(c.label).toLowerCase()}{showValue && <> ({money(valueOf(c) ?? 0)})</>}
             </span>
           ))}
           .
@@ -242,7 +249,7 @@ export function DeptDashboard({
           {oldBy.map((x, i) => (
             <span key={x.c.key}>
               {i ? (i === oldBy.length - 1 ? " and " : ", ") : ""}
-              <b>{strip(x.c.label)}</b>: {nf.format(x.n.length)} ({money(sumValue(x.n))})
+              <b>{strip(x.c.label)}</b>: {nf.format(x.n.length)}{showValue && <> ({money(sumValue(x.n))})</>}
             </span>
           ))}
           .
@@ -257,10 +264,10 @@ export function DeptDashboard({
       tone: "info",
       text: (
         <>
-          <b>{bigZone}</b> brings the most SOs ({pct(inZone(bigZone).length, total)}%, {money(sumValue(inZone(bigZone)))})
+          <b>{bigZone}</b> brings the most SOs ({pct(inZone(bigZone).length, total)}%{showValue && <>, {money(sumValue(inZone(bigZone)))}</>})
           {showClient && clients[0] ? (
             <>
-              ; the largest client is <b>{clients[0][0]}</b> with {clients[0][1].length} SOs ({money(sumValue(clients[0][1]))})
+              ; the largest client is <b>{clients[0][0]}</b> with {clients[0][1].length} SOs{showValue && <> ({money(sumValue(clients[0][1]))})</>}
             </>
           ) : null}
           .
@@ -281,7 +288,7 @@ export function DeptDashboard({
               <StackBar parts={partsOf(l)} title={name} />
             </span>
             <b className="text-right text-xs tabular-nums text-foreground">{l.length}</b>
-            <span className="text-right text-xs font-semibold tabular-nums text-[#2F5496] dark:text-sky-300">{money(sumValue(l))}</span>
+            <span className="text-right text-xs font-semibold tabular-nums text-[#2F5496] dark:text-sky-300">{mv(sumValue(l))}</span>
           </li>
         ))}
       </ul>
@@ -289,6 +296,7 @@ export function DeptDashboard({
   };
 
   return (
+    <ShowValue.Provider value={showValue}>
     <div className="viz space-y-6">
       <VizStyles />
       {/* The heading band. */}
@@ -321,7 +329,7 @@ export function DeptDashboard({
           {total > 0 && (
             <div className="flex gap-2">
               <HeroFigure label="SOs" value={nf.format(total)} />
-              <HeroFigure label="Order value" value={money(totalValue)} />
+              {showValue && <HeroFigure label="Order value" value={money(totalValue)} />}
             </div>
           )}
         </div>
@@ -392,7 +400,7 @@ export function DeptDashboard({
           </section>
 
           {/* 1. At a glance. */}
-          <Section n={1} icon={<Wallet className="h-4 w-4" />} title="At a glance" about={`${meta.label}'s own summary cards, counted over the SOs in this view, with their order value. Click a figure to open ${meta.label}'s page on those SOs.`}>
+          <Section n={1} icon={<Wallet className="h-4 w-4" />} title="At a glance" about={`${meta.label}'s own summary cards, counted over the SOs in this view${showValue ? ", with their order value" : ""}. Click a figure to open ${meta.label}'s page on those SOs.`}>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
               {[...totals, ...overdue, ...holds].map((c) => (
                 <Tile key={c.key} card={c} value={valueOf(c)} share={c.key === "all" || c.measure ? null : pct(c.count, total)} href={c.measure ? null : cardHref(meta.page, c, kind)} />
@@ -401,7 +409,7 @@ export function DeptDashboard({
           </Section>
 
           {/* 2. Status. */}
-          <Section n={2} icon={<Gauge className="h-4 w-4" />} title="Where the SOs stand" about={`Each group of ${meta.label}'s statuses, as its page names them: how many SOs are at each, their ECs or pumps where the page counts them, and the order value tied up at each.`}>
+          <Section n={2} icon={<Gauge className="h-4 w-4" />} title="Where the SOs stand" about={`Each group of ${meta.label}'s statuses, as its page names them: how many SOs are at each, their ECs or pumps where the page counts them${showValue ? ", and the order value tied up at each" : ""}.`}>
             <div className="grid gap-4 lg:grid-cols-2">
               {groups.map((g) => (
                 <StatusGroup key={g.name} name={g.name} cards={g.cards} page={meta.page} kind={kind} valueOf={valueOf} total={total} />
@@ -413,7 +421,7 @@ export function DeptDashboard({
           <Section n={3} icon={<Clock className="h-4 w-4" />} title="Timeliness" about={`How far behind ${meta.label} is: SOs past its target date, and how old the SOs are at each of ${meta.label}'s statuses, counted from their SO date.`}>
             <div className="grid gap-4 lg:grid-cols-2">
               {overdue.length > 0 && (
-                <ChartCard title="Past the target" sub={lateRows.length ? `${lateRows.length} SOs (${money(sumValue(lateRows))}) by days past ${meta.label}'s target` : `Every SO is within ${meta.label}'s target`}>
+                <ChartCard title="Past the target" sub={lateRows.length ? `${lateRows.length} SOs${showValue ? ` (${money(sumValue(lateRows))})` : ""} by days past ${meta.label}'s target` : `Every SO is within ${meta.label}'s target`}>
                   <Columns data={lateBuckets} xTitle="Days past target" color="var(--viz-red)" tooltip={valueTip} />
                   <Note>Taller bars to the right mean SOs that are further behind. An SO counts once it is past the target and not yet done here.</Note>
                 </ChartCard>
@@ -425,7 +433,7 @@ export function DeptDashboard({
                       <span className="text-muted">{b.label}</span>
                       {b.list.length ? <StackBar parts={partsOf(b.list)} title={b.label} /> : <span className="h-2.5 rounded-full bg-[var(--viz-grid)]" />}
                       <b className="text-right text-xs tabular-nums text-foreground">{b.list.length}</b>
-                      <span className="text-right text-xs font-semibold tabular-nums text-[#2F5496] dark:text-sky-300">{money(sumValue(b.list))}</span>
+                      <span className="text-right text-xs font-semibold tabular-nums text-[#2F5496] dark:text-sky-300">{mv(sumValue(b.list))}</span>
                     </li>
                   ))}
                 </ul>
@@ -438,16 +446,16 @@ export function DeptDashboard({
           {/* 4. Where from. */}
           <Section n={4} icon={<MapPin className="h-4 w-4" />} title="Where the work comes from" about="The SOs by the sales zone they belong to, and by the month of their SO date — where the load comes from and how it has built up.">
             <div className="grid gap-4 lg:grid-cols-2">
-              <ChartCard title="By zone" sub="Each zone's SOs and order value on the map; its status mix beside it" className="lg:col-span-2">
+              <ChartCard title="By zone" sub={`Each zone's SOs${showValue ? " and order value" : ""} on the map; its status mix beside it`} className="lg:col-span-2">
                 <ZoneMap zones={zones} inZone={inZone} partsOf={partsOf} total={total} />
                 {legend}
                 <Note>
                   The darker a zone, the more SOs it has here. Hover a zone for its figures. Export and SOs with no zone are listed beside the map. Each bar shows the zone&apos;s SOs split by {meta.label}&apos;s statuses.
                 </Note>
               </ChartCard>
-              <ChartCard className="lg:col-span-2" title="SOs by month" sub={`By SO date, the last twelve months · ${money(byMonth.reduce((a, m) => a + m.value, 0))}`}>
+              <ChartCard className="lg:col-span-2" title="SOs by month" sub={`By SO date, the last twelve months${showValue ? ` · ${money(byMonth.reduce((a, m) => a + m.value, 0))}` : ""}`}>
                 <Columns data={byMonth} color="var(--viz-blue)" tooltip={valueTip} width={1200} height={220} />
-                <Note>When the SOs now on {meta.label}&apos;s page were placed. A tall bar in an old month is work that has stayed long; hover a bar for its order value.</Note>
+                <Note>When the SOs now on {meta.label}&apos;s page were placed. A tall bar in an old month is work that has stayed long{showValue ? "; hover a bar for its order value" : ""}.</Note>
               </ChartCard>
             </div>
           </Section>
@@ -457,7 +465,7 @@ export function DeptDashboard({
             n={5}
             icon={<Users className="h-4 w-4" />}
             title="Who it is for"
-            about={`The representatives${showClient ? " and clients" : ""} with the most SOs here, each bar split by the department's statuses, with their order value.`}
+            about={`The representatives${showClient ? " and clients" : ""} with the most SOs here, each bar split by the department's statuses${showValue ? ", with their order value" : ""}.`}
           >
             <div className={`grid gap-4 ${showClient ? "lg:grid-cols-2" : ""}`}>
               <ChartCard title="By representative" sub="Top eight by SOs">
@@ -483,7 +491,7 @@ export function DeptDashboard({
                 The SOs the {back ? `${back.label} page` : "Orders page"}&apos;s filters and Spare / Pump toggle select that are on {meta.label}&apos;s own page — the same as its All SOs card.
               </Term>
               <Term t="Statuses">{meta.label}&apos;s own statuses and cards, counted exactly as its page counts them.</Term>
-              <Term t="Order value">The SO&apos;s value in rupees: its INR value, or its order value when the order is in INR.</Term>
+              {showValue && <Term t="Order value">The SO&apos;s value in rupees: its INR value, or its order value when the order is in INR.</Term>}
               <Term t="CV hold">Central Visibility&apos;s hold on an SO. The SO still counts at its own status; the hold shows beside it.</Term>
               <Term t="Overdue / past target">Not yet done here, and past the target date {meta.label} works to.</Term>
               <Term t="Age">Days from the SO date to today, shown by {meta.label}&apos;s status.</Term>
@@ -492,6 +500,7 @@ export function DeptDashboard({
         </>
       )}
     </div>
+    </ShowValue.Provider>
   );
 }
 
@@ -541,6 +550,7 @@ function Term({ t, children }: { t: string; children: ReactNode }) {
 }
 
 function Tile({ card, href, value, share }: { card: KpiCard; href: string | null; value: number | null; share: number | null }) {
+  const showValue = useContext(ShowValue);
   const tone = TONE_STYLE[card.tone ?? "neutral"];
   const body = (
     <>
@@ -549,7 +559,7 @@ function Tile({ card, href, value, share }: { card: KpiCard; href: string | null
       <p className={`mt-1 text-3xl font-bold tabular-nums ${card.tone === "danger" && card.count ? "text-rose-600 dark:text-rose-400" : "text-foreground"}`}>
         {nf.format(card.count)}
       </p>
-      {value !== null && <p className="mt-1 text-sm font-semibold tabular-nums text-[#2F5496] dark:text-sky-300">{money(value)}</p>}
+      {value !== null && showValue && <p className="mt-1 text-sm font-semibold tabular-nums text-[#2F5496] dark:text-sky-300">{money(value)}</p>}
       <p className="mt-0.5 text-[11px] text-muted">
         {share !== null ? `${share}% of SOs` : card.also ? `${nf.format(card.also.count)} ${card.also.label}` : card.measure ? "a total, not a filter" : "every SO in view"}
         {card.heldCount ? ` · ${card.heldCount} on CV hold` : ""}
@@ -583,6 +593,7 @@ function StatusGroup({
   valueOf: (c: KpiCard) => number | null;
   total: number;
 }) {
+  const showValue = useContext(ShowValue);
   const sum = cards.some((c) => c.measure);
   const lbl = (l: string) => (l.startsWith(`${name} `) ? l.slice(name.length + 1) : strip(l));
   const data: Datum[] = cards.map((c, i) => ({ label: lbl(c.label), count: c.count, color: SERIES[i % SERIES.length] }));
@@ -602,7 +613,7 @@ function StatusGroup({
           <HBars data={ecs} />
         </div>
       )}
-      {!sum && (
+      {!sum && showValue && (
         <div className="mt-4 border-t border-card-border pt-3">
           <p className="mb-2 text-xs font-medium text-muted">Order value at each status</p>
           <HBars data={cards.map((c, i) => ({ label: lbl(c.label), count: valueOf(c) ?? 0, color: SERIES[i % SERIES.length] }))} format={(d) => <b>{money(d.count)}</b>} />
@@ -617,7 +628,7 @@ function StatusGroup({
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset transition hover:brightness-95 ${TONE_STYLE[c.tone ?? "neutral"].chip}`}
             >
               {lbl(c.label)} <b className="tabular-nums">{c.count}</b>
-              <span className="tabular-nums opacity-75">· {money(valueOf(c) ?? 0)}</span>
+              {showValue && <span className="tabular-nums opacity-75">· {money(valueOf(c) ?? 0)}</span>}
               <ArrowUpRight className="h-3 w-3 opacity-60" />
             </Link>
           ))}
@@ -631,7 +642,7 @@ function StatusGroup({
             </>
           ) : (
             <>
-              <b>{lbl(lead.label)}</b> holds the most SOs: {nf.format(lead.count)} of {nf.format(total)} ({pct(lead.count, total)}%), {money(valueOf(lead) ?? 0)}. Click a status to open those SOs.
+              <b>{lbl(lead.label)}</b> holds the most SOs: {nf.format(lead.count)} of {nf.format(total)} ({pct(lead.count, total)}%){showValue && <>, {money(valueOf(lead) ?? 0)}</>}. Click a status to open those SOs.
             </>
           )}
         </Note>
@@ -660,6 +671,7 @@ function ZoneMap({
   total: number;
 }) {
   const [hover, setHover] = useState<string | null>(null);
+  const showValue = useContext(ShowValue);
   const onMap = Object.keys(INDIA_ZONE_PATHS);
   const max = Math.max(1, ...onMap.map((z) => inZone(z).length));
   const fill = (z: string) => {
@@ -703,7 +715,7 @@ function ZoneMap({
                       {n}
                     </text>
                     <text y={18} textAnchor="middle" className="fill-[#2F5496] text-[8.5px] font-semibold">
-                      {money(sumValue(inZone(z)))}
+                      {showValue ? money(sumValue(inZone(z))) : null}
                     </text>
                   </>
                 )}
@@ -715,7 +727,7 @@ function ZoneMap({
           <div className="pointer-events-none absolute left-2 top-2 w-56 rounded-xl border border-card-border bg-surface/95 p-3 text-xs shadow-lg backdrop-blur">
             <p className="font-bold uppercase tracking-wide text-[#2F5496] dark:text-sky-300">{hover}</p>
             <p className="mt-1 text-foreground">
-              <b className="text-base tabular-nums">{shown.length}</b> SOs · {pct(shown.length, total)}% · <b>{money(sumValue(shown))}</b>
+              <b className="text-base tabular-nums">{shown.length}</b> SOs · {pct(shown.length, total)}%{showValue && <> · <b>{money(sumValue(shown))}</b></>}
             </p>
             <p className="mt-1 text-[11px] leading-snug text-muted">{INDIA_ZONE_STATES[hover].join(", ")}</p>
           </div>
@@ -749,7 +761,7 @@ function ZoneMap({
                 {!onMap.includes(z) && <span className="text-[10px] text-muted">not on the map</span>}
                 <span className="ml-auto text-xs tabular-nums text-muted">{pct(list.length, total)}%</span>
                 <b className="w-8 text-right text-sm tabular-nums text-foreground">{list.length}</b>
-                <span className="w-16 text-right text-xs font-semibold tabular-nums text-[#2F5496] dark:text-sky-300">{money(sumValue(list))}</span>
+                <span className="w-16 text-right text-xs font-semibold tabular-nums text-[#2F5496] dark:text-sky-300">{showValue ? money(sumValue(list)) : null}</span>
               </div>
               {list.length > 0 && (
                 <div className="mt-1.5 flex items-center gap-2">
