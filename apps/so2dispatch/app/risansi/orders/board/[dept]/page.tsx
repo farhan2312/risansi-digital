@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
-import { canViewAll } from "@/lib/roles";
+import { canSeeClient, canViewAll } from "@/lib/roles";
 import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { boardFilterOf, loadDeptPage } from "@/lib/dept-board";
-import { boardDept } from "@/lib/dept-board-keys";
+import { boardDept, ownBoards } from "@/lib/dept-board-keys";
 import { describeOrderListFilter } from "@/lib/order-list-filter";
 import { DeptDashboard } from "@/components/risansi/dept-dashboard";
 
@@ -14,7 +14,9 @@ export const dynamic = "force-dynamic";
 /**
  * One department off the Orders board: its own summary cards as figures and
  * charts, and every SO of the Orders filter in its queue with its own
- * status. Read only.
+ * status. Read only. Those who see the Orders page open any department's;
+ * a department's own people open their own (from their page's Analysis
+ * button) — without client names where they may not see them.
  */
 export default async function DeptBoardPage({
   params,
@@ -25,14 +27,19 @@ export default async function DeptBoardPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (!canViewAll(user.role)) redirect("/risansi/dashboard");
-  if (!mayOpenPage(user, "/risansi/orders")) redirect(homeFor(user));
   const dept = boardDept((await params).dept);
   if (!dept) notFound();
+  const all = canViewAll(user.role) && mayOpenPage(user, "/risansi/orders");
+  const own = ownBoards(user.role);
+  if (!all && !own.includes(dept.key)) redirect(canViewAll(user.role) ? homeFor(user) : "/risansi/dashboard");
+  const showClient = canSeeClient(user.role);
 
   const sp = await searchParams;
   const filter = boardFilterOf(user, (k) => sp[k]);
-  const { cards, rows, kind, today } = await loadDeptPage(filter, dept.key);
+  const loaded = await loadDeptPage(filter, dept.key);
+  const { cards, kind, today } = loaded;
+  // No client name leaves the server for those who may not see it.
+  const rows = showClient ? loaded.rows : loaded.rows.map((r) => ({ ...r, client: "" }));
   const query = new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => e[1] !== undefined)).toString();
 
   return (
@@ -45,6 +52,9 @@ export default async function DeptBoardPage({
         today={today}
         scope={describeOrderListFilter(filter)}
         query={query}
+        showClient={showClient}
+        navDepts={all ? undefined : own}
+        back={all ? undefined : { href: dept.page, label: dept.label }}
       />
     </div>
   );

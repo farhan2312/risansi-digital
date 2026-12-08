@@ -64,7 +64,16 @@ export function DeptDashboard({
   today,
   scope,
   query,
+  showClient = true,
+  navDepts,
+  back,
 }: {
+  /** Client names and the Top clients chart: not for those who may not see clients. */
+  showClient?: boolean;
+  /** The departments to switch between (a department's own people: their own); every one by default. */
+  navDepts?: BoardDeptKey[];
+  /** Where the back link goes (a department's own page); the Orders page by default. */
+  back?: { href: string; label: string };
   dept: BoardDeptKey;
   cards: KpiCard[];
   rows: DeptSoRow[];
@@ -78,6 +87,13 @@ export function DeptDashboard({
   const { totals, overdue, holds, groups } = splitCards(cards);
   const all = totals.find((t) => t.key === "all");
   const withQuery = (path: string) => `${path}${query ? `?${query}` : ""}`;
+  // The same view on the other side: Spare or Pump.
+  const kindHref = (k: "spare" | "pump") => {
+    const q = new URLSearchParams(query);
+    q.set("type", k);
+    return `/risansi/orders/board/${dept}?${q}`;
+  };
+  const bothKinds = !("pumpOnly" in meta && meta.pumpOnly);
   const total = rows.length;
   const totalValue = sumValue(rows);
 
@@ -235,14 +251,19 @@ export function DeptDashboard({
     });
   }
   const bigZone = [...zones].sort((a, b) => inZone(b).length - inZone(a).length)[0];
-  if (bigZone && clients[0]) {
+  if (bigZone && (clients[0] || !showClient)) {
     insights.push({
       icon: <MapPin className="h-4 w-4" />,
       tone: "info",
       text: (
         <>
-          <b>{bigZone}</b> brings the most SOs ({pct(inZone(bigZone).length, total)}%, {money(sumValue(inZone(bigZone)))}); the largest client is{" "}
-          <b>{clients[0][0]}</b> with {clients[0][1].length} SOs ({money(sumValue(clients[0][1]))}).
+          <b>{bigZone}</b> brings the most SOs ({pct(inZone(bigZone).length, total)}%, {money(sumValue(inZone(bigZone)))})
+          {showClient && clients[0] ? (
+            <>
+              ; the largest client is <b>{clients[0][0]}</b> with {clients[0][1].length} SOs ({money(sumValue(clients[0][1]))})
+            </>
+          ) : null}
+          .
         </>
       ),
     });
@@ -275,8 +296,8 @@ export function DeptDashboard({
         <span className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-white/[0.06]" />
         <span className="pointer-events-none absolute -bottom-24 right-40 h-48 w-48 rounded-full bg-white/[0.04]" />
         <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <Link href={withQuery("/risansi/orders")} className="inline-flex items-center gap-1.5 text-xs font-medium text-white/75 transition hover:text-white">
-            <ArrowLeft className="h-3.5 w-3.5" /> Orders
+          <Link href={back ? back.href : withQuery("/risansi/orders")} className="inline-flex items-center gap-1.5 text-xs font-medium text-white/75 transition hover:text-white">
+            <ArrowLeft className="h-3.5 w-3.5" /> {back ? back.label : "Orders"}
           </Link>
           <Link
             href={cardHref(meta.page, { params: {} }, kind)}
@@ -304,8 +325,22 @@ export function DeptDashboard({
             </div>
           )}
         </div>
-        <nav className="relative mt-5 flex flex-wrap gap-1.5">
-          {deptsFor(kind).map((d) => (
+        <nav className="relative mt-5 flex flex-wrap items-center gap-1.5">
+          {bothKinds && (
+            <span className="mr-2 inline-flex rounded-full bg-white/10 p-0.5 ring-1 ring-white/20">
+              {(["spare", "pump"] as const).map((k) => (
+                <Link
+                  key={k}
+                  href={kindHref(k)}
+                  aria-current={kind === k ? "page" : undefined}
+                  className={`rounded-full px-3 py-0.5 text-xs font-semibold transition ${kind === k ? "bg-white text-[#1F3864]" : "text-white/80 hover:text-white"}`}
+                >
+                  {k === "spare" ? "Spare" : "Pump"}
+                </Link>
+              ))}
+            </span>
+          )}
+          {deptsFor(kind).filter((d) => !navDepts || navDepts.includes(d.key)).map((d) => (
             <Link
               key={d.key}
               href={withQuery(`/risansi/orders/board/${d.key}`)}
@@ -418,16 +453,23 @@ export function DeptDashboard({
           </Section>
 
           {/* 5. For whom. */}
-          <Section n={5} icon={<Users className="h-4 w-4" />} title="Who it is for" about="The representatives and clients with the most SOs here, each bar split by the department's statuses, with their order value.">
-            <div className="grid gap-4 lg:grid-cols-2">
+          <Section
+            n={5}
+            icon={<Users className="h-4 w-4" />}
+            title="Who it is for"
+            about={`The representatives${showClient ? " and clients" : ""} with the most SOs here, each bar split by the department's statuses, with their order value.`}
+          >
+            <div className={`grid gap-4 ${showClient ? "lg:grid-cols-2" : ""}`}>
               <ChartCard title="By representative" sub="Top eight by SOs">
                 {ranked(reps)}
                 {legend}
               </ChartCard>
-              <ChartCard title="Top clients" sub="Top eight by SOs">
-                {ranked(clients)}
-                {legend}
-              </ChartCard>
+              {showClient && (
+                <ChartCard title="Top clients" sub="Top eight by SOs">
+                  {ranked(clients)}
+                  {legend}
+                </ChartCard>
+              )}
             </div>
           </Section>
 
@@ -437,7 +479,9 @@ export function DeptDashboard({
               <BookOpen className="h-4 w-4 text-[#2F5496]" /> How to read this page
             </h2>
             <dl className="mt-3 grid gap-x-8 gap-y-2 text-xs text-muted md:grid-cols-2">
-              <Term t="SOs in view">The SOs the Orders page&apos;s filters and Spare / Pump toggle select that are on {meta.label}&apos;s own page — the same as its All SOs card.</Term>
+              <Term t="SOs in view">
+                The SOs the {back ? `${back.label} page` : "Orders page"}&apos;s filters and Spare / Pump toggle select that are on {meta.label}&apos;s own page — the same as its All SOs card.
+              </Term>
               <Term t="Statuses">{meta.label}&apos;s own statuses and cards, counted exactly as its page counts them.</Term>
               <Term t="Order value">The SO&apos;s value in rupees: its INR value, or its order value when the order is in INR.</Term>
               <Term t="CV hold">Central Visibility&apos;s hold on an SO. The SO still counts at its own status; the hold shows beside it.</Term>

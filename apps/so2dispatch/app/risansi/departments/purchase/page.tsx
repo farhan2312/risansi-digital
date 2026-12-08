@@ -1,3 +1,4 @@
+import { DeptAnalysisButton } from "@/components/risansi/dept-analysis-button";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -145,6 +146,11 @@ export default async function PurchaseWorkspacePage({
         title="Purchase"
         description="Add bought-out (BOI) items per EC. Orders with BOI = No are excluded — Purchase has nothing to do for those. BOI and the purchase target date are set by Central Visibility."
       />
+
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
+        {/* This department's analysis: its figures and charts over this filter. */}
+        <DeptAnalysisButton user={user} dept="purchase" params={params} kind="pump" />
+      </div>
 
       <RemindersPanel reminders={reminders.map((r) => withoutClient(r, user.role))} showClient={false} focusInQueue />
 

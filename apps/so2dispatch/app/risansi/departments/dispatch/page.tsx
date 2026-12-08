@@ -1,3 +1,4 @@
+import { DeptAnalysisButton } from "@/components/risansi/dept-analysis-button";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -98,6 +99,7 @@ export default async function DispatchWorkspacePage({
       <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
         {/* Every SO in the queue as filtered: the PDF or the Excel. */}
         <div className="ml-auto flex items-center gap-2">
+          <DeptAnalysisButton user={user} dept="dispatch" params={params} kind={/pump/i.test(params.type ?? "") ? "pump" : "spare"} />
           <ReportDialogButton title="Dispatch report" href={reportHref} />
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { DeptAnalysisButton } from "@/components/risansi/dept-analysis-button";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -111,6 +112,7 @@ export default async function BillingWorkspacePage({
             reminders={reminders}
             canEdit={canEditChild(user.role, "order_billing_docs") || canEditSection(user.role, "order_accounts")}
           />
+          <DeptAnalysisButton user={user} dept="billing" params={params} kind={/pump/i.test(params.type ?? "") ? "pump" : "spare"} />
           <ReportDialogButton title="Proforma Invoice report" href={reportHref} />
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { DeptAnalysisButton } from "@/components/risansi/dept-analysis-button";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -184,6 +185,11 @@ export default async function QcWorkspacePage({
             : "The QC documents each SO needs are set on the order. Give them per EC, once its last lot is aligned: within 24 hours (its Quality target), after which it is Overdue."
         }
       />
+
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
+        {/* This department's analysis: its figures and charts over this filter. */}
+        <DeptAnalysisButton user={user} dept="quality" params={params} kind="pump" />
+      </div>
 
       <RemindersPanel reminders={reminders.map((r) => withoutClient(r, user.role))} showClient={false} focusInQueue />
 

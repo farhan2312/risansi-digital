@@ -1,3 +1,4 @@
+import { DeptAnalysisButton } from "@/components/risansi/dept-analysis-button";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -157,6 +158,11 @@ export default async function DrawingWorkspacePage({
         title="Drawing"
         description={<>Every pump EC&apos;s GAD & Base Plate, and its Performance Curve when the SO asks for one — each kept as versions: sent to the client, approved or resubmitted, and the GAD issued to the workshop.</>}
       />
+
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
+        {/* This department's analysis: its figures and charts over this filter. */}
+        <DeptAnalysisButton user={user} dept="drawing" params={params} kind="pump" />
+      </div>
 
       <RemindersPanel reminders={reminders} focusInQueue />
 

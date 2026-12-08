@@ -28,6 +28,34 @@ export function boardDept(key: string | undefined | null) {
   return BOARD_DEPTS.find((d) => d.key === key) ?? null;
 }
 
+/**
+ * The department analyses a department's own people open from their page:
+ * their own department's (Assembly & Packing: both). Those who see the
+ * Orders page open every one from its board.
+ */
+const ROLE_BOARDS: Record<string, BoardDeptKey[]> = {
+  drawing: ["drawing"],
+  purchase: ["purchase"],
+  operations: ["billing"],
+  accounts: ["accounts"],
+  planning: ["planning"],
+  qc: ["quality"],
+  assembly: ["assembly", "packing"],
+  dispatch: ["dispatch"],
+};
+
+export function ownBoards(role: string): BoardDeptKey[] {
+  return ROLE_BOARDS[role] ?? [];
+}
+
+/** A department page's Analysis button: the board with the page's filter and its Spare / Pump side. */
+export function boardHref(dept: BoardDeptKey, params: Record<string, string | string[] | undefined>, kind: "spare" | "pump"): string {
+  const q = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => typeof e[1] === "string"));
+  for (const k of ["page", "focus", "edit", "thread", "sort"]) q.delete(k);
+  q.set("type", kind);
+  return `/risansi/orders/board/${dept}?${q}`;
+}
+
 /** A department's summary cards, as its own page counts them, over the Orders filter. */
 /** A department's summary cards, and each SO card's order value (by card key; "all" every SO). */
 export type BoardColumn = { key: BoardDeptKey; cards: KpiCard[]; values: Record<string, number> };

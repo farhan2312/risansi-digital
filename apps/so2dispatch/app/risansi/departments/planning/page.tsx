@@ -1,3 +1,4 @@
+import { DeptAnalysisButton } from "@/components/risansi/dept-analysis-button";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -150,6 +151,7 @@ export default async function PlanningWorkspacePage({
         {/* Every SO in the queue as filtered: a pop-up to view, then PDF or Excel. */}
         <div className="ml-auto flex items-center gap-2">
           {/* The readiness dates, Monday to Sunday, over these SOs. */}
+          <DeptAnalysisButton user={user} dept="planning" params={params} kind={ecKind} />
           <WeekPlanButton href={reportHref} plans={["readiness"]} />
           <ReportDialogButton title={ecKind === "pump" ? "Pump planning report" : "Spare planning report"} href={reportHref} />
           {/* The parts each EC is short of: Pump's for the assembly plan, Spare's alike. */}

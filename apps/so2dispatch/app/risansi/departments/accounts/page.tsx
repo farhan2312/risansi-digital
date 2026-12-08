@@ -1,3 +1,4 @@
+import { DeptAnalysisButton } from "@/components/risansi/dept-analysis-button";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -89,6 +90,11 @@ export default async function AccountsWorkspacePage({
         title="Accounts"
         description={<>Update payment status and amount received. Payment Terms is set by Central Visibility. Use &ldquo;View PIs&rdquo; on any order to see the PIs Billing has created.</>}
       />
+
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
+        {/* This department's analysis: its figures and charts over this filter. */}
+        <DeptAnalysisButton user={user} dept="accounts" params={params} kind={/pump/i.test(params.type ?? "") ? "pump" : "spare"} />
+      </div>
 
       <DepartmentWorkspace
         split={viewModeOf((await cookies()).get(VIEW_MODE_COOKIE)?.value) === "split"}

@@ -1,3 +1,4 @@
+import { DeptAnalysisButton } from "@/components/risansi/dept-analysis-button";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { Boxes, PackageCheck } from "lucide-react";
@@ -180,6 +181,7 @@ export async function AssemblyPackingPage({
         {/* Every SO in the queue as filtered: the PDF or the Excel. */}
         <div className="ml-auto flex items-center gap-2">
           {/* What is planned, Monday to Sunday, over these SOs: Assembly's assembly and alignment days, Packing's packing days. */}
+          <DeptAnalysisButton user={user} dept={stage} params={params} kind={ecKind} />
           <WeekPlanButton href={reportHref} plans={stage === "assembly" ? ["assembly", "alignment"] : ["packing"]} />
           <ReportDialogButton
             title={`${kindLabel} ${stage} report`}
