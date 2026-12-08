@@ -1134,7 +1134,9 @@ export function orderMakingRequired(
   // through without it, the next does not — unless Order Making holds the SO
   // (it has not gone). An SO member never sees it.
   const sent = ORDER_MAKING_EDITABLE.find((f) => f.column === "ec_sent_operation_date");
-  if (mode === "po" && read && saved && sent && String(read("om_status") ?? "") !== "Hold" && salesOrderFilled(saved)) own.push(sent);
+  // A cancelled or diverted SO goes nowhere: nothing owed.
+  const closed = ["Cancelled by client", "Diverted"].includes(String(read?.("status_override") || saved?.("status_override") || "").trim());
+  if (mode === "po" && read && saved && sent && !closed && String(read("om_status") ?? "") !== "Hold" && salesOrderFilled(saved)) own.push(sent);
   // Sent past the 48-hour TAT: the reason is owed when the Sent to Operation
   // date is entered or changed in this save (the field shows whenever late; an
   // SO sent late before is not held up on an unrelated edit).
