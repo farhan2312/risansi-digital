@@ -8,7 +8,7 @@ import { HOLD_BY, HOLD_BY_LABEL, holdBySql } from "@/lib/dept-status";
 import { toneFor, type KpiCardDef } from "@/lib/kpis";
 import { CURVE_STATUSES, drawingFilterSql, ecStatusCountSql, GAD_STATUSES, NOT_REQUIRED, PART_STATUSES, SO_STATES } from "@/lib/drawing-filter";
 import { BOI_STATUSES, PURCHASE_STATES, boiCountSql, ecCountSql, purchaseFilterSql } from "@/lib/purchase-filter";
-import { QC_EC_STATUSES, QC_PUMP_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql, qcLateEcCountSql, qcPumpQtySql } from "@/lib/qc-filter";
+import { QC_EC_STATUSES, QC_PUMP_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql, qcLateEcCountSql, qcOverdueEcCountSql, qcPumpQtySql } from "@/lib/qc-filter";
 import { QC_AWAITING, QC_PARTIAL, QC_SUBMITTED } from "@/lib/qc-docs";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, soStageStatusSql } from "@/lib/assembly";
 
@@ -198,6 +198,18 @@ export function qcCards(): KpiCardDef[] {
       note: QC_STATUS_NOTE[st],
       ...(open(st) ? { late: qcLateEcCountSql("o", st) } : {}),
     })),
+    // Pending or Partially submitted past the 24 hours: a flag, not a status.
+    {
+      key: "ec:late",
+      label: "Overdue",
+      group: "EC status",
+      sql: null,
+      params: { ...clear, qc_late: "1" },
+      held: CV_HELD,
+      tone: "danger",
+      measure: qcOverdueEcCountSql("o"),
+      note: "Pending / partial, past 24 h",
+    },
     // The same, pump by pump: a pump EC's lots as they stand.
     { key: "pumps", label: "Pumps", group: "Pump status", sql: null, params: {}, tone: "neutral", measure: qcPumpQtySql("o"), note: "All pumps" },
     ...QC_PUMP_STATUSES.map((st) => ({
@@ -213,6 +225,17 @@ export function qcCards(): KpiCardDef[] {
       // Of them, those past the 24 hours.
       ...(open(st) ? { late: qcPumpQtySql("o", `late:${st}`) } : {}),
     })),
+    {
+      key: "pump:late",
+      label: "Overdue",
+      group: "Pump status",
+      sql: null,
+      params: { ...clear, qc_late: "pumps" },
+      held: CV_HELD,
+      tone: "danger",
+      measure: qcPumpQtySql("o", "late"),
+      note: "Pending / partial, past 24 h",
+    },
   ];
 }
 

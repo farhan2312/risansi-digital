@@ -40,7 +40,8 @@ export function parseQcFilter(get: (key: string) => string | undefined): QcFilte
     asm: pick(get(QC_FILTER_KEYS.asm), QC_ASSEMBLY_STATES),
     due: get(QC_FILTER_KEYS.due) === "1",
     pump: pick(get(QC_FILTER_KEYS.pump), QC_PUMP_STATUSES),
-    late: get(QC_FILTER_KEYS.late) === "1",
+    // "1" from the EC Overdue card, "pumps" from the Pump one: the same ECs.
+    late: ["1", "pumps"].includes(get(QC_FILTER_KEYS.late) ?? ""),
   };
 }
 
@@ -208,6 +209,8 @@ export function ecPumpQtySql(it: string, o: string, status: string): string {
     status === QC_SUBMITTED ? submitted
     : status === "Pending" ? pending
     : status === QC_PARTIAL ? partial
+    : status === "late"
+      ? lotQty(`${open} AND ${TODAY_IST} > ${lotReadySql("pl")} + 1`)
     : status.startsWith("late:")
       ? lotQty(`${open} AND ${status === `late:${QC_PARTIAL}` ? "" : "NOT "}${lotPartialSql("pl", it, o)} AND ${TODAY_IST} > ${lotReadySql("pl")} + 1`)
     : `GREATEST(0, ${qty} - ${submitted} - ${pending} - ${partial})`;
@@ -218,6 +221,11 @@ export function ecPumpQtySql(it: string, o: string, status: string): string {
 export function qcPumpQtySql(o: string, status?: string): string {
   return `(SELECT COALESCE(sum(${status ? ecPumpQtySql("s", o, status) : "COALESCE(s.quantity, 0)"}), 0)
              FROM order_items s WHERE s.order_id = ${o}.id AND ${PUMP("s")})`;
+}
+
+/** How many of the SO's (alias o) ECs are overdue — the Overdue card. */
+export function qcOverdueEcCountSql(o: string): string {
+  return `(SELECT count(*) FROM order_items s WHERE s.order_id = ${o}.id AND ${ecQcOverdueSql("s", o)})`;
 }
 
 /** How many of the SO's (alias o) ECs at this status are overdue — a card's red line. */
