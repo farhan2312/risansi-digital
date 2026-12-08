@@ -51,7 +51,7 @@ export function DrawingAssignCell({
           <UserRound className="h-3.5 w-3.5 text-primary" />
           {assignee.name}
         </span>
-        {assignee.at && <span className="text-[11px] text-muted">since {formatDate(assignee.at)}</span>}
+        {assignee.at && <span className="text-[11px] text-muted">{formatDate(assignee.at)}</span>}
       </span>
     ) : (
       <span className="text-xs text-muted">{none}</span>
@@ -81,7 +81,7 @@ export function DrawingAssignCell({
         </select>
         {saving && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" />}
       </span>
-      {assignee?.at && <span className="text-[11px] text-muted">since {formatDate(assignee.at)}</span>}
+      {assignee?.at && <span className="text-[11px] text-muted">{formatDate(assignee.at)}</span>}
       {error && <span className="max-w-[11rem] text-[11px] text-rose-600">{error}</span>}
     </span>
   );

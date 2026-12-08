@@ -701,7 +701,7 @@ export const ORDER_SECTIONS: OrderSection[] = [
       // Not required; Drawing sees them on the SO.
       {
         column: "client_drawing_link",
-        label: "Client Drawing Docs (SharePoint links, one per line)",
+        label: "Client Scope BOI (SharePoint links, one per line)",
         type: "text",
         group: "Terms & Conditions",
       },
@@ -1939,6 +1939,15 @@ export const DRAWING_REVISION_FIELDS: OrderField[] = [
     group: "Client",
     dependsOn: [{ column: "issued_to_client", value: "Yes" }],
   },
+  // Why the client asked for the version again: a must with a Resubmit.
+  {
+    column: "resubmit_reason",
+    label: "Reason for Resubmit",
+    type: "text",
+    multiline: true,
+    group: "Client",
+    dependsOn: [{ column: "approved", value: "No" }],
+  },
   // A GAD's last step: the approved drawing goes to Planning, with its
   // SharePoint links — Planning sees them under the EC.
   {
@@ -2022,7 +2031,7 @@ export const DRAWING_CONTEXT_FIELDS: OrderField[] = [
   { column: "purchase_docs_required", label: "Purchase Docs Required", type: "select", options: YES_NO, from: "order_items" },
   { column: "purchase_docs", label: "Purchase Docs", type: "multiselect", options: PURCHASE_DOC_OPTIONS, from: "order_items" },
   // The client's own drawing documents (Terms & Conditions), read only.
-  { column: "client_drawing_link", label: "Client Drawing Docs", type: "text" },
+  { column: "client_drawing_link", label: "Client Scope BOI", type: "text" },
   // The EC itself, beside its drawings.
   { column: "ec_date", label: "EC Date", type: "date", from: "order_items" },
   { column: "pump_type", label: "Pump Type", type: "text", from: "order_items" },

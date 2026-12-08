@@ -1572,6 +1572,12 @@ export async function updateOrderChildAction(
     const missing = dispatchDateMissing(clean);
     if (missing) return { ok: false, error: missing };
   }
+  // Drawing: a Resubmit needs its reason; with any other answer there is none.
+  if (tbl === "order_drawing_revisions" && "approved" in clean) {
+    const resubmit = clean.approved === "No" && clean.issued_to_client !== "";
+    if (!resubmit) clean.resubmit_reason = "";
+    else if (!String(clean.resubmit_reason ?? "").trim()) return { ok: false, error: "Say why the client asked to resubmit." };
+  }
   // Purchase: an item ordered from a vendor needs its RIL PO No.
   if (tbl === "order_boi_items" && clean.vendor_order === "Yes" && !String(clean.ril_po_no ?? "").trim()) {
     return { ok: false, error: "Order placed to vendor: RIL PO No. is required." };

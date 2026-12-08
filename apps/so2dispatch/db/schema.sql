@@ -3936,3 +3936,6 @@ CREATE TABLE IF NOT EXISTS api_keys (
     revoked_at   TIMESTAMPTZ,
     revoked_by   UUID REFERENCES users(id) ON DELETE SET NULL
 );
+
+-- Drawing: why the client asked to resubmit a version (required with a Resubmit).
+ALTER TABLE order_drawing_revisions ADD COLUMN IF NOT EXISTS resubmit_reason TEXT;

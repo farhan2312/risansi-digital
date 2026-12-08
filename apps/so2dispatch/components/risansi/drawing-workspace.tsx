@@ -323,7 +323,7 @@ export function DrawingWorkspace({
     {
       // The client's own drawing documents, from the SO's Terms & Conditions.
       key: "client_drg",
-      label: "Client Drawing Docs",
+      label: "Client Scope BOI",
       thClass: "whitespace-nowrap",
       cell: (g) => {
         const links = splitLinks(str(g.head.client_drawing_link));
@@ -1142,6 +1142,7 @@ const VERSION_FIELDS = [
   "doc_link",
   "approved",
   "approved_date",
+  "resubmit_reason",
   "issued_to_production",
   "issued_to_production_date",
   "planning_link",
@@ -1173,7 +1174,7 @@ function VersionForm({
       VERSION_FIELDS.map((k) => {
         const raw = str(version[k]);
         if (k.endsWith("_date")) return [k, raw.slice(0, 10)];
-        if (k === "remarks" || k === "planning_link" || k === "doc_link") return [k, raw];
+        if (k === "remarks" || k === "planning_link" || k === "doc_link" || k === "resubmit_reason") return [k, raw];
         return [k, raw.trim().toLowerCase() === "yes" ? "Yes" : raw.trim().toLowerCase() === "no" ? "No" : ""];
       })
     ) as Record<string, string>;
@@ -1203,6 +1204,13 @@ function VersionForm({
     const out: Record<string, string> = { ...v };
     if (!sent) Object.assign(out, { issued_to_client_date: "", approved: "", approved_date: "" });
     if (out.approved === "") out.approved_date = "";
+    if (!(sent && out.approved === "No")) out.resubmit_reason = "";
+    out.resubmit_reason = out.resubmit_reason.trim();
+    if (sent && out.approved === "No" && !out.resubmit_reason) {
+      setSaving(false);
+      setError("Say why the client asked to resubmit.");
+      return;
+    }
     if (!(sent && out.approved === "Yes") || !gad) Object.assign(out, { issued_to_production: "", issued_to_production_date: "" });
     if (out.issued_to_production !== "Yes") Object.assign(out, { issued_to_production_date: "", planning_link: "" });
     const planningLinks = splitLinks(out.planning_link);
@@ -1341,6 +1349,21 @@ function VersionForm({
             </div>
           ) : (
             <p className="text-sm text-muted">Once the version is sent to the client.</p>
+          )}
+          {sent && v.approved === "No" && (
+            <label className="mt-3 block">
+              <span className="mb-1 block text-xs font-medium text-muted-foreground">
+                Reason for Resubmit <span className="text-rose-600">*</span>
+              </span>
+              <textarea
+                value={v.resubmit_reason}
+                onChange={(e) => set("resubmit_reason", e.target.value)}
+                disabled={ro}
+                rows={2}
+                placeholder="What the client asked to change…"
+                className={`${input} h-auto py-2`}
+              />
+            </label>
           )}
           {sent && v.approved === "No" && latest && (
             <p className="mt-2 text-xs text-rose-700">Client asked to resubmit — save, then start the next version.</p>
