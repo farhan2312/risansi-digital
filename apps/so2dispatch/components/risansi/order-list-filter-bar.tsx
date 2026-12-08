@@ -787,6 +787,7 @@ export function OrderListFilterBar({
               options={options.models}
               selected={filter.models}
               searchable
+              selectAll
               onChange={(next) => setParams({ model: next.length ? next.join("|") : null })}
             />
             <MultiSelectFilter
@@ -795,6 +796,7 @@ export function OrderListFilterBar({
               options={options.internalModels}
               selected={filter.internalModels}
               searchable
+              selectAll
               onChange={(next) => setParams({ imodel: next.length ? next.join("|") : null })}
             />
           </>

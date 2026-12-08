@@ -48,9 +48,12 @@ export function MultiSelectFilter({
   allLabel,
   group,
   searchable = false,
+  selectAll = false,
 }: {
   label: string;
   options: string[];
+  /** A "Select all" row: every option, or every one matching the search. */
+  selectAll?: boolean;
   /** A search box over the options — for a long list (clients). */
   searchable?: boolean;
   selected: string[];
@@ -177,6 +180,18 @@ export function MultiSelectFilter({
                   Clear selection
                 </button>
               )}
+              {selectAll &&
+                (() => {
+                  // With a search typed: the options it matches; else every option.
+                  const pool = t ? options.filter((o) => o.toLowerCase().includes(t)) : options;
+                  const missing = pool.filter((o) => !selected.includes(o));
+                  if (pool.length === 0) return null;
+                  return row(
+                    t ? `Select all matching (${pool.length})` : `Select all (${pool.length})`,
+                    missing.length === 0,
+                    () => onChange(missing.length === 0 ? selected.filter((o) => !pool.includes(o)) : [...selected, ...missing])
+                  );
+                })()}
               {shownOptions.map((option) => row(option, selected.includes(option), () => toggle(option)))}
               {searchable && shownOptions.length === selected.length && t && (
                 <p className="px-3 py-2 text-sm text-muted">No match.</p>
