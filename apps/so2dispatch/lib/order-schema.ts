@@ -2009,6 +2009,8 @@ export const DRAWING_CONTEXT_FIELDS: OrderField[] = [
   ...SO_CONTEXT_FIELDS,
   { column: "po_no", label: "PO No.", type: "text" },
   { column: "customer_po_date", label: "PO Date", type: "date" },
+  // When Order Making sent the SO to Operation: the Drawing target counts from it.
+  { column: "ec_sent_operation_date", label: "SO Sent to Operation Date", type: "date" },
   // Project or Regular order, and a Project's details (Order Making's, read only).
   { column: "so_category", label: "SO Category", type: "text" },
   { column: "project_details", label: "Project Details", type: "text" },
