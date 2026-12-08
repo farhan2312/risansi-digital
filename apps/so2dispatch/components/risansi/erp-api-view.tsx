@@ -7,7 +7,7 @@ import { createApiKeyAction, previewErpOrderAction, revokeApiKeyAction } from "@
 import type { ApiKeyRow } from "@/lib/api-keys";
 import type { ErpField } from "@/lib/erp-fields";
 
-type Fields = { order: ErpField[]; payment_terms: ErpField[]; ecs: ErpField[] };
+type Fields = { order: ErpField[]; payment_terms: ErpField[]; ecs: ErpField[]; boi_items: ErpField[] };
 
 function when(iso: string | null): string {
   if (!iso) return "—";
@@ -285,6 +285,9 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
         "model_no": "…",
         "quantity": 2,
         …every EC field…
+        "boi_items": [
+          { "id": "c41d…", "seq": 1, "boi_item": "Motor", "boi_item_other": null, "boi_make": "…", "boi_qty": 2, "boi_description": "…" }
+        ]
       }
     ]
   }
@@ -298,8 +301,8 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
           <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
             <li>Read only: the ERP can read an SO, never change it.</li>
             <li>
-              One SO at a time — everything in its Order details pop-up, its payment terms and all its ECs. No department&apos;s
-              own data (drawing, quality, dispatch…).
+              One SO at a time — everything in its Order details pop-up, its payment terms and all its ECs with their BOI items. No
+              department&apos;s own data (drawing, quality, Purchase&apos;s vendor orders, dispatch…).
             </li>
             <li>Every field is always there (blank ones as null); the ERP picks the ones it needs. New fields may be added; none is removed or renamed within {version}.</li>
           </ul>
@@ -385,6 +388,7 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
           <FieldTable title="order — the SO" fields={fields.order} />
           <FieldTable title="order.payment_terms[] — each payment term line" fields={fields.payment_terms} />
           <FieldTable title="order.ecs[] — each EC" fields={fields.ecs} />
+          <FieldTable title="order.ecs[].boi_items[] — each BOI item on the EC" fields={fields.boi_items} />
         </div>
       </Card>
     </div>

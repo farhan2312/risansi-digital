@@ -3,7 +3,7 @@ import "server-only";
 // fields, its payment terms and its ECs (lib/erp-fields). Read only.
 
 import { query } from "@/lib/db";
-import { ERP_API_VERSION, ERP_EC_FIELDS, ERP_SO_FIELDS, ERP_TERM_FIELDS, erpPick } from "@/lib/erp-fields";
+import { ERP_API_VERSION, ERP_BOI_FIELDS, ERP_EC_FIELDS, ERP_SO_FIELDS, ERP_TERM_FIELDS, erpPick } from "@/lib/erp-fields";
 
 type Row = Record<string, unknown>;
 
@@ -31,11 +31,19 @@ export async function getErpOrder(by: { soNo?: string | null; ecNo?: string | nu
   }
   const id = found.rows[0].id;
 
-  const [so, terms, ecs] = await Promise.all([
+  const [so, terms, ecs, bois] = await Promise.all([
     query<{ o: Row }>(`SELECT to_jsonb(o) AS o FROM orders o WHERE o.id = $1`, [id]),
     query<{ t: Row }>(`SELECT to_jsonb(t) AS t FROM order_payment_terms t WHERE t.order_id = $1 ORDER BY t.seq`, [id]),
     query<{ it: Row }>(`SELECT to_jsonb(it) AS it FROM order_items it WHERE it.order_id = $1 ORDER BY it.seq`, [id]),
+    query<{ item_id: string; b: Row }>(
+      `SELECT b.item_id, to_jsonb(b) AS b FROM order_boi_items b JOIN order_items it ON it.id = b.item_id
+        WHERE it.order_id = $1 ORDER BY b.created_at, b.id`,
+      [id]
+    ),
   ]);
+  // Each EC's BOI items, in the order they were added.
+  const boiOf = (ecId: unknown) =>
+    bois.rows.filter((r) => r.item_id === ecId).map((r, i) => erpPick(ERP_BOI_FIELDS, { ...r.b, seq: i + 1 }));
   const order = so.rows[0]?.o;
   if (!order) return { ok: false, status: 404, error: "SO not found." };
   return {
@@ -46,7 +54,7 @@ export async function getErpOrder(by: { soNo?: string | null; ecNo?: string | nu
         ...erpPick(ERP_SO_FIELDS, order),
         // seq: the line's place on the SO, 1, 2, 3…
         payment_terms: terms.rows.map((r, i) => erpPick(ERP_TERM_FIELDS, { ...r.t, seq: i + 1 })),
-        ecs: ecs.rows.map((r, i) => erpPick(ERP_EC_FIELDS, { ...r.it, seq: i + 1 })),
+        ecs: ecs.rows.map((r, i) => ({ ...erpPick(ERP_EC_FIELDS, { ...r.it, seq: i + 1 }), boi_items: boiOf(r.it.id) })),
       },
     },
   };

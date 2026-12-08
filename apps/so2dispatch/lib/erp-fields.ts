@@ -3,7 +3,7 @@
 // schema, so a field added to the pop-up reaches the API (and its docs) by
 // itself. Plain module: the API serves it and the Admin docs page lists it.
 
-import { ORDER_SECTIONS, PAYMENT_TERM_FIELDS, type OrderField } from "@/lib/order-schema";
+import { BOI_ITEM_FIELDS, ORDER_SECTIONS, PAYMENT_TERM_FIELDS, type OrderField } from "@/lib/order-schema";
 
 export const ERP_API_VERSION = "v1";
 
@@ -60,6 +60,16 @@ export const ERP_EC_FIELDS: ErpField[] = [
   { name: "id", label: "Portal EC id", type: "text", note: "Never changes, even if the EC No. does" },
   { name: "seq", label: "EC line no. on the SO", type: "integer", note: "1, 2, 3…" },
   ...fromSchema(sectionFields("item")),
+];
+
+/**
+ * One BOI item on an EC, as the order has it: the item, its make, qty and
+ * description — not Purchase's stock or vendor order (department data).
+ */
+export const ERP_BOI_FIELDS: ErpField[] = [
+  { name: "id", label: "Portal BOI item id", type: "text", note: "Never changes" },
+  { name: "seq", label: "BOI line no. on the EC", type: "integer", note: "1, 2, 3…" },
+  ...fromSchema(BOI_ITEM_FIELDS.filter((f) => f.group === "Item")),
 ];
 
 /** A value as the API gives it: blanks as null, numbers as numbers, a choices field as a list. */

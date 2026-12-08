@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Plug } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
 import { listApiKeys } from "@/lib/api-keys";
-import { ERP_API_VERSION, ERP_EC_FIELDS, ERP_SO_FIELDS, ERP_TERM_FIELDS } from "@/lib/erp-fields";
+import { ERP_API_VERSION, ERP_BOI_FIELDS, ERP_EC_FIELDS, ERP_SO_FIELDS, ERP_TERM_FIELDS } from "@/lib/erp-fields";
 import { PageHeading } from "@/components/risansi/page-heading";
 import { ErpApiView } from "@/components/risansi/erp-api-view";
 
@@ -29,7 +29,7 @@ export default async function ErpApiPage() {
         keys={keys}
         baseUrl={ERP_BASE_URL}
         version={ERP_API_VERSION}
-        fields={{ order: ERP_SO_FIELDS, payment_terms: ERP_TERM_FIELDS, ecs: ERP_EC_FIELDS }}
+        fields={{ order: ERP_SO_FIELDS, payment_terms: ERP_TERM_FIELDS, ecs: ERP_EC_FIELDS, boi_items: ERP_BOI_FIELDS }}
       />
     </div>
   );
