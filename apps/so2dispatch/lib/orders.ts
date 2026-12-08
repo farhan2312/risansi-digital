@@ -3048,6 +3048,12 @@ export type BillingQueueRow = {
   order_type: string | null;
   client_name: string | null;
   bill_type: string | null;
+  bill_mode?: string | null;
+  /** Dispatch keeps the SO for stock: 'Yes', with remarks, who and when (day). */
+  dispatch_for_stock?: string | null;
+  dispatch_for_stock_remarks?: string | null;
+  dispatch_for_stock_by?: string | null;
+  dispatch_for_stock_at?: string | null;
   payment_terms: string | null;
   // Closes the PI list on this order (lib/order-lock).
   after_receipt_only: boolean;
@@ -3148,7 +3154,9 @@ export async function listOrdersForBilling(
             ${dispatchStageSql("o")} AS dispatch_stage,
             ${BILLING_STATE} AS billing_state,
             o.version_no, o.accounts_hold_status, o.accounts_hold_reason, o.accounts_hold_remarks,
-            o.bill_type,
+            o.bill_type, o.bill_mode,
+            o.dispatch_for_stock, o.dispatch_for_stock_remarks, o.dispatch_for_stock_by,
+            to_char(o.dispatch_for_stock_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS dispatch_for_stock_at,
             ${PAYMENT_TERMS_SQL("o")} AS payment_terms,
             ${AFTER_RECEIPT_ONLY} AS after_receipt_only,
             o.freight_terms,
@@ -3852,6 +3860,9 @@ const SPARE_PACKED_UNDISPATCHED_SQL = `(${SO_PLANNING_STATUS} = 'Fully ready'
  * Packing: the SO (alias o) Fully packed — a Pump's packing, a Spare's lots —
  * and not Fully dispatch yet.
  */
+/** A Stock SO at Dispatch: marked For stock by Dispatch, or of Bill Mode Stock. */
+export const STOCK_SO_SQL = `(COALESCE(o.dispatch_for_stock, '') = 'Yes' OR COALESCE(o.bill_mode, '') = 'Stock')`;
+
 export function packedUndispatchedSql(): string {
   return `(${ownDeptStatusPredicate("assembly", "Fully packed")} AND lower(${orderStatusSql("o")}) <> 'fully dispatch')`;
 }
@@ -4119,6 +4130,7 @@ function orderListClauses(
   if (f.dept === "planning" && f.pumpOver) clauses.push(PUMP_OVER_SQL);
   if (f.dept === "planning" && f.packedUndispatched) clauses.push(SPARE_PACKED_UNDISPATCHED_SQL);
   if (f.dept === "assembly" && f.packedUndispatched) clauses.push(packedUndispatchedSql());
+  if (f.dept === "dispatch" && f.stockSo) clauses.push(STOCK_SO_SQL);
   // A cancelled or diverted SO has no department work left: a department's
   // status (or overdue) never matches it, whatever its status was left at.
   if (
@@ -5249,6 +5261,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     hold: null,
     ...(planning ? { pack: null, over5: null, await24: null, pkd: null, pawait: null, pover: null } : {}),
     ...(dept === "assembly" ? { pkd: null } : {}),
+    ...(dept === "dispatch" ? { dstock: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
   const spare = types.some((t) => t.toLowerCase() === "spare");
@@ -5346,7 +5359,11 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     ...totalHoldCard(dept, clear),
     // Dispatch: Accounts' hold too, after CV's (it is what keeps an SO from going out).
     ...(dept === "dispatch"
-      ? [{ key: "hold:accounts", label: HOLD_BY_LABEL.accounts, sql: `${holdBySql("accounts")} AND ${orderOpenSql("o")}`, params: { ...clear, hold: "accounts" }, tone: "danger" as const }]
+      ? [
+          { key: "hold:accounts", label: HOLD_BY_LABEL.accounts, sql: `${holdBySql("accounts")} AND ${orderOpenSql("o")}`, params: { ...clear, hold: "accounts" }, tone: "danger" as const },
+          // Kept for stock: marked by Dispatch, or a Bill Mode Stock SO.
+          { key: "dstock", label: "Stock SO", sql: `${STOCK_SO_SQL} AND ${orderOpenSql("o")}`, params: { ...clear, dstock: "1" }, tone: "neutral" as const },
+        ]
       : []),
     // Planning: of its Fully ready SOs, what still waits on Assembly & Packing —
     // after the holds, a group of their own (the page sets them a little apart).

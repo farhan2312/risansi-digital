@@ -3880,3 +3880,15 @@ ALTER TABLE order_billing_docs ADD COLUMN IF NOT EXISTS pi_payment_remarks_by TE
 -- ===========================================================================
 -- Quality marks each SO Yes / No, beside Docs Needed on its page. Blank until marked.
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS qc_tpi TEXT;
+
+-- ===========================================================================
+-- Dispatch: an SO kept for stock
+-- ===========================================================================
+-- Dispatch marks an SO "For stock" ('Yes', else NULL) with remarks: its
+-- material is kept in stock rather than sent. A flag only — Bill Mode, bill
+-- type, Billing and Accounts are untouched. Dispatch's Stock SO card counts
+-- these and every Bill Mode Stock SO.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_for_stock TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_for_stock_remarks TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_for_stock_by TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_for_stock_at TIMESTAMPTZ;

@@ -185,6 +185,8 @@ export type OrderListFilter = {
   pumpOver?: boolean;
   /** Planning (Spare): SOs Fully ready and fully packed, not fully dispatched yet. */
   packedUndispatched?: boolean;
+  /** Dispatch: Stock SOs — marked For stock by Dispatch, or of Bill Mode Stock. URL `dstock`. */
+  stockSo?: boolean;
   /**
    * Dispatch only: Assembly & Packing has packed something on this order, so
    * it can go out. Dispatch comes after them, and this is how their queue
@@ -380,6 +382,7 @@ export function parseOrderListFilter(
     pumpAwait3: get("pawait") === "1" && dept === "planning",
     pumpOver: get("pover") === "1" && dept === "planning",
     packedUndispatched: get("pkd") === "1" && (dept === "planning" || dept === "assembly"),
+    stockSo: get("dstock") === "1" && dept === "dispatch",
     ready: get("ready") === "1",
     noSlip: get("noslip") === "1" && (!dept || dept === "planning" || dept === "assembly"),
     onHold: get("hold") === "1" || listHold(get("hold"), dept),
@@ -525,6 +528,7 @@ export function isOrderListFiltered(f: OrderListFilter): boolean {
     !!f.pumpAwait3 ||
     !!f.pumpOver ||
     !!f.packedUndispatched ||
+    !!f.stockSo ||
     f.search ||
     f.refSearch ||
     f.zones.length ||
@@ -556,6 +560,7 @@ export function orderListFilterParams(f: OrderListFilter): URLSearchParams {
   if (f.pumpAwait3) p.set("pawait", "1");
   if (f.pumpOver) p.set("pover", "1");
   if (f.packedUndispatched) p.set("pkd", "1");
+  if (f.stockSo) p.set("dstock", "1");
   if (f.ready) p.set("ready", "1");
   if (f.noSlip) p.set("noslip", "1");
   if (f.onHold) p.set("hold", f.holdBy ?? "1");
@@ -611,6 +616,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.pumpOver) parts.push("Readiness past 3 weeks (6 Non Standard)");
   if (f.packedUndispatched) parts.push(f.dept === "assembly" ? "Fully packed, not dispatched" : "Fully ready, packed, not dispatched");
   if (f.ready) parts.push("Ready to dispatch");
+  if (f.stockSo) parts.push("Stock SO");
   if (f.noSlip) parts.push("Packed, no slip");
   if (f.onHold) parts.push(f.holdBy ? HOLD_BY_LABEL[f.holdBy] : "On hold");
   if (f.onlyBilling) parts.push("Only billing");

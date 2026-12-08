@@ -18,6 +18,7 @@ import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { DispatchStatusPill, NotAtDispatch, atDispatch } from "./dispatch-status-pill";
 import { DispatchStatusControl } from "./order-status-panel";
+import { ForStockCell } from "./for-stock-cell";
 import { isCentral } from "@/lib/roles";
 import { dispatchRowTone } from "@/lib/dept-view";
 import { UrlPagination, UrlSearchInput, useUrlTable } from "./url-table";
@@ -327,6 +328,24 @@ export function BillingWorkspace({
           <NotAtDispatch />
         ),
     },
+    // Kept for stock: Dispatch's mark (with remarks), or a Bill Mode Stock SO.
+    ...only(dispatch, {
+      key: "forstock",
+      label: "For Stock",
+      tdClass: "align-top",
+      cell: (row) => (
+        <ForStockCell
+          orderId={String(row.id)}
+          soLabel={row.so_no ?? String(row.sl_no)}
+          billMode={row.bill_mode}
+          forStock={row.dispatch_for_stock}
+          remarks={row.dispatch_for_stock_remarks}
+          by={row.dispatch_for_stock_by}
+          at={row.dispatch_for_stock_at}
+          canEdit={role === "dispatch" || isCentral(role)}
+        />
+      ),
+    }),
     ...only(dispatch, {
       key: "stage",
       label: "Stage",
