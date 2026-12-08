@@ -28,7 +28,7 @@ import { PartDrawingCell, PartDrawingView } from "./part-drawing";
 import { completionFor, DeptCompleteCheck } from "./dept-complete-check";
 import { KpiStrip } from "./kpi-strip";
 import { MultiSelectFilter } from "./multi-select-filter";
-import { QC_ASSEMBLY_STATES, QC_EC_STATUSES, QC_FILTER_KEYS, QC_PUMP_STATUSES, QC_SO_STATES, ecQcOverdue, ecQcStatus, lotOverdue, soQcState } from "@/lib/qc-filter";
+import { QC_ASSEMBLY_STATES, QC_EC_STATUSES, QC_FILTER_KEYS, QC_PUMP_STATUSES, QC_SO_STATES, ecQcOverdue, ecQcOverdueDays, ecQcStatus, lotOverdue, overdueByText, soQcState } from "@/lib/qc-filter";
 import { ALIGNMENT_KEY, ALIGNMENT_STATUSES, alignmentLotsOf, ecAlignStatus } from "@/lib/assembly";
 import { PendencyCell } from "./pendency-cell";
 import type { Pendency } from "@/lib/pendency";
@@ -534,13 +534,12 @@ export function QcWorkspace({
       label: "Documents",
       cell: (row) => {
         const st = docsStatus(row);
+        // Overdue is no status: Pending / Partially submitted past its 24 hours, said under it.
+        const late = ecQcOverdueDays(trailOf(row)?.lots ?? []);
         return (
           <button type="button" onClick={() => setDocsFor(str(row.id))} className="flex flex-col items-start gap-0.5 text-left" title="Open the QC documents">
-            <span className="flex items-center gap-1">
-              <Chip label={st.label} tone={st.tone} />
-              {/* Overdue is no status: Pending / Partially submitted past its 24 hours. */}
-              {ecQcOverdue(trailOf(row)?.lots ?? []) && <Chip label="Overdue" tone="late" />}
-            </span>
+            <Chip label={st.label} tone={st.tone} />
+            {late > 0 && <span className="text-[11px] font-semibold text-rose-600">{overdueByText(late)}</span>}
             {st.lots > 0 ? (
               <span className="text-[11px] text-muted">
                 {st.lotsIn}/{st.lots} lot{st.lots > 1 ? "s" : ""} in
@@ -1010,7 +1009,9 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
                         <span>Not aligned yet</span>
                       )}
                       <Chip label={st} tone={qcStatusTone(st)} />
-                      {lotOverdue(lot, today) && st !== QC_SUBMITTED && <Chip label="Overdue" tone="late" />}
+                      {lotOverdue(lot, today) && st !== QC_SUBMITTED && (
+                        <span className="font-semibold text-rose-600">{overdueByText(ecQcOverdueDays([lot], today))}</span>
+                      )}
                     </span>
                   </div>
                   {!lot.ready && canEdit && (

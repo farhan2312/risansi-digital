@@ -67,6 +67,15 @@ export const lotOverdue = (l: QcLotLike, today = todayIst()) => !!l.ready && !l.
 /** The EC is overdue (Pending or Partially submitted, a lot past its 24 hours) — the twin of ecQcOverdueSql. */
 export const ecQcOverdue = (lots: QcLotLike[]) => lots.some((l) => lotOverdue(l));
 
+/** How many days the EC is overdue: since its earliest lot's target passed; 0 when it is not. */
+export function ecQcOverdueDays(lots: QcLotLike[], today = todayIst()): number {
+  const first = lots.filter((l) => lotOverdue(l, today)).map((l) => l.target!).sort()[0];
+  return first ? Math.round((Date.parse(today) - Date.parse(first)) / 86400000) : 0;
+}
+
+/** "Overdue by N day(s)". */
+export const overdueByText = (days: number) => `Overdue by ${days} day${days === 1 ? "" : "s"}`;
+
 /** How many of a pump EC's pumps are at this status — the twin of ecPumpQtySql. `status`: its EC status. */
 export function ecPumpQty(want: string, qty: number, lots: QcLotLike[], status: string): number {
   const sum = (ls: QcLotLike[]) => ls.reduce((n, l) => n + l.qty, 0);
@@ -226,12 +235,6 @@ export function qcPumpQtySql(o: string, status?: string): string {
 /** How many of the SO's (alias o) ECs are overdue — the Overdue card. */
 export function qcOverdueEcCountSql(o: string): string {
   return `(SELECT count(*) FROM order_items s WHERE s.order_id = ${o}.id AND ${ecQcOverdueSql("s", o)})`;
-}
-
-/** How many of the SO's (alias o) ECs at this status are overdue — a card's red line. */
-export function qcLateEcCountSql(o: string, status: string): string {
-  return `(SELECT count(*) FROM order_items s WHERE s.order_id = ${o}.id
-             AND ${ecQcStatusSql("s", o)} = ${lit(status)} AND ${ecQcOverdueSql("s", o)})`;
 }
 
 /** The EC's (alias it) assembly — Assembled once all of its qty is, else Partially assembled — the words its chip shows. */

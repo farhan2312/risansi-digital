@@ -155,7 +155,7 @@ export function KpiStrip({
               {ci > 0 && <span className="mx-3 my-3 w-px bg-card-border" aria-hidden />}
               <div className="flex flex-col divide-y divide-card-border">
               {col.map((g, gi) => (
-              <section key={g.name ?? gi} className="flex flex-col py-2.5 pr-1">
+              <section key={g.name ?? gi} className="flex flex-1 flex-col py-2.5 pr-1">
                 {g.name && <h3 className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#2F5496]/80 dark:text-sky-300">{g.name}</h3>}
                 <div className="flex flex-1 items-stretch divide-x divide-card-border">
                   {g.cards.map((c) => {
@@ -165,7 +165,8 @@ export function KpiStrip({
                     const body = (
                       <>
                         <span className="block whitespace-nowrap text-[11.5px] font-medium text-muted">{c.label}</span>
-                        {c.note && <span className="block max-w-[11rem] text-[10px] leading-tight text-muted">{c.note}</span>}
+                        {/* One line, and room for it on every card of the group, so the figures line up. */}
+                        {g.cards.some((x) => x.note) && <span className="block whitespace-nowrap text-[10px] leading-tight text-muted">{c.note || " "}</span>}
                         <Count c={c} reserve={reserve} className={`mt-1 font-sans text-[1.3rem] font-semibold leading-none tracking-tight tabular-nums ${TEXT[tone]}`} />
                       </>
                     );

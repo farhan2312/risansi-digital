@@ -8,7 +8,7 @@ import { HOLD_BY, HOLD_BY_LABEL, holdBySql } from "@/lib/dept-status";
 import { toneFor, type KpiCardDef } from "@/lib/kpis";
 import { CURVE_STATUSES, drawingFilterSql, ecStatusCountSql, GAD_STATUSES, NOT_REQUIRED, PART_STATUSES, SO_STATES } from "@/lib/drawing-filter";
 import { BOI_STATUSES, PURCHASE_STATES, boiCountSql, ecCountSql, purchaseFilterSql } from "@/lib/purchase-filter";
-import { QC_EC_STATUSES, QC_PUMP_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql, qcLateEcCountSql, qcOverdueEcCountSql, qcPumpQtySql } from "@/lib/qc-filter";
+import { QC_EC_STATUSES, QC_PUMP_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql, qcOverdueEcCountSql, qcPumpQtySql } from "@/lib/qc-filter";
 import { QC_AWAITING, QC_PARTIAL, QC_SUBMITTED } from "@/lib/qc-docs";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, soStageStatusSql } from "@/lib/assembly";
 
@@ -162,12 +162,11 @@ const QC_STATUS_NOTE: Record<string, string> = {
  * Quality's cards: its SOs Open and Closed and on each hold; then its ECs by
  * status — Awaiting alignment, Pending, Partially submitted, Fully submitted
  * — each a count of ECs that filters to them; then its pumps, lot by lot, the
- * same way. Overdue is no status: Pending and Partially submitted say, in
- * red, how many of theirs are past the 24 hours.
+ * same way. Overdue is no status: a card of its own counts the Pending and
+ * Partially submitted past the 24 hours.
  */
 export function qcCards(): KpiCardDef[] {
   const clear = { qc_so: null, qc_ec: null, qc_due: null, qc_pump: null, qc_late: null, overdue: null, hold: null, dstatus: null } as Record<string, string | null>;
-  const open = (st: string) => st === "Pending" || st === QC_PARTIAL;
   // "Partially submitted" reads part-way, not done.
   const ecTone = (st: string) => (st === QC_PARTIAL ? ("part" as const) : toneFor(st));
   return [
@@ -196,7 +195,6 @@ export function qcCards(): KpiCardDef[] {
       tone: ecTone(st),
       measure: qcEcCountSql("o", st),
       note: QC_STATUS_NOTE[st],
-      ...(open(st) ? { late: qcLateEcCountSql("o", st) } : {}),
     })),
     // Pending or Partially submitted past the 24 hours: a flag, not a status.
     {
@@ -222,8 +220,6 @@ export function qcCards(): KpiCardDef[] {
       tone: ecTone(st),
       measure: qcPumpQtySql("o", st),
       note: QC_STATUS_NOTE[st],
-      // Of them, those past the 24 hours.
-      ...(open(st) ? { late: qcPumpQtySql("o", `late:${st}`) } : {}),
     })),
     {
       key: "pump:late",
