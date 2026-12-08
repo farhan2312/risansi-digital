@@ -861,6 +861,8 @@ export function OrderListFilterBar({
             if (f.value === "packing") return !dept || ["planning", "assembly", "dispatch"].includes(activeDept ?? "");
             // Drawing's own readiness date.
             if (f.value === "drg_readiness") return !dept || activeDept === "drawing";
+            // When the SO was sent to Operation: Drawing's.
+            if (f.value === "sent_ops") return activeDept === "drawing";
             // The client's PO date: Drawing's, and the Orders list's.
             if (f.value === "po_date") return ordersPage || activeDept === "drawing";
             // An FR's complaint date: the Orders list's.

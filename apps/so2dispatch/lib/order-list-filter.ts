@@ -48,6 +48,8 @@ export const ORDER_DATE_FIELDS = [
   { value: "readiness", label: "Readiness date" },
   // Drawing's own: when it says the SO's drawings will be ready.
   { value: "drg_readiness", label: "Expected DRG readiness" },
+  // Drawing's: when the SO was sent to Operation (its target counts from it).
+  { value: "sent_ops", label: "SO sent to Operation" },
   // Drawing also finds an SO by its client's Purchase Order date.
   { value: "po_date", label: "PO date" },
   // The Orders list: an FR's complaint date.
@@ -339,7 +341,7 @@ export function parseOrderListFilter(
           ? "so_date"
         : (dateFieldRaw === "alignment_plan" || dateFieldRaw === "alignment_actual") && dept && !["assembly", "quality"].includes(dept)
           ? "so_date"
-        : dateFieldRaw === "drg_readiness" && dept && dept !== "drawing"
+        : (dateFieldRaw === "drg_readiness" || dateFieldRaw === "sent_ops") && dept && dept !== "drawing"
           ? "so_date"
         : dateFieldRaw === "boi_expected" && dept && dept !== "purchase"
           ? "so_date"

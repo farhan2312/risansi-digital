@@ -51,8 +51,7 @@ const SO_W = "w-44 min-w-44 max-w-44";
 const SO_LEFT = "11rem";
 /** The SO Date, pinned after the SO No.; the PO after it. */
 const DATE_W = "w-[8.5rem] min-w-[8.5rem] max-w-[8.5rem]";
-const SENT_LEFT = "19.5rem";
-const PO_LEFT = "28rem";
+const PO_LEFT = "19.5rem";
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 const yes = (v: unknown) => str(v).trim().toLowerCase() === "yes";
 
@@ -201,18 +200,7 @@ export function DrawingWorkspace({
       cell: (g) => formatDate(g.head.so_date),
     },
     {
-      // Pinned beside the SO Date: the day the Drawing target counts from.
-      key: "sent_ops",
-      label: "SO Sent to Operation",
-      head: <SortHeader label="SO Sent to Operation" sortKey="ec_sent_operation_date" />,
-      thClass: `sticky-so whitespace-nowrap ${DATE_W}`,
-      thStyle: { left: SENT_LEFT, boxShadow: "none" },
-      tdClass: `sticky-so whitespace-nowrap ${DATE_W}`,
-      tdStyle: { left: SENT_LEFT, boxShadow: "none" },
-      cell: (g) => formatDate(g.head.ec_sent_operation_date),
-    },
-    {
-      // Pinned beside the SO Sent to Operation date as the table scrolls.
+      // Pinned beside the SO Date as the table scrolls.
       key: "po",
       label: "PO No. / Date",
       thClass: `sticky-so ${SO_W}`,
@@ -289,6 +277,16 @@ export function DrawingWorkspace({
           </span>
         );
       },
+    },
+    {
+      // The day the Drawing target counts from.
+      key: "sent_ops",
+      label: "SO Sent to Operation",
+      head: <SortHeader label="SO Sent to Operation" sortKey="ec_sent_operation_date" />,
+      thClass: "whitespace-nowrap",
+      tdClass: "whitespace-nowrap",
+      cell: (g) => formatDate(g.head.ec_sent_operation_date),
+      list: true,
     },
     {
       key: "target",
