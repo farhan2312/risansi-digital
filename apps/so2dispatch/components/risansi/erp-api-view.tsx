@@ -325,12 +325,12 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
             <h3 className="mb-1 font-semibold">3 · Get an SO</h3>
             <p className="mb-2 text-muted-foreground">
               <span className="font-mono text-foreground">GET /orders?so_no=…</span> by SO No., or{" "}
-              <span className="font-mono text-foreground">GET /orders?ec_no=…</span> by any of its EC Nos. Case and outer spaces do
-              not matter; URL-encode the value (a “/” is <span className="font-mono">%2F</span>).
+              <span className="font-mono text-foreground">GET /orders?ec_no=…</span> by any of its EC Nos. Type the number as it
+              is, slashes and all; case and outer spaces do not matter.
             </p>
             <div className="space-y-2">
-              <Code>{`curl -H "Authorization: Bearer <key>" "${base}/orders?so_no=SO26%2F1%2F2067"`}</Code>
-              <Code>{`Invoke-RestMethod -Uri "${base}/orders?ec_no=EC%2F26%2F1%2F2067%2F40001" -Headers @{ Authorization = "Bearer <key>" }`}</Code>
+              <Code>{`curl -H "Authorization: Bearer <key>" "${base}/orders?so_no=SO26/1/2067"`}</Code>
+              <Code>{`Invoke-RestMethod -Uri "${base}/orders?ec_no=EC/26/1/2067/40001" -Headers @{ Authorization = "Bearer <key>" }`}</Code>
             </div>
           </div>
 
