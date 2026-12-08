@@ -382,9 +382,10 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
             <h3 className="mb-1 font-semibold">4 · Get a day&apos;s SOs</h3>
             <p className="mb-2 text-muted-foreground">
               <span className="font-mono text-foreground">GET /orders?created_on=YYYY-MM-DD</span> — SOs made in the portal that day.{" "}
-              <span className="font-mono text-foreground">GET /orders?updated_on=YYYY-MM-DD</span> — SOs changed that day: the SO, an
-              EC, a payment term or a BOI item (a new SO counts as changed the day it is made, so this one call covers both). Days are
-              India time.
+              <span className="font-mono text-foreground">GET /orders?updated_on=YYYY-MM-DD</span> — SOs changed that day in a field
+              this API gives: the SO&apos;s, an EC&apos;s, a payment term&apos;s or a BOI item&apos;s, or an EC / term / BOI item added
+              or removed. A new SO counts as changed the day it is made, so this one call covers both. Department work (drawing,
+              quality, dispatch…) does not count. Days are India time.
             </p>
             <div className="space-y-2">
               <Code>{`curl -H "Authorization: Bearer <key>" "${base}/orders?updated_on=2026-12-07"`}</Code>
@@ -405,7 +406,10 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
                 Daily: just after midnight, ask for yesterday&apos;s <span className="font-mono">updated_on</span>. For each SO, update
                 the ERP&apos;s record with that <span className="font-mono">id</span>, or make one if there is none.
               </li>
-              <li>An SO changed only by a department (drawing, quality…) also shows; its fields here may be unchanged.</li>
+              <li>
+                An SO is listed under the day of its latest change (and the day it was made): ask for each day as it ends, not weeks
+                later.
+              </li>
             </ul>
           </div>
 
@@ -413,7 +417,10 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
             <h3 className="mb-1 font-semibold">5 · What comes back</h3>
             <Code copy={false}>{sample}</Code>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-              <li>Dates: YYYY-MM-DD. <span className="font-mono">updated_at</span>: ISO 8601 in UTC.</li>
+              <li>
+                Dates: YYYY-MM-DD. <span className="font-mono">created_at</span> / <span className="font-mono">updated_at</span>: ISO 8601
+                in UTC; <span className="font-mono">updated_at</span> is the last change to a field given here, not department work.
+              </li>
               <li>Numbers are numbers; amounts are without GST unless the field says otherwise, in the SO&apos;s currency (order_currency).</li>
               <li>A “choices” field is a list, e.g. qc_documents: [&quot;MTC&quot;, &quot;IIR&quot;].</li>
               <li>

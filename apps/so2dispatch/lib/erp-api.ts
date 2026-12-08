@@ -2,14 +2,42 @@ import "server-only";
 // The ERP API's data: an SO as the Order details pop-up has it — its own
 // fields, its payment terms and its ECs (lib/erp-fields). Read only.
 
-import { query } from "@/lib/db";
-import { ERP_API_VERSION, ERP_BOI_FIELDS, ERP_EC_FIELDS, ERP_SO_FIELDS, ERP_TERM_FIELDS, erpPick } from "@/lib/erp-fields";
+import { query, withTransaction } from "@/lib/db";
+import { ERP_API_VERSION, ERP_BOI_FIELDS, ERP_EC_FIELDS, ERP_SO_FIELDS, ERP_TERM_FIELDS, erpPick, erpTrackedColumns } from "@/lib/erp-fields";
 
 type Row = Record<string, unknown>;
 
 export type ErpOrderResult =
   | { ok: true; body: { api_version: string; order: Row } }
   | { ok: false; status: 400 | 404 | 409; error: string };
+
+let columnsSynced: Promise<void> | null = null;
+
+/**
+ * Keeps the DB's erp_api_columns (what its triggers watch to stamp
+ * orders.erp_changed_at) the same as the fields the API gives — once per
+ * server start, so a field added in a release is watched from its first call.
+ */
+export function syncErpColumns(): Promise<void> {
+  columnsSynced ??= (async () => {
+    const want = erpTrackedColumns();
+    const have = await query<{ tbl: string; col: string }>(`SELECT tbl, col FROM erp_api_columns`);
+    const key = (t: string, c: string) => `${t}.${c}`;
+    const haveSet = new Set(have.rows.map((r) => key(r.tbl, r.col)));
+    if (have.rows.length === want.length && want.every(([t, c]) => haveSet.has(key(t, c)))) return;
+    await withTransaction(async (c) => {
+      await c.query(`DELETE FROM erp_api_columns`);
+      await c.query(`INSERT INTO erp_api_columns (tbl, col) SELECT * FROM unnest($1::text[], $2::text[])`, [
+        want.map((w) => w[0]),
+        want.map((w) => w[1]),
+      ]);
+    });
+  })().catch((e) => {
+    columnsSynced = null;
+    throw e;
+  });
+  return columnsSynced;
+}
 
 /** SOs in a day's list, per page. */
 export const ERP_PAGE_SIZE = 50;
@@ -27,7 +55,8 @@ async function erpOrders(ids: string[]): Promise<Row[]> {
       [ids]
     ),
   ]);
-  const byId = new Map(sos.rows.map((r) => [String(r.o.id), r.o]));
+  // updated_at: the last change to a field given here (not department work).
+  const byId = new Map(sos.rows.map((r) => [String(r.o.id), { ...r.o, updated_at: r.o.erp_changed_at ?? r.o.updated_at }]));
   return ids.flatMap((id) => {
     const order = byId.get(id);
     if (!order) return [];
@@ -52,6 +81,7 @@ export async function getErpOrder(by: { soNo?: string | null; ecNo?: string | nu
   const ecNo = String(by.ecNo ?? "").trim();
   if (!soNo && !ecNo) return { ok: false, status: 400, error: "Give so_no, ec_no, created_on or updated_on." };
   if (soNo.length > 100 || ecNo.length > 100) return { ok: false, status: 400, error: "so_no / ec_no is too long." };
+  await syncErpColumns();
 
   const found = await query<{ id: string }>(
     soNo
@@ -89,8 +119,10 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * A day's SOs (India time), each in full: those created in the portal that
- * day, or those changed that day — the SO itself, an EC, a payment term or a
- * BOI item (a new SO counts as changed the day it is made). By Sl. No.
+ * day, or those whose latest change to a field given here — the SO's, an
+ * EC's, a payment term's or a BOI item's (orders.erp_changed_at, stamped by
+ * DB triggers) — was that day, or that were made that day. Department work
+ * does not count. By Sl. No.
  */
 export async function getErpOrdersForDay(by: { kind: "created" | "updated"; day: string; page?: string | null }): Promise<ErpDayResult> {
   const name = `${by.kind}_on`;
@@ -100,6 +132,7 @@ export async function getErpOrdersForDay(by: { kind: "created" | "updated"; day:
   const pageRaw = String(by.page ?? "").trim() || "1";
   if (!/^\d{1,6}$/.test(pageRaw) || Number(pageRaw) < 1) return { ok: false, status: 400, error: "page must be 1 or more." };
   const page = Number(pageRaw);
+  await syncErpColumns();
 
   // The day's start and end, India time.
   const inDay = (col: string) =>
@@ -107,10 +140,7 @@ export async function getErpOrdersForDay(by: { kind: "created" | "updated"; day:
   const where =
     by.kind === "created"
       ? inDay("o.created_at")
-      : `(${inDay("o.created_at")} OR ${inDay("o.updated_at")}
-          OR EXISTS (SELECT 1 FROM order_items it WHERE it.order_id = o.id AND (${inDay("it.created_at")} OR ${inDay("it.updated_at")}))
-          OR EXISTS (SELECT 1 FROM order_payment_terms t WHERE t.order_id = o.id AND (${inDay("t.created_at")} OR ${inDay("t.updated_at")}))
-          OR EXISTS (SELECT 1 FROM order_items it JOIN order_boi_items b ON b.item_id = it.id WHERE it.order_id = o.id AND ${inDay("b.created_at")}))`;
+      : `(${inDay("o.created_at")} OR ${inDay("o.erp_changed_at")})`;
   const found = await query<{ id: string; total: string }>(
     `SELECT o.id, count(*) OVER () AS total FROM orders o WHERE ${where}
       ORDER BY o.sl_no, o.id LIMIT ${ERP_PAGE_SIZE} OFFSET ${(page - 1) * ERP_PAGE_SIZE}`,

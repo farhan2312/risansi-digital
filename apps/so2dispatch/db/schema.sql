@@ -3936,3 +3936,55 @@ CREATE TABLE IF NOT EXISTS api_keys (
     revoked_at   TIMESTAMPTZ,
     revoked_by   UUID REFERENCES users(id) ON DELETE SET NULL
 );
+
+-- ERP API: when an SO last changed in a field the API gives (the SO's, an
+-- EC's, a payment term's or a BOI item's) — not a department's own work.
+-- The fields are listed in erp_api_columns (kept in step by the app).
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS erp_changed_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS erp_api_columns (
+    tbl TEXT NOT NULL,
+    col TEXT NOT NULL,
+    PRIMARY KEY (tbl, col)
+);
+UPDATE orders o SET erp_changed_at = GREATEST(o.created_at, o.updated_at,
+         (SELECT max(GREATEST(it.created_at, it.updated_at)) FROM order_items it WHERE it.order_id = o.id),
+         (SELECT max(GREATEST(t.created_at, t.updated_at)) FROM order_payment_terms t WHERE t.order_id = o.id),
+         (SELECT max(b.created_at) FROM order_items it JOIN order_boi_items b ON b.item_id = it.id WHERE it.order_id = o.id))
+ WHERE o.erp_changed_at IS NULL;
+ALTER TABLE orders ALTER COLUMN erp_changed_at SET DEFAULT now();
+CREATE INDEX IF NOT EXISTS orders_erp_changed_at_idx ON orders (erp_changed_at);
+
+CREATE OR REPLACE FUNCTION erp_api_changed(t TEXT, o JSONB, n JSONB) RETURNS BOOLEAN
+LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM erp_api_columns c WHERE c.tbl = t AND (o -> c.col) IS DISTINCT FROM (n -> c.col))
+$$;
+
+CREATE OR REPLACE FUNCTION orders_erp_stamp() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF erp_api_changed('orders', to_jsonb(OLD), to_jsonb(NEW)) THEN NEW.erp_changed_at := now(); END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS orders_erp_stamp ON orders;
+CREATE TRIGGER orders_erp_stamp BEFORE UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION orders_erp_stamp();
+
+-- An EC, payment term or BOI item added, removed or changed in an API field: its SO.
+CREATE OR REPLACE FUNCTION erp_child_stamp() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+  oid UUID;
+BEGIN
+  IF TG_OP = 'UPDATE' AND NOT erp_api_changed(TG_TABLE_NAME, to_jsonb(OLD), to_jsonb(NEW)) THEN RETURN NULL; END IF;
+  IF TG_TABLE_NAME = 'order_boi_items' THEN
+    SELECT it.order_id INTO oid FROM order_items it
+     WHERE it.id = (CASE WHEN TG_OP = 'DELETE' THEN OLD.item_id ELSE NEW.item_id END);
+  ELSE
+    oid := CASE WHEN TG_OP = 'DELETE' THEN OLD.order_id ELSE NEW.order_id END;
+  END IF;
+  IF oid IS NOT NULL THEN UPDATE orders SET erp_changed_at = now() WHERE id = oid; END IF;
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS order_items_erp_stamp ON order_items;
+CREATE TRIGGER order_items_erp_stamp AFTER INSERT OR UPDATE OR DELETE ON order_items FOR EACH ROW EXECUTE FUNCTION erp_child_stamp();
+DROP TRIGGER IF EXISTS order_payment_terms_erp_stamp ON order_payment_terms;
+CREATE TRIGGER order_payment_terms_erp_stamp AFTER INSERT OR UPDATE OR DELETE ON order_payment_terms FOR EACH ROW EXECUTE FUNCTION erp_child_stamp();
+DROP TRIGGER IF EXISTS order_boi_items_erp_stamp ON order_boi_items;
+CREATE TRIGGER order_boi_items_erp_stamp AFTER INSERT OR UPDATE OR DELETE ON order_boi_items FOR EACH ROW EXECUTE FUNCTION erp_child_stamp();
