@@ -114,7 +114,7 @@ export const ADMIN_NAV: NavItem[] = [
   // Reports: off the sidebar (the page stays at its address).
   { label: "Bug Tracker", href: "/risansi/bug-reports", icon: Bug },
   // The ERP's read-only access to SOs: its keys and how to use it.
-  { label: "ERP API", href: "/risansi/erp-api", icon: Plug },
+  { label: "API key", href: "/risansi/erp-api", icon: Plug },
 ];
 
 // All nav destinations — used to resolve the single active item by longest
