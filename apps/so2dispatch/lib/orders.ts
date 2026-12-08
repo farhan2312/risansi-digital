@@ -4148,8 +4148,8 @@ function orderListClauses(
   if (f.onHold) clauses.push(`${f.holdBy ? holdBySql(f.holdBy) : onHoldSql(f.dept)} AND ${orderOpenSql("o")}`);
   // Only Billing: sent to Billing alone.
   if (f.onlyBilling) clauses.push(`COALESCE(o.only_billing, '') = 'Yes'`);
-  // SO Sent to PPC: Yes once its date is entered; blank is No.
-  if (f.sentPpc === "yes") clauses.push(`o.so_handover_date IS NOT NULL`);
+  // SO Sent to PPC: Yes once its date is entered; blank is No. Never an Only Billing SO.
+  if (f.sentPpc === "yes") clauses.push(`o.so_handover_date IS NOT NULL AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
   // Not sent to PPC: a cancelled or diverted SO no longer has to be, and an Only Billing one never goes.
   if (f.sentPpc === "no") clauses.push(`o.so_handover_date IS NULL AND ${orderOpenSql("o")} AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
   // Versioned: a new version made of the SO (v1 on); Not versioned: still v0.
@@ -5673,14 +5673,15 @@ export async function listOrdersForOrderMaking(opts: {
     }
     if (ff.soState === "filled") clauses.push(SO_DETAILS_FILLED_SQL);
     if (ff.soState === "pending") clauses.push(`NOT ${SO_DETAILS_FILLED_SQL}`);
-    // SO Sent to Operation: Yes once its date is entered. No: still to send —
-    // never an Only Billing SO, which does not go to Operation at all, nor a
-    // cancelled or diverted one, which no longer goes anywhere.
-    if (ff.sentOps === "yes") clauses.push(`o.ec_sent_operation_date IS NOT NULL`);
+    // SO Sent to Operation: Yes once its date is entered. No: still to send.
+    // Never an Only Billing SO, either way: it does not go to Operation at all.
+    // No leaves out a cancelled or diverted one too, which no longer goes anywhere.
+    if (ff.sentOps === "yes") clauses.push(`o.ec_sent_operation_date IS NOT NULL AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
     if (ff.sentOps === "no")
-      clauses.push(`o.ec_sent_operation_date IS NULL AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)} AND ${orderOpenSql("o")}`);
-    // SO Sent to PPC: Yes once its date is entered; blank is No — never a cancelled, diverted or Only Billing SO.
-    if (ff.sentPpc === "yes") clauses.push(`o.so_handover_date IS NOT NULL`);
+      clauses.push(`o.ec_sent_operation_date IS NULL AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)} AND ${orderOpenSql("o")}`);
+    // SO Sent to PPC: Yes once its date is entered; blank is No. Never an Only Billing SO;
+    // No leaves out a cancelled or diverted one too.
+    if (ff.sentPpc === "yes") clauses.push(`o.so_handover_date IS NOT NULL AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
     if (ff.sentPpc === "no") clauses.push(`o.so_handover_date IS NULL AND ${orderOpenSql("o")} AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
     // Versioned: a new version made of the SO (v1 on); Not versioned: still v0.
     if (ff.versioned === "yes") clauses.push(`COALESCE(o.version_no, 0) > 0`);
