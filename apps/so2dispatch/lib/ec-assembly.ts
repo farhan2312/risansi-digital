@@ -5,7 +5,7 @@ import "server-only";
 
 import { query } from "@/lib/db";
 import { alignmentLotsSql, basePlateSql, basePlateStepsSql } from "@/lib/assembly";
-import { ecQcStatusSql, lotReadySql, lotSubmittedSql, qcTargetSql } from "@/lib/qc-filter";
+import { ecQcStatusSql, lotPartialSql, lotReadySql, lotSubmittedSql, qcTargetSql } from "@/lib/qc-filter";
 
 /**
  * An EC as Quality follows it: its status (qc-filter) and Quality target; the
@@ -26,8 +26,8 @@ export type EcQuality = {
   align: { yes: number; no: number; aligned: number; last: string | null };
 };
 
-/** One lot of a pump EC as Quality follows it: ready (aligned, or assembled where it needs no alignment) and its target. */
-export type EcQcLot = { id: string; n: number; qty: number; ready: string | null; target: string | null; submitted: boolean };
+/** One lot of a pump EC as Quality follows it: ready (aligned, or assembled where it needs no alignment) and its target; its documents all in, or some. */
+export type EcQcLot = { id: string; n: number; qty: number; ready: string | null; target: string | null; submitted: boolean; partial?: boolean };
 
 /** Every EC's Quality trail, by EC id (a Spare's has only its status). */
 export async function listEcQuality(itemIds: string[]): Promise<Record<string, EcQuality>> {
@@ -41,7 +41,8 @@ export async function listEcQuality(itemIds: string[]): Promise<Record<string, E
                         'id', ql.id, 'n', ql.n, 'qty', ql.qty,
                         'ready', to_char(${lotReadySql("ql")}, 'YYYY-MM-DD'),
                         'target', to_char(${lotReadySql("ql")} + 1, 'YYYY-MM-DD'),
-                        'submitted', ${lotSubmittedSql("ql", "it", "o")}) ORDER BY ql.n)
+                        'submitted', ${lotSubmittedSql("ql", "it", "o")},
+                        'partial', ${lotPartialSql("ql", "it", "o")}) ORDER BY ql.n)
                         FROM (SELECT rl.*, row_number() OVER (ORDER BY rl.seq) AS n
                                 FROM order_ready_lots rl
                                WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0 AND it.item_type IN ('Pump', 'ROLB')) ql), '[]'::jsonb) AS lots,

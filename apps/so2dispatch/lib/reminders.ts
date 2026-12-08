@@ -91,7 +91,7 @@ const REMINDERS_SQL = `
 
   UNION ALL
   -- QC docs due: an EC aligned with its documents not all in (Pending, or
-  -- Overdue past its 24 hours), by the SO's earliest such Quality target.
+  -- overdue past its 24 hours), by the SO's earliest such Quality target.
   SELECT o.id, o.sl_no::int, o.so_no, NULL::text AS ec_no, o.client_name,
          'qc'::text, 'Quality'::text,
          to_char(r.due, 'YYYY-MM-DD'),
@@ -101,7 +101,7 @@ const REMINDERS_SQL = `
       SELECT min(${qcTargetSql("it", "o")}) AS due
         FROM order_items it
        WHERE it.order_id = o.id
-         AND ${ecQcStatusSql("it", "o")} IN ('Pending', '${QC_PARTIAL}', 'Overdue')
+         AND ${ecQcStatusSql("it", "o")} IN ('Pending', '${QC_PARTIAL}')
     ) r ON r.due IS NOT NULL
    WHERE o.qc_required = 'Yes'
 

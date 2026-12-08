@@ -31,6 +31,8 @@ import { alignmentRestrict, ecAlignStatus, ecStageStatus, pickAlignment } from "
 import { RemindersPanel } from "@/components/risansi/reminders-panel";
 import { cardBaseGet, type KpiCardDef } from "@/lib/kpis";
 import {
+  ecPumpQty,
+  ecQcOverdue,
   ecQcStatus,
   parseQcFilter,
   qcFilterActive,
@@ -164,6 +166,18 @@ export default async function QcWorkspacePage({
   if (qcFilter.due) {
     queue.rows = queue.rows.filter((r) => (quality[String(r.id)]?.lots ?? []).some((l) => l.ready && !l.submitted));
   }
+  // Pumps at a status (a Pump status card): only the pump ECs with pumps at it.
+  const pumpAsked = qcFilter.pump ?? [];
+  if (pumpAsked.length) {
+    queue.rows = queue.rows.filter((r) => {
+      const q = quality[String(r.id)];
+      return !r.is_spare && !!q && pumpAsked.some((st) => ecPumpQty(st, q.qty, q.lots, ecQcStatus(r)) > 0);
+    });
+  }
+  // Overdue (the filter bar's, or a card's): only the ECs past their 24 hours.
+  if (qcFilter.late || filter.overdue) {
+    queue.rows = queue.rows.filter((r) => ecQcOverdue(quality[String(r.id)]?.lots ?? []));
+  }
   const orderIds = [...new Set(queue.rows.map((o) => String(o.order_id ?? o.id)))];
   const [completions, unreadThreads, pendency, qap] = await Promise.all([
     listDeptCompletions(orderIds),
@@ -181,8 +195,8 @@ export default async function QcWorkspacePage({
         title="Quality"
         description={
           qcNo
-            ? "SOs with Quality not required: give a PDI for each EC (link, date, remarks), once its last lot is aligned: within 24 hours, after which it is Overdue."
-            : "The QC documents each SO needs are set on the order. Give them per EC, once its last lot is aligned: within 24 hours (its Quality target), after which it is Overdue."
+            ? "SOs with Quality not required: give a PDI for each EC (link, date, remarks), once its last lot is aligned: within 24 hours, after which it is overdue."
+            : "The QC documents each SO needs are set on the order. Give them per EC, lot by lot once aligned: within 24 hours (its Quality target), after which it is overdue."
         }
       />
 

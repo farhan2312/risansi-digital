@@ -64,7 +64,7 @@ import { ecDrawingDoneSql, ecDrawingSentSql, ecGadStatusSql } from "@/lib/drawin
 import { soPurchaseStateSql } from "@/lib/purchase-filter";
 import { dateAwaitedLateSql, readinessOverSql } from "@/lib/spare-planning-rules";
 import { pumpAwaitedLateSql, pumpReadinessOverSql } from "@/lib/pump-planning-rules";
-import { ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
+import { ecQcOverdueSql, ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
 import { qapPendingSql } from "@/lib/qap";
 import { QC_SUBMITTED as QC_FULLY_SUBMITTED } from "@/lib/qc-docs";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
@@ -3634,6 +3634,8 @@ function ecState(dept: DeptFilterKey, status: string): string {
     case "quality":
       // The EC's QC documents, as Quality reads them.
       if (status === NOT_APPLICABLE) return NO_QC;
+      // Overdue is no status (an old link may ask it): the ECs past their 24 hours.
+      if (status === "Overdue") return `NOT (${NO_QC}) AND ${ecQcOverdueSql("it", "o")}`;
       return `NOT (${NO_QC}) AND ${ecQcStatusSql("it", "o")} = ${lit(status)}`;
     case "planning":
       return status === PENDING ? `NOT ${PLANNING_ANY}` : planningIs(status);
@@ -3821,7 +3823,7 @@ function deptOverdueOwn(dept: DeptFilterKey): string {
   // Quality is late on an EC aligned more than 24 hours ago with its documents not all in.
   if (dept === "quality") {
     return `(NOT (${NO_QC}) AND EXISTS (SELECT 1 FROM order_items it
-                                       WHERE it.order_id = o.id AND ${ecQcStatusSql("it", "o")} = 'Overdue'))`;
+                                       WHERE it.order_id = o.id AND ${ecQcOverdueSql("it", "o")}))`;
   }
   const column = DEPT_TARGET_COLUMN[dept];
   if (!column) return "FALSE";
@@ -4984,6 +4986,8 @@ async function countKpis(
             : `count(*) FILTER (WHERE (${c.sql ?? "TRUE"}) AND (${c.held}))::int AS h${i}`,
         ]
       : []),
+    // How many of the card's ECs / pumps are overdue.
+    ...(c.late ? [`COALESCE(sum(${c.late})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}, 0)::int AS l${i}`] : []),
   ]);
   try {
     const r = await query<Record<string, number>>(`SELECT ${cols.join(", ")} FROM orders o ${where}`, [...base.params, search]);
@@ -5001,6 +5005,7 @@ async function countKpis(
       ...(c.also2 ? { also2: { label: c.also2.label, count: Number(row[`b${i}`] ?? 0), ...(c.also2.money ? { money: true } : {}) } } : {}),
       ...(c.note ? { note: c.note } : {}),
       ...(c.held ? { heldCount: Number(row[`h${i}`] ?? 0) } : {}),
+      ...(c.late ? { lateCount: Number(row[`l${i}`] ?? 0) } : {}),
     }));
   } catch (error) {
     console.error("countKpis failed:", error);

@@ -20,6 +20,10 @@ function Count({ c, className, reserve = false }: { c: KpiCard; className: strin
   return (
     <span className="flex flex-col items-start">
       <CountFigures c={c} className={className} />
+      {/* Of them, past their target (Quality's Pending / Partially submitted). */}
+      {c.lateCount ? (
+        <span className="mt-0.5 block text-[10px] font-bold leading-tight text-rose-600 dark:text-rose-400">{c.lateCount} overdue</span>
+      ) : null}
       {/* Held by Central Visibility: counted in the card (its status is its own), said here. */}
       {c.heldCount ? (
         <span className="mt-0.5 block text-[10px] font-semibold leading-tight text-rose-600 dark:text-rose-400">

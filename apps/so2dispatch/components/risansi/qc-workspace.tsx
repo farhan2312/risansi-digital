@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, ExternalLink, FileCheck2, Link2, Loader2, MessageSquare, X } from "lucide-react";
 import { DEPT_VIEWS, dispatchRowTone } from "@/lib/dept-view";
 import { isWebLink, splitLinks } from "@/lib/doc-links";
-import { given, linksFromRows, qcDocsStatus, qcStatusTone, requiredQcDocs, QC_AWAITING, QC_OVERDUE, QC_PARTIAL, QC_SUBMITTED, type QcLink, type QcTone } from "@/lib/qc-docs";
+import { given, linksFromRows, qcDocsStatus, qcStatusTone, requiredQcDocs, QC_AWAITING, QC_PARTIAL, QC_SUBMITTED, type QcLink, type QcTone } from "@/lib/qc-docs";
 import type { EcQcLot, EcQuality } from "@/lib/ec-assembly";
 import type { OrderListOptions } from "@/lib/orders";
 import type { PageResult } from "@/lib/pagination";
@@ -28,7 +28,7 @@ import { PartDrawingCell, PartDrawingView } from "./part-drawing";
 import { completionFor, DeptCompleteCheck } from "./dept-complete-check";
 import { KpiStrip } from "./kpi-strip";
 import { MultiSelectFilter } from "./multi-select-filter";
-import { QC_ASSEMBLY_STATES, QC_EC_STATUSES, QC_FILTER_KEYS, QC_SO_STATES, ecQcStatus, soQcState } from "@/lib/qc-filter";
+import { QC_ASSEMBLY_STATES, QC_EC_STATUSES, QC_FILTER_KEYS, QC_PUMP_STATUSES, QC_SO_STATES, ecQcOverdue, ecQcStatus, lotOverdue, soQcState } from "@/lib/qc-filter";
 import { ALIGNMENT_KEY, ALIGNMENT_STATUSES, alignmentLotsOf, ecAlignStatus } from "@/lib/assembly";
 import { PendencyCell } from "./pendency-cell";
 import type { Pendency } from "@/lib/pendency";
@@ -223,7 +223,7 @@ export function QcWorkspace({
       cell: (g) => {
         const open = g.ecs.filter((r) => ecQcStatus(r) !== QC_SUBMITTED);
         const next = open.map((r) => trailOf(r)?.target ?? "").filter(Boolean).sort()[0];
-        const late = open.some((r) => ecQcStatus(r) === QC_OVERDUE);
+        const late = open.some((r) => ecQcOverdue(trailOf(r)?.lots ?? []));
         return next ? <span className={late ? "font-semibold text-rose-600" : ""}>{formatDate(next)}</span> : <span className="text-muted">—</span>;
       },
       list: true,
@@ -483,7 +483,7 @@ export function QcWorkspace({
       cell: (row) => {
         const target = trailOf(row)?.target;
         if (!target) return <span className="text-[11px] text-muted">{ecQcStatus(row) === QC_SUBMITTED ? "—" : "After a lot is aligned"}</span>;
-        return <span className={ecQcStatus(row) === QC_OVERDUE ? "font-semibold text-rose-600" : ""}>{formatDate(target)}</span>;
+        return <span className={ecQcOverdue(trailOf(row)?.lots ?? []) ? "font-semibold text-rose-600" : ""}>{formatDate(target)}</span>;
       },
     },
     {
@@ -536,7 +536,11 @@ export function QcWorkspace({
         const st = docsStatus(row);
         return (
           <button type="button" onClick={() => setDocsFor(str(row.id))} className="flex flex-col items-start gap-0.5 text-left" title="Open the QC documents">
-            {<Chip label={st.label} tone={st.tone} />}
+            <span className="flex items-center gap-1">
+              <Chip label={st.label} tone={st.tone} />
+              {/* Overdue is no status: Pending / Partially submitted past its 24 hours. */}
+              {ecQcOverdue(trailOf(row)?.lots ?? []) && <Chip label="Overdue" tone="late" />}
+            </span>
             {st.lots > 0 ? (
               <span className="text-[11px] text-muted">
                 {st.lotsIn}/{st.lots} lot{st.lots > 1 ? "s" : ""} in
@@ -666,6 +670,13 @@ export function QcWorkspace({
                   options={QC_EC_STATUSES}
                   selected={getList(QC_FILTER_KEYS.ec)}
                   onChange={(next) => setParams({ [QC_FILTER_KEYS.ec]: next })}
+                />
+                <MultiSelectFilter
+                  label="Pump status"
+                  allLabel="Any"
+                  options={QC_PUMP_STATUSES}
+                  selected={getList(QC_FILTER_KEYS.pump)}
+                  onChange={(next) => setParams({ [QC_FILTER_KEYS.pump]: next })}
                 />
                 <MultiSelectFilter
                   label="Assembly"
@@ -867,7 +878,6 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
   const lotState = (l: EcQcLot): string => {
     if (qcDocsStatus(needed, lotLinks(l.id)).label === QC_SUBMITTED) return QC_SUBMITTED;
     if (!l.ready) return QC_AWAITING;
-    if (l.target && today > l.target) return QC_OVERDUE;
     return lotLinks(l.id).some(given) ? QC_PARTIAL : "Pending";
   };
   // The EC's status: lot by lot (the twin of ecQcStatusSql), else by its
@@ -880,9 +890,7 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
     label =
       needed.length > 0 && (trail?.qty ?? 0) > 0 && qtyIn >= (trail?.qty ?? 0)
         ? QC_SUBMITTED
-        : states.includes(QC_OVERDUE)
-          ? QC_OVERDUE
-          : open.length
+        : open.length
             ? links.some((l) => l.lot_id && given(l))
               ? QC_PARTIAL
               : "Pending"
@@ -890,7 +898,7 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
   } else {
     const docs = qcDocsStatus(needed, links);
     const was = ecQcStatus(ec);
-    label = docs.label !== QC_SUBMITTED && (was === QC_AWAITING || was === QC_OVERDUE) ? was : docs.label;
+    label = docs.label !== QC_SUBMITTED && was === QC_AWAITING ? was : docs.label;
   }
 
   async function save() {
@@ -996,12 +1004,13 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
                       {lot.ready ? (
                         <>
                           <span>Ready {formatDate(lot.ready)}</span>
-                          <span className={st === QC_OVERDUE ? "font-semibold text-rose-600" : ""}>Target {formatDate(lot.target)}</span>
+                          <span className={lotOverdue(lot, today) && st !== QC_SUBMITTED ? "font-semibold text-rose-600" : ""}>Target {formatDate(lot.target)}</span>
                         </>
                       ) : (
                         <span>Not aligned yet</span>
                       )}
                       <Chip label={st} tone={qcStatusTone(st)} />
+                      {lotOverdue(lot, today) && st !== QC_SUBMITTED && <Chip label="Overdue" tone="late" />}
                     </span>
                   </div>
                   {!lot.ready && canEdit && (

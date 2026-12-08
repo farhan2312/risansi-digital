@@ -8,8 +8,8 @@ import { HOLD_BY, HOLD_BY_LABEL, holdBySql } from "@/lib/dept-status";
 import { toneFor, type KpiCardDef } from "@/lib/kpis";
 import { CURVE_STATUSES, drawingFilterSql, ecStatusCountSql, GAD_STATUSES, NOT_REQUIRED, PART_STATUSES, SO_STATES } from "@/lib/drawing-filter";
 import { BOI_STATUSES, PURCHASE_STATES, boiCountSql, ecCountSql, purchaseFilterSql } from "@/lib/purchase-filter";
-import { QC_EC_STATUSES, QC_SO_STATES, qcDuePumpsSql, qcEcCountSql, qcFilterSql } from "@/lib/qc-filter";
-import { QC_PARTIAL } from "@/lib/qc-docs";
+import { QC_EC_STATUSES, QC_PUMP_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql, qcLateEcCountSql, qcPumpQtySql } from "@/lib/qc-filter";
+import { QC_AWAITING, QC_PARTIAL, QC_SUBMITTED } from "@/lib/qc-docs";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, soStageStatusSql } from "@/lib/assembly";
 
 /** Central Visibility holds the SO (alias o): its cards say how many, the hold a badge. */
@@ -150,13 +150,24 @@ export function purchaseCards(purchaseFilter: { vendor: string[]; item: string[]
   ];
 }
 
+/** What each Quality status means, under its card. */
+const QC_STATUS_NOTE: Record<string, string> = {
+  [QC_AWAITING]: "Not aligned yet",
+  Pending: "Aligned, no docs in",
+  [QC_PARTIAL]: "Some docs in",
+  [QC_SUBMITTED]: "All docs in",
+};
+
 /**
  * Quality's cards: its SOs Open and Closed and on each hold; then its ECs by
  * status — Awaiting alignment, Pending, Partially submitted, Fully submitted
- * and Overdue — each a count of ECs that filters to them.
+ * — each a count of ECs that filters to them; then its pumps, lot by lot, the
+ * same way. Overdue is no status: Pending and Partially submitted say, in
+ * red, how many of theirs are past the 24 hours.
  */
 export function qcCards(): KpiCardDef[] {
-  const clear = { qc_so: null, qc_ec: null, qc_due: null, overdue: null, hold: null, dstatus: null } as Record<string, string | null>;
+  const clear = { qc_so: null, qc_ec: null, qc_due: null, qc_pump: null, qc_late: null, overdue: null, hold: null, dstatus: null } as Record<string, string | null>;
+  const open = (st: string) => st === "Pending" || st === QC_PARTIAL;
   // "Partially submitted" reads part-way, not done.
   const ecTone = (st: string) => (st === QC_PARTIAL ? ("part" as const) : toneFor(st));
   return [
@@ -173,31 +184,35 @@ export function qcCards(): KpiCardDef[] {
     })),
     // Its SOs on each hold, so a held one can wait its turn.
     ...holdCards(clear, "SO"),
-    { key: "ecs", label: "ECs", group: "EC", sql: null, params: {}, tone: "neutral", measure: qcEcCountSql("o") },
+    { key: "ecs", label: "ECs", group: "EC status", sql: null, params: {}, tone: "neutral", measure: qcEcCountSql("o"), note: "All ECs" },
     ...QC_EC_STATUSES.map((st) => ({
       key: `ec:${st}`,
       label: st,
-      group: "EC",
+      group: "EC status",
       sql: null,
       params: { ...clear, qc_ec: st },
       // How many of them Central Visibility holds (a badge: they count here).
       held: CV_HELD,
       tone: ecTone(st),
       measure: qcEcCountSql("o", st),
+      note: QC_STATUS_NOTE[st],
+      ...(open(st) ? { late: qcLateEcCountSql("o", st) } : {}),
     })),
-    // Pumps aligned whose lot's documents are not in: what Quality can upload now.
-    {
-      key: "due",
-      label: "Pumps awaiting docs",
-      group: "Pumps",
+    // The same, pump by pump: a pump EC's lots as they stand.
+    { key: "pumps", label: "Pumps", group: "Pump status", sql: null, params: {}, tone: "neutral", measure: qcPumpQtySql("o"), note: "All pumps" },
+    ...QC_PUMP_STATUSES.map((st) => ({
+      key: `pump:${st}`,
+      label: st,
+      group: "Pump status",
       sql: null,
-      params: { ...clear, qc_due: "1" },
+      params: { ...clear, qc_pump: st },
       held: CV_HELD,
-      tone: "pending",
-      measure: qcDuePumpsSql("o"),
-      also: { label: "ECs", measure: qcDuePumpsSql("o", true), under: true },
-      note: "Aligned, docs not in",
-    },
+      tone: ecTone(st),
+      measure: qcPumpQtySql("o", st),
+      note: QC_STATUS_NOTE[st],
+      // Of them, those past the 24 hours.
+      ...(open(st) ? { late: qcPumpQtySql("o", `late:${st}`) } : {}),
+    })),
   ];
 }
 

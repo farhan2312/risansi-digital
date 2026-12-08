@@ -51,8 +51,6 @@ export type QcTone = "done" | "part" | "pending" | "na" | "late";
  * its last lot.
  */
 export const QC_AWAITING = "Awaiting alignment";
-/** Aligned, documents not all in, more than 24 hours on: past its Quality target. */
-export const QC_OVERDUE = "Overdue";
 /** Some of its documents in, not all. */
 export const QC_PARTIAL = "Partially submitted";
 /** Every document it needs in. */
@@ -62,7 +60,6 @@ export const QC_SUBMITTED = "Fully submitted";
 export function qcStatusTone(label: string): QcTone {
   if (label === QC_SUBMITTED) return "done";
   if (label === QC_PARTIAL) return "part";
-  if (label === QC_OVERDUE) return "late";
   if (label === QC_AWAITING) return "na";
   return "pending";
 }
