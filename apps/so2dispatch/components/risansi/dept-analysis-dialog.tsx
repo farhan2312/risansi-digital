@@ -2,13 +2,27 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { BarChart3, Loader2, X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { loadDeptAnalysisAction, type DeptAnalysis } from "@/app/risansi/orders/board-actions";
 import type { BoardDeptKey } from "@/lib/dept-board-keys";
 import { PAGE_ACTIONS_SLOT } from "./page-heading";
 import { DeptDashboard } from "./dept-dashboard";
 
 const noop = () => () => {};
+
+/** Coloured bars and a rising trend, on a white chip. */
+function AnalysisIcon() {
+  return (
+    <span className="grid h-6 w-6 place-items-center rounded-md bg-white" aria-hidden>
+      <svg viewBox="0 0 20 20" className="h-4 w-4">
+        <rect x="2.5" y="11" width="3.5" height="6.5" rx="1" fill="#0ea5e9" />
+        <rect x="8.25" y="7.5" width="3.5" height="10" rx="1" fill="#f59e0b" />
+        <rect x="14" y="4" width="3.5" height="13.5" rx="1" fill="#10b981" />
+        <path d="M3 8.5 9.5 4.5l3.5 1.5L18 1.8" fill="none" stroke="#e11d48" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
 
 /**
  * The Analysis button in the top bar, and the department analysis it opens
@@ -26,9 +40,9 @@ export function DeptAnalysisDialog({ dept, query }: { dept: BoardDeptKey; query:
     <button
       type="button"
       onClick={() => setOpen(true)}
-      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2F5496]/30 bg-surface px-3 text-sm font-semibold text-[#1F3864] transition-colors hover:bg-[#2F5496]/5 dark:text-sky-300"
+      className="inline-flex h-9 items-center gap-2 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 pl-1.5 pr-3 text-sm font-semibold text-white shadow-sm shadow-indigo-600/30 transition hover:from-indigo-700 hover:to-violet-700 hover:shadow-md"
     >
-      <BarChart3 className="h-4 w-4" />
+      <AnalysisIcon />
       <span className="hidden sm:inline">Analysis</span>
     </button>
   );

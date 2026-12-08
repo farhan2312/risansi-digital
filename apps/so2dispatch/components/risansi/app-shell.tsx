@@ -5,7 +5,7 @@ import { ViewModeSwitch } from "./view-mode-toggle";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useUrlTableBusy } from "./url-table";
-import { Bell, ChevronRight, RotateCw, ZoomOut } from "lucide-react";
+import { Bell, ChevronRight, RotateCw } from "lucide-react";
 import { ReportBugTrigger } from "./report-bug";
 import { DiscussionBell } from "./discussion-bell";
 import { AllChatsPanel } from "./all-chats";
@@ -185,11 +185,6 @@ export function AppShell({
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {/* The page's own buttons (a department's Analysis), portalled in. */}
             <div id={PAGE_ACTIONS_SLOT} className="flex items-center gap-2 empty:hidden" />
-            {/* The queues are wide: a smaller browser zoom shows whole rows. Desktop only. */}
-            <span className="hidden items-center gap-1.5 rounded-lg bg-primary/[0.08] px-2.5 py-1 text-xs font-medium text-primary 2xl:inline-flex">
-              <ZoomOut className="h-3.5 w-3.5" aria-hidden />
-              Use browser zoom below 75% for a better view
-            </span>
             <button
               type="button"
               onClick={() => startRefresh(() => router.refresh())}
