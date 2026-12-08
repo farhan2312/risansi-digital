@@ -1300,7 +1300,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                         {/* A QAP SO: its QAP and technical datasheet, Central's to give as SharePoint links. */}
                         {isQapSo(order as unknown as Record<string, unknown>) && (
                           <div>
-                            <QapTag orderId={order.id} soLabel={order.so_no || `#${order.sl_no}`} kinds={order.qap_files} canEdit={canEditQapFiles(role)} />
+                            <QapTag orderId={order.id} soLabel={order.so_no || `#${order.sl_no}`} kinds={order.qap_files} required={order.qap_required_kinds} canEdit={canEditQapFiles(role)} />
                           </div>
                         )}
                         <span onClick={(e) => e.stopPropagation()}>

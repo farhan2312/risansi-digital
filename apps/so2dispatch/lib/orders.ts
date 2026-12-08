@@ -196,6 +196,7 @@ export type OrderListRow = {
   qc_documents?: string | null;
   /** A QAP SO's documents in (a link given), by kind. */
   qap_files?: string[] | null;
+  qap_required_kinds?: string | null;
   payment_status: string | null;
   // SO-level, derived from this SO's invoices (see recomputeDispatchStatus).
   dispatch_status: string | null;
@@ -2896,7 +2897,7 @@ export async function listItemsForSection(
       ? `, COALESCE((SELECT jsonb_agg(jsonb_build_object('doc_type', ql.doc_type, 'link', ql.link,
                      'submitted_date', to_char(ql.submitted_date, 'YYYY-MM-DD'), 'remarks', ql.remarks))
                      FROM order_qc_doc_links ql WHERE ql.item_id = it.id), '[]'::jsonb) AS qc_links,
-         (${spareEcSql("it", "o")}) AS is_spare, o.qc_tpi,
+         (${spareEcSql("it", "o")}) AS is_spare, o.qc_tpi, o.qc_required, o.qap_required_kinds,
          COALESCE((SELECT jsonb_agg(to_jsonb(rv) ORDER BY rv.seq)
                      FROM order_drawing_revisions rv
                     WHERE rv.item_id = it.id AND rv.doc_type = 'GAD'), '[]'::jsonb) AS gad_versions,
@@ -4559,8 +4560,8 @@ export async function listOrdersPage(opts: {
                FROM order_invoices iv WHERE iv.order_id = o.id) AS invoiced_value,
             (SELECT sum(iv.other_value)::text FROM order_invoices iv WHERE iv.order_id = o.id) AS other_charges_value,
             o.boi,
-            -- A QAP SO (its QC Documents name QAP) and its documents in.
-            o.qc_required, o.qc_documents,
+            -- A QAP SO (Quality required, not Test Report alone), the documents Central picked and those in.
+            o.qc_required, o.qc_documents, o.qap_required_kinds,
             (SELECT array_agg(ql.kind) FROM order_qap_links ql WHERE ql.order_id = o.id AND btrim(ql.link) <> '') AS qap_files,
             a.payment_status,
             ${DISPATCH_STATUS} AS dispatch_status,
@@ -4728,8 +4729,8 @@ export async function listOrders(): Promise<OrderListRow[]> {
                FROM order_invoices iv WHERE iv.order_id = o.id) AS invoiced_value,
             (SELECT sum(iv.other_value)::text FROM order_invoices iv WHERE iv.order_id = o.id) AS other_charges_value,
             o.boi,
-            -- A QAP SO (its QC Documents name QAP) and its documents in.
-            o.qc_required, o.qc_documents,
+            -- A QAP SO (Quality required, not Test Report alone), the documents Central picked and those in.
+            o.qc_required, o.qc_documents, o.qap_required_kinds,
             (SELECT array_agg(ql.kind) FROM order_qap_links ql WHERE ql.order_id = o.id AND btrim(ql.link) <> '') AS qap_files,
             a.payment_status,
             ${DISPATCH_STATUS} AS dispatch_status,

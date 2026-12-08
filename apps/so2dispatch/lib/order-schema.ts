@@ -87,8 +87,8 @@ function opts(values: string[]): { value: string; label: string }[] {
 const YES_NO = opts(["Yes", "No"]);
 export const YES_NO_OPTIONS = YES_NO;
 
-/** The QC documents an SO can ask for, any of them (lib/qc-docs.ts QC_DOC_TYPES). */
-export const QC_DOCUMENT_OPTIONS = opts(["MTC", "IIR", "Dimensional Report", "QAP", "Test Report", "Photos", "Packing Details"]);
+/** The QC documents an SO can ask for, any of them (lib/qc-docs.ts QC_DOC_TYPES; QAP is Central's, lib/qap). */
+export const QC_DOCUMENT_OPTIONS = opts(["MTC", "IIR", "Dimensional Report", "Test Report", "Photos"]);
 /** The purchase documents an SO can ask the client to approve (lib/purchase-docs.ts). */
 export const PURCHASE_DOC_OPTIONS = opts(["Special Drawing", "Motor Datasheet"]);
 export const QC_DOC_FIELDS: OrderField[] = [

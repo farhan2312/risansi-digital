@@ -5,7 +5,8 @@
 
 import { isWebLink, splitLinks } from "@/lib/doc-links";
 
-export const QC_DOC_TYPES = ["MTC", "IIR", "Dimensional Report", "QAP", "Test Report", "Photos", "Packing Details"] as const;
+// (QAP is not one of them: Central gives a QAP SO's documents, lib/qap.)
+export const QC_DOC_TYPES = ["MTC", "IIR", "Dimensional Report", "Test Report", "Photos"] as const;
 export type QcDocType = (typeof QC_DOC_TYPES)[number];
 
 type Row = Record<string, unknown>;

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ExternalLink, Link2, Loader2, X } from "lucide-react";
 import { listQapLinksAction, saveQapLinksAction } from "@/app/risansi/orders/qap-actions";
-import { QAP_KINDS, QAP_KIND_LABEL, qapMissing } from "@/lib/qap";
+import { QAP_KIND_LABEL, qapMissing, qapRequiredKinds, type QapKind } from "@/lib/qap";
 import { isWebLink, splitLinks } from "@/lib/doc-links";
 import type { QapLink } from "@/lib/qap-links";
 
@@ -15,13 +15,14 @@ function formatDate(iso: string): string {
 }
 
 /**
- * A QAP SO's red tag: its two documents (client-approved QAP, technical
- * datasheet) as SharePoint links in a pop-up — Central gives them; until
- * both are in, the tag says how many are.
+ * A QAP SO's red tag: its documents (client-approved QAP, technical
+ * datasheet — those Central picked, both until it picks) as SharePoint links
+ * in a pop-up — Central gives them; until all are in, the tag says how many are.
  */
-export function QapTag({ orderId, soLabel, kinds, canEdit }: { orderId: string; soLabel: string; kinds: unknown; canEdit: boolean }) {
+export function QapTag({ orderId, soLabel, kinds, required, canEdit }: { orderId: string; soLabel: string; kinds: unknown; required: unknown; canEdit: boolean }) {
   const [open, setOpen] = useState(false);
-  const missing = qapMissing(kinds);
+  const needed = qapRequiredKinds(required);
+  const missing = qapMissing(kinds, required);
   return (
     <>
       <button
@@ -30,17 +31,17 @@ export function QapTag({ orderId, soLabel, kinds, canEdit }: { orderId: string; 
           e.stopPropagation();
           setOpen(true);
         }}
-        title={missing.length ? `QAP SO — pending with Central: ${missing.map((k) => QAP_KIND_LABEL[k]).join(", ")}` : "QAP SO — its QAP and technical datasheet"}
+        title={missing.length ? `QAP SO — pending with Central: ${missing.map((k) => QAP_KIND_LABEL[k]).join(", ")}` : `QAP SO — ${needed.map((k) => QAP_KIND_LABEL[k]).join(", ")}`}
         className="mt-1 inline-flex w-fit items-center gap-1 rounded-md bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white hover:bg-rose-700"
       >
         QAP
         {missing.length > 0 && (
           <span className="rounded bg-white/25 px-1 text-[10px] font-semibold">
-            {QAP_KINDS.length - missing.length}/{QAP_KINDS.length} docs
+            {needed.length - missing.length}/{needed.length} docs
           </span>
         )}
       </button>
-      {open && <QapLinksModal orderId={orderId} soLabel={soLabel} canEdit={canEdit} onClose={() => setOpen(false)} />}
+      {open && <QapLinksModal orderId={orderId} soLabel={soLabel} required={needed} canEdit={canEdit} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -48,10 +49,24 @@ export function QapTag({ orderId, soLabel, kinds, canEdit }: { orderId: string; 
 const input =
   "w-full rounded-lg border border-input-border bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20 disabled:bg-background disabled:text-muted";
 
-function QapLinksModal({ orderId, soLabel, canEdit, onClose }: { orderId: string; soLabel: string; canEdit: boolean; onClose: () => void }) {
+function QapLinksModal({
+  orderId,
+  soLabel,
+  required,
+  canEdit,
+  onClose,
+}: {
+  orderId: string;
+  soLabel: string;
+  required: QapKind[];
+  canEdit: boolean;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const [saved, setSaved] = useState<QapLink[] | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  // Which documents this SO needs: Central picks.
+  const [needed, setNeeded] = useState<QapKind[]>(required);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,12 +77,13 @@ function QapLinksModal({ orderId, soLabel, canEdit, onClose }: { orderId: string
     });
   }, [orderId]);
 
-  const dirty = !!saved && saved.some((r) => (draft[r.kind] ?? "") !== r.link);
+  const neededChanged = needed.length !== required.length || needed.some((k) => !required.includes(k));
+  const dirty = !!saved && (neededChanged || saved.some((r) => (draft[r.kind] ?? "") !== r.link));
 
   async function save() {
     setSaving(true);
     setError(null);
-    const res = await saveQapLinksAction(orderId, draft);
+    const res = await saveQapLinksAction(orderId, draft, needed);
     setSaving(false);
     if (!res.ok) {
       setError(res.error);
@@ -84,7 +100,7 @@ function QapLinksModal({ orderId, soLabel, canEdit, onClose }: { orderId: string
           <div>
             <h2 className="font-display text-lg font-semibold text-foreground">QAP documents · {soLabel}</h2>
             <p className="text-xs text-muted">
-              {canEdit ? "Give the client-approved QAP and the technical datasheet as SharePoint links; Quality reads them." : "Given by Central Visibility."}
+              {canEdit ? "Tick the documents this SO needs and give each as SharePoint links; Quality reads them." : "Given by Central Visibility."}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground">
@@ -100,13 +116,30 @@ function QapLinksModal({ orderId, soLabel, canEdit, onClose }: { orderId: string
           <div className="space-y-3">
             {saved.map((r) => {
               const opens = splitLinks(r.link).filter(isWebLink);
+              const isNeeded = needed.includes(r.kind);
+              // Quality sees only the documents the SO needs.
+              if (!canEdit && !isNeeded) return null;
+              const tone = !isNeeded ? "border-border bg-background/60" : opens.length ? "border-emerald-200 bg-emerald-50/30" : "border-rose-200 bg-rose-50/30";
               return (
-                <section key={r.kind} className={`rounded-xl border p-4 ${opens.length ? "border-emerald-200 bg-emerald-50/30" : "border-rose-200 bg-rose-50/30"}`}>
+                <section key={r.kind} className={`rounded-xl border p-4 ${tone}`}>
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <Link2 className="h-4 w-4 text-primary" />
-                      {QAP_KIND_LABEL[r.kind]}
-                    </p>
+                    {canEdit ? (
+                      <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={isNeeded}
+                          onChange={(e) => setNeeded((n) => (e.target.checked ? [...n, r.kind] : n.filter((k) => k !== r.kind)))}
+                          className="h-4 w-4 accent-primary"
+                        />
+                        {QAP_KIND_LABEL[r.kind]}
+                        {!isNeeded && <span className="text-xs font-normal text-muted">· not needed</span>}
+                      </label>
+                    ) : (
+                      <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                        <Link2 className="h-4 w-4 text-primary" />
+                        {QAP_KIND_LABEL[r.kind]}
+                      </p>
+                    )}
                     {opens.length > 0 ? (
                       <span className="flex flex-wrap justify-end gap-x-3 gap-y-1">
                         {opens.map((href, k) => (
@@ -115,11 +148,11 @@ function QapLinksModal({ orderId, soLabel, canEdit, onClose }: { orderId: string
                           </a>
                         ))}
                       </span>
-                    ) : (
+                    ) : isNeeded ? (
                       <span className="text-xs font-semibold text-rose-700">Pending with Central</span>
-                    )}
+                    ) : null}
                   </div>
-                  {canEdit && (
+                  {canEdit && isNeeded && (
                     <label className="block">
                       <span className="mb-1 block text-[11px] font-medium text-muted-foreground">SharePoint Links, one on each line</span>
                       <textarea
@@ -145,11 +178,15 @@ function QapLinksModal({ orderId, soLabel, canEdit, onClose }: { orderId: string
 
         {canEdit && saved !== null && (
           <div className="mt-4 flex items-center justify-end gap-3">
-            {error && <span className="text-sm text-rose-600">{error}</span>}
+            {error ? (
+              <span className="text-sm text-rose-600">{error}</span>
+            ) : (
+              needed.length === 0 && <span className="text-sm text-rose-600">Tick at least one document.</span>
+            )}
             <button
               type="button"
               onClick={save}
-              disabled={saving || !dirty}
+              disabled={saving || !dirty || needed.length === 0}
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}

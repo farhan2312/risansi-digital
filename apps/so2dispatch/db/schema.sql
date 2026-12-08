@@ -3892,3 +3892,8 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_for_stock TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_for_stock_remarks TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_for_stock_by TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_for_stock_at TIMESTAMPTZ;
+
+-- A QAP SO (Quality required, its QC Documents not Test Report alone): the
+-- documents Central Visibility picked for it, comma-separated, of 'QAP' and
+-- 'Technical Datasheet' — NULL: not picked yet, both needed.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS qap_required_kinds TEXT;

@@ -5,7 +5,8 @@ import { getCurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { subjectForOrder } from "@/lib/audit-subject";
 import { canEditQapFiles, canSeeQapFiles } from "@/lib/roles";
-import { QAP_KINDS, QAP_KIND_LABEL } from "@/lib/qap";
+import { QAP_KINDS, QAP_KIND_LABEL, isQapKind, qapRequiredKinds } from "@/lib/qap";
+import { query } from "@/lib/db";
 import { cleanLink } from "@/lib/qc-docs";
 import { listQapLinks, saveQapLink, type QapLink } from "@/lib/qap-links";
 
@@ -20,12 +21,17 @@ export async function listQapLinksAction(orderId: string): Promise<QapLink[]> {
   return listQapLinks(orderId);
 }
 
-/** Central gives a QAP SO's client-approved QAP and technical datasheet as SharePoint links. */
-export async function saveQapLinksAction(orderId: string, links: Record<string, string>): Promise<QapResult> {
+/**
+ * Central picks which documents a QAP SO needs (the client-approved QAP, the
+ * technical datasheet, or both) and gives them as SharePoint links.
+ */
+export async function saveQapLinksAction(orderId: string, links: Record<string, string>, required: string[]): Promise<QapResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditQapFiles(user.role)) return { ok: false, error: "Only Central Visibility gives the QAP documents." };
   if (!UUID_RE.test(orderId)) return { ok: false, error: "SO not found." };
+  const needed = QAP_KINDS.filter((k) => (Array.isArray(required) ? required : []).filter(isQapKind).includes(k));
+  if (!needed.length) return { ok: false, error: "Tick at least one document the SO needs." };
   for (const kind of QAP_KINDS) {
     const raw = String(links[kind] ?? "");
     if (raw.trim() && !cleanLink(raw)) return { ok: false, error: `${QAP_KIND_LABEL[kind]}: each link must start with https://` };
@@ -33,6 +39,13 @@ export async function saveQapLinksAction(orderId: string, links: Record<string, 
   try {
     const before = await listQapLinks(orderId);
     const changed: string[] = [];
+    const cur = await query<{ qap_required_kinds: string | null }>(`SELECT qap_required_kinds FROM orders WHERE id = $1`, [orderId]);
+    if (!cur.rows.length) return { ok: false, error: "SO not found." };
+    const was = qapRequiredKinds(cur.rows[0].qap_required_kinds);
+    if (cur.rows[0].qap_required_kinds == null || was.join(",") !== needed.join(",")) {
+      await query(`UPDATE orders SET qap_required_kinds = $2 WHERE id = $1`, [orderId, needed.join(",")]);
+      if (was.join(",") !== needed.join(",")) changed.push(`Needed: ${needed.map((k) => QAP_KIND_LABEL[k]).join(", ")}`);
+    }
     for (const kind of QAP_KINDS) {
       const next = cleanLink(String(links[kind] ?? ""));
       if (next === (before.find((b) => b.kind === kind)?.link ?? "")) continue;
