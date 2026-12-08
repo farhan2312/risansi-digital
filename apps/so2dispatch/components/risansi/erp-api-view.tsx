@@ -183,30 +183,60 @@ function Keys({ keys }: { keys: ApiKeyRow[] }) {
 }
 
 function TryIt() {
-  const [kind, setKind] = useState<"so" | "ec">("so");
+  const [kind, setKind] = useState<"so" | "ec" | "created" | "updated">("so");
   const [value, setValue] = useState("");
+  const [page, setPage] = useState("1");
+  const byDay = kind === "created" || kind === "updated";
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<{ ok: boolean; text: string } | null>(null);
   async function run() {
     setBusy(true);
-    const r = await previewErpOrderAction(kind === "so" ? { soNo: value } : { ecNo: value });
+    const r = await previewErpOrderAction(
+      kind === "so" ? { soNo: value } : kind === "ec" ? { ecNo: value } : kind === "created" ? { createdOn: value, page } : { updatedOn: value, page }
+    );
     setBusy(false);
     setOut(r.ok ? { ok: true, text: r.json } : { ok: false, text: r.error });
   }
   return (
-    <Card title="Try it — see what the ERP gets for an SO">
+    <Card title="Try it — see what the ERP gets">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <select value={kind} onChange={(e) => setKind(e.target.value as "so" | "ec")} className={input}>
+        <select
+          value={kind}
+          onChange={(e) => {
+            const next = e.target.value as typeof kind;
+            if ((next === "created" || next === "updated") !== byDay) setValue("");
+            setKind(next);
+          }}
+          className={input}
+        >
           <option value="so">SO No.</option>
           <option value="ec">EC No.</option>
+          <option value="created">Created on</option>
+          <option value="updated">Updated on</option>
         </select>
-        <input
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && value.trim() && !busy && run()}
-          placeholder={kind === "so" ? "SO26/1/2067" : "EC/26/1/2067/40001"}
-          className={`${input} w-64`}
-        />
+        {byDay ? (
+          <>
+            <input type="date" value={value} onChange={(e) => setValue(e.target.value)} className={input} />
+            <label className="flex items-center gap-1 text-xs text-muted">
+              Page
+              <input
+                type="number"
+                min={1}
+                value={page}
+                onChange={(e) => setPage(e.target.value)}
+                className={`${input} w-20`}
+              />
+            </label>
+          </>
+        ) : (
+          <input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && value.trim() && !busy && run()}
+            placeholder={kind === "so" ? "SO26/1/2067" : "EC/26/1/2067/40001"}
+            className={`${input} w-64`}
+          />
+        )}
         <button type="button" onClick={run} disabled={busy || !value.trim()} className={button}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
           Show
@@ -264,6 +294,7 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
     "id": "6f1c…",
     "sl_no": 2067,
     "version_no": 0,
+    "created_at": "2026-12-01T05:10:00.000Z",
     "updated_at": "2026-12-08T06:30:00.000Z",
     "client_name": "…",
     "so_no": "SO26/1/2067",
@@ -292,6 +323,18 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
     ]
   }
 }`;
+  const daySample = `{
+  "api_version": "${version}",
+  "updated_on": "2026-12-07",
+  "page": 1,
+  "per_page": 50,
+  "total": 89,
+  "next_page": 2,
+  "orders": [
+    { "id": "6f1c…", "so_no": "SO26/1/2067", …the SO as above, with payment_terms and ecs… },
+    …
+  ]
+}`;
   return (
     <div className="space-y-5">
       <Keys keys={keys} />
@@ -301,8 +344,9 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
           <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
             <li>Read only: the ERP can read an SO, never change it.</li>
             <li>
-              One SO at a time — everything in its Order details pop-up, its payment terms and all its ECs with their BOI items. No
-              department&apos;s own data (drawing, quality, Purchase&apos;s vendor orders, dispatch…).
+              One SO by its SO No. or EC No., or a day&apos;s SOs — each with everything in its Order details pop-up, its payment terms
+              and all its ECs with their BOI items. No department&apos;s own data (drawing, quality, Purchase&apos;s vendor orders,
+              dispatch…).
             </li>
             <li>Every field is always there (blank ones as null); the ERP picks the ones it needs. New fields may be added; none is removed or renamed within {version}.</li>
           </ul>
@@ -335,7 +379,38 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
           </div>
 
           <div>
-            <h3 className="mb-1 font-semibold">4 · What comes back</h3>
+            <h3 className="mb-1 font-semibold">4 · Get a day&apos;s SOs</h3>
+            <p className="mb-2 text-muted-foreground">
+              <span className="font-mono text-foreground">GET /orders?created_on=YYYY-MM-DD</span> — SOs made in the portal that day.{" "}
+              <span className="font-mono text-foreground">GET /orders?updated_on=YYYY-MM-DD</span> — SOs changed that day: the SO, an
+              EC, a payment term or a BOI item (a new SO counts as changed the day it is made, so this one call covers both). Days are
+              India time.
+            </p>
+            <div className="space-y-2">
+              <Code>{`curl -H "Authorization: Bearer <key>" "${base}/orders?updated_on=2026-12-07"`}</Code>
+              <Code>{`Invoke-RestMethod -Uri "${base}/orders?created_on=2026-12-07&page=2" -Headers @{ Authorization = "Bearer <key>" }`}</Code>
+            </div>
+            <div className="mt-2">
+              <Code copy={false}>{daySample}</Code>
+            </div>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+              <li>
+                50 SOs a page, by Sl. No. While <span className="font-mono">next_page</span> is not null, ask again with{" "}
+                <span className="font-mono">&amp;page=</span> that number.
+              </li>
+              <li>
+                Each SO in <span className="font-mono">orders</span> is in full, the same as asking for it by SO No.
+              </li>
+              <li>
+                Daily: just after midnight, ask for yesterday&apos;s <span className="font-mono">updated_on</span>. For each SO, update
+                the ERP&apos;s record with that <span className="font-mono">id</span>, or make one if there is none.
+              </li>
+              <li>An SO changed only by a department (drawing, quality…) also shows; its fields here may be unchanged.</li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 className="mb-1 font-semibold">5 · What comes back</h3>
             <Code copy={false}>{sample}</Code>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
               <li>Dates: YYYY-MM-DD. <span className="font-mono">updated_at</span>: ISO 8601 in UTC.</li>
@@ -349,18 +424,18 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
           </div>
 
           <div>
-            <h3 className="mb-1 font-semibold">5 · The field list, as data</h3>
+            <h3 className="mb-1 font-semibold">6 · The field list, as data</h3>
             <p className="mb-2 text-muted-foreground">Every field with its label, type and allowed values — the same as the tables below.</p>
             <Code>{`curl -H "Authorization: Bearer <key>" "${base}/fields"`}</Code>
           </div>
 
           <div>
-            <h3 className="mb-1 font-semibold">6 · Errors</h3>
+            <h3 className="mb-1 font-semibold">7 · Errors</h3>
             <div className="overflow-x-auto rounded-lg border border-card-border">
               <table className="w-full text-xs">
                 <tbody className="divide-y divide-card-border">
                   {[
-                    ["400", "Neither so_no nor ec_no given (or too long)."],
+                    ["400", "None of so_no, ec_no, created_on, updated_on given, more than one, or a bad date / page."],
                     ["401", "No key, a wrong key, or a revoked one."],
                     ["404", "No SO with that SO No. / no EC with that EC No."],
                     ["409", "More than one SO matches — the portal team corrects the duplicate."],

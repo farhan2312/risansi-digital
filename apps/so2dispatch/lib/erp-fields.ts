@@ -48,6 +48,7 @@ export const ERP_SO_FIELDS: ErpField[] = [
   { name: "id", label: "Portal SO id", type: "text", note: "Never changes, even if the SO No. does" },
   { name: "sl_no", label: "Sl. No.", type: "integer" },
   { name: "version_no", label: "SO version", type: "integer", note: "0 as first made; goes up each time the SO is revised" },
+  { name: "created_at", label: "SO made in the portal", type: "timestamp", note: "ISO 8601, UTC" },
   { name: "updated_at", label: "SO last changed", type: "timestamp", note: "ISO 8601, UTC" },
   ...fromSchema(sectionFields("core").filter((f) => !f.orderMakingOnly)),
 ];
