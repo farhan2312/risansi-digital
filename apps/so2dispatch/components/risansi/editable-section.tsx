@@ -185,11 +185,11 @@ export function EditableSection({
   }, [section.table, targetId]);
   // A field's value as the form stands: typed, else set just now, else as saved.
   const readSet = (c: string) => (c in values ? values[c] : c in targetsSet ? targetsSet[c] : toInput(data?.[c]));
-  // No Drawing target yet, and an SO Sent to PPC Date in: the one a save will fill
-  // (PPC + 2 days, + 3 for a larger quantity), shown at once and counted as there.
+  // No Drawing target yet, and an SO Sent to Operation date in: the one a save will fill
+  // (+ 2 days, + 3 for a larger quantity), shown at once and counted as there.
   const autoDrg =
     section.table === "orders" && !readSet("drg_target_date").trim()
-      ? autoDrawingTarget({ so_handover_date: readSet("so_handover_date"), total_quantity: readSet("total_quantity") })
+      ? autoDrawingTarget({ ec_sent_operation_date: readSet("ec_sent_operation_date"), total_quantity: readSet("total_quantity") })
       : null;
   const readNow = (c: string) => (c === "drg_target_date" && autoDrg ? autoDrg.date : readSet(c));
   // Gone to Operation: the fields Central must fill (marked *).

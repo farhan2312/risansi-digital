@@ -6776,6 +6776,7 @@ export async function fillFirstTargets(
     order_type: string | null;
     delivery: string | null;
     handover: string | null;
+    sent_ops: string | null;
     qty: string | null;
     qc_required: string | null;
     boi: string | null;
@@ -6800,6 +6801,7 @@ export async function fillFirstTargets(
             to_char(o.created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS created_on,
             to_char(o.delivery_date_as_per_so, 'YYYY-MM-DD') AS delivery,
             to_char(o.so_handover_date, 'YYYY-MM-DD') AS handover,
+            to_char(o.ec_sent_operation_date, 'YYYY-MM-DD') AS sent_ops,
             -- The SO's quantity, else what its ECs add up to.
             COALESCE(o.total_quantity,
                      (SELECT sum(it.quantity) FROM order_items it WHERE it.order_id = o.id))::text AS qty,
@@ -6846,13 +6848,14 @@ export async function fillFirstTargets(
     order_type: o.order_type,
     delivery_date_as_per_so: o.delivery,
     so_handover_date: o.handover,
+    ec_sent_operation_date: o.sent_ops,
     total_quantity: o.qty,
     qc_required: o.qc_required,
     boi: o.boi,
     drawing_involved: o.drawing_involved,
     created_on: o.created_on,
   })) {
-    // A new version's Drawing target, from its SO Sent to PPC Date afresh.
+    // A new version's Drawing target, from its SO Sent to Operation date afresh.
     const revise =
       auto.key === "drawing" && o.version_no > 0 && (already.has(auto.key) || columnSet[auto.key]) && !o.drg_manual_since && o.drg_date !== auto.date;
     // Drawing's is filled whenever the SO has none (an SO sent to PPC owes one);

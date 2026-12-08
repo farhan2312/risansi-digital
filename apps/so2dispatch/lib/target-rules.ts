@@ -4,8 +4,8 @@
 //                                                 = SO date + 2 weeks (Spare)
 //   Delivery date as per SO →  Packing target    = delivery − 4 days
 //                              Quality target    = delivery − 7 days
-//   SO Hand Over date       →  Drawing target    = hand-over + 2 days (up to 4 qty)
-//                                                 = hand-over + 3 days (5 qty or more)
+//   SO Sent to Operation    →  Drawing target    = sent + 2 days (up to 4 qty)
+//                                                 = sent + 3 days (5 qty or more)
 //
 // A Spare SO created on or after SPARE_DELIVERY_RULES_FROM works from its
 // delivery date instead:
@@ -19,7 +19,7 @@
 //                              Packing target    = delivery − 5 days
 //                              Purchase target   = delivery − 7 days (BOI Yes)
 //                              Quality target    = delivery − 5 days (QC Yes)
-//   SO Hand Over date       →  Drawing target, as above
+//   SO Sent to Operation    →  Drawing target, as above
 //
 // Only a target that has never been set is filled: once a date exists, every
 // change to it is a revision someone makes on purpose, with a reason. Days are
@@ -37,6 +37,8 @@ export type TargetInputs = {
   order_type?: unknown;
   delivery_date_as_per_so?: unknown;
   so_handover_date?: unknown;
+  /** SO Sent to Operation date: Drawing's first target counts from it. */
+  ec_sent_operation_date?: unknown;
   total_quantity?: unknown;
   qc_required?: unknown;
   /** Whether Drawing has any work on the order (not Spares only). */
@@ -179,27 +181,27 @@ export function autoTargets(o: TargetInputs): AutoTarget[] {
   return out;
 }
 
-/** Drawing works to the hand-over, and only where there is something to draw; without a quantity there is no telling which allowance applies. */
 /**
- * Drawing's first target from the SO Sent to PPC Date alone (PPC + 2 days, + 3
- * for a larger quantity), or null — what the Order details form shows as soon
- * as that date is entered, and what a save fills.
+ * Drawing's first target from the SO Sent to Operation date alone (+ 2 days,
+ * + 3 for a larger quantity), or null — what the Order details form shows as
+ * soon as that date is entered, and what a save fills. Only where there is
+ * something to draw; without a quantity there is no telling which allowance applies.
  */
-export function autoDrawingTarget(o: Pick<TargetInputs, "so_handover_date" | "total_quantity" | "drawing_involved">): AutoTarget | null {
+export function autoDrawingTarget(o: Pick<TargetInputs, "ec_sent_operation_date" | "total_quantity" | "drawing_involved">): AutoTarget | null {
   const out: AutoTarget[] = [];
   pushDrawing(out, o);
   return out[0] ?? null;
 }
 
 function pushDrawing(out: AutoTarget[], o: TargetInputs) {
-  const handover = isoDate(o.so_handover_date);
+  const sent = isoDate(o.ec_sent_operation_date);
   const qty = Number(String(o.total_quantity ?? "").trim());
-  if (handover && o.drawing_involved !== false && Number.isFinite(qty) && qty > 0) {
+  if (sent && o.drawing_involved !== false && Number.isFinite(qty) && qty > 0) {
     const days = qty >= DRAWING_LARGE_QTY ? 3 : 2;
     out.push({
       key: "drawing",
-      date: shift(handover, days),
-      reason: `Auto: ${days} days after SO hand-over (${readable(handover)}), qty ${qty}`,
+      date: shift(sent, days),
+      reason: `Auto: ${days} days after SO sent to Operation (${readable(sent)}), qty ${qty}`,
     });
   }
 }

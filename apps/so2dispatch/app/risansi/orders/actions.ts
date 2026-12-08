@@ -895,10 +895,10 @@ export async function updateOrderSectionAction(
     const detail = await getOrderDetail(id);
     const now = detail?.order ?? {};
     const raw = (c: string) => String((c in allowedValues ? allowedValues[c] : now[c]) ?? "");
-    // No Drawing target yet but an SO Sent to PPC Date: the save fills it (fillFirstTargets).
+    // No Drawing target yet but an SO Sent to Operation date: the save fills it (fillFirstTargets).
     const after = (c: string) =>
       c === "drg_target_date" && !raw(c).trim()
-        ? autoDrawingTarget({ so_handover_date: raw("so_handover_date"), total_quantity: raw("total_quantity") })?.date ?? ""
+        ? autoDrawingTarget({ ec_sent_operation_date: raw("ec_sent_operation_date"), total_quantity: raw("total_quantity") })?.date ?? ""
         : raw(c);
     // SO Sent to PPC Date is owed only by a save that carries it (the Orders list fills it from its own column).
     const missing = firstAfterOperationMissing(after, (detail?.order_payment_terms ?? []).length > 0, "so_handover_date" in allowedValues ? [] : ["so_handover_date"]);
