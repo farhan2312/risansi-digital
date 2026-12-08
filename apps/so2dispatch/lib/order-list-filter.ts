@@ -73,6 +73,8 @@ export const ORDER_DATE_FIELDS = [
   { value: "to_be_dispatch", label: "To be dispatch date" },
   { value: "so_date", label: "SO date" },
   { value: "ec_date", label: "EC date" },
+  // The day a new version of the SO was made: everyone's.
+  { value: "versioned", label: "Versioned date" },
   { value: "completed_on", label: "Completed on" },
 ] as const;
 
@@ -84,8 +86,8 @@ export type OrderDateField = (typeof ORDER_DATE_FIELDS)[number]["value"];
  * plan), the first its default.
  */
 export const STAGE_DATE_FIELDS: Record<"assembly" | "packing", readonly OrderDateField[]> = {
-  assembly: ["assembly_plan", "readiness", "alignment_plan", "alignment_actual", "to_be_dispatch", "so_date", "ec_date", "completed_on"],
-  packing: ["packing", "dept_target", "readiness", "to_be_dispatch", "so_date", "ec_date", "completed_on"],
+  assembly: ["assembly_plan", "readiness", "alignment_plan", "alignment_actual", "to_be_dispatch", "so_date", "ec_date", "versioned", "completed_on"],
+  packing: ["packing", "dept_target", "readiness", "to_be_dispatch", "so_date", "ec_date", "versioned", "completed_on"],
 };
 
 export const SIGN_OFF_OPTIONS = [

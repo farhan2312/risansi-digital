@@ -4215,6 +4215,10 @@ function orderListClauses(
       clauses.push(`EXISTS (SELECT 1 FROM order_items s JOIN order_ready_lots arl ON arl.item_id = s.id
                              WHERE s.order_id = o.id AND arl.final_alignment = 'Yes' AND ${range(col)})`);
     } else if (f.dateField === "drg_readiness") clauses.push(range("o.drg_readiness_date"));
+    else if (f.dateField === "versioned") {
+      // The day a new version of the SO was made (any of its versions), India time.
+      clauses.push(`EXISTS (SELECT 1 FROM order_versions vv WHERE vv.order_id = o.id AND ${range("(vv.created_at AT TIME ZONE 'Asia/Kolkata')::date")})`);
+    }
     else if (f.dateField === "sent_ops") clauses.push(range("o.ec_sent_operation_date"));
     else if (f.dateField === "po_date") clauses.push(range("o.customer_po_date"));
     else if (f.dateField === "complaint_date") clauses.push(range("o.complaint_date"));
@@ -5734,6 +5738,12 @@ export async function listOrdersForOrderMaking(opts: {
       if (ff.from) clauses.push(`o.ec_sent_operation_date >= ${lit(ff.from)}::date`);
       if (ff.to) clauses.push(`o.ec_sent_operation_date <= ${lit(ff.to)}::date`);
     }
+    // Versioned date: the day a new version of the SO was made (any of them), India time.
+    if (ff.dateField === "versioned" && (ff.from || ff.to)) {
+      const day = "(vv.created_at AT TIME ZONE 'Asia/Kolkata')::date";
+      const c = [ff.from && `${day} >= ${lit(ff.from)}::date`, ff.to && `${day} <= ${lit(ff.to)}::date`].filter(Boolean).join(" AND ");
+      clauses.push(`EXISTS (SELECT 1 FROM order_versions vv WHERE vv.order_id = o.id AND ${c})`);
+    }
     return clauses;
   };
   const clauses = buildClauses(f);
@@ -7109,6 +7119,10 @@ function pipelineRowWhere(f: OrderListFilter): { where: string; params: unknown[
       clauses.push(`EXISTS (SELECT 1 FROM order_invoices di WHERE di.order_id = o.id AND ${range("di.invoice_date")})`);
     }
     else if (f.dateField === "ec_date") clauses.push(range("it.ec_date"));
+    else if (f.dateField === "versioned") {
+      // The day a new version of the SO was made (any of its versions), India time.
+      clauses.push(`EXISTS (SELECT 1 FROM order_versions vv WHERE vv.order_id = o.id AND ${range("(vv.created_at AT TIME ZONE 'Asia/Kolkata')::date")})`);
+    }
     else if (f.dateField === "po_date") clauses.push(range("o.customer_po_date"));
     else if (f.dateField === "complaint_date") clauses.push(range("o.complaint_date"));
     else if (f.dateField === "readiness") {
