@@ -52,6 +52,8 @@ export async function listPaymentReminders(reps?: string[]): Promise<PaymentRemi
        FROM order_billing_docs d
        JOIN orders o ON o.id = d.order_id
       WHERE ${deptQueueSql("billing")}
+        -- A fully dispatched SO is off the reminder (its payment is Accounts' to follow).
+        AND ${orderStatusSql("o")} <> 'Fully dispatch'
         AND NULLIF(btrim(d.pi_no), '') IS NOT NULL
         AND d.pi_date IS NOT NULL
         AND d.pi_date <= (now() AT TIME ZONE 'Asia/Kolkata')::date - $1::int
