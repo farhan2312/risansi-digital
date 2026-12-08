@@ -4150,8 +4150,8 @@ function orderListClauses(
   if (f.onlyBilling) clauses.push(`COALESCE(o.only_billing, '') = 'Yes'`);
   // SO Sent to PPC: Yes once its date is entered; blank is No.
   if (f.sentPpc === "yes") clauses.push(`o.so_handover_date IS NOT NULL`);
-  // Not sent to PPC: a cancelled or diverted SO no longer has to be.
-  if (f.sentPpc === "no") clauses.push(`o.so_handover_date IS NULL AND ${orderOpenSql("o")}`);
+  // Not sent to PPC: a cancelled or diverted SO no longer has to be, and an Only Billing one never goes.
+  if (f.sentPpc === "no") clauses.push(`o.so_handover_date IS NULL AND ${orderOpenSql("o")} AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
   // Versioned: a new version made of the SO (v1 on); Not versioned: still v0.
   if (f.versioned === "yes") clauses.push(`COALESCE(o.version_no, 0) > 0`);
   if (f.versioned === "no") clauses.push(`COALESCE(o.version_no, 0) = 0`);
@@ -5679,9 +5679,9 @@ export async function listOrdersForOrderMaking(opts: {
     if (ff.sentOps === "yes") clauses.push(`o.ec_sent_operation_date IS NOT NULL`);
     if (ff.sentOps === "no")
       clauses.push(`o.ec_sent_operation_date IS NULL AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)} AND ${orderOpenSql("o")}`);
-    // SO Sent to PPC: Yes once its date is entered; blank is No — but not on a cancelled or diverted SO.
+    // SO Sent to PPC: Yes once its date is entered; blank is No — never a cancelled, diverted or Only Billing SO.
     if (ff.sentPpc === "yes") clauses.push(`o.so_handover_date IS NOT NULL`);
-    if (ff.sentPpc === "no") clauses.push(`o.so_handover_date IS NULL AND ${orderOpenSql("o")}`);
+    if (ff.sentPpc === "no") clauses.push(`o.so_handover_date IS NULL AND ${orderOpenSql("o")} AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
     // Versioned: a new version made of the SO (v1 on); Not versioned: still v0.
     if (ff.versioned === "yes") clauses.push(`COALESCE(o.version_no, 0) > 0`);
     if (ff.versioned === "no") clauses.push(`COALESCE(o.version_no, 0) = 0`);
