@@ -13,8 +13,10 @@ const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T00:00:0
  * Sunday, as a board — a column a day, a card for each SO's lot (or EC) —
  * over the SOs its page is filtered to. `href` is the page's report route
  * with its query; `plans` the plans it has (Assembly: assembly and alignment).
+ * A card opens its SO on the page: by `?focus=` (a queue), or by searching
+ * its SO No. where the page has no focus (`openBy="search"`, the Dispatch Plan).
  */
-export function WeekPlanButton({ href, plans }: { href: string; plans: WeekPlanKind[] }) {
+export function WeekPlanButton({ href, plans, openBy = "focus" }: { href: string; plans: WeekPlanKind[]; openBy?: "focus" | "search" }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -26,12 +28,22 @@ export function WeekPlanButton({ href, plans }: { href: string; plans: WeekPlanK
         <CalendarDays className="h-4 w-4" />
         Week plan
       </button>
-      {open && <WeekPlanDialog href={href} plans={plans} onClose={() => setOpen(false)} />}
+      {open && <WeekPlanDialog href={href} plans={plans} openBy={openBy} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function WeekPlanDialog({ href, plans, onClose }: { href: string; plans: WeekPlanKind[]; onClose: () => void }) {
+function WeekPlanDialog({
+  href,
+  plans,
+  openBy,
+  onClose,
+}: {
+  href: string;
+  plans: WeekPlanKind[];
+  openBy: "focus" | "search";
+  onClose: () => void;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const today = todayIst();
@@ -76,7 +88,10 @@ function WeekPlanDialog({ href, plans, onClose }: { href: string; plans: WeekPla
 
   const openSo = (orderId: string) => {
     const q = new URLSearchParams(window.location.search);
-    q.set("focus", orderId);
+    if (openBy === "search") {
+      const so = p?.items.find((i) => i.order_id === orderId)?.so;
+      if (so) q.set("q", so);
+    } else q.set("focus", orderId);
     q.delete("page");
     onClose();
     router.push(`${pathname}?${q.toString()}`);

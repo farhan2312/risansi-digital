@@ -1,6 +1,7 @@
 // The Week plan: what a department has planned, day by day — Planning's
 // readiness dates, Assembly's assembly and alignment days, Packing's packing
-// days — read off the queue rows its page (and report) already loads, so it
+// days, the Dispatch Plan's To Be Dispatch Dates — read off the rows its page
+// (and report) already loads, so it
 // follows the filter bar. Plain module: the report routes build it, the
 // pop-up shows it.
 
@@ -8,13 +9,14 @@ import { pumpLotsFromEcs } from "@/lib/assembly";
 
 type Row = Record<string, unknown>;
 
-export type WeekPlanKind = "readiness" | "assembly" | "alignment" | "packing";
+export type WeekPlanKind = "readiness" | "assembly" | "alignment" | "packing" | "dispatch";
 
 export const WEEK_PLAN_LABEL: Record<WeekPlanKind, string> = {
   readiness: "Readiness",
   assembly: "Assembly",
   alignment: "Alignment",
   packing: "Packing",
+  dispatch: "Dispatch",
 };
 
 /** One thing planned on a day: an SO's lot (or EC), how much, and whether it is done. */
@@ -167,10 +169,43 @@ function packing(rows: Row[]): WeekPlanItem[] {
   );
 }
 
-/** The plan of this kind over the page's rows (ECs, with their lots). */
+/**
+ * Dispatch Plan: each SO on its To Be Dispatch Date (Central Visibility's),
+ * with its ECs and pumps — done once fully dispatched. Rows are the plan's SOs.
+ */
+function dispatch(rows: Row[]): WeekPlanItem[] {
+  return rows.flatMap((r) => {
+    const d = day(r.final_dispatch_target);
+    if (!d) return [];
+    const ecs = (Array.isArray(r.ecs) ? (r.ecs as Row[]) : []).map((e) => str(e.ec_no)).filter(Boolean);
+    const status = str(r.status);
+    return [{
+      day: d,
+      order_id: str(r.id),
+      so: str(r.so_no),
+      lot: null,
+      ecs,
+      qty: Number(r.pumps ?? 0) || 0,
+      shift: "",
+      done: /^fully dispatch/i.test(status),
+      done_on: "",
+      status,
+    }];
+  });
+}
+
+/** The plan of this kind over the page's rows (ECs, with their lots; the Dispatch Plan's SOs). */
 export function buildWeekPlan(kind: WeekPlanKind, rows: Row[], pump: boolean): WeekPlan {
   const items =
-    kind === "readiness" ? readiness(rows) : kind === "assembly" ? assembly(rows) : kind === "alignment" ? alignment(rows) : packing(rows);
+    kind === "readiness"
+      ? readiness(rows)
+      : kind === "assembly"
+        ? assembly(rows)
+        : kind === "alignment"
+          ? alignment(rows)
+          : kind === "dispatch"
+            ? dispatch(rows)
+            : packing(rows);
   items.sort((a, b) => a.day.localeCompare(b.day) || a.so.localeCompare(b.so) || (a.lot ?? 0) - (b.lot ?? 0));
   // A Spare EC often has no quantity: its totals count ECs.
   return { kind, unit: pump ? "pumps" : "ECs", items };

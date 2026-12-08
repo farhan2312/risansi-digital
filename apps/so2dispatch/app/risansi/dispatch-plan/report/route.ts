@@ -6,6 +6,7 @@ import { buildReportPdf } from "@/lib/dept-report-pdf";
 import { buildPlanningReportXlsx } from "@/lib/planning-report-xlsx";
 import { sheetReport } from "@/lib/sheet-report";
 import { describeDispatchPlanFilter, dispatchPlanSheet, selectDispatchPlan } from "@/lib/dispatch-plan-report";
+import { buildWeekPlan } from "@/lib/week-plan";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,6 +26,12 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const get = (key: string) => url.searchParams.get(key) ?? undefined;
   const { spare, q, now, filter, rows } = await selectDispatchPlan(get);
+  // The Week plan pop-up: the SOs on their To Be Dispatch Dates, day by day (JSON).
+  if (get("report") === "weekplan") {
+    return NextResponse.json(buildWeekPlan("dispatch", rows as unknown as Record<string, unknown>[], !spare), {
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   const sheet = dispatchPlanSheet(rows, spare, describeDispatchPlanFilter(filter, q, spare), now);
   const name = `${spare ? "spare" : "pump"}-dispatch-plan-${now}`;
 
