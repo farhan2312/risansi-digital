@@ -368,6 +368,7 @@ export const DISPATCH_HOLD_REASONS = [
   "Packing Slip Awaited",
   "Hold by TSM",
   "PO awaited from client",
+  "For stock purpose",
 ];
 
 /** A dispatch hold as saved: its reason, then any remarks after " · ". */
