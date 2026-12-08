@@ -16,9 +16,10 @@ export const QC_EC_STATUSES = [QC_AWAITING, "Pending", QC_PARTIAL, QC_SUBMITTED,
 export const QC_ASSEMBLY_STATES = ["Partially assembled", "Assembled"];
 
 /** The URL params Quality's own filters live under. */
-export const QC_FILTER_KEYS = { so: "qc_so", ec: "qc_ec", asm: "qc_asm" } as const;
+export const QC_FILTER_KEYS = { so: "qc_so", ec: "qc_ec", asm: "qc_asm", due: "qc_due" } as const;
 
-export type QcFilter = { so: string[]; ec: string[]; asm: string[] };
+/** `due`: only the ECs with pumps aligned whose documents are not in (a lot ready, not submitted). */
+export type QcFilter = { so: string[]; ec: string[]; asm: string[]; due?: boolean };
 
 const pick = (raw: string | undefined, allowed: string[]) =>
   (raw ?? "")
@@ -31,11 +32,12 @@ export function parseQcFilter(get: (key: string) => string | undefined): QcFilte
     so: pick(get(QC_FILTER_KEYS.so), QC_SO_STATES),
     ec: pick(get(QC_FILTER_KEYS.ec), QC_EC_STATUSES),
     asm: pick(get(QC_FILTER_KEYS.asm), QC_ASSEMBLY_STATES),
+    due: get(QC_FILTER_KEYS.due) === "1",
   };
 }
 
 export function qcFilterActive(f: QcFilter): boolean {
-  return f.so.length + f.ec.length + f.asm.length > 0;
+  return f.so.length + f.ec.length + f.asm.length > 0 || !!f.due;
 }
 
 type Row = Record<string, unknown>;
@@ -161,10 +163,26 @@ export function qcFilterSql(f: QcFilter, o = "o"): string {
     parts.push(`EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = ${o}.id AND ${inListNotHeld(ecQcStatusSql("s", o), f.ec, [], o, "quality")})`);
   }
   if (f.so.length) parts.push(inListNotHeld(soQcStateSql(o), f.so, [], o, "quality") /* a held SO is still Open */);
+  if (f.due) parts.push(`${qcDuePumpsSql(o)} > 0`);
   if (f.asm.length) {
     parts.push(`EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = ${o}.id AND ${ecAssemblySql("s")} IN (${f.asm.map(lit).join(", ")}))`);
   }
   return parts.length ? parts.join(" AND ") : "TRUE";
+}
+
+/**
+ * The pumps of the SO's (alias o) pump ECs aligned (or assembled, needing no
+ * alignment) whose lot's documents are not all in: what Quality can upload
+ * for now. `ecs`: how many ECs have such a lot instead.
+ */
+export function qcDuePumpsSql(o: string, ecs = false): string {
+  const due = `FROM order_ready_lots dl WHERE dl.item_id = s.id AND COALESCE(dl.qty, 0) > 0
+                  AND ${lotReadySql("dl")} IS NOT NULL AND NOT ${lotSubmittedSql("dl", "s", o)}`;
+  return ecs
+    ? `(SELECT count(*) FROM order_items s WHERE s.order_id = ${o}.id AND ${PUMP("s")} AND EXISTS (SELECT 1 ${due}))`
+    : `(SELECT COALESCE(sum(dl.qty), 0) FROM order_items s JOIN order_ready_lots dl ON dl.item_id = s.id
+         WHERE s.order_id = ${o}.id AND ${PUMP("s")} AND COALESCE(dl.qty, 0) > 0
+           AND ${lotReadySql("dl")} IS NOT NULL AND NOT ${lotSubmittedSql("dl", "s", o)})`;
 }
 
 /** The SO (alias o) has an EC at this status. */

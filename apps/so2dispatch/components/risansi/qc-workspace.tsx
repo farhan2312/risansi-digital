@@ -487,6 +487,49 @@ export function QcWorkspace({
       },
     },
     {
+      // Its pumps by lot: docs in, due (aligned, docs not in — red past 24 hours), not aligned yet.
+      key: "pumps_docs",
+      label: "Pumps for Docs",
+      thClass: "whitespace-nowrap",
+      tdClass: "whitespace-nowrap",
+      cell: (row) => {
+        const t = trailOf(row);
+        const lots = t?.lots ?? [];
+        if (!t || lots.length === 0) return <span className="text-[11px] text-muted">{row.is_spare ? "—" : "No lots yet"}</span>;
+        const today = todayIso();
+        const sum = (ls: EcQcLot[]) => ls.reduce((n, l) => n + l.qty, 0);
+        const names = (ls: EcQcLot[]) => ls.map((l) => `Lot ${l.n}`).join(", ");
+        const done = lots.filter((l) => l.submitted);
+        const due = lots.filter((l) => !l.submitted && l.ready);
+        const wait = lots.filter((l) => !l.submitted && !l.ready);
+        const late = due.some((l) => !!l.target && today > l.target);
+        const unplanned = Math.max(0, t.qty - sum(lots));
+        return (
+          <button type="button" onClick={() => setDocsFor(str(row.id))} title="Open the QC documents" className="flex flex-col items-start gap-0.5 text-left text-[11px]">
+            <span className="text-xs font-semibold text-foreground">
+              {t.qty} pump{t.qty === 1 ? "" : "s"} · {sum(lots.filter((l) => l.ready))} aligned
+            </span>
+            {done.length > 0 && (
+              <span className="text-emerald-700">
+                Docs in: {sum(done)} ({names(done)})
+              </span>
+            )}
+            {due.length > 0 && (
+              <span className={`font-semibold ${late ? "text-rose-600" : "text-amber-700"}`}>
+                Due: {sum(due)} ({names(due)})
+              </span>
+            )}
+            {wait.length > 0 && (
+              <span className="text-muted">
+                Not aligned: {sum(wait)} ({names(wait)})
+              </span>
+            )}
+            {unplanned > 0 && <span className="text-muted">Not in a lot: {unplanned}</span>}
+          </button>
+        );
+      },
+    },
+    {
       key: "docs",
       label: "Documents",
       cell: (row) => {
@@ -863,7 +906,9 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
     onClose();
   }
 
-  const docCard = (l: QcLink, i: number) => {
+  // A lot not yet aligned (or assembled, needing no alignment) is locked: its pumps are not ready for inspection.
+  const docCard = (l: QcLink, i: number, locked = false) => {
+    const off = ro || locked;
     const opens = splitLinks(l.link).filter(isWebLink);
     const isIn = given(l);
     return (
@@ -894,7 +939,7 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
             <span className="mb-1 block text-[11px] font-medium text-muted-foreground">SharePoint Links, one on each line</span>
             <textarea
               value={l.link}
-              disabled={ro}
+              disabled={off}
               rows={2}
               onChange={(e) => set(i, { link: e.target.value, submitted_date: l.submitted_date || (e.target.value.trim() ? todayIso() : "") })}
               placeholder="https://…sharepoint.com/…"
@@ -903,11 +948,11 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
           </label>
           <label className="block">
             <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Submitted On</span>
-            <input type="date" value={l.submitted_date} disabled={ro} onChange={(e) => set(i, { submitted_date: e.target.value })} className={input} />
+            <input type="date" value={l.submitted_date} disabled={off} onChange={(e) => set(i, { submitted_date: e.target.value })} className={input} />
           </label>
           <label className="block sm:col-span-2">
             <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Remarks</span>
-            <input value={l.remarks} disabled={ro} onChange={(e) => set(i, { remarks: e.target.value })} className={input} />
+            <input value={l.remarks} disabled={off} onChange={(e) => set(i, { remarks: e.target.value })} className={input} />
           </label>
         </div>
       </section>
@@ -959,7 +1004,10 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
                       <Chip label={st} tone={qcStatusTone(st)} />
                     </span>
                   </div>
-                  <div className="space-y-3">{links.map((l, i) => (l.lot_id === lot.id ? docCard(l, i) : null))}</div>
+                  {!lot.ready && canEdit && (
+                    <p className="mb-2 px-1 text-[11px] text-muted">Upload opens once this lot is aligned.</p>
+                  )}
+                  <div className={`space-y-3 ${lot.ready ? "" : "opacity-60"}`}>{links.map((l, i) => (l.lot_id === lot.id ? docCard(l, i, !lot.ready) : null))}</div>
                 </div>
               );
             })}

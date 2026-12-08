@@ -9,7 +9,7 @@ import { emitNotification } from "@/lib/notifications";
 import { getOrderLabel } from "@/lib/orders";
 import { canEditQcDocuments } from "@/lib/roles";
 import { QC_DOC_TYPES, QC_SUBMITTED, cleanLink, requiredQcDocs, linksFromRows, type QcLink } from "@/lib/qc-docs";
-import { ecQcStatusSql, lotSubmittedSql } from "@/lib/qc-filter";
+import { ecQcStatusSql, lotReadySql, lotSubmittedSql } from "@/lib/qc-filter";
 
 export type QcResult = { ok: true } | { ok: false; error: string };
 
@@ -29,19 +29,24 @@ export async function saveQcLinksAction(itemId: string, sent: QcLink[]): Promise
   if (!canEditQcDocuments(user.role)) return { ok: false, error: "Only Quality can give the QC documents." };
   if (!UUID_RE.test(itemId)) return { ok: false, error: "EC not found." };
 
-  const ec = await query<Record<string, unknown> & { lot_ids: string[] | null }>(
+  const ec = await query<Record<string, unknown> & { lot_ids: string[] | null; ready_lot_ids: string[] | null }>(
     `SELECT it.order_id, it.ec_no, o.qc_required, o.qc_documents,
             (SELECT array_agg(rl.id::text) FROM order_ready_lots rl
-              WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0 AND it.item_type IN ('Pump', 'ROLB')) AS lot_ids
+              WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0 AND it.item_type IN ('Pump', 'ROLB')) AS lot_ids,
+            (SELECT array_agg(rl.id::text) FROM order_ready_lots rl
+              WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0 AND it.item_type IN ('Pump', 'ROLB')
+                AND ${lotReadySql("rl")} IS NOT NULL) AS ready_lot_ids
        FROM order_items it JOIN orders o ON o.id = it.order_id WHERE it.id = $1`,
     [itemId]
   );
   const row = ec.rows[0];
   if (!row) return { ok: false, error: "EC not found." };
   const required = requiredQcDocs(row);
-  // Lot by lot where the EC has lots; else the whole EC ("").
+  // Lot by lot where the EC has lots — only a lot aligned (or assembled,
+  // needing no alignment): its pumps are the ones inspected; else the whole EC ("").
   const lotIds = row.lot_ids ?? [];
-  const scopeOk = (lot: string) => (lotIds.length ? lotIds.includes(lot) : lot === "");
+  const readyIds = row.ready_lot_ids ?? [];
+  const scopeOk = (lot: string) => (lotIds.length ? readyIds.includes(lot) : lot === "");
 
   const links = linksFromRows(sent).filter((l) => (QC_DOC_TYPES as readonly string[]).includes(l.doc_type) && scopeOk(l.lot_id ?? ""));
   for (const l of links) {

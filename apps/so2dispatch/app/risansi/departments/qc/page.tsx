@@ -159,6 +159,10 @@ export default async function QcWorkspacePage({
   if (qcFilterActive(qcFilter) && qcFilter.ec.length) {
     queue.rows = queue.rows.filter((r) => qcFilter.ec.includes(ecQcStatus(r)));
   }
+  // Pumps awaiting docs: only the ECs with a lot aligned whose documents are not in.
+  if (qcFilter.due) {
+    queue.rows = queue.rows.filter((r) => (quality[String(r.id)]?.lots ?? []).some((l) => l.ready && !l.submitted));
+  }
   const orderIds = [...new Set(queue.rows.map((o) => String(o.order_id ?? o.id)))];
   const [completions, unreadThreads, pendency, qap] = await Promise.all([
     listDeptCompletions(orderIds),

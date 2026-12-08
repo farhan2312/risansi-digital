@@ -8,7 +8,7 @@ import { HOLD_BY, HOLD_BY_LABEL, holdBySql } from "@/lib/dept-status";
 import { toneFor, type KpiCardDef } from "@/lib/kpis";
 import { CURVE_STATUSES, drawingFilterSql, ecStatusCountSql, GAD_STATUSES, NOT_REQUIRED, PART_STATUSES, SO_STATES } from "@/lib/drawing-filter";
 import { BOI_STATUSES, PURCHASE_STATES, boiCountSql, ecCountSql, purchaseFilterSql } from "@/lib/purchase-filter";
-import { QC_EC_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql } from "@/lib/qc-filter";
+import { QC_EC_STATUSES, QC_SO_STATES, qcDuePumpsSql, qcEcCountSql, qcFilterSql } from "@/lib/qc-filter";
 import { QC_PARTIAL } from "@/lib/qc-docs";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, soStageStatusSql } from "@/lib/assembly";
 
@@ -156,7 +156,7 @@ export function purchaseCards(purchaseFilter: { vendor: string[]; item: string[]
  * and Overdue — each a count of ECs that filters to them.
  */
 export function qcCards(): KpiCardDef[] {
-  const clear = { qc_so: null, qc_ec: null, overdue: null, hold: null, dstatus: null } as Record<string, string | null>;
+  const clear = { qc_so: null, qc_ec: null, qc_due: null, overdue: null, hold: null, dstatus: null } as Record<string, string | null>;
   // "Partially submitted" reads part-way, not done.
   const ecTone = (st: string) => (st === QC_PARTIAL ? ("part" as const) : toneFor(st));
   return [
@@ -185,6 +185,19 @@ export function qcCards(): KpiCardDef[] {
       tone: ecTone(st),
       measure: qcEcCountSql("o", st),
     })),
+    // Pumps aligned whose lot's documents are not in: what Quality can upload now.
+    {
+      key: "due",
+      label: "Pumps awaiting docs",
+      group: "Pumps",
+      sql: null,
+      params: { ...clear, qc_due: "1" },
+      held: CV_HELD,
+      tone: "pending",
+      measure: qcDuePumpsSql("o"),
+      also: { label: "ECs", measure: qcDuePumpsSql("o", true), under: true },
+      note: "Aligned, docs not in",
+    },
   ];
 }
 
