@@ -29,6 +29,7 @@ import {
   GAD_STATUSES,
   PART_STATUSES,
   SO_STATES,
+  STD_CHOICES,
 } from "@/lib/drawing-filter";
 import { GadStandardCell, PartDrawingCell, PartPickerModal, PartProgress } from "./part-drawing";
 import { gadStandardOf, partDrawingStatus } from "@/lib/part-drawings";
@@ -564,6 +565,13 @@ export function DrawingWorkspace({
                   options={PART_STATUSES}
                   selected={getList(DRAWING_FILTER_KEYS.part)}
                   onChange={(next) => setParams({ [DRAWING_FILTER_KEYS.part]: next })}
+                />
+                <MultiSelectFilter
+                  label="STD / Non STD"
+                  allLabel="Any"
+                  options={STD_CHOICES}
+                  selected={getList(DRAWING_FILTER_KEYS.std)}
+                  onChange={(next) => setParams({ [DRAWING_FILTER_KEYS.std]: next })}
                 />
                 <MultiSelectFilter
                   label="Assigned to"

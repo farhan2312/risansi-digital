@@ -4,7 +4,7 @@
 // what the table shows.
 
 import { drawingDocStatus, spareEcSql } from "@/lib/dept-view";
-import { partDrawingStatus } from "@/lib/part-drawings";
+import { gadStandardOf, partDrawingStatus } from "@/lib/part-drawings";
 import { inListNotHeld } from "@/lib/dept-status";
 
 export const NOT_REQUIRED = "Not required";
@@ -123,12 +123,13 @@ export function ecMatchesDrawingFilter(r: Row, f: DrawingFilter): boolean {
   return (
     (f.gad.length === 0 || f.gad.includes(s.gad)) &&
     (f.curve.length === 0 || f.curve.includes(s.curve)) &&
-    (f.part.length === 0 || f.part.includes(s.part))
+    (f.part.length === 0 || f.part.includes(s.part)) &&
+    (!f.std?.length || f.std.includes(gadStandardOf(r.part_drawing) ?? "Not set"))
   );
 }
 
 export function drawingFilterActive(f: DrawingFilter): boolean {
-  return f.so.length + f.gad.length + f.curve.length + f.part.length > 0;
+  return f.so.length + f.gad.length + f.curve.length + f.part.length + (f.std?.length ?? 0) > 0;
 }
 
 // ---- SQL: the same rules over an EC alias (and its SO's alias).
@@ -241,6 +242,7 @@ export function drawingFilterSql(f: DrawingFilter, o = "o"): string {
   if (f.gad.length) ec.push(inListNotHeld(docStatusSql("s", "GAD"), f.gad, open, o, "drawing"));
   if (f.curve.length) ec.push(inListNotHeld(curveStatusSql("s", o), f.curve, open, o, "drawing"));
   if (f.part.length) ec.push(inListNotHeld(partStatusSql("s"), f.part, open, o, "drawing"));
+  if (f.std?.length) ec.push(inList(stdChoiceSql("s"), f.std));
   if (ec.length) {
     parts.push(`EXISTS (SELECT 1 FROM order_items s
                          WHERE s.order_id = ${o}.id AND NOT (${spareEcSql("s", o)})
