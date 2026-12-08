@@ -3921,3 +3921,18 @@ ON CONFLICT DO NOTHING;
 DELETE FROM order_qc_doc_links ql USING order_items it
  WHERE it.id = ql.item_id AND ql.lot_id IS NULL AND it.item_type IN ('Pump', 'ROLB')
    AND EXISTS (SELECT 1 FROM order_ready_lots rl WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0);
+
+-- The ERP API's keys (Admin → ERP API): each a name, the first characters to
+-- tell it by, and a SHA-256 of the key — the key itself is shown once, when
+-- made, and never kept. A revoked key no longer opens the API.
+CREATE TABLE IF NOT EXISTS api_keys (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name         TEXT NOT NULL,
+    key_prefix   TEXT NOT NULL,
+    key_hash     TEXT NOT NULL UNIQUE,
+    created_by   UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_used_at TIMESTAMPTZ,
+    revoked_at   TIMESTAMPTZ,
+    revoked_by   UUID REFERENCES users(id) ON DELETE SET NULL
+);

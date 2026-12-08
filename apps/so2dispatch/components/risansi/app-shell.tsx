@@ -45,6 +45,7 @@ const ROUTE_LABELS: Record<string, Crumb> = {
   "/risansi/audit-log": { label: "Audit Log", parent: "Central Admin" },
   "/risansi/reports": { label: "Reports", parent: "Central Admin" },
   "/risansi/bug-reports": { label: "Bug Reports" },
+  "/risansi/erp-api": { label: "ERP API", parent: "Central Admin" },
   "/risansi/settings": { label: "USD to INR" },
   "/risansi/no-pages": { label: "360° View" },
 };
