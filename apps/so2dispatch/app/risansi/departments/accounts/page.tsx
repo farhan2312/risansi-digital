@@ -91,10 +91,8 @@ export default async function AccountsWorkspacePage({
         description={<>Update payment status and amount received. Payment Terms is set by Central Visibility. Use &ldquo;View PIs&rdquo; on any order to see the PIs Billing has created.</>}
       />
 
-      <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
-        {/* This department's analysis: its figures and charts over this filter. */}
-        <DeptAnalysisButton user={user} dept="accounts" params={params} kind={/pump/i.test(params.type ?? "") ? "pump" : "spare"} />
-      </div>
+      {/* This department's analysis, in a pop-up from the top bar's Analysis button. */}
+      <DeptAnalysisButton user={user} dept="accounts" params={params} kind={/pump/i.test(params.type ?? "") ? "pump" : "spare"} />
 
       <DepartmentWorkspace
         split={viewModeOf((await cookies()).get(VIEW_MODE_COOKIE)?.value) === "split"}

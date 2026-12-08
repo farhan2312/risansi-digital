@@ -159,10 +159,8 @@ export default async function DrawingWorkspacePage({
         description={<>Every pump EC&apos;s GAD & Base Plate, and its Performance Curve when the SO asks for one — each kept as versions: sent to the client, approved or resubmitted, and the GAD issued to the workshop.</>}
       />
 
-      <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
-        {/* This department's analysis: its figures and charts over this filter. */}
-        <DeptAnalysisButton user={user} dept="drawing" params={params} kind="pump" />
-      </div>
+      {/* This department's analysis, in a pop-up from the top bar's Analysis button. */}
+      <DeptAnalysisButton user={user} dept="drawing" params={params} kind="pump" />
 
       <RemindersPanel reminders={reminders} focusInQueue />
 

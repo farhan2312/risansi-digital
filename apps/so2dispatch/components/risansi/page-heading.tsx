@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 
 /** The top bar's slot for the page's heading (app-shell renders it). */
 export const PAGE_HEADING_SLOT = "page-heading-slot";
+/** The top bar's slot for a page's own buttons, left of Refresh (app-shell renders it). */
+export const PAGE_ACTIONS_SLOT = "page-actions-slot";
 
 const noop = () => () => {};
 

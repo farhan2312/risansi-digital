@@ -14,7 +14,7 @@ import { hasNoChat } from "@/lib/roles";
 import { Sidebar } from "./sidebar";
 import { RoleSwitcher } from "./role-switcher";
 import { BottomNav } from "./bottom-nav";
-import { PAGE_HEADING_SLOT } from "./page-heading";
+import { PAGE_ACTIONS_SLOT, PAGE_HEADING_SLOT } from "./page-heading";
 
 /** `roles`: every department they may work as (the switcher shows for more than one). */
 /** `view_pages`: working as 360° View, the pages picked for them (the nav shows only those). */
@@ -183,6 +183,8 @@ export function AppShell({
           </div>
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            {/* The page's own buttons (a department's Analysis), portalled in. */}
+            <div id={PAGE_ACTIONS_SLOT} className="flex items-center gap-2 empty:hidden" />
             {/* The queues are wide: a smaller browser zoom shows whole rows. Desktop only. */}
             <span className="hidden items-center gap-1.5 rounded-lg bg-primary/[0.08] px-2.5 py-1 text-xs font-medium text-primary 2xl:inline-flex">
               <ZoomOut className="h-3.5 w-3.5" aria-hidden />

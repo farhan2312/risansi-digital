@@ -24,6 +24,7 @@ import {
   PauseCircle,
   Users,
   Wallet,
+  X,
 } from "lucide-react";
 import { BOARD_DEPTS, deptsFor, TONE_STYLE, type BoardDeptKey, type DeptSoRow } from "@/lib/dept-board-keys";
 import type { KpiCard } from "@/lib/kpis";
@@ -35,6 +36,8 @@ const nf = new Intl.NumberFormat("en-IN");
 /** Colours for a status chart: the palette in its fixed order, never cycled past eight. */
 /** Order values on the page: hidden from those who may not see them (as client names). */
 const ShowValue = createContext(true);
+/** In the pop-up: what a link out of it does first (closes it). */
+const OnLeave = createContext<(() => void) | undefined>(undefined);
 
 const SERIES = ["var(--viz-blue)", "var(--viz-orange)", "var(--viz-aqua)", "var(--viz-yellow)", "var(--viz-violet)", "var(--viz-red)", "var(--viz-green)", "var(--viz-gray)"];
 const fmtDate = (d: string | null) =>
@@ -71,7 +74,13 @@ export function DeptDashboard({
   showValue = true,
   navDepts,
   back,
+  modal,
 }: {
+  /**
+   * Shown in a department page's pop-up rather than on its own page: a
+   * close button, and the department and Spare / Pump switched in place.
+   */
+  modal?: { onClose: () => void; onDept: (k: BoardDeptKey) => void; onKind: (k: "spare" | "pump") => void };
   /** Client names and the Top clients chart: not for those who may not see clients. */
   showClient?: boolean;
   /** Order values (every rupee figure): not for those who may not see them. */
@@ -297,24 +306,36 @@ export function DeptDashboard({
 
   return (
     <ShowValue.Provider value={showValue}>
+    <OnLeave.Provider value={modal?.onClose}>
     <div className="viz space-y-6">
       <VizStyles />
       {/* The heading band. */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1F3864] via-[#26467d] to-[#2F5496] p-5 text-white shadow-md sm:p-6">
         <span className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-white/[0.06]" />
         <span className="pointer-events-none absolute -bottom-24 right-40 h-48 w-48 rounded-full bg-white/[0.04]" />
-        <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <Link href={back ? back.href : withQuery("/risansi/orders")} className="inline-flex items-center gap-1.5 text-xs font-medium text-white/75 transition hover:text-white">
-            <ArrowLeft className="h-3.5 w-3.5" /> {back ? back.label : "Orders"}
-          </Link>
-          <Link
-            href={cardHref(meta.page, { params: {} }, kind)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold ring-1 ring-white/20 transition hover:bg-white/20"
+        {modal ? (
+          <button
+            type="button"
+            onClick={modal.onClose}
+            aria-label="Close"
+            className="absolute right-3 top-3 z-10 rounded-lg p-1.5 text-white/80 transition hover:bg-white/15 hover:text-white"
           >
-            Open {meta.label} page — the SO list <ExternalLink className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-        <div className="relative mt-3 flex flex-wrap items-start gap-4">
+            <X className="h-5 w-5" />
+          </button>
+        ) : (
+          <div className="relative flex flex-wrap items-center justify-between gap-3">
+            <Link href={back ? back.href : withQuery("/risansi/orders")} className="inline-flex items-center gap-1.5 text-xs font-medium text-white/75 transition hover:text-white">
+              <ArrowLeft className="h-3.5 w-3.5" /> {back ? back.label : "Orders"}
+            </Link>
+            <Link
+              href={cardHref(meta.page, { params: {} }, kind)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold ring-1 ring-white/20 transition hover:bg-white/20"
+            >
+              Open {meta.label} page — the SO list <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        )}
+        <div className={`relative flex flex-wrap items-start gap-4 ${modal ? "pr-10" : "mt-3"}`}>
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
             <Icon className="h-6 w-6" />
           </span>
@@ -336,29 +357,36 @@ export function DeptDashboard({
         <nav className="relative mt-5 flex flex-wrap items-center gap-1.5">
           {bothKinds && (
             <span className="mr-2 inline-flex rounded-full bg-white/10 p-0.5 ring-1 ring-white/20">
-              {(["spare", "pump"] as const).map((k) => (
-                <Link
-                  key={k}
-                  href={kindHref(k)}
-                  aria-current={kind === k ? "page" : undefined}
-                  className={`rounded-full px-3 py-0.5 text-xs font-semibold transition ${kind === k ? "bg-white text-[#1F3864]" : "text-white/80 hover:text-white"}`}
-                >
-                  {k === "spare" ? "Spare" : "Pump"}
-                </Link>
-              ))}
+              {(["spare", "pump"] as const).map((k) => {
+                const cls = `rounded-full px-3 py-0.5 text-xs font-semibold transition ${kind === k ? "bg-white text-[#1F3864]" : "text-white/80 hover:text-white"}`;
+                return modal ? (
+                  <button key={k} type="button" onClick={() => modal.onKind(k)} aria-pressed={kind === k} className={cls}>
+                    {k === "spare" ? "Spare" : "Pump"}
+                  </button>
+                ) : (
+                  <Link key={k} href={kindHref(k)} aria-current={kind === k ? "page" : undefined} className={cls}>
+                    {k === "spare" ? "Spare" : "Pump"}
+                  </Link>
+                );
+              })}
             </span>
           )}
-          {deptsFor(kind).filter((d) => !navDepts || navDepts.includes(d.key)).map((d) => (
-            <Link
-              key={d.key}
-              href={withQuery(`/risansi/orders/board/${d.key}`)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+          {deptsFor(kind)
+            .filter((d) => !navDepts || navDepts.includes(d.key))
+            .map((d) => {
+              const cls = `rounded-full px-3 py-1 text-xs font-medium transition ${
                 d.key === dept ? "bg-white text-[#1F3864] shadow-sm" : "bg-white/10 text-white/80 hover:bg-white/20 hover:text-white"
-              }`}
-            >
-              {d.label}
-            </Link>
-          ))}
+              }`;
+              return modal ? (
+                <button key={d.key} type="button" onClick={() => modal.onDept(d.key)} aria-pressed={d.key === dept} className={cls}>
+                  {d.label}
+                </button>
+              ) : (
+                <Link key={d.key} href={withQuery(`/risansi/orders/board/${d.key}`)} className={cls}>
+                  {d.label}
+                </Link>
+              );
+            })}
         </nav>
       </div>
 
@@ -488,7 +516,7 @@ export function DeptDashboard({
             </h2>
             <dl className="mt-3 grid gap-x-8 gap-y-2 text-xs text-muted md:grid-cols-2">
               <Term t="SOs in view">
-                The SOs the {back ? `${back.label} page` : "Orders page"}&apos;s filters and Spare / Pump toggle select that are on {meta.label}&apos;s own page — the same as its All SOs card.
+                The SOs the {modal ? "page" : back ? `${back.label} page` : "Orders page"}&apos;s filters and Spare / Pump toggle select that are on {meta.label}&apos;s own page — the same as its All SOs card.
               </Term>
               <Term t="Statuses">{meta.label}&apos;s own statuses and cards, counted exactly as its page counts them.</Term>
               {showValue && <Term t="Order value">The SO&apos;s value in rupees: its INR value, or its order value when the order is in INR.</Term>}
@@ -500,6 +528,7 @@ export function DeptDashboard({
         </>
       )}
     </div>
+    </OnLeave.Provider>
     </ShowValue.Provider>
   );
 }
@@ -551,6 +580,7 @@ function Term({ t, children }: { t: string; children: ReactNode }) {
 
 function Tile({ card, href, value, share }: { card: KpiCard; href: string | null; value: number | null; share: number | null }) {
   const showValue = useContext(ShowValue);
+  const leave = useContext(OnLeave);
   const tone = TONE_STYLE[card.tone ?? "neutral"];
   const body = (
     <>
@@ -569,7 +599,7 @@ function Tile({ card, href, value, share }: { card: KpiCard; href: string | null
   );
   const cls = "relative block overflow-hidden rounded-2xl border border-card-border bg-surface p-4 shadow-sm";
   return href ? (
-    <Link href={href} className={`${cls} transition hover:-translate-y-px hover:shadow-md`}>
+    <Link href={href} onClick={leave} className={`${cls} transition hover:-translate-y-px hover:shadow-md`}>
       {body}
     </Link>
   ) : (
@@ -594,6 +624,7 @@ function StatusGroup({
   total: number;
 }) {
   const showValue = useContext(ShowValue);
+  const leave = useContext(OnLeave);
   const sum = cards.some((c) => c.measure);
   const lbl = (l: string) => (l.startsWith(`${name} `) ? l.slice(name.length + 1) : strip(l));
   const data: Datum[] = cards.map((c, i) => ({ label: lbl(c.label), count: c.count, color: SERIES[i % SERIES.length] }));
@@ -625,6 +656,7 @@ function StatusGroup({
             <Link
               key={c.key}
               href={cardHref(page, c, kind)}
+              onClick={leave}
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset transition hover:brightness-95 ${TONE_STYLE[c.tone ?? "neutral"].chip}`}
             >
               {lbl(c.label)} <b className="tabular-nums">{c.count}</b>

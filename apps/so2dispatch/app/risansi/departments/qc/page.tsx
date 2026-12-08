@@ -186,10 +186,8 @@ export default async function QcWorkspacePage({
         }
       />
 
-      <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
-        {/* This department's analysis: its figures and charts over this filter. */}
-        <DeptAnalysisButton user={user} dept="quality" params={params} kind="pump" />
-      </div>
+      {/* This department's analysis, in a pop-up from the top bar's Analysis button. */}
+      <DeptAnalysisButton user={user} dept="quality" params={params} kind="pump" />
 
       <RemindersPanel reminders={reminders.map((r) => withoutClient(r, user.role))} showClient={false} focusInQueue />
 

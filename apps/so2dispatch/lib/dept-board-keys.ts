@@ -48,12 +48,12 @@ export function ownBoards(role: string): BoardDeptKey[] {
   return ROLE_BOARDS[role] ?? [];
 }
 
-/** A department page's Analysis button: the board with the page's filter and its Spare / Pump side. */
-export function boardHref(dept: BoardDeptKey, params: Record<string, string | string[] | undefined>, kind: "spare" | "pump"): string {
+/** A department page's filter for its analysis: the page's query, less paging and focus, with its Spare / Pump side. */
+export function boardQuery(params: Record<string, string | string[] | undefined>, kind: "spare" | "pump"): string {
   const q = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => typeof e[1] === "string"));
   for (const k of ["page", "focus", "edit", "thread", "sort"]) q.delete(k);
   q.set("type", kind);
-  return `/risansi/orders/board/${dept}?${q}`;
+  return q.toString();
 }
 
 /** A department's summary cards, as its own page counts them, over the Orders filter. */
