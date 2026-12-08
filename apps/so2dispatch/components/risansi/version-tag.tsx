@@ -201,7 +201,10 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
             <h3 className="font-display text-base font-semibold text-foreground">EC changes in v{version}</h3>
-            <p className="text-xs text-muted">Since v{version - 1}: ECs added, changed or removed</p>
+            <p className="text-xs text-muted">
+              {data.versionedAt && <>Versioned on {when(data.versionedAt)} · </>}
+              Since v{version - 1}: ECs added, changed or removed
+            </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground">
             <X className="h-4 w-4" />

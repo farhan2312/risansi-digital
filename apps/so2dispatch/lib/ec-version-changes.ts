@@ -43,7 +43,8 @@ export type EcChange = {
 };
 
 /** A versioned SO's EC changes in its current version, and what the viewer's department chose on it. */
-export type SoEcChanges = { version: number; changes: EcChange[]; choice: DeptChoice | null };
+/** versionedAt: when this version was made (the one before it frozen), ISO. */
+export type SoEcChanges = { version: number; versionedAt: string | null; changes: EcChange[]; choice: DeptChoice | null };
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const val = (v: unknown, type: string) => {
@@ -59,6 +60,7 @@ export async function listEcVersionChanges(orderIds: string[], dept: string | nu
     order_id: string;
     order_type: string | null;
     version_no: number;
+    versioned_at: string | null;
     was: Row[] | null;
     now: Row[];
     cancelled: { item_id: string; ec_no: string | null; version_no: number | null; reason: string }[];
@@ -66,6 +68,7 @@ export async function listEcVersionChanges(orderIds: string[], dept: string | nu
     choice: DeptChoice | null;
   }>(
     `SELECT o.id AS order_id, o.order_type, o.version_no,
+            to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS versioned_at,
             v.snapshot->'items' AS was,
             COALESCE((SELECT jsonb_agg(to_jsonb(it) - 'order_copy_file_data' ORDER BY it.seq)
                         FROM order_items it WHERE it.order_id = o.id), '[]'::jsonb) AS now,
@@ -118,7 +121,7 @@ export async function listEcVersionChanges(orderIds: string[], dept: string | nu
       push(c.item_id, c.ec_no, "removed", [`Cancelled by client before v${row.version_no} was made: ${c.reason}`]);
     }
     // Every versioned SO, changes or not: the department chooses on the version, and opens the earlier ones.
-    out[row.order_id] = { version: row.version_no, changes, choice: row.choice };
+    out[row.order_id] = { version: row.version_no, versionedAt: row.versioned_at, changes, choice: row.choice };
   }
   return out;
 }
