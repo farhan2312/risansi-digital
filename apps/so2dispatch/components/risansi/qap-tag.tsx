@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ExternalLink, Link2, Loader2, X } from "lucide-react";
 import { listQapLinksAction, saveQapLinksAction } from "@/app/risansi/orders/qap-actions";
-import { QAP_KIND_LABEL, qapMissing, qapRequiredKinds, type QapKind } from "@/lib/qap";
+import { QAP_KIND_LABEL, qapMissing, qapNotNeeded, qapRequiredKinds, type QapKind } from "@/lib/qap";
 import { isWebLink, splitLinks } from "@/lib/doc-links";
 import type { QapLink } from "@/lib/qap-links";
 
@@ -23,6 +23,9 @@ export function QapTag({ orderId, soLabel, kinds, required, canEdit }: { orderId
   const [open, setOpen] = useState(false);
   const needed = qapRequiredKinds(required);
   const missing = qapMissing(kinds, required);
+  // Central ticked neither: no QAP. Only Central sees it (greyed), to tick one again.
+  const none = qapNotNeeded(required);
+  if (none && !canEdit) return null;
   return (
     <>
       <button
@@ -31,8 +34,8 @@ export function QapTag({ orderId, soLabel, kinds, required, canEdit }: { orderId
           e.stopPropagation();
           setOpen(true);
         }}
-        title={missing.length ? `QAP SO — pending with Central: ${missing.map((k) => QAP_KIND_LABEL[k]).join(", ")}` : `QAP SO — ${needed.map((k) => QAP_KIND_LABEL[k]).join(", ")}`}
-        className="mt-1 inline-flex w-fit items-center gap-1 rounded-md bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white hover:bg-rose-700"
+        title={none ? "QAP not needed" : missing.length ? `QAP SO — pending with Central: ${missing.map((k) => QAP_KIND_LABEL[k]).join(", ")}` : `QAP SO — ${needed.map((k) => QAP_KIND_LABEL[k]).join(", ")}`}
+        className={`mt-1 inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold ${none ? "bg-slate-200 text-slate-600 line-through hover:bg-slate-300 dark:bg-white/10 dark:text-slate-300" : "bg-rose-600 text-white hover:bg-rose-700"}`}
       >
         QAP
         {missing.length > 0 && (
@@ -41,7 +44,7 @@ export function QapTag({ orderId, soLabel, kinds, required, canEdit }: { orderId
           </span>
         )}
       </button>
-      {open && <QapLinksModal orderId={orderId} soLabel={soLabel} required={needed} canEdit={canEdit} onClose={() => setOpen(false)} />}
+      {open && <QapLinksModal orderId={orderId} soLabel={soLabel} required={needed} none={none} canEdit={canEdit} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -53,12 +56,15 @@ function QapLinksModal({
   orderId,
   soLabel,
   required,
+  none,
   canEdit,
   onClose,
 }: {
   orderId: string;
   soLabel: string;
   required: QapKind[];
+  /** Saved as not needed (neither ticked). */
+  none: boolean;
   canEdit: boolean;
   onClose: () => void;
 }) {
@@ -77,7 +83,8 @@ function QapLinksModal({
     });
   }, [orderId]);
 
-  const neededChanged = needed.length !== required.length || needed.some((k) => !required.includes(k));
+  // Both unticked on an SO not yet saved so is a change too.
+  const neededChanged = needed.length !== required.length || needed.some((k) => !required.includes(k)) || (!none && needed.length === 0);
   const dirty = !!saved && (neededChanged || saved.some((r) => (draft[r.kind] ?? "") !== r.link));
 
   async function save() {
@@ -100,7 +107,7 @@ function QapLinksModal({
           <div>
             <h2 className="font-display text-lg font-semibold text-foreground">QAP documents · {soLabel}</h2>
             <p className="text-xs text-muted">
-              {canEdit ? "Tick the documents this SO needs and give each as SharePoint links; Quality reads them." : "Given by Central Visibility."}
+              {canEdit ? "Tick the documents this SO needs and give each as SharePoint links; Quality reads them. Tick neither: no QAP needed." : "Given by Central Visibility."}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground">
@@ -181,12 +188,12 @@ function QapLinksModal({
             {error ? (
               <span className="text-sm text-rose-600">{error}</span>
             ) : (
-              needed.length === 0 && <span className="text-sm text-rose-600">Tick at least one document.</span>
+              needed.length === 0 && <span className="text-sm font-medium text-muted">Neither ticked: this SO needs no QAP.</span>
             )}
             <button
               type="button"
               onClick={save}
-              disabled={saving || !dirty || needed.length === 0}
+              disabled={saving || !dirty}
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}

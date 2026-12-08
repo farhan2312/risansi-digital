@@ -27,8 +27,15 @@ export function isQapSo(order: Record<string, unknown>): boolean {
   return !(docs.length === 1 && docs[0] === "Test Report");
 }
 
-/** The documents Central picked for the SO (orders.qap_required_kinds); both until it picks. */
+/** orders.qap_required_kinds when Central ticked neither document: the SO needs no QAP. */
+export const QAP_NONE = "None";
+
+/** Central ticked neither document: the SO needs no QAP. */
+export const qapNotNeeded = (v: unknown) => String(v ?? "").trim() === QAP_NONE;
+
+/** The documents Central picked for the SO (orders.qap_required_kinds); both until it picks; none when it ticked neither. */
 export function qapRequiredKinds(v: unknown): QapKind[] {
+  if (qapNotNeeded(v)) return [];
   const picked = String(v ?? "").split(",").map((s) => s.trim()).filter(isQapKind);
   return picked.length ? QAP_KINDS.filter((k) => picked.includes(k)) : [...QAP_KINDS];
 }
@@ -48,9 +55,11 @@ export function qapSoSql(o: string): string {
 /**
  * A QAP SO (alias o), still open (not fully dispatched, cancelled or
  * diverted), without a link for each document it needs: pending with Central.
+ * Central ticking neither document means no QAP: never pending.
  */
 export function qapPendingSql(o: string): string {
   return `(${qapSoSql(o)}
+           AND COALESCE(btrim(${o}.qap_required_kinds), '') <> '${QAP_NONE}'
            AND COALESCE(${o}.dispatch_status, '') <> 'Fully dispatch'
            AND COALESCE(${o}.status_override, '') NOT IN ('Cancelled by client', 'Diverted')
            AND EXISTS (SELECT 1 FROM unnest(string_to_array(COALESCE(NULLIF(btrim(${o}.qap_required_kinds), ''), '${QAP_KINDS.join(",")}'), ',')) k
