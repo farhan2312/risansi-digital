@@ -64,42 +64,79 @@ const neededSql = (o: string) =>
 
 const TODAY_IST = "(now() AT TIME ZONE 'Asia/Kolkata')::date";
 
+const PUMP = (it: string) => `(${it}.item_type IN ('Pump', 'ROLB'))`;
+
+/** A document link (alias ql) counts once in: its link given, or the day it was submitted. */
+const givenSql = (ql: string) => `(btrim(COALESCE(${ql}.link, '')) ~* '^https?://' OR ${ql}.submitted_date IS NOT NULL)`;
+
+/** How many documents the SO (alias o) needs. */
+const totalSql = (o: string) => `(SELECT count(*) FROM ${neededSql(o)} n)`;
+
 /**
- * The day a pump EC (alias it) is ready for Quality's PDI: its last lot's
- * alignment day (or assembly day, for a lot that needs no alignment), once
- * every one of its pumps is in a lot so done; null until then. Documents go
- * once per EC, after its last lot.
+ * The day a pump EC's lot (alias rl, an order_ready_lots row) is ready for
+ * Quality's PDI: aligned (or assembled, where it needs no alignment); null
+ * until then. Quality's documents go lot by lot.
  */
-export function qcReadySql(it: string): string {
-  const done = `((rl.final_alignment = 'Yes' AND rl.alignment_date IS NOT NULL) OR (rl.final_alignment = 'No' AND rl.assembled_date IS NOT NULL))`;
-  return `(SELECT CASE WHEN COALESCE(${it}.quantity, 0) > 0
-                        AND COALESCE(sum(rl.qty) FILTER (WHERE ${done}), 0) >= ${it}.quantity
-                   THEN max(CASE WHEN rl.final_alignment = 'Yes' THEN rl.alignment_date ELSE rl.assembled_date END) FILTER (WHERE ${done})
-              END
-             FROM order_ready_lots rl WHERE rl.item_id = ${it}.id AND COALESCE(rl.qty, 0) > 0)`;
+export function lotReadySql(rl: string): string {
+  return `(CASE WHEN ${rl}.final_alignment = 'Yes' THEN ${rl}.alignment_date
+                WHEN ${rl}.final_alignment = 'No' THEN ${rl}.assembled_date END)`;
 }
 
-/** The EC's Quality target: the day after it is ready for PDI (24 hours). */
-export function qcTargetSql(it: string): string {
-  return `(${qcReadySql(it)} + 1)`;
+/** The lot (alias rl) of the EC (it, its SO o) has every document it needs. */
+export function lotSubmittedSql(rl: string, it: string, o: string): string {
+  return `(${totalSql(o)} > 0 AND (SELECT count(DISTINCT lower(lq.doc_type)) FROM order_qc_doc_links lq
+                                     WHERE lq.item_id = ${it}.id AND lq.lot_id = ${rl}.id AND ${givenSql("lq")}
+                                       AND lower(lq.doc_type) IN ${neededSql(o)}) >= ${totalSql(o)})`;
 }
 
-/** An EC's (alias it, its SO o) status in SQL — the twin of ecQcStatus. */
+/** The EC's (alias it) lots Quality works on: a pump EC's readiness lots with a quantity. */
+const lotsOf = (it: string, rl: string) =>
+  `FROM order_ready_lots ${rl} WHERE ${rl}.item_id = ${it}.id AND COALESCE(${rl}.qty, 0) > 0 AND ${PUMP(it)}`;
+
+/** The EC (alias it) goes lot by lot: a pump EC with readiness lots. Else its documents go once, for the whole EC. */
+export function ecHasLotsSql(it: string): string {
+  return `EXISTS (SELECT 1 ${lotsOf(it, "hl")})`;
+}
+
+/**
+ * The EC's Quality target: the earliest of its lots ready and not yet
+ * submitted, the day after it was ready (24 hours); null when none is.
+ */
+export function qcTargetSql(it: string, o: string): string {
+  return `(SELECT min(${lotReadySql("tl")} + 1) ${lotsOf(it, "tl")}
+             AND ${lotReadySql("tl")} IS NOT NULL AND NOT ${lotSubmittedSql("tl", it, o)})`;
+}
+
+/**
+ * An EC's (alias it, its SO o) status in SQL — the twin of ecQcStatus.
+ * A pump EC with lots, lot by lot: Fully submitted once lots covering all of
+ * it have every document; Overdue when a lot ready more than 24 hours has
+ * not; Pending / Partially submitted while a ready lot waits on Quality;
+ * else Awaiting alignment (no lot ready that is not in). Any other EC (a
+ * Spare, a pump EC with no lots yet): its documents once, for the whole EC.
+ */
 export function ecQcStatusSql(it: string, o: string): string {
-  const total = `(SELECT count(*) FROM ${neededSql(o)} n)`;
+  const total = totalSql(o);
+  // Lot by lot.
+  const submittedQty = `(SELECT COALESCE(sum(sl.qty), 0) ${lotsOf(it, "sl")} AND ${lotSubmittedSql("sl", it, o)})`;
+  const openReady = (more: string) =>
+    `EXISTS (SELECT 1 ${lotsOf(it, "ol")} AND ${lotReadySql("ol")} IS NOT NULL AND NOT ${lotSubmittedSql("ol", it, o)}${more})`;
+  const anyLotDoc = `EXISTS (SELECT 1 FROM order_qc_doc_links aq WHERE aq.item_id = ${it}.id AND aq.lot_id IS NOT NULL
+                             AND ${givenSql("aq")} AND lower(aq.doc_type) IN ${neededSql(o)})`;
+  const byLot = `(CASE WHEN ${total} > 0 AND COALESCE(${it}.quantity, 0) > 0 AND ${submittedQty} >= ${it}.quantity THEN ${lit(QC_SUBMITTED)}
+                     WHEN ${openReady(` AND ${TODAY_IST} > ${lotReadySql("ol")} + 1`)} THEN ${lit(QC_OVERDUE)}
+                     WHEN ${openReady("")} THEN (CASE WHEN ${anyLotDoc} THEN ${lit(QC_PARTIAL)} ELSE 'Pending' END)
+                     ELSE ${lit(QC_AWAITING)} END)`;
+  // The whole EC at once.
   const done = `(SELECT count(DISTINCT lower(ql.doc_type)) FROM order_qc_doc_links ql
-                  WHERE ql.item_id = ${it}.id AND (btrim(ql.link) ~* '^https?://' OR ql.submitted_date IS NOT NULL)
+                  WHERE ql.item_id = ${it}.id AND ql.lot_id IS NULL AND ${givenSql("ql")}
                     AND lower(ql.doc_type) IN ${neededSql(o)})`;
-  const pump = `(${it}.item_type IN ('Pump', 'ROLB'))`;
   // Documents are mandatory where Quality is required: none named reads Pending.
-  // A pump EC waits for its last lot's alignment; then 24 hours, then Overdue.
-  // Some documents in (not all): Partially submitted, unless Overdue.
-  const partial = `(CASE WHEN ${done} > 0 THEN ${lit(QC_PARTIAL)} ELSE 'Pending' END)`;
-  return `(CASE WHEN ${total} > 0 AND ${done} >= ${total} THEN ${lit(QC_SUBMITTED)}
-                WHEN NOT ${pump} THEN ${partial}
-                WHEN ${qcReadySql(it)} IS NULL THEN ${lit(QC_AWAITING)}
-                WHEN ${TODAY_IST} > ${qcTargetSql(it)} THEN ${lit(QC_OVERDUE)}
-                ELSE ${partial} END)`;
+  // A pump EC with no lots yet waits for them.
+  const whole = `(CASE WHEN ${total} > 0 AND ${done} >= ${total} THEN ${lit(QC_SUBMITTED)}
+                     WHEN ${PUMP(it)} THEN ${lit(QC_AWAITING)}
+                     WHEN ${done} > 0 THEN ${lit(QC_PARTIAL)} ELSE 'Pending' END)`;
+  return `(CASE WHEN ${ecHasLotsSql(it)} THEN ${byLot} ELSE ${whole} END)`;
 }
 
 /** The EC's (alias it) assembly — Assembled once all of its qty is, else Partially assembled — the words its chip shows. */

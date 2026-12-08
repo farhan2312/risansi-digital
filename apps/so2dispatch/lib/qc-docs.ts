@@ -22,7 +22,8 @@ export function requiredQcDocs(order: Row): QcDocType[] {
   return QC_DOC_TYPES.filter((d) => d !== "PDI" && picked.includes(d.toLowerCase()));
 }
 
-export type QcLink = { doc_type: string; link: string; submitted_date: string; remarks: string };
+/** One document's links (lot_id: the pump EC's lot it is for; "" for the whole EC). */
+export type QcLink = { doc_type: string; link: string; submitted_date: string; remarks: string; lot_id?: string };
 
 export function linksFromRows(rows: unknown): QcLink[] {
   if (!Array.isArray(rows)) return [];
@@ -33,6 +34,7 @@ export function linksFromRows(rows: unknown): QcLink[] {
       link: String(x.link ?? ""),
       submitted_date: String(x.submitted_date ?? "").slice(0, 10),
       remarks: String(x.remarks ?? ""),
+      lot_id: String(x.lot_id ?? ""),
     };
   });
 }

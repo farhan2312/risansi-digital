@@ -98,7 +98,7 @@ const REMINDERS_SQL = `
          (r.due - ${TODAY_IST})::int
     FROM orders o
     JOIN LATERAL (
-      SELECT min(${qcTargetSql("it")}) AS due
+      SELECT min(${qcTargetSql("it", "o")}) AS due
         FROM order_items it
        WHERE it.order_id = o.id
          AND ${ecQcStatusSql("it", "o")} IN ('Pending', '${QC_PARTIAL}', 'Overdue')

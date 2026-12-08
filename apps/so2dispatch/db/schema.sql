@@ -3903,3 +3903,21 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS qap_required_kinds TEXT;
 ALTER TABLE order_qc_doc_links DROP CONSTRAINT IF EXISTS order_qc_doc_links_doc_type_check;
 ALTER TABLE order_qc_doc_links ADD CONSTRAINT order_qc_doc_links_doc_type_check
     CHECK (doc_type IN ('MTC', 'IIR', 'Dimensional Report', 'QAP', 'Test Report', 'Photos', 'Packing Details', 'PDI'));
+
+-- Quality's documents lot by lot: on a pump EC with readiness lots each lot
+-- has its own (lot_id), due 24 hours after that lot is aligned (or
+-- assembled, needing no alignment); any other EC keeps one set (lot_id NULL).
+ALTER TABLE order_qc_doc_links ADD COLUMN IF NOT EXISTS lot_id UUID REFERENCES order_ready_lots(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX IF NOT EXISTS order_qc_doc_links_item_lot_doc_key ON order_qc_doc_links (item_id, lot_id, doc_type) NULLS NOT DISTINCT;
+ALTER TABLE order_qc_doc_links DROP CONSTRAINT IF EXISTS order_qc_doc_links_item_id_doc_type_key;
+-- A pump EC's documents given once for the whole EC (before lots) cover each
+-- of its lots. Idempotent.
+INSERT INTO order_qc_doc_links (item_id, lot_id, doc_type, link, submitted_date, remarks, updated_by, created_at, updated_at)
+SELECT ql.item_id, rl.id, ql.doc_type, ql.link, ql.submitted_date, ql.remarks, ql.updated_by, ql.created_at, ql.updated_at
+  FROM order_qc_doc_links ql JOIN order_items it ON it.id = ql.item_id
+  JOIN order_ready_lots rl ON rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0
+ WHERE ql.lot_id IS NULL AND it.item_type IN ('Pump', 'ROLB')
+ON CONFLICT DO NOTHING;
+DELETE FROM order_qc_doc_links ql USING order_items it
+ WHERE it.id = ql.item_id AND ql.lot_id IS NULL AND it.item_type IN ('Pump', 'ROLB')
+   AND EXISTS (SELECT 1 FROM order_ready_lots rl WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0);

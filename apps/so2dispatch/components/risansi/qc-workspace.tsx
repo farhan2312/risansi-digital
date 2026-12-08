@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, ExternalLink, FileCheck2, Link2, Loader2, MessageSquare, X } from "lucide-react";
 import { DEPT_VIEWS, dispatchRowTone } from "@/lib/dept-view";
 import { isWebLink, splitLinks } from "@/lib/doc-links";
-import { given, linksFromRows, qcDocsStatus, qcStatusTone, requiredQcDocs, QC_AWAITING, QC_OVERDUE, QC_SUBMITTED, type QcLink, type QcTone } from "@/lib/qc-docs";
-import type { EcQuality } from "@/lib/ec-assembly";
+import { given, linksFromRows, qcDocsStatus, qcStatusTone, requiredQcDocs, QC_AWAITING, QC_OVERDUE, QC_PARTIAL, QC_SUBMITTED, type QcLink, type QcTone } from "@/lib/qc-docs";
+import type { EcQcLot, EcQuality } from "@/lib/ec-assembly";
 import type { OrderListOptions } from "@/lib/orders";
 import type { PageResult } from "@/lib/pagination";
 import type { DeptCompletion } from "@/lib/dept-completion";
@@ -215,7 +215,7 @@ export function QcWorkspace({
       ),
     },
     {
-      // The earliest Quality target among its ECs not yet submitted (each EC's: its last lot aligned + 24 hours).
+      // The earliest Quality target among its ECs not yet submitted (each EC's: its earliest lot aligned and not in + 24 hours).
       key: "target",
       label: "Quality Target",
       thClass: "whitespace-nowrap",
@@ -314,9 +314,11 @@ export function QcWorkspace({
   ];
   // The documents each EC needs are the SO's (every EC row carries them).
   const docsStatus = (row: Row) => {
-    const docs = qcDocsStatus(requiredQcDocs(row), linksFromRows(row.qc_links));
+    const docs = qcDocsStatus(requiredQcDocs(row), linksFromRows(row.qc_links).filter((l) => !l.lot_id));
     const label = ecQcStatus(row);
-    return { ...docs, label, tone: qcStatusTone(label) };
+    // A pump EC with lots: how many lots are in.
+    const lots = trailOf(row)?.lots ?? [];
+    return { ...docs, label, tone: qcStatusTone(label), lots: lots.length, lotsIn: lots.filter((l) => l.submitted).length };
   };
   const ecCols: EcCol[] = [
     {
@@ -473,14 +475,14 @@ export function QcWorkspace({
       },
     },
     {
-      // Its last lot aligned (or assembled, where none needs aligning) + 24 hours; blank till then.
+      // Its earliest lot aligned (or assembled, where it needs no aligning) and not yet in + 24 hours; blank till one is.
       key: "qc_target",
       label: "Quality Target",
       thClass: "whitespace-nowrap",
       tdClass: "whitespace-nowrap",
       cell: (row) => {
         const target = trailOf(row)?.target;
-        if (!target) return <span className="text-[11px] text-muted">After last lot aligned</span>;
+        if (!target) return <span className="text-[11px] text-muted">{ecQcStatus(row) === QC_SUBMITTED ? "—" : "After a lot is aligned"}</span>;
         return <span className={ecQcStatus(row) === QC_OVERDUE ? "font-semibold text-rose-600" : ""}>{formatDate(target)}</span>;
       },
     },
@@ -492,7 +494,13 @@ export function QcWorkspace({
         return (
           <button type="button" onClick={() => setDocsFor(str(row.id))} className="flex flex-col items-start gap-0.5 text-left" title="Open the QC documents">
             {<Chip label={st.label} tone={st.tone} />}
-            {st.total > 0 && <span className="text-[11px] text-muted">{st.done}/{st.total} in</span>}
+            {st.lots > 0 ? (
+              <span className="text-[11px] text-muted">
+                {st.lotsIn}/{st.lots} lot{st.lots > 1 ? "s" : ""} in
+              </span>
+            ) : (
+              st.total > 0 && <span className="text-[11px] text-muted">{st.done}/{st.total} in</span>
+            )}
           </button>
         );
       },
@@ -783,24 +791,64 @@ export function QcWorkspace({
 const input =
   "h-10 w-full rounded-lg border border-input-border bg-surface px-3 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20 disabled:bg-background disabled:text-muted";
 
-/** One EC's QC documents: a card for each the SO needs — its links, the day it went in, remarks. */
+/**
+ * One EC's QC documents: a card for each the SO needs — its links, the day it
+ * went in, remarks. A pump EC with readiness lots gives them lot by lot, each
+ * lot due 24 hours after it is aligned (or assembled, needing no alignment).
+ */
 function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onClose: () => void }) {
   const router = useRouter();
   const needed = requiredQcDocs(ec);
+  const trail = trailOf(ec);
+  const lots: EcQcLot[] = trail?.lots ?? [];
+  const byLot = lots.length > 0;
+  const scopes = byLot ? lots.map((l) => l.id) : [""];
   const saved = linksFromRows(ec.qc_links);
   const initial = (): QcLink[] =>
-    needed.map((d) => saved.find((l) => l.doc_type === d) ?? { doc_type: d, link: "", submitted_date: "", remarks: "" });
+    scopes.flatMap((lot) =>
+      needed.map((d) => {
+        const s = saved.find((l) => l.doc_type === d && (l.lot_id ?? "") === lot);
+        return s ? { ...s, lot_id: lot } : { doc_type: d, link: "", submitted_date: "", remarks: "", lot_id: lot };
+      })
+    );
   const [links, setLinks] = useState<QcLink[]>(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dirty = JSON.stringify(links) !== JSON.stringify(initial());
-  const docs = qcDocsStatus(needed, links);
-  // The EC's status: by its documents as now given, unless it awaits alignment or is past its target.
-  const was = ecQcStatus(ec);
-  const label = docs.label !== QC_SUBMITTED && (was === QC_AWAITING || was === QC_OVERDUE) ? was : docs.label;
-  const st = { ...docs, label, tone: qcStatusTone(label) };
   const ro = !canEdit;
   const set = (i: number, patch: Partial<QcLink>) => setLinks((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+
+  // Each lot's status, by its documents as now given.
+  const today = todayIso();
+  const lotLinks = (id: string) => links.filter((l) => l.lot_id === id);
+  const lotState = (l: EcQcLot): string => {
+    if (qcDocsStatus(needed, lotLinks(l.id)).label === QC_SUBMITTED) return QC_SUBMITTED;
+    if (!l.ready) return QC_AWAITING;
+    if (l.target && today > l.target) return QC_OVERDUE;
+    return lotLinks(l.id).some(given) ? QC_PARTIAL : "Pending";
+  };
+  // The EC's status: lot by lot (the twin of ecQcStatusSql), else by its
+  // documents as now given, unless it awaits alignment or is past its target.
+  let label: string;
+  if (byLot) {
+    const states = lots.map(lotState);
+    const qtyIn = lots.reduce((n, l, i) => n + (states[i] === QC_SUBMITTED ? l.qty : 0), 0);
+    const open = lots.filter((l, i) => l.ready && states[i] !== QC_SUBMITTED);
+    label =
+      needed.length > 0 && (trail?.qty ?? 0) > 0 && qtyIn >= (trail?.qty ?? 0)
+        ? QC_SUBMITTED
+        : states.includes(QC_OVERDUE)
+          ? QC_OVERDUE
+          : open.length
+            ? links.some((l) => l.lot_id && given(l))
+              ? QC_PARTIAL
+              : "Pending"
+            : QC_AWAITING;
+  } else {
+    const docs = qcDocsStatus(needed, links);
+    const was = ecQcStatus(ec);
+    label = docs.label !== QC_SUBMITTED && (was === QC_AWAITING || was === QC_OVERDUE) ? was : docs.label;
+  }
 
   async function save() {
     setSaving(true);
@@ -815,16 +863,70 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
     onClose();
   }
 
+  const docCard = (l: QcLink, i: number) => {
+    const opens = splitLinks(l.link).filter(isWebLink);
+    const isIn = given(l);
+    return (
+      <section key={`${l.lot_id}:${l.doc_type}`} className={`rounded-xl border p-4 ${isIn ? "border-emerald-200 bg-emerald-50/30" : "border-card-border bg-surface"}`}>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Link2 className="h-4 w-4" />
+            </span>
+            {l.doc_type}
+          </p>
+          {opens.length > 0 ? (
+            <span className="flex flex-wrap justify-end gap-x-3 gap-y-1">
+              {opens.map((href, k) => (
+                <a key={k} href={href} target="_blank" rel="noopener noreferrer" title={href} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                  {opens.length > 1 ? `Link ${k + 1}` : "Open"} <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              ))}
+            </span>
+          ) : isIn ? (
+            <span className="text-xs font-semibold text-emerald-700">Submitted · no link</span>
+          ) : (
+            <span className="text-xs text-muted">Not in yet</span>
+          )}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-medium text-muted-foreground">SharePoint Links, one on each line</span>
+            <textarea
+              value={l.link}
+              disabled={ro}
+              rows={2}
+              onChange={(e) => set(i, { link: e.target.value, submitted_date: l.submitted_date || (e.target.value.trim() ? todayIso() : "") })}
+              placeholder="https://…sharepoint.com/…"
+              className={`${input} h-auto py-2`}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Submitted On</span>
+            <input type="date" value={l.submitted_date} disabled={ro} onChange={(e) => set(i, { submitted_date: e.target.value })} className={input} />
+          </label>
+          <label className="block sm:col-span-2">
+            <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Remarks</span>
+            <input value={l.remarks} disabled={ro} onChange={(e) => set(i, { remarks: e.target.value })} className={input} />
+          </label>
+        </div>
+      </section>
+    );
+  };
+
   return (
     <div role="dialog" aria-modal="true" aria-label="QC documents" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-surface p-5 shadow-xl sm:rounded-2xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-semibold text-foreground">QC documents · EC {str(ec.ec_no) || "—"}</h2>
-            <p className="text-xs text-muted">{[ec.so_no, ec.pump_type, ec.model_no].map(str).filter(Boolean).join(" · ")}</p>
+            <p className="text-xs text-muted">
+              {[ec.so_no, ec.pump_type, ec.model_no].map(str).filter(Boolean).join(" · ")}
+              {byLot && ` · lot by lot (${lots.length} lot${lots.length > 1 ? "s" : ""})`}
+            </p>
           </div>
           <div className="flex items-center gap-2">
-            <Chip label={st.label} tone={st.tone} />
+            <Chip label={label} tone={qcStatusTone(label)} />
             <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground">
               <X className="h-4 w-4" />
             </button>
@@ -835,61 +937,35 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
           <p className="rounded-xl border border-dashed border-card-border px-4 py-8 text-center text-sm text-muted">
             The SO does not name any QC documents yet — they are set under Document Required on the order.
           </p>
-        ) : (
-          <div className="space-y-3">
-            {links.map((l, i) => {
-              const opens = splitLinks(l.link).filter(isWebLink);
-              const isIn = given(l);
+        ) : byLot ? (
+          <div className="space-y-4">
+            {lots.map((lot) => {
+              const st = lotState(lot);
               return (
-                <section key={l.doc_type} className={`rounded-xl border p-4 ${isIn ?"border-emerald-200 bg-emerald-50/30" : "border-card-border"}`}>
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                        <Link2 className="h-4 w-4" />
-                      </span>
-                      {l.doc_type}
+                <div key={lot.id} className="rounded-2xl border border-card-border bg-background/50 p-3">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+                    <p className="text-sm font-semibold text-foreground">
+                      Lot {lot.n} <span className="font-normal text-muted">· Qty {lot.qty}</span>
                     </p>
-                    {opens.length > 0 ? (
-                      <span className="flex flex-wrap justify-end gap-x-3 gap-y-1">
-                        {opens.map((href, k) => (
-                          <a key={k} href={href} target="_blank" rel="noopener noreferrer" title={href} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-                            {opens.length > 1 ? `Link ${k + 1}` : "Open"} <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        ))}
-                      </span>
-                    ) : isIn ? (
-                      <span className="text-xs font-semibold text-emerald-700">Submitted · no link</span>
-                    ) : (
-                      <span className="text-xs text-muted">Not in yet</span>
-                    )}
+                    <span className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                      {lot.ready ? (
+                        <>
+                          <span>Ready {formatDate(lot.ready)}</span>
+                          <span className={st === QC_OVERDUE ? "font-semibold text-rose-600" : ""}>Target {formatDate(lot.target)}</span>
+                        </>
+                      ) : (
+                        <span>Not aligned yet</span>
+                      )}
+                      <Chip label={st} tone={qcStatusTone(st)} />
+                    </span>
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
-                    <label className="block">
-                      <span className="mb-1 block text-[11px] font-medium text-muted-foreground">SharePoint Links, one on each line</span>
-                      <textarea
-                        value={l.link}
-                        disabled={ro}
-                        rows={2}
-                        onChange={(e) =>
-                          set(i, { link: e.target.value, submitted_date: l.submitted_date || (e.target.value.trim() ? todayIso() : "") })
-                        }
-                        placeholder="https://…sharepoint.com/…"
-                        className={`${input} h-auto py-2`}
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Submitted On</span>
-                      <input type="date" value={l.submitted_date} disabled={ro} onChange={(e) => set(i, { submitted_date: e.target.value })} className={input} />
-                    </label>
-                    <label className="block sm:col-span-2">
-                      <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Remarks</span>
-                      <input value={l.remarks} disabled={ro} onChange={(e) => set(i, { remarks: e.target.value })} className={input} />
-                    </label>
-                  </div>
-                </section>
+                  <div className="space-y-3">{links.map((l, i) => (l.lot_id === lot.id ? docCard(l, i) : null))}</div>
+                </div>
               );
             })}
           </div>
+        ) : (
+          <div className="space-y-3">{links.map((l, i) => docCard(l, i))}</div>
         )}
 
         {canEdit && needed.length > 0 && (

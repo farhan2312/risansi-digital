@@ -2895,7 +2895,7 @@ export async function listItemsForSection(
   // Quality: each EC's document links, its GAD versions and its part drawings.
   const qcSelect =
     table === "order_qc"
-      ? `, COALESCE((SELECT jsonb_agg(jsonb_build_object('doc_type', ql.doc_type, 'link', ql.link,
+      ? `, COALESCE((SELECT jsonb_agg(jsonb_build_object('doc_type', ql.doc_type, 'link', ql.link, 'lot_id', ql.lot_id,
                      'submitted_date', to_char(ql.submitted_date, 'YYYY-MM-DD'), 'remarks', ql.remarks))
                      FROM order_qc_doc_links ql WHERE ql.item_id = it.id), '[]'::jsonb) AS qc_links,
          (${spareEcSql("it", "o")}) AS is_spare, o.qc_tpi, o.qc_required, o.qap_required_kinds,

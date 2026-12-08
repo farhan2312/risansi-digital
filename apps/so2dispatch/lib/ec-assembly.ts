@@ -5,7 +5,7 @@ import "server-only";
 
 import { query } from "@/lib/db";
 import { alignmentLotsSql, basePlateSql, basePlateStepsSql } from "@/lib/assembly";
-import { ecQcStatusSql, qcReadySql, qcTargetSql } from "@/lib/qc-filter";
+import { ecQcStatusSql, lotReadySql, lotSubmittedSql, qcTargetSql } from "@/lib/qc-filter";
 
 /**
  * An EC as Quality follows it: its status (qc-filter) and Quality target; the
@@ -15,13 +15,19 @@ import { ecQcStatusSql, qcReadySql, qcTargetSql } from "@/lib/qc-filter";
  */
 export type EcQuality = {
   status: string;
-  pdi_ready: string | null;
+  /** The EC's quantity. */
+  qty: number;
   target: string | null;
+  /** A pump EC's lots, Quality's documents going lot by lot (none: once, for the whole EC). */
+  lots: EcQcLot[];
   fully_ready: string | null;
   asm_plan: string | null;
   align_plan: string | null;
   align: { yes: number; no: number; aligned: number; last: string | null };
 };
+
+/** One lot of a pump EC as Quality follows it: ready (aligned, or assembled where it needs no alignment) and its target. */
+export type EcQcLot = { id: string; n: number; qty: number; ready: string | null; target: string | null; submitted: boolean };
 
 /** Every EC's Quality trail, by EC id (a Spare's has only its status). */
 export async function listEcQuality(itemIds: string[]): Promise<Record<string, EcQuality>> {
@@ -29,8 +35,16 @@ export async function listEcQuality(itemIds: string[]): Promise<Record<string, E
   const r = await query<EcQuality & { id: string }>(
     `SELECT it.id,
             ${ecQcStatusSql("it", "o")} AS status,
-            to_char(${qcReadySql("it")}, 'YYYY-MM-DD') AS pdi_ready,
-            to_char(${qcTargetSql("it")}, 'YYYY-MM-DD') AS target,
+            COALESCE(it.quantity, 0)::int AS qty,
+            to_char(${qcTargetSql("it", "o")}, 'YYYY-MM-DD') AS target,
+            COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                        'id', ql.id, 'n', ql.n, 'qty', ql.qty,
+                        'ready', to_char(${lotReadySql("ql")}, 'YYYY-MM-DD'),
+                        'target', to_char(${lotReadySql("ql")} + 1, 'YYYY-MM-DD'),
+                        'submitted', ${lotSubmittedSql("ql", "it", "o")}) ORDER BY ql.n)
+                        FROM (SELECT rl.*, row_number() OVER (ORDER BY rl.seq) AS n
+                                FROM order_ready_lots rl
+                               WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0 AND it.item_type IN ('Pump', 'ROLB')) ql), '[]'::jsonb) AS lots,
             (SELECT CASE WHEN COALESCE(it.quantity, 0) > 0
                           AND COALESCE(sum(rl.qty) FILTER (WHERE rl.status = 'Fully ready'), 0) >= it.quantity
                      THEN to_char(max(rl.ready_date) FILTER (WHERE rl.status = 'Fully ready'), 'YYYY-MM-DD') END
