@@ -172,7 +172,7 @@ const HeadCalculatorPage = () => {
 };
 
 /** Prints the PDF from a hidden frame (the browser's print dialog, on the PDF itself). */
-function printPdf(url: string) {
+export function printPdf(url: string) {
   document.getElementById("head-calc-print")?.remove();
   const frame = document.createElement("iframe");
   frame.id = "head-calc-print";

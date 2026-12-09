@@ -1,16 +1,32 @@
 /**
  * The Head Calculator inputs saved against an enquiry tag
  * (general_info_input.head_calc): the suction (NPSH) and discharge
- * calculators, as typed. Results are always recalculated from these, never
- * stored. Client-safe (no DB).
+ * calculators, as typed. Each tab is saved on its own, so a side is null
+ * until its tab has been saved. The tab's results are stored too (their own
+ * columns, HEAD_CALC_RESULT_FIELDS), always recalculated from the saved
+ * inputs. Client-safe (no DB).
  */
-import { DEFAULT_HEAD_CALC_INPUT, type HeadCalcInput } from "./head-calculator";
-import { DEFAULT_DISCHARGE_INPUT, type DischargeCalcInput } from "./discharge-calculator";
+import { DEFAULT_HEAD_CALC_INPUT, calculateHead, type HeadCalcInput } from "./head-calculator";
+import { DEFAULT_DISCHARGE_INPUT, calculateDischarge, type DischargeCalcInput } from "./discharge-calculator";
 
 export interface SavedHeadCalc {
   suction: HeadCalcInput;
   discharge: DischargeCalcInput;
 }
+
+/** As stored: a side the user never saved is null. */
+export interface StoredHeadCalc {
+  suction: HeadCalcInput | null;
+  discharge: DischargeCalcInput | null;
+}
+
+export type HeadCalcSide = "suction" | "discharge";
+
+/** The result columns of general_info_input, per tab (+ its saved time). */
+export const HEAD_CALC_RESULT_FIELDS = {
+  discharge: ["dischargeTotalHead", "dischargeStaticHead", "dischargeFrictionLoss", "dischargeSavedAt"],
+  suction: ["suctionNpsha", "suctionNpshr", "suctionTotalLoss", "suctionMargin", "suctionSavedAt"],
+} as const;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -22,12 +38,40 @@ function pick<T extends object>(raw: unknown, defaults: T): T {
   return out as T;
 }
 
-/** Whatever is stored / sent → a valid saved calculation, or null when there is none. */
-export function normalizeHeadCalc(raw: unknown): SavedHeadCalc | null {
+/** One tab's inputs as sent → only that calculator's keys. */
+export const pickSuction = (raw: unknown): HeadCalcInput => pick(raw, DEFAULT_HEAD_CALC_INPUT);
+export const pickDischarge = (raw: unknown): DischargeCalcInput => pick(raw, DEFAULT_DISCHARGE_INPUT);
+
+/** Whatever is stored / sent → a valid saved calculation, or null when there is none.
+ *  A side that was never saved stays null. */
+export function normalizeHeadCalc(raw: unknown): StoredHeadCalc | null {
   if (!isObj(raw)) return null;
+  const suction = isObj(raw.suction) ? pickSuction(raw.suction) : null;
+  const discharge = isObj(raw.discharge) ? pickDischarge(raw.discharge) : null;
+  return suction || discharge ? { suction, discharge } : null;
+}
+
+/** Rounded to 2 decimals as the numeric(10,2) columns store it; null when not a number. */
+const dec = (v: number): string | null => (Number.isFinite(v) ? v.toFixed(2) : null);
+
+/** A tab's results, keyed by their general_info_input column. */
+export function headCalcResults(side: "discharge", input: DischargeCalcInput): Record<string, string | null>;
+export function headCalcResults(side: "suction", input: HeadCalcInput): Record<string, string | null>;
+export function headCalcResults(side: HeadCalcSide, input: HeadCalcInput | DischargeCalcInput): Record<string, string | null> {
+  if (side === "discharge") {
+    const r = calculateDischarge(input as DischargeCalcInput);
+    return {
+      dischargeTotalHead: dec(r.totalHead),
+      dischargeStaticHead: dec(r.pressureFromHeight),
+      dischargeFrictionLoss: dec(r.frictionLossLine + r.frictionLossBends + r.frictionLossValves + r.frictionLossNRV),
+    };
+  }
+  const r = calculateHead(input as HeadCalcInput);
   return {
-    suction: pick(raw.suction, DEFAULT_HEAD_CALC_INPUT),
-    discharge: pick(raw.discharge, DEFAULT_DISCHARGE_INPUT),
+    suctionNpsha: dec(r.npsha),
+    suctionNpshr: dec(r.npshr),
+    suctionTotalLoss: dec(r.totalLoss),
+    suctionMargin: dec(r.margin),
   };
 }
 

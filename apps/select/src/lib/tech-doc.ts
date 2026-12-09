@@ -342,6 +342,15 @@ export const TECH_DOC_FIELDS: TechDocField[] = [
         ? `Yes${s(c.f.negativeSuctionSize) ? ` – ${s(c.f.negativeSuctionSize)} ${s(c.f.negativeSuctionUnit) || "mt"}` : ""}`
         : s(c.f.negativeSuction),
   },
+  // Head Calculator results (General Information pop-up), stored only once that
+  // tab is saved for the tag - blank for a tag whose tab isn't saved.
+  { key: "x_dischargeHead", label: "Total Discharge Head", section: "Liquid Parameters", extra: true, value: (c) => withUnit(c.f.dischargeTotalHead, "MWC") },
+  { key: "x_staticHead", label: "Static Head (Discharge)", section: "Liquid Parameters", extra: true, value: (c) => withUnit(c.f.dischargeStaticHead, "MWC") },
+  { key: "x_frictionLoss", label: "Friction Loss (Discharge)", section: "Liquid Parameters", extra: true, value: (c) => withUnit(c.f.dischargeFrictionLoss, "MWC") },
+  { key: "x_npsha", label: "NPSHA", section: "Liquid Parameters", extra: true, value: (c) => withUnit(c.f.suctionNpsha, "MWC") },
+  { key: "x_npshr", label: "NPSHR", section: "Liquid Parameters", extra: true, value: (c) => withUnit(c.f.suctionNpshr, "MWC") },
+  { key: "x_suctionHeadLoss", label: "Total Head Loss (Suction)", section: "Liquid Parameters", extra: true, value: (c) => withUnit(c.f.suctionTotalLoss, "MWC") },
+  { key: "x_npshMargin", label: "NPSH Margin (NPSHA – NPSHR)", section: "Liquid Parameters", extra: true, value: (c) => withUnit(c.f.suctionMargin, "MWC") },
 
   // Material of Construction (names as stored)
   { key: "bearingHousing", label: "Bearing Housing", section: "Material of Construction", value: (c) => s(c.f.mocAiBearingHousing) },

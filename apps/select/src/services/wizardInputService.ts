@@ -60,6 +60,18 @@ export const saveWizardInput = async (
   return data;
 };
 
+/** Saves ONE tab of the tag's Head Calculator pop-up (its inputs + results);
+ * the other tab's stored values are untouched. Returns the tag's saved
+ * calculation and every result column. See /api/head-calc/route.ts. */
+export const saveHeadCalcSide = async (
+  tagId: string,
+  side: "suction" | "discharge",
+  input: Record<string, unknown>,
+): Promise<Record<string, unknown>> => {
+  const { data } = await apiClient.put<Record<string, unknown>>(`/head-calc`, { tagId, side, input });
+  return data;
+};
+
 /** Uploads the generated MOC PDF report's raw bytes so a saved copy lives
  * alongside the tag (moc_sealing_input.document), not just the browser
  * download. Raw binary body (not JSON) — see
