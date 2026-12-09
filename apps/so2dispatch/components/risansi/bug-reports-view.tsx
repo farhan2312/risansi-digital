@@ -27,7 +27,12 @@ const STATUS_OPTIONS: { value: BugStatus; label: string; tone: string }[] = [
     label: "Need clarification",
     tone: "bg-cyan-50 text-cyan-700",
   },
-  { value: "in_progress", label: "In progress", tone: "bg-amber-50 text-amber-700" },
+  { value: "on_hold", label: "On hold", tone: "bg-violet-50 text-violet-700" },
+  {
+    value: "in_progress",
+    label: "In progress / Testing",
+    tone: "bg-amber-50 text-amber-700",
+  },
   { value: "resolved", label: "Resolved", tone: "bg-emerald-50 text-emerald-700" },
   { value: "wont_fix", label: "Closed", tone: "bg-slate-100 text-slate-600" },
 ];
@@ -40,7 +45,8 @@ const FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "open", label: "Open" },
   { value: "need_clarification", label: "Need clarification" },
-  { value: "in_progress", label: "In progress" },
+  { value: "on_hold", label: "On hold" },
+  { value: "in_progress", label: "In progress / Testing" },
   { value: "resolved", label: "Resolved" },
   { value: "wont_fix", label: "Closed" },
 ];
@@ -179,13 +185,13 @@ function Details({ row }: { row: BugReportRow }) {
 // ---------------------------------------------------------------------------
 
 /**
- * The board's four columns. Need Clarification holds reports waiting on
- * their reporter. Resolved and Closed share the last one: both mean nobody
+ * The board's five columns. Need Clarification holds reports waiting on
+ * their reporter; On Hold, reports parked on purpose. Resolved and Closed share the last one: both mean nobody
  * has anything left to do, and apart they would be two columns that only ever
  * grow.
  */
 const COLUMNS: {
-  key: "open" | "need_clarification" | "in_progress" | "done";
+  key: "open" | "need_clarification" | "on_hold" | "in_progress" | "done";
   label: string;
   statuses: BugStatus[];
   /** What a card dropped here becomes. */
@@ -202,8 +208,15 @@ const COLUMNS: {
     dot: "bg-cyan-500",
   },
   {
+    key: "on_hold",
+    label: "On Hold",
+    statuses: ["on_hold"],
+    dropAs: "on_hold",
+    dot: "bg-violet-500",
+  },
+  {
     key: "in_progress",
-    label: "In progress",
+    label: "In progress / Testing",
     statuses: ["in_progress"],
     dropAs: "in_progress",
     dot: "bg-amber-600",
@@ -384,7 +397,7 @@ function Board({
   const [over, setOver] = useState<string | null>(null);
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:min-h-0 xl:flex-1 xl:grid-cols-4 xl:grid-rows-[minmax(0,1fr)]">
+    <div className="grid gap-4 md:grid-cols-2 xl:min-h-0 xl:flex-1 xl:grid-cols-5 xl:grid-rows-[minmax(0,1fr)]">
       {COLUMNS.map((col) => {
         const cards = rows
           .filter((r) => col.statuses.includes(r.status))
@@ -656,6 +669,7 @@ function ReportList({
     all: rows.length,
     open: rows.filter((r) => r.status === "open").length,
     need_clarification: rows.filter((r) => r.status === "need_clarification").length,
+    on_hold: rows.filter((r) => r.status === "on_hold").length,
     in_progress: rows.filter((r) => r.status === "in_progress").length,
     resolved: rows.filter((r) => r.status === "resolved").length,
     wont_fix: rows.filter((r) => r.status === "wont_fix").length,
