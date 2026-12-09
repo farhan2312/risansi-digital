@@ -110,6 +110,7 @@ export async function updateBugReportStatusAction(
   const valid: BugStatus[] = [
     "open",
     "need_clarification",
+    "on_hold",
     "in_progress",
     "resolved",
     "wont_fix",

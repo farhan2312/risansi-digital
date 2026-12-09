@@ -8,6 +8,7 @@ export type BugSeverity = "Low" | "Medium" | "High" | "Critical";
 export type BugStatus =
   | "open"
   | "need_clarification"
+  | "on_hold"
   | "in_progress"
   | "resolved"
   | "wont_fix";
@@ -16,7 +17,8 @@ export type BugStatus =
 export const BUG_STATUS_LABELS: Record<BugStatus, string> = {
   open: "Open",
   need_clarification: "Need clarification",
-  in_progress: "In progress",
+  on_hold: "On hold",
+  in_progress: "In progress / Testing",
   resolved: "Resolved",
   wont_fix: "Closed",
 };
@@ -151,7 +153,7 @@ export async function getBugReportScreenshot(
 export async function countOpenBugReports(): Promise<number> {
   const result = await query<{ n: string }>(
     `SELECT count(*)::text AS n FROM bug_reports
-      WHERE status IN ('open', 'need_clarification', 'in_progress')`
+      WHERE status IN ('open', 'need_clarification', 'on_hold', 'in_progress')`
   );
   return Number(result.rows[0]?.n ?? 0);
 }

@@ -4016,3 +4016,12 @@ SELECT t.domain, t.relevance, c.table_name,
        c.documented AS column_documented, t.documented AS table_documented
   FROM so2_data_dictionary_columns c
   JOIN so2_data_dictionary_tables  t USING (table_name);
+
+-- ===========================================================================
+-- bug_reports: an "on hold" status
+-- ===========================================================================
+-- Parked on purpose: not waiting on the reporter, not being worked on. Sits
+-- after Need clarification on the board.
+ALTER TABLE bug_reports DROP CONSTRAINT IF EXISTS bug_reports_status_check;
+ALTER TABLE bug_reports ADD CONSTRAINT bug_reports_status_check
+    CHECK (status IN ('open', 'need_clarification', 'on_hold', 'in_progress', 'resolved', 'wont_fix'));
