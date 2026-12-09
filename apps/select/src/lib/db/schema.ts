@@ -342,8 +342,21 @@ export const generalInfoInput = pgTable("general_info_input", {
   wizardStep: integer("wizard_step").default(1),
   wizardMaxStep: integer("wizard_max_step").default(1),
   // Head Calculator inputs saved with the tag ({suction, discharge}, as typed —
-  // lib/head-calc-store.ts). Results are recalculated, never stored.
+  // lib/head-calc-store.ts). Each tab is saved on its own (a side is null until
+  // its tab is saved).
   headCalc: jsonb("head_calc"),
+  // Head Calculator results (MWC), written only by that tab's own Save in the
+  // pop-up (api/head-calc), recalculated server-side from the saved inputs.
+  // Null until the tab is saved. Shown as optional Technical Data Sheet rows.
+  dischargeTotalHead: numeric("discharge_total_head", { precision: 10, scale: 2 }),
+  dischargeStaticHead: numeric("discharge_static_head", { precision: 10, scale: 2 }),
+  dischargeFrictionLoss: numeric("discharge_friction_loss", { precision: 10, scale: 2 }),
+  dischargeSavedAt: timestamp("discharge_saved_at", { withTimezone: true }),
+  suctionNpsha: numeric("suction_npsha", { precision: 10, scale: 2 }),
+  suctionNpshr: numeric("suction_npshr", { precision: 10, scale: 2 }),
+  suctionTotalLoss: numeric("suction_total_loss", { precision: 10, scale: 2 }),
+  suctionMargin: numeric("suction_margin", { precision: 10, scale: 2 }),
+  suctionSavedAt: timestamp("suction_saved_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
   updatedAt: timestamp("updated_at", { withTimezone: true }).$defaultFn(() => new Date()),
 });

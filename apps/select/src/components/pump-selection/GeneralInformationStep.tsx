@@ -18,8 +18,8 @@ import {
 } from "./formStyles";
 import { Err, ErrorBanner, Req, hasErrors } from "./fieldBits";
 import HeadCalcModal from "./HeadCalcModal";
-import { normalizeHeadCalc, seedHeadCalc } from "../../lib/head-calc-store";
-import { calculateDischarge } from "../../lib/discharge-calculator";
+import { HEAD_CALC_RESULT_FIELDS, normalizeHeadCalc, seedHeadCalc } from "../../lib/head-calc-store";
+import { saveHeadCalcSide } from "../../services/wizardInputService";
 
 type Props = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -28,6 +28,14 @@ type Props = {
   setFormData: any;
   onNext: () => void;
   onStepClick?: (step: number) => void;
+  /** The tag being worked on — the Head Calculator saves straight to it. */
+  tagId?: string;
+};
+
+/** A stored result ("12.50") for the line under Head; "" when not saved. */
+const savedNum = (v: unknown): string => {
+  const n = Number(v);
+  return v === null || v === undefined || v === "" || !Number.isFinite(n) ? "" : n.toFixed(2);
 };
 
 const GeneralInformationStep = ({
@@ -35,6 +43,7 @@ const GeneralInformationStep = ({
   formData,
   setFormData,
   onStepClick,
+  tagId,
 }: Props) => {
   const sg = parseFloat(formData.sg) || 1;
 
@@ -70,7 +79,9 @@ const GeneralInformationStep = ({
   // Head Calculator pop-up; its inputs are saved with the tag (headCalc).
   const [showHeadCalc, setShowHeadCalc] = useState(false);
   const savedCalc = normalizeHeadCalc(formData.headCalc);
-  const savedDischargeHead = savedCalc ? calculateDischarge(savedCalc.discharge).totalHead : null;
+  const seededCalc = seedHeadCalc(formData);
+  const savedDischargeHead = formData.dischargeSavedAt ? savedNum(formData.dischargeTotalHead) : "";
+  const savedNpshMargin = formData.suctionSavedAt ? savedNum(formData.suctionMargin) : "";
   const errors: Record<string, string> = {
     capacity: formData.capacity ? "" : "Capacity is required.",
     capacityUnit: formData.capacityUnit ? "" : "Select a capacity unit.",
@@ -181,9 +192,20 @@ const GeneralInformationStep = ({
               >
                 {savedCalc ? "Open head calculator" : "Head calculator (suction / discharge)"}
               </button>
-              {savedCalc && savedDischargeHead !== null && Number.isFinite(savedDischargeHead) && (
+              {(savedDischargeHead || savedNpshMargin) && (
                 <span className="text-fg-3">
-                  · saved — discharge head <b className="mono text-fg-2">{savedDischargeHead.toFixed(2)} MWC</b>
+                  · saved —
+                  {savedDischargeHead && (
+                    <>
+                      {" "}discharge head <b className="mono text-fg-2">{savedDischargeHead} MWC</b>
+                    </>
+                  )}
+                  {savedDischargeHead && savedNpshMargin && ","}
+                  {savedNpshMargin && (
+                    <>
+                      {" "}NPSH margin <b className="mono text-fg-2">{savedNpshMargin} MWC</b>
+                    </>
+                  )}
                 </span>
               )}
             </span>
@@ -253,15 +275,24 @@ const GeneralInformationStep = ({
 
         {showHeadCalc && (
           <HeadCalcModal
-            initial={savedCalc ?? seedHeadCalc(formData)}
+            initial={{
+              suction: savedCalc?.suction ?? seededCalc.suction,
+              discharge: savedCalc?.discharge ?? seededCalc.discharge,
+            }}
+            stored={savedCalc}
+            savedAt={{
+              suction: formData.suctionSavedAt || null,
+              discharge: formData.dischargeSavedAt || null,
+            }}
             onClose={() => setShowHeadCalc(false)}
-            onSave={(calc, headMwc) => {
-              setFormData({
-                ...formData,
-                headCalc: calc,
-                ...(headMwc !== null ? { head: String(Math.round(headMwc * 100) / 100), headUnit: "MWC" } : {}),
-              });
-              setShowHeadCalc(false);
+            onSave={async (side, input) => {
+              if (!tagId) throw new Error("No tag");
+              const row = await saveHeadCalcSide(tagId, side, input as unknown as Record<string, unknown>);
+              // Only this tab's columns (and the saved inputs) move into the form.
+              const picked: Record<string, unknown> = { headCalc: row.headCalc };
+              for (const k of HEAD_CALC_RESULT_FIELDS[side]) picked[k] = row[k] ?? "";
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              setFormData((f: any) => ({ ...f, ...picked }));
             }}
           />
         )}

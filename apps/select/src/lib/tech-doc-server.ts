@@ -42,8 +42,12 @@ const WIZARD_TABLES = [
   pumpModelQtyInput,
 ] as const;
 
-// Uploaded files / generated PDFs — never loaded for the sheet.
-const SKIP = new Set(["clientRequirementsFile", "document", "id", "projectId", "createdAt", "updatedAt"]);
+// Uploaded files / generated PDFs — never loaded for the sheet. Nor the Head
+// Calculator's saved times (not on the sheet; its results are).
+const SKIP = new Set([
+  "clientRequirementsFile", "document", "id", "projectId", "createdAt", "updatedAt",
+  "dischargeSavedAt", "suctionSavedAt",
+]);
 
 /** A table's columns minus the binary / bookkeeping ones (tagId kept to key rows). */
 function sheetColumns(table: PgTable): Record<string, AnyPgColumn> {

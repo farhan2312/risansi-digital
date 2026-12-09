@@ -26,6 +26,7 @@ import {
   saveWizardInput,
   type WizardInputTable,
 } from "../../services/wizardInputService";
+import { HEAD_CALC_RESULT_FIELDS } from "../../lib/head-calc-store";
 
 type SelectedProject = {
   id: string;
@@ -138,6 +139,12 @@ const BOOLEAN_FIELDS = new Set([
 // Fields backed by an integer column — a NULL restores as 1 (step one), not
 // the "" every other (string) field falls back to.
 const NUMBER_FIELDS = new Set(["wizardStep", "wizardMaxStep"]);
+
+// Read on restore but never sent by a step save: the Head Calculator results,
+// written only by the pop-up's own per-tab Save (api/head-calc).
+const RESTORE_ONLY_FIELDS: Partial<Record<WizardInputTable, readonly string[]>> = {
+  "general-info": [...HEAD_CALC_RESULT_FIELDS.discharge, ...HEAD_CALC_RESULT_FIELDS.suction],
+};
 
 // Pump & Qty is step 8 (after Drive; back from the Commercial page,
 // 2026-10-12): Approval 9, Recommendation 10. Saved steps were shifted then.
@@ -452,7 +459,7 @@ const PumpSelectionPage = () => {
         rows.forEach((row, i) => {
           if (!row) return;
           const tableKey = RESTORABLE_TABLES[i];
-          for (const key of TABLE_FIELDS[tableKey]) {
+          for (const key of [...TABLE_FIELDS[tableKey], ...(RESTORE_ONLY_FIELDS[tableKey] ?? [])]) {
             merged[key] =
               row[key] ??
               (BOOLEAN_FIELDS.has(key) ? false : NUMBER_FIELDS.has(key) ? 1 : "");
@@ -565,6 +572,7 @@ const PumpSelectionPage = () => {
             formData={formData}
             setFormData={setFormData}
             onStepClick={jumpToStep}
+            tagId={project?.tagId}
           />
         );
 
@@ -685,6 +693,7 @@ const PumpSelectionPage = () => {
             formData={formData}
             setFormData={setFormData}
             onStepClick={jumpToStep}
+            tagId={project?.tagId}
           />
         );
     }
