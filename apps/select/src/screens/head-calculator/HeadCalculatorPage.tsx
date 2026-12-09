@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 
-import { Calculator, Droplet, FileDown, Gauge, RotateCcw, Waypoints } from "lucide-react";
+import { Calculator, Droplet, FileDown, Gauge, Printer, RotateCcw, Waypoints } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
+import PdfPreviewModal, { type PdfPreview } from "../../components/ui/PdfPreviewModal";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
 // shadcn/ui (user, 2026-11-13: the Head Calculator in the new look, branch select-shadcn).
 import { Badge } from "@/components/shadcn/badge";
@@ -91,18 +92,27 @@ const HeadCalculatorPage = () => {
   const [discharge, setDischarge] = useState<DischargeCalcInput>(DEFAULT_DISCHARGE_INPUT);
   const [form, setForm] = useState<HeadCalcInput>(DEFAULT_HEAD_CALC_INPUT);
   const { user } = useCurrentUser();
-  // PDF report of the tab on screen (user, 2026-12-09); jsPDF loads only when asked.
+  // PDF report of the tab on screen (user, 2026-12-09), shown in a pop-up first with
+  // Print and Save; jsPDF loads only when asked.
   const [pdfBusy, setPdfBusy] = useState(false);
-  const downloadPdf = async () => {
+  const [preview, setPreview] = useState<(PdfPreview & { title: string }) | null>(null);
+  const openPdf = async () => {
     setPdfBusy(true);
     try {
-      const { downloadHeadCalcPdf } = await import("../../lib/head-calc-pdf");
+      const { buildHeadCalcPdf } = await import("../../lib/head-calc-pdf");
       const generatedBy = user?.name || user?.email || undefined;
-      await downloadHeadCalcPdf(mode === "suction" ? { mode, form, generatedBy } : { mode, form: discharge, generatedBy });
+      const file = await buildHeadCalcPdf(mode === "suction" ? { mode, form, generatedBy } : { mode, form: discharge, generatedBy });
+      setPreview({ url: URL.createObjectURL(file.blob), filename: file.filename, title: mode === "suction" ? "NPSH report" : "Discharge head report" });
     } finally {
       setPdfBusy(false);
     }
   };
+  const closePdf = useCallback(() => {
+    setPreview((p) => {
+      if (p) URL.revokeObjectURL(p.url);
+      return null;
+    });
+  }, []);
 
   return (
     <div className="min-h-full bg-background">
@@ -121,7 +131,7 @@ const HeadCalculatorPage = () => {
               <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />
               Live calculation
             </Badge>
-            <Button variant="outline" onClick={downloadPdf} disabled={pdfBusy}>
+            <Button variant="outline" onClick={openPdf} disabled={pdfBusy}>
               <FileDown /> {pdfBusy ? "Preparing…" : "PDF report"}
             </Button>
             <Button variant="outline" onClick={() => (mode === "suction" ? setForm(DEFAULT_HEAD_CALC_INPUT) : setDischarge(DEFAULT_DISCHARGE_INPUT))}>
@@ -139,10 +149,45 @@ const HeadCalculatorPage = () => {
         discharge={discharge}
         setDischarge={setDischarge}
       />
+      {preview && (
+        <PdfPreviewModal
+          preview={preview}
+          title={preview.title}
+          onClose={closePdf}
+          downloadLabel="Save PDF"
+          actions={
+            <button
+              type="button"
+              onClick={() => printPdf(preview.url)}
+              className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px] font-semibold text-fg-2 transition hover:border-accent hover:text-accent"
+            >
+              <Printer className="size-4" /> Print
+            </button>
+          }
+        />
+      )}
     </div>
     </div>
   );
 };
+
+/** Prints the PDF from a hidden frame (the browser's print dialog, on the PDF itself). */
+function printPdf(url: string) {
+  document.getElementById("head-calc-print")?.remove();
+  const frame = document.createElement("iframe");
+  frame.id = "head-calc-print";
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  frame.src = url;
+  frame.onload = () => {
+    try {
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+    } catch {
+      window.open(url, "_blank");
+    }
+  };
+  document.body.appendChild(frame);
+}
 
 /** The two calculators with their Suction / Discharge switch — the Head
  *  Calculator page, and the pop-up on the General Information step. */
