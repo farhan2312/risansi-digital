@@ -20,7 +20,7 @@ import {
   WOODEN_BOX_FILTER,
   WOODEN_BOX_KEY,
 } from "@/lib/assembly";
-import { LD_DATE_FIELD, PUMP_SO_PLANNING_FIELDS, SORTABLE_DATE_COLUMNS, withLdCombined } from "@/lib/order-schema";
+import { LD_DATE_FIELD, PUMP_SO_PLANNING_FIELDS, SORTABLE_DATE_COLUMNS, isChallanMode, withLdCombined } from "@/lib/order-schema";
 import { BOI_ITEMS, BOI_STATUSES, PURCHASE_FILTER_KEYS } from "@/lib/purchase-filter";
 import { DRAWING_FILTER_KEYS, GAD_STATUSES, PART_STATUSES, STD_CHOICES } from "@/lib/drawing-filter";
 import { isCentral } from "@/lib/roles";
@@ -987,6 +987,9 @@ export function DepartmentWorkspace({
           // The order value to its gross, as Dispatch shows it.
           f.column === "order_value_details" ? (
             <OrderValueDetails row={order} />
+          ) : // An FR / Stock SO is a replacement: no payment terms, no PI (as Proforma Invoice says).
+          payTerms && isChallanMode(order.bill_mode) && !((order.term_lines ?? []) as Row[]).length ? (
+            <span className="whitespace-nowrap text-xs text-muted">REPLACEMENT - NO PAYMENT TERMS</span>
           ) : // Accounts: each payment term with the PI raised against it.
           payTerms ? (
             <TermPis
