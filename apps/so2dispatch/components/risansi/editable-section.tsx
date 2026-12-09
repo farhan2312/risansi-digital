@@ -14,6 +14,8 @@ import {
   firstAfterOperationMissing,
   closedForOperation,
   dependsOnSatisfied,
+  isChallanMode,
+  FR_PAYMENT_TERMS_REMARKS,
   readyLotsOpen,
   selectOptionsFor,
   splitMulti,
@@ -344,7 +346,9 @@ export function EditableSection({
         type Bucket = { label: string | null; fields: OrderField[] };
         const buckets: Bucket[] = [];
         for (const f of section.fields) {
-          if (f.orderMakingOnly || !dependsSatisfied(f, values, data)) continue;
+          // Payment Terms shows on an FR / Stock SO too: as REPLACEMENT.
+          const replacementTerms = section.table === "orders" && f.column === "payment_terms";
+          if (f.orderMakingOnly || (!replacementTerms && !dependsSatisfied(f, values, data))) continue;
           const label = f.group ?? null;
           const last = buckets[buckets.length - 1];
           if (last && last.label === label) last.fields.push(f);
@@ -478,6 +482,10 @@ export function EditableSection({
                             />
                           )
                         ) : (
+                          section.table === "orders" && field.column === "payment_terms" && isChallanMode(readNow("bill_mode")) ? (
+                            // An FR / Stock SO is a replacement: no payment terms to give.
+                            <span className="text-[14px] font-semibold text-foreground">{FR_PAYMENT_TERMS_REMARKS}</span>
+                          ) : (
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-foreground">
                             <span>
                               {fromLots && lotsLead
@@ -506,6 +514,7 @@ export function EditableSection({
                             )}
                             {fieldExtra?.(field)}
                           </div>
+                          )
                         )}
                         {/* SO No. / EC No.: a note when it strays from the usual form; it still saves. */}
                         {editing && fieldEditable && numberFormatNote(field.column, values[field.column]) && (
