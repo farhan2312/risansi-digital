@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "db:migrate": "node scripts/migrate.mjs",
+    "db:dictionary": "node scripts/load-data-dictionary.mjs",
     "db:seed:admin": "node scripts/seed-admin.mjs",
     "db:seed:identity": "node scripts/seed-identity-links.mjs",
     "db:grant:identity": "node scripts/grant-identity-access.mjs",
