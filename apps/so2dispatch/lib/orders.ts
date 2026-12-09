@@ -708,6 +708,8 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
           'after_receipt_only', ${AFTER_RECEIPT_ONLY},
           -- Who set the order status, by name, for the banner.
           'status_set_by_name', (SELECT u.full_name FROM users u WHERE u.id = o.status_set_by),
+          -- What its ECs add up to: Drawing's first target counts it when the SO's own quantity is blank.
+          'ec_total_quantity', (SELECT sum(qi.quantity) FROM order_items qi WHERE qi.order_id = o.id),
           -- A Spare's readiness lots across its ECs, for the packing slips' Lot ticks.
           'lot_count', COALESCE((SELECT max(c) FROM (SELECT count(*)::int AS c FROM order_ready_lots lc
                                    JOIN order_items li ON li.id = lc.item_id

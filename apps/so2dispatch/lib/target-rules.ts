@@ -213,7 +213,8 @@ export function blankTargetAutos(read: (column: string) => string, skip: TargetK
     order_type: read("order_type"),
     delivery_date_as_per_so: delivery,
     ec_sent_operation_date: read("ec_sent_operation_date"),
-    total_quantity: read("total_quantity"),
+    // The SO's quantity, else what its ECs add up to (as the save reads it).
+    total_quantity: read("total_quantity").trim() || read("ec_total_quantity"),
     qc_required: read("qc_required"),
     boi: read("boi"),
     created_on: created,
