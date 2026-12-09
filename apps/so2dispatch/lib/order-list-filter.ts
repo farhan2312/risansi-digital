@@ -115,7 +115,9 @@ export type FieldState = (typeof FIELD_STATES)[number]["value"];
 
 /** Billing and Accounts narrow their queues by how the SO is paid and billed. */
 export const NOT_SET = "Not set";
-export const PAYMENT_TERM_FILTER_OPTIONS = [...PAYMENT_TERM_OPTIONS.map((o) => o.value), NOT_SET];
+/** The payment-terms filter's FR / Stock SOs: a replacement, no payment terms. */
+export const REPLACEMENT = "Replacement";
+export const PAYMENT_TERM_FILTER_OPTIONS = [...PAYMENT_TERM_OPTIONS.map((o) => o.value), REPLACEMENT, NOT_SET];
 export const BILL_MODE_FILTER_OPTIONS = [...BILL_MODE_OPTIONS.map((o) => o.value), NOT_SET];
 /** A department page: Billing or FR alone — an Only Billing SO reaches no department. */
 export const DEPT_BILL_MODE_FILTER_OPTIONS = BILL_MODE_OPTIONS.map((o) => o.value).filter((v) => v !== ONLY_BILLING);

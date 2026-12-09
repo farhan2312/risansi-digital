@@ -229,7 +229,7 @@ export function BillingWorkspace({
       wide: true,
       cell: (row) =>
         row.bill_type === "Challan" && !(row.term_lines ?? []).length ? (
-          <span className="whitespace-nowrap text-xs text-muted">REPLACEMENT - NO PAYMENT TERMS</span>
+          <span className="whitespace-nowrap text-xs text-muted">REPLACEMENT</span>
         ) : (
           <TermPis
             orderId={row.id}

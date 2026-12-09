@@ -47,7 +47,7 @@ import { PLANNING_PUMP_ASSEMBLY_OPTIONS, PLANNING_PUMP_PACKING_OPTIONS, PLANNING
   listStatusesFor,
   type ListDeptKey,
 } from "@/lib/dept-status";
-import { BILL_MODE_FILTER_OPTIONS, FIELD_FILTER_FIELDS, NOT_SET, ORDER_STATUS_OPTIONS, type OrderListFilter, type SignOff } from "@/lib/order-list-filter";
+import { BILL_MODE_FILTER_OPTIONS, FIELD_FILTER_FIELDS, NOT_SET, ORDER_STATUS_OPTIONS, REPLACEMENT, type OrderListFilter, type SignOff } from "@/lib/order-list-filter";
 import { sharedFacets, UNASSIGNED, type OrderMakingFilter } from "@/lib/order-making-filter";
 import { checklistAnsweredSql, checklistDoneSql, checklistPointsSql, checklistRequiredSql, checklistTotalSql, checklistVerifiedSql } from "@/lib/so-checklist";
 import { appliesSql, filledSql, SO_DETAILS_FILLED_SQL, SO_DETAILS_MISSING_SQL } from "@/lib/order-gaps";
@@ -4021,12 +4021,16 @@ function orderListClauses(
   // — no term lines and no terms written out either. An FR or Stock SO is a
   // replacement: it has no payment terms by design (REPLACEMENT), never Not set.
   if (f.paymentTerms.length) {
-    const terms = f.paymentTerms.filter((t) => t !== NOT_SET);
+    const terms = f.paymentTerms.filter((t) => t !== NOT_SET && t !== REPLACEMENT);
     const any: string[] = [];
     if (terms.length) {
       any.push(`EXISTS (SELECT 1 FROM order_payment_terms ptf
                          WHERE ptf.order_id = o.id
                            AND TRIM(COALESCE(ptf.term, '')) = ANY(${p(terms)}::text[]))`);
+    }
+    // Replacement: an FR or Stock SO.
+    if (f.paymentTerms.includes(REPLACEMENT)) {
+      any.push(`COALESCE(TRIM(o.bill_mode), '') IN (${CHALLAN_MODES.map((m) => `'${m}'`).join(", ")})`);
     }
     if (f.paymentTerms.includes(NOT_SET)) {
       any.push(`(NOT EXISTS (SELECT 1 FROM order_payment_terms ptf

@@ -989,7 +989,7 @@ export function DepartmentWorkspace({
             <OrderValueDetails row={order} />
           ) : // An FR / Stock SO is a replacement: no payment terms, no PI (as Proforma Invoice says).
           payTerms && isChallanMode(order.bill_mode) && !((order.term_lines ?? []) as Row[]).length ? (
-            <span className="whitespace-nowrap text-xs text-muted">REPLACEMENT - NO PAYMENT TERMS</span>
+            <span className="whitespace-nowrap text-xs text-muted">REPLACEMENT</span>
           ) : // Accounts: each payment term with the PI raised against it.
           payTerms ? (
             <TermPis
