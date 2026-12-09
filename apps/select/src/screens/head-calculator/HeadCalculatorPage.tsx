@@ -2,9 +2,10 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 
-import { Calculator, Droplet, Gauge, RotateCcw, Waypoints } from "lucide-react";
+import { Calculator, Droplet, FileDown, Gauge, RotateCcw, Waypoints } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
+import { useCurrentUser } from "../../contexts/CurrentUserContext";
 // shadcn/ui (user, 2026-11-13: the Head Calculator in the new look, branch select-shadcn).
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -89,6 +90,19 @@ const HeadCalculatorPage = () => {
   const [mode, setMode] = useState<CalcMode>("suction");
   const [discharge, setDischarge] = useState<DischargeCalcInput>(DEFAULT_DISCHARGE_INPUT);
   const [form, setForm] = useState<HeadCalcInput>(DEFAULT_HEAD_CALC_INPUT);
+  const { user } = useCurrentUser();
+  // PDF report of the tab on screen (user, 2026-12-09); jsPDF loads only when asked.
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const downloadPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const { downloadHeadCalcPdf } = await import("../../lib/head-calc-pdf");
+      const generatedBy = user?.name || user?.email || undefined;
+      await downloadHeadCalcPdf(mode === "suction" ? { mode, form, generatedBy } : { mode, form: discharge, generatedBy });
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
   return (
     <div className="min-h-full bg-background">
@@ -107,6 +121,9 @@ const HeadCalculatorPage = () => {
               <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />
               Live calculation
             </Badge>
+            <Button variant="outline" onClick={downloadPdf} disabled={pdfBusy}>
+              <FileDown /> {pdfBusy ? "Preparing…" : "PDF report"}
+            </Button>
             <Button variant="outline" onClick={() => (mode === "suction" ? setForm(DEFAULT_HEAD_CALC_INPUT) : setDischarge(DEFAULT_DISCHARGE_INPUT))}>
               <RotateCcw /> Reset
             </Button>
