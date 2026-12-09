@@ -3,6 +3,7 @@
  * Suction (NPSH) or Discharge - with its inputs, the result and how it is made up.
  * Client-side (jsPDF + jspdf-autotable), the same numbers as the page
  * (lib/head-calculator.ts, lib/discharge-calculator.ts), 2 decimals as shown there.
+ * Built, not saved: the page shows it in a pop-up first, to print or save (user, 2026-12-09).
  */
 import jsPDF from "jspdf";
 import autoTable, { type RowInput } from "jspdf-autotable";
@@ -23,7 +24,7 @@ const val = (v: string, unit = "") => (v.trim() === "" ? "-" : `${v}${unit ? ` $
 const HEAD: [number, number, number] = [55, 65, 81];
 const STATUS_RGB = { ok: [5, 150, 105], caution: [217, 119, 6], bad: [220, 38, 38] } as const;
 
-export async function downloadHeadCalcPdf(input: HeadCalcPdfInput): Promise<void> {
+export async function buildHeadCalcPdf(input: HeadCalcPdfInput): Promise<{ blob: Blob; filename: string }> {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -276,5 +277,6 @@ export async function downloadHeadCalcPdf(input: HeadCalcPdfInput): Promise<void
 
   const slug = (application || "head-calc").replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "");
   const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  doc.save(`${suction ? "NPSH" : "Discharge-Head"}-Report-${slug || "calc"}-${ymd}.pdf`);
+  const filename = `${suction ? "NPSH" : "Discharge-Head"}-Report-${slug || "calc"}-${ymd}.pdf`;
+  return { blob: new Blob([doc.output("arraybuffer")], { type: "application/pdf" }), filename };
 }
