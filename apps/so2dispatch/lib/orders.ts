@@ -93,6 +93,7 @@ import {
   type OrderTable,
   PUMP_TYPE_OPTIONS,
   OM_TAT_DAYS,
+  CHALLAN_MODES,
   LOT_DISPATCH_PENDING,
 } from "@/lib/order-schema";
 
@@ -4017,7 +4018,8 @@ function orderListClauses(
   if (f.markets.length) clauses.push(facet("o.market_type", f.markets));
   if (f.clients?.length) clauses.push(facet("o.client_name", f.clients));
   // How the SO is paid: any of the chosen terms among its lines, or "Not set"
-  // — no term lines and no terms written out either.
+  // — no term lines and no terms written out either. An FR or Stock SO is a
+  // replacement: it has no payment terms by design (REPLACEMENT), never Not set.
   if (f.paymentTerms.length) {
     const terms = f.paymentTerms.filter((t) => t !== NOT_SET);
     const any: string[] = [];
@@ -4029,7 +4031,8 @@ function orderListClauses(
     if (f.paymentTerms.includes(NOT_SET)) {
       any.push(`(NOT EXISTS (SELECT 1 FROM order_payment_terms ptf
                               WHERE ptf.order_id = o.id AND NULLIF(TRIM(ptf.term), '') IS NOT NULL)
-                AND NULLIF(TRIM(o.payment_terms), '') IS NULL)`);
+                AND NULLIF(TRIM(o.payment_terms), '') IS NULL
+                AND COALESCE(TRIM(o.bill_mode), '') NOT IN (${CHALLAN_MODES.map((m) => `'${m}'`).join(", ")}))`);
     }
     clauses.push(`(${any.join(" OR ")})`);
   }

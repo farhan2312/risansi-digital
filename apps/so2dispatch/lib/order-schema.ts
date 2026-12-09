@@ -2007,6 +2007,8 @@ export const PAYMENT_TERMS_CONTEXT_FIELDS: OrderField[] = [
   // Who the SO is for, beside the client's name.
   { column: "client_code", label: "Client Code", type: "text" },
   ...SO_CONTEXT_FIELDS,
+  // Billed, or an FR / Stock SO (a replacement: no payment terms).
+  { column: "bill_mode", label: "Bill Mode", type: "select", options: BILL_MODE_OPTIONS },
   { column: "payment_terms", label: "Payment Terms", type: "text" },
   // What the payments are counted against: the order value to its gross, as Dispatch shows it.
   { column: "order_value_details", label: "Order Value Details", type: "text" },
