@@ -4,7 +4,7 @@ import { EcLink, ecLinkHref } from "./ec-link";
 import { Fragment, useEffect, useState } from "react";
 import { TARGET_SET_EVENT, type TargetSetDetail } from "./target-date-control";
 import { TARGET_DATES } from "@/lib/target-dates";
-import { autoDrawingTarget } from "@/lib/target-rules";
+import { blankTargetAutos } from "@/lib/target-rules";
 import { useRouter } from "next/navigation";
 import { Loader2, Paperclip, Pencil } from "lucide-react";
 import { updateOrderSectionAction, updateSectionForSoAction } from "@/app/risansi/orders/actions";
@@ -185,13 +185,11 @@ export function EditableSection({
   }, [section.table, targetId]);
   // A field's value as the form stands: typed, else set just now, else as saved.
   const readSet = (c: string) => (c in values ? values[c] : c in targetsSet ? targetsSet[c] : toInput(data?.[c]));
-  // No Drawing target yet, and an SO Sent to Operation date in: the one a save will fill
-  // (+ 2 days, + 3 for a larger quantity), shown at once and counted as there.
-  const autoDrg =
-    section.table === "orders" && !readSet("drg_target_date").trim()
-      ? autoDrawingTarget({ ec_sent_operation_date: readSet("ec_sent_operation_date"), total_quantity: readSet("total_quantity") })
-      : null;
-  const readNow = (c: string) => (c === "drg_target_date" && autoDrg ? autoDrg.date : readSet(c));
+  // Targets still blank that a save will fill from the SO's dates (Drawing from the
+  // SO Sent to Operation date; Packing, Dispatch… from the delivery date as per SO),
+  // shown at once and counted as there.
+  const autos = section.table === "orders" ? blankTargetAutos(readSet) : {};
+  const readNow = (c: string) => autos[c]?.date ?? readSet(c);
   // Gone to Operation: the fields Central must fill (marked *).
   const afterOps =
     section.table === "orders" && readNow("ec_sent_operation_date").trim() && !closedForOperation(readNow)
@@ -500,10 +498,10 @@ export function EditableSection({
                                           : data?.[field.column] ?? field.defaultValue
                                     )}
                             </span>
-                            {/* Drawing's target as a save will fill it from the PPC date. */}
-                            {field.column === "drg_target_date" && autoDrg && (
-                              <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-500/10 dark:text-sky-300" title={autoDrg.reason}>
-                                {formatDisplay(field, autoDrg.date)} · auto, on save
+                            {/* A target as a save will fill it from the SO's dates. */}
+                            {autos[field.column] && (
+                              <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-500/10 dark:text-sky-300" title={autos[field.column].reason}>
+                                {formatDisplay(field, autos[field.column].date)} · auto, on save
                               </span>
                             )}
                             {fieldExtra?.(field)}

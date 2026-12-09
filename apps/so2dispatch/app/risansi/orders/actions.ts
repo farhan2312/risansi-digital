@@ -141,7 +141,8 @@ import {
   type TargetRevision,
 } from "@/lib/target-dates";
 import { logAudit } from "@/lib/audit";
-import { autoDrawingTarget } from "@/lib/target-rules";
+import { blankTargetAutos } from "@/lib/target-rules";
+import type { TargetKey } from "@/lib/target-dates";
 import { isVersionedType } from "@/lib/order-versions";
 import { ackEcVersionChanges, ecChangeDept, listEcVersionChanges, type SoEcChanges } from "@/lib/ec-version-changes";
 import { cancelEc, checkEcCancel, listEcCancellations, type CancelCheck, type EcCancellation } from "@/lib/ec-cancel";
@@ -894,12 +895,17 @@ export async function updateOrderSectionAction(
   if (table === "orders" && !orderMaker && Object.keys(allowedValues).some((k) => afterOperationCols.has(k))) {
     const detail = await getOrderDetail(id);
     const now = detail?.order ?? {};
-    const raw = (c: string) => String((c in allowedValues ? allowedValues[c] : now[c]) ?? "");
-    // No Drawing target yet but an SO Sent to Operation date: the save fills it (fillFirstTargets).
-    const after = (c: string) =>
-      c === "drg_target_date" && !raw(c).trim()
-        ? autoDrawingTarget({ ec_sent_operation_date: raw("ec_sent_operation_date"), total_quantity: raw("total_quantity") })?.date ?? ""
-        : raw(c);
+    const raw = (c: string) => {
+      const v = c in allowedValues ? allowedValues[c] : now[c];
+      return v instanceof Date ? v.toISOString() : String(v ?? "");
+    };
+    // Targets still blank that the save fills from the SO's dates (fillFirstTargets) count as there —
+    // but not one set before and taken away (a save never fills that again; Drawing's it always does).
+    const gone = (
+      await query<{ k: TargetKey }>(`SELECT DISTINCT target_key AS k FROM order_target_revisions WHERE order_id = $1`, [id])
+    ).rows.map((r) => r.k).filter((k) => k !== "drawing");
+    const autos = blankTargetAutos(raw, gone);
+    const after = (c: string) => autos[c]?.date ?? raw(c);
     // SO Sent to PPC Date is owed only by a save that carries it (the Orders list fills it from its own column).
     const missing = firstAfterOperationMissing(after, (detail?.order_payment_terms ?? []).length > 0, "so_handover_date" in allowedValues ? [] : ["so_handover_date"]);
     if (missing) return { ok: false, error: `Sent to Operation: ${missing.label} is required.` };

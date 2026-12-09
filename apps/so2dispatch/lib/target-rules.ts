@@ -28,7 +28,7 @@
 // Plain module (no server imports), so the form can say what will be filled
 // and the server fills it by the same rule.
 
-import type { TargetKey } from "@/lib/target-dates";
+import { TARGET_BY_KEY, type TargetKey } from "@/lib/target-dates";
 
 /** The SO facts the rules read. */
 export type TargetInputs = {
@@ -191,6 +191,39 @@ export function autoDrawingTarget(o: Pick<TargetInputs, "ec_sent_operation_date"
   const out: AutoTarget[] = [];
   pushDrawing(out, o);
   return out[0] ?? null;
+}
+
+/**
+ * The targets a save will fill, by column: those the SO's dates give that are
+ * still blank as the form stands (`read`). The Order details form and its
+ * save count them as there, so Sent to Operation does not ask for a date the
+ * save is about to fill. `skip`: targets a save will not fill (one set and
+ * taken away).
+ */
+export function blankTargetAutos(read: (column: string) => string, skip: TargetKey[] = []): Record<string, AutoTarget> {
+  const created = read("created_at");
+  // A blank delivery date as per SO is filled first, from the SO date.
+  const delivery =
+    read("delivery_date_as_per_so").trim() ||
+    spareDeliveryDate({ order_type: read("order_type"), created_on: created, so_date: read("so_date") }) ||
+    "";
+  const out: Record<string, AutoTarget> = {};
+  for (const a of autoTargets({
+    so_date: read("so_date"),
+    order_type: read("order_type"),
+    delivery_date_as_per_so: delivery,
+    ec_sent_operation_date: read("ec_sent_operation_date"),
+    total_quantity: read("total_quantity"),
+    qc_required: read("qc_required"),
+    boi: read("boi"),
+    created_on: created,
+  })) {
+    const column = TARGET_BY_KEY.get(a.key)?.column;
+    if (!column || skip.includes(a.key) || read(column).trim()) continue;
+    if (a.key === "dispatch" && read("dispatch_target_revised_date").trim()) continue;
+    out[column] = a;
+  }
+  return out;
 }
 
 function pushDrawing(out: AutoTarget[], o: TargetInputs) {
