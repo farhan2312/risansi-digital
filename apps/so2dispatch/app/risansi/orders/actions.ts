@@ -248,7 +248,7 @@ export async function createOrderAction(
 
   try {
     const { id, sl_no } = await createOrder(input);
-    // An FR order is a replacement: no payment terms, and its remarks say so.
+    // An FR order is a replacement: its payment terms and remarks say so.
     await markReplacementTerms(id);
     const label = (input.so_no ?? `#${sl_no}`).trim();
     await logAudit({
@@ -1919,11 +1919,22 @@ async function drawingHandoffs(id: string): Promise<DrawingHandoffs | null> {
   return result.rows[0] ?? null;
 }
 
-/** An FR (replacement) order with blank Payment Terms Remarks gets "REPLACEMENT". */
+/**
+ * An FR / Stock (replacement) order: its Payment Terms and, where blank, its
+ * Payment Terms Remarks read "REPLACEMENT". Turned to another Bill Mode, the
+ * REPLACEMENT in its Payment Terms goes (its terms are then Central's to give).
+ */
 async function markReplacementTerms(orderId: string): Promise<void> {
   await query(
-    `UPDATE orders SET payment_terms_remarks = $2
-      WHERE id = $1 AND bill_mode IN ('FR', 'Stock') AND NULLIF(btrim(payment_terms_remarks), '') IS NULL`,
+    `UPDATE orders SET payment_terms = $2,
+                       payment_terms_remarks = COALESCE(NULLIF(btrim(payment_terms_remarks), ''), $2)
+      WHERE id = $1 AND bill_mode IN ('FR', 'Stock')
+        AND (COALESCE(payment_terms, '') <> $2 OR NULLIF(btrim(payment_terms_remarks), '') IS NULL)`,
+    [orderId, FR_PAYMENT_TERMS_REMARKS]
+  );
+  await query(
+    `UPDATE orders SET payment_terms = NULL
+      WHERE id = $1 AND COALESCE(bill_mode, '') NOT IN ('FR', 'Stock') AND payment_terms = $2`,
     [orderId, FR_PAYMENT_TERMS_REMARKS]
   );
 }
