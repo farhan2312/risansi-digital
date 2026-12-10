@@ -4025,3 +4025,21 @@ SELECT t.domain, t.relevance, c.table_name,
 ALTER TABLE bug_reports DROP CONSTRAINT IF EXISTS bug_reports_status_check;
 ALTER TABLE bug_reports ADD CONSTRAINT bug_reports_status_check
     CHECK (status IN ('open', 'need_clarification', 'on_hold', 'in_progress', 'resolved', 'wont_fix'));
+
+-- A deleted SO version (Order Making PO, Central Visibility, Admin): the SO
+-- went back to the version before it. The deleted one is kept here as it
+-- stood, so nothing is lost for good; it is not shown in the Versions list.
+CREATE TABLE IF NOT EXISTS order_version_deletions (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id        UUID        NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    -- The version deleted, and the one the SO went back to.
+    version_no      INT         NOT NULL,
+    restored_to     INT         NOT NULL,
+    reason          TEXT        NOT NULL,
+    -- The SO as it stood just before (same shape as order_versions.snapshot).
+    snapshot        JSONB       NOT NULL,
+    deleted_by      UUID        REFERENCES users(id) ON DELETE SET NULL,
+    deleted_by_name TEXT,
+    deleted_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS order_version_deletions_order_idx ON order_version_deletions (order_id, deleted_at);

@@ -21,6 +21,7 @@ import {
 import { ecChangeDept } from "@/lib/ec-version-changes";
 import { CHOICE_DEPTS, CHOICE_LABEL, chooseOnVersion, type VersionChoice } from "@/lib/version-choice";
 import { subjectForOrder } from "@/lib/audit-subject";
+import { deleteCurrentVersion, VersionDeleteError, versionDeleteFiles, type VersionDeleteFiles } from "@/lib/version-revert";
 
 export type NewVersionResult = { ok: true; version: number } | { ok: false; error: string };
 
@@ -155,5 +156,93 @@ export async function createOrderVersionAction(orderId: string, reason: string):
   } catch (error) {
     console.error("createOrderVersion failed:", error);
     return { ok: false, error: "Could not make the new version." };
+  }
+}
+
+/** What deleting the SO's current version would undo: the version now and the one before, and the files. */
+export type VersionDeletePreview = { data: VersionsData; files: VersionDeleteFiles };
+
+export async function loadVersionDeletePreviewAction(
+  orderId: string
+): Promise<{ ok: true; preview: VersionDeletePreview } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin deletes a version of an SO." };
+  try {
+    const data = await getVersionsData(orderId, null, user);
+    if (!data) return { ok: false, error: "Order not found." };
+    if (data.currentNo < 1 || !data.before) return { ok: false, error: "This SO has no earlier version to go back to." };
+    const files = await versionDeleteFiles(orderId, data.before);
+    return { ok: true, preview: { data, files } };
+  } catch (error) {
+    console.error("loadVersionDeletePreview failed:", error);
+    return { ok: false, error: "Could not read what the delete would undo." };
+  }
+}
+
+/**
+ * Order Making PO, Central Visibility or Admin deletes a Pump SO's current
+ * version: the SO goes back to the version before, as it was saved, with every
+ * department's work. The deleted version is kept on record. The departments
+ * working on it hear of it.
+ */
+export async function deleteCurrentVersionAction(
+  orderId: string,
+  expected: number,
+  reason: string
+): Promise<{ ok: true; version: number } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin deletes a version of an SO." };
+  const why = reason.trim().slice(0, 1000);
+  if (!why) return { ok: false, error: "Say why the version is deleted." };
+
+  try {
+    const o = (
+      await query<{ so_no: string | null; sl_no: number; order_type: string | null; status_override: string | null }>(
+        `SELECT so_no, sl_no::int AS sl_no, order_type, status_override FROM orders WHERE id = $1`,
+        [orderId]
+      )
+    ).rows[0];
+    if (!o) return { ok: false, error: "Order not found." };
+    if (!isVersionedType(o.order_type)) return { ok: false, error: "Only a Pump SO has versions." };
+    if (isClosedStatus(o.status_override)) return { ok: false, error: "This SO is cancelled or diverted." };
+    const label = o.so_no ?? `#${o.sl_no}`;
+    const userName = user.full_name.trim() || user.email;
+
+    const { deleted, current, docsNotBack } = await withTransaction((client) =>
+      deleteCurrentVersion(client, { orderId, expected: Math.trunc(expected), reason: why, userId: user.id, userName })
+    );
+
+    const depts = Object.keys(VERSION_DEPT_ROLES) as DeptKey[];
+    const involved = (await Promise.all(depts.map((d) => deptInvolvedInOrder(d, orderId).then((yes) => (yes ? d : null))))).filter(
+      (d): d is DeptKey => d !== null
+    );
+    const roles = [...involved.map((d) => VERSION_DEPT_ROLES[d]), "central_visibility"];
+    const lost = docsNotBack ? ` · ${docsNotBack} QC document(s) deleted in v${deleted} could not come back` : "";
+    await Promise.all([
+      logAudit({
+        actor: { id: user.id, email: user.email, role: user.role },
+        action: "order.update",
+        category: "activity",
+        target: label,
+        details: `Version deleted: v${deleted} removed, the SO is back to v${current} as it was saved — reason: ${why}${lost}`,
+        subject: { orderId, soNo: label },
+      }),
+      emitNotification({
+        roles,
+        orderId,
+        type: "dept_update",
+        message: `${label}: v${deleted} deleted, back to v${current} as it was saved · ${why}`,
+      }),
+    ]);
+    revalidatePath("/risansi/departments/order-making");
+    revalidatePath(`/risansi/orders/${orderId}`);
+    revalidatePath(`/risansi/orders/${orderId}/versions`);
+    return { ok: true, version: current };
+  } catch (error) {
+    if (error instanceof VersionDeleteError) return { ok: false, error: error.message };
+    console.error("deleteCurrentVersion failed:", error);
+    return { ok: false, error: "Could not delete the version. Nothing was changed." };
   }
 }

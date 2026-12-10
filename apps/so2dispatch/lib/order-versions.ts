@@ -30,7 +30,7 @@ export type OrderVersion = {
 };
 
 /** The tables read straight off the SO (order_id), and the columns left out of each. */
-const SO_TABLES: Record<string, string[]> = {
+export const SO_TABLES: Record<string, string[]> = {
   order_payment_terms: [],
   order_billing: [],
   order_billing_docs: [],
@@ -51,7 +51,7 @@ const SO_TABLES: Record<string, string[]> = {
 };
 
 /** The tables read off its ECs (item_id). */
-const EC_TABLES: Record<string, string[]> = {
+export const EC_TABLES: Record<string, string[]> = {
   order_drawing: [],
   order_drawing_revisions: [],
   order_drawing_documents: [],

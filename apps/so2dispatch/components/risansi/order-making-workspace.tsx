@@ -5,8 +5,9 @@ import { KpiStrip } from "./kpi-strip";
 import type { KpiCard } from "@/lib/kpis";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, Ban, CopyPlus, Download, Eye, FileSpreadsheet, FileText, History, Loader2, MessageSquare, Pencil, Plus, UserRound, Users, X } from "lucide-react";
+import { AlertTriangle, Ban, CopyPlus, Download, Eye, FileSpreadsheet, FileText, History, Loader2, MessageSquare, Pencil, Plus, Trash2, UserRound, Users, X } from "lucide-react";
 import { NewVersionDialog } from "./new-version-dialog";
+import { DeleteVersionDialog } from "./delete-version-dialog";
 import { VersionsModal } from "./versions-modal";
 import { OrderThreadModal } from "./order-thread-modal";
 import { OmHoldBadge } from "./om-hold";
@@ -243,6 +244,8 @@ export function OrderMakingWorkspace({
   const [cancelling, setCancelling] = useState<OrderMakingRow | null>(null);
   // The Pump SO a new version is being made of (its reason asked first): Order Making PO, Central, Admin.
   const [versioning, setVersioning] = useState<OrderMakingRow | null>(null);
+  // The Pump SO whose current version is being deleted (what it undoes shown first).
+  const [unversioning, setUnversioning] = useState<OrderMakingRow | null>(null);
   const makesVersions = canMakeVersions(role);
   // An SO member edits only the SOs assigned to them; the rest are view only.
   const mine = (row: OrderMakingRow) => mode !== "so" || (!!viewerId && row.so_assignee_id === viewerId);
@@ -568,6 +571,22 @@ export function OrderMakingWorkspace({
                     New version
                   </button>
                 )}
+                {/* Delete the current version: the SO goes back to the one before, after a warning of what is undone. */}
+                {mode === "po" &&
+                  makesVersions &&
+                  PUMP_LIKE.includes(str(row.order_type)) &&
+                  !isClosedStatus(row.status_override) &&
+                  Number(row.version_no ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setUnversioning(row)}
+                      title={`Delete v${Number(row.version_no)}: the SO goes back to v${Number(row.version_no) - 1} as it was saved`}
+                      className="ml-1.5 inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-rose-200 px-3 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete v{Number(row.version_no)}
+                    </button>
+                  )}
                 {/* Order Making PO cancels an SO; it stays on the list, red. */}
                 {mode === "po" &&
                   canCreate &&
@@ -1022,6 +1041,13 @@ export function OrderMakingWorkspace({
             soLabel={str(versioning.so_no) || `#${versioning.sl_no}`}
             versionNo={Number(versioning.version_no ?? 0) || 0}
             onClose={() => setVersioning(null)}
+          />
+        )}
+        {unversioning && (
+          <DeleteVersionDialog
+            orderId={unversioning.id}
+            soLabel={str(unversioning.so_no) || `#${unversioning.sl_no}`}
+            onClose={() => setUnversioning(null)}
           />
         )}
         {showAssignPdf && (
