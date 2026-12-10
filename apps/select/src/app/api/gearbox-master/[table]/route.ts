@@ -1,10 +1,19 @@
 import { asc, getTableName } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin } from "@/lib/auth";
+import { AuthError, requireAdmin, tryDecodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pblGearbox, ptlGearbox, topGearGearbox } from "@/lib/db/schema";
 import { auditMasterChange, rowLabel } from "@/lib/master-audit";
+import { recordGearboxPrices, type GearboxTableKey } from "@/lib/gearbox-price-history";
+import { historyUser } from "@/lib/motor-price-history";
+
+/** effective_date: "YYYY-MM-DD" or blank (null); anything else is undefined (rejected). */
+function dateOrNull(v: unknown): string | null | undefined {
+  if (v === null || v === undefined || String(v).trim() === "") return null;
+  const s = String(v).trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) ? s : undefined;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -109,6 +118,11 @@ export async function POST(
     values.gearBoxType =
       g === null || g === undefined || String(g).trim() === "" ? null : String(g).trim();
   }
+  if ("effectiveDate" in body) {
+    const d = dateOrNull(body.effectiveDate);
+    if (d === undefined) return error("'effectiveDate' must be a date (YYYY-MM-DD)", 400);
+    values.effectiveDate = d;
+  }
 
   const insertResult = await db
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -118,6 +132,11 @@ export async function POST(
     .returning();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [created] = insertResult as any[];
+  // A new row starts its rate history with the rate it was added at.
+  if (created.ratePerNos !== null) {
+    const claims = await tryDecodeToken(req);
+    await recordGearboxPrices(db, tableKey as GearboxTableKey, [created], "new-gearbox", historyUser(claims?.sub));
+  }
   await auditMasterChange(req, {
     master: "Gearbox Master",
     table: getTableName(table),

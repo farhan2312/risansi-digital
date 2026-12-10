@@ -1,10 +1,15 @@
 import { eq } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin } from "@/lib/auth";
+import { AuthError, requireAdmin, tryDecodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { motorMaster } from "@/lib/db/schema";
 import { auditMasterChange, rowLabel } from "@/lib/master-audit";
+import { historyUser, recordMotorPrices } from "@/lib/motor-price-history";
+
+/** Same price, as numbers ("7097.50" = "7097.5"); blank only equals blank. */
+const samePrice = (a: string | null, b: string | null) =>
+  a === null || b === null ? a === b : Number(a) === Number(b);
 
 export const dynamic = "force-dynamic";
 
@@ -115,6 +120,15 @@ export async function PATCH(
     .where(eq(motorMaster.id, id))
     .returning();
   if (!updated) return error("Row not found", 404);
+  // A new price (or price-list date) goes into the price history too.
+  if (
+    !samePrice(before.lpPrice, updated.lpPrice) ||
+    !samePrice(before.finalPrice, updated.finalPrice) ||
+    (before.effectiveDate ?? "") !== (updated.effectiveDate ?? "")
+  ) {
+    const claims = await tryDecodeToken(req);
+    await recordMotorPrices(db, [updated], "edit", historyUser(claims?.sub));
+  }
   await auditMasterChange(req, {
     master: "Motor Master",
     table: "motor_master",

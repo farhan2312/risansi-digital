@@ -10,6 +10,8 @@ export interface GearboxOption {
   gearBoxType: string | null;
   serviceFactor: number | null;
   ratePerNos: number | null;
+  /** The rate's price-list effective date, "YYYY-MM-DD" (null = on record before 2026-12-11). */
+  effectiveDate: string | null;
 }
 
 export interface GearboxRecommendation {

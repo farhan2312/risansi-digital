@@ -1,7 +1,10 @@
 import { eq, getTableName } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin } from "@/lib/auth";
+import { AuthError, requireAdmin, tryDecodeToken } from "@/lib/auth";
+import { recordBoiPrices } from "@/lib/boi-price-history";
+import { boiPricesChanged } from "@/lib/boi-prices";
+import { historyUser } from "@/lib/motor-price-history";
 import { parseVfdBody, vfdLabel } from "@/lib/boi-vfd";
 import { db } from "@/lib/db";
 import { boiVfd } from "@/lib/db/schema";
@@ -50,6 +53,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       .where(eq(boiVfd.id, id))
       .returning();
     forgetBoiMasters();
+    // A new price (or price-list date) goes into the price history too.
+    if (boiPricesChanged("vfd", before, updated)) {
+      const claims = await tryDecodeToken(req);
+      await recordBoiPrices(db, "vfd", [updated], "edit", historyUser(claims?.sub));
+    }
     await auditMasterChange(req, {
       master: "BOI Master",
       table: getTableName(boiVfd),

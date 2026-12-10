@@ -793,6 +793,8 @@ export interface GearboxOption {
   gearBoxType: string | null;
   serviceFactor: number | null;
   ratePerNos: number | null;
+  /** The rate's price-list effective date, "YYYY-MM-DD" (null = on record before 2026-12-11). */
+  effectiveDate: string | null;
 }
 
 export interface GearboxRecommendation {
@@ -826,6 +828,7 @@ type GearboxRow = {
   gearBoxType: string | null;
   serviceFactor: string | null;
   ratePerNos: string | null;
+  effectiveDate: string | null;
 };
 
 function toGearboxOption(row: GearboxRow): GearboxOption {
@@ -838,6 +841,7 @@ function toGearboxOption(row: GearboxRow): GearboxOption {
     gearBoxType: row.gearBoxType,
     serviceFactor: toNumOrNull(row.serviceFactor),
     ratePerNos: toNumOrNull(row.ratePerNos),
+    effectiveDate: row.effectiveDate,
   };
 }
 

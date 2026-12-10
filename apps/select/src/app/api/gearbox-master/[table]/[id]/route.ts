@@ -1,10 +1,22 @@
 import { eq, getTableName } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin } from "@/lib/auth";
+import { AuthError, requireAdmin, tryDecodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pblGearbox, ptlGearbox, topGearGearbox } from "@/lib/db/schema";
 import { auditMasterChange, rowLabel } from "@/lib/master-audit";
+import { recordGearboxPrices, type GearboxTableKey } from "@/lib/gearbox-price-history";
+import { historyUser } from "@/lib/motor-price-history";
+
+/** effective_date: "YYYY-MM-DD" or blank (null); anything else is undefined (rejected). */
+function dateOrNull(v: unknown): string | null | undefined {
+  if (v === null || v === undefined || String(v).trim() === "") return null;
+  const s = String(v).trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) ? s : undefined;
+}
+
+/** Same rate, as numbers ("7860.00" = "7860"); blank only equals blank. */
+const sameRate = (a: string | null, b: string | null) => (a === null || b === null ? a === b : Number(a) === Number(b));
 
 export const dynamic = "force-dynamic";
 
@@ -93,6 +105,11 @@ export async function PATCH(
   if ("powerRatingKw" in body) {
     patch.powerRatingRaw = numOrNull(body.powerRatingKw) ?? "";
   }
+  if ("effectiveDate" in body) {
+    const d = dateOrNull(body.effectiveDate);
+    if (d === undefined) return error("'effectiveDate' must be a date (YYYY-MM-DD)", 400);
+    patch.effectiveDate = d;
+  }
 
   if (Object.keys(patch).length === 0) {
     return error("No editable fields provided", 400);
@@ -119,6 +136,11 @@ export async function PATCH(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [updated] = updateResult as any[];
   if (!updated) return error("Row not found", 404);
+  // A new rate (or price-list date) goes into the rate history too.
+  if (!sameRate(before.ratePerNos, updated.ratePerNos) || (before.effectiveDate ?? "") !== (updated.effectiveDate ?? "")) {
+    const claims = await tryDecodeToken(req);
+    await recordGearboxPrices(db, tableKey as GearboxTableKey, [updated], "edit", historyUser(claims?.sub));
+  }
   await auditMasterChange(req, {
     master: "Gearbox Master",
     table: getTableName(table),

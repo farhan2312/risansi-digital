@@ -23,6 +23,9 @@ import { Input } from "@/components/shadcn/input";
 import { Alert, Field } from "@/components/shadcn/field";
 import { ConfirmDialog } from "@/components/shadcn/alert-dialog";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
+import { History, Tags } from "lucide-react";
+import MotorPriceUpdateModal from "./MotorPriceUpdateModal";
+import MotorPriceHistoryModal from "./MotorPriceHistoryModal";
 
 /** Table heading cell (also given to SortTh, whose button inherits it). */
 const TH = "sticky top-0 z-[1] border-b border-border bg-muted px-3 py-2 text-left text-[11px] font-medium tracking-wide whitespace-nowrap text-muted-foreground uppercase";
@@ -98,6 +101,10 @@ const MotorMasterPage = () => {
   const [editRow, setEditRow] = useState<MotorMasterRow | null>(null);
   const [deleteRow, setDeleteRow] = useState<MotorMasterRow | null>(null);
   const [creating, setCreating] = useState(false);
+  // New price lists without losing the old prices (user, 2026-12-11).
+  const [updatingPrices, setUpdatingPrices] = useState(false);
+  const [historyRow, setHistoryRow] = useState<MotorMasterRow | null>(null);
+  const [priceNote, setPriceNote] = useState("");
   // 360° View: the rows only - no Add, Edit or Delete.
   const viewOnly = useViewOnly();
 
@@ -128,6 +135,16 @@ const MotorMasterPage = () => {
     setEditRow(null);
   };
 
+  const handlePricesSaved = (updated: MotorMasterRow[], effectiveDate: string) => {
+    const byId = new Map(updated.map((r) => [r.id, r]));
+    setRows((prev) => prev.map((r) => byId.get(r.id) ?? r).sort(sortRows));
+    setUpdatingPrices(false);
+    setPriceNote(
+      `New prices saved for ${updated.length} motor${updated.length === 1 ? "" : "s"} from ${fmtDate(effectiveDate)}. ` +
+        "The previous prices are kept in each motor's History.",
+    );
+  };
+
   const handleDeleted = (id: string) => {
     setRows((prev) => prev.filter((r) => r.id !== id));
     setDeleteRow(null);
@@ -146,12 +163,26 @@ const MotorMasterPage = () => {
             onChange={(e) => controls.setSearch(e.target.value)}
           />
         </div>
+        {!viewOnly && rows.length > 0 && (
+          <Button variant="outline" onClick={() => setUpdatingPrices(true)}>
+            <Tags /> Update prices
+          </Button>
+        )}
         {!viewOnly && (
           <Button onClick={() => setCreating(true)}>
             <PlusIcon /> Add Motor
           </Button>
         )}
       </div>
+
+      {priceNote && (
+        <Alert className="mb-3 flex items-center justify-between gap-2 text-[12.5px]">
+          <span>{priceNote}</span>
+          <Button variant="ghost" size="sm" onClick={() => setPriceNote("")}>
+            Dismiss
+          </Button>
+        </Alert>
+      )}
 
       {isLoading && (
         <Card className="p-4">
@@ -219,6 +250,9 @@ const MotorMasterPage = () => {
                         <Button variant="ghost" size="sm" onClick={() => setDetailsRow(r)}>
                           <DetailsIcon /> Details
                         </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setHistoryRow(r)} title="Price history">
+                          <History /> History
+                        </Button>
                         {!viewOnly && (
                           <Button variant="ghost" size="sm" onClick={() => setEditRow(r)}>
                             <EditIcon /> Edit
@@ -265,6 +299,10 @@ const MotorMasterPage = () => {
           onCreated={handleCreated}
         />
       )}
+      {updatingPrices && (
+        <MotorPriceUpdateModal rows={rows} onClose={() => setUpdatingPrices(false)} onSaved={handlePricesSaved} />
+      )}
+      {historyRow && <MotorPriceHistoryModal row={historyRow} onClose={() => setHistoryRow(null)} />}
       {deleteRow && (
         <DeleteModal
           row={deleteRow}

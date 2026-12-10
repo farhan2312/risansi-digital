@@ -1328,6 +1328,7 @@ function TagCard({
             <VfdOptions
               tag={tag}
               picked={draft.vfdModel}
+              pickedPrice={draft.vfdPrice}
               onPick={(o) => onChange({ vfdModel: o.driveDescription, vfdPrice: priceText(o.netPrice) })}
               onClear={() => onChange({ vfdModel: "", vfdPrice: "" })}
             />
@@ -1337,8 +1338,14 @@ function TagCard({
       case "mechSealPrice": {
         const o = tag.mechSealOption;
         const clear = () => onChange({ mechSealModel: "", mechSealPrice: "" });
-        const active = !!o && draft.mechSealModel === o.label;
-        const stale = draft.mechSealModel && !active && <UsedLine value={draft.mechSealModel} onClear={clear} />;
+        // Same seal but the BOI Master price has moved on (a new price list) or
+        // was changed here: not "used" any more, so "Use ₹…" takes the current
+        // price (user, 2026-12-11).
+        const sameItem = !!o && draft.mechSealModel === o.label;
+        const active = !!o && sameItem && boiState(draft.mechSealPrice, o.price) !== "diff";
+        const stale = draft.mechSealModel && !active && (
+          <UsedLine label={sameItem ? "Used at a different price" : "Used"} value={draft.mechSealModel} onClear={clear} />
+        );
         if (!o)
           return {
             master: null,
@@ -1367,8 +1374,13 @@ function TagCard({
       case "drpPrice": {
         const o = tag.drpOption;
         const clear = () => onChange({ drpModel: "", drpPrice: "" });
-        const active = !!o && draft.drpModel === o.label;
-        const stale = draft.drpModel && !active && <UsedLine value={draft.drpModel} onClear={clear} />;
+        // Same kit but the BOI Master price has moved on: "Use ₹…" takes the
+        // current price (user, 2026-12-11).
+        const sameItem = !!o && draft.drpModel === o.label;
+        const active = !!o && sameItem && boiState(draft.drpPrice, o.total) !== "diff";
+        const stale = draft.drpModel && !active && (
+          <UsedLine label={sameItem ? "Used at a different price" : "Used"} value={draft.drpModel} onClear={clear} />
+        );
         if (!o)
           return {
             master: null,
@@ -1797,16 +1809,24 @@ const DUTY_SHORT = { Nominal: "N", "Light Duty": "LD", "Heavy Duty": "HD" } as c
 function VfdOptions({
   tag,
   picked,
+  pickedPrice,
   onPick,
   onClear,
 }: {
   tag: CommercialTag;
   picked: string;
+  /** The line's base price now - compared with the picked drive's net price. */
+  pickedPrice: string;
   onPick: (o: VfdOption) => void;
   onClear: () => void;
 }) {
-  const stale = picked && !tag.vfdOptions.some((o) => o.driveDescription === picked) && (
-    <UsedLine label="Picked" value={picked} onClear={onClear} />
+  const pickedOpt = tag.vfdOptions.find((o) => o.driveDescription === picked);
+  // The picked drive's BOI Master price has moved on (a new price list) or was
+  // changed here: not "picked" any more, so "Use ₹…" takes the current price
+  // (user, 2026-12-11).
+  const priceMoved = !!pickedOpt && pickedOpt.netPrice !== null && boiState(pickedPrice, pickedOpt.netPrice) === "diff";
+  const stale = picked && (!pickedOpt || priceMoved) && (
+    <UsedLine label={pickedOpt ? "Picked at a different price" : "Picked"} value={picked} onClear={onClear} />
   );
   if (tag.motorKw === null || tag.vfdOptions.length === 0)
     return (
@@ -1822,7 +1842,7 @@ function VfdOptions({
   return (
     <div className="flex flex-col gap-1">
       {tag.vfdOptions.map((o) => {
-        const active = o.driveDescription === picked;
+        const active = o.driveDescription === picked && !priceMoved;
         return (
           <div key={o.driveDescription} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px]">
             {o.netPrice !== null ? (

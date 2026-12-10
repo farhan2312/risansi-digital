@@ -2,8 +2,10 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { Info, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { History, Info, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { BOI_TABLES, type BoiTableDef, type BoiTableTab as TabKey } from "../../lib/boi-tables";
+import { isBoiPriceItem } from "../../lib/boi-prices";
+import BoiPriceHistoryModal from "./BoiPriceHistoryModal";
 import { formatInr } from "../../lib/commercial";
 import {
   createBoiTableRow,
@@ -61,6 +63,9 @@ function TableSection({ def }: { def: TableDef }) {
   const [loadError, setLoadError] = useState("");
   const [editing, setEditing] = useState<BoiTableRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<BoiTableRow | null>(null);
+  // Price history (user, 2026-12-11) - the priced tables only, not Shaft Dia.
+  const [historyRow, setHistoryRow] = useState<BoiTableRow | null>(null);
+  const priceItem = isBoiPriceItem(def.key) ? def.key : null;
   // 360° View: the rows only - no Add, Edit or Delete.
   const viewOnly = useViewOnly();
   const [search, setSearch] = useState("");
@@ -148,6 +153,11 @@ function TableSection({ def }: { def: TableDef }) {
                   ))}
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-1">
+                      {priceItem && (
+                        <Button variant="ghost" size="sm" onClick={() => setHistoryRow(r)} title="Price history">
+                          <History /> History
+                        </Button>
+                      )}
                       {!viewOnly && (
                         <Button variant="outline" size="sm" onClick={() => setEditing(r)}>
                           <Pencil /> Edit
@@ -187,6 +197,7 @@ function TableSection({ def }: { def: TableDef }) {
           }}
         />
       )}
+      {historyRow && priceItem && <BoiPriceHistoryModal item={priceItem} row={historyRow} onClose={() => setHistoryRow(null)} />}
       {deleting && (
         <DeleteConfirm
           what="row"

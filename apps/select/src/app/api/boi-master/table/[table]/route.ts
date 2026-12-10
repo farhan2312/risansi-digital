@@ -1,8 +1,11 @@
 import { getTableName } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin } from "@/lib/auth";
+import { AuthError, requireAdmin, tryDecodeToken } from "@/lib/auth";
 import { parseBoiBody } from "@/lib/boi-master";
+import { recordBoiPrices } from "@/lib/boi-price-history";
+import { BOI_PRICE_ITEMS, isBoiPriceItem } from "@/lib/boi-prices";
+import { historyUser } from "@/lib/motor-price-history";
 import { boiTable } from "@/lib/boi-tables";
 import { BOI_DB, BOI_ORDER } from "@/lib/boi-tables-server";
 import { db } from "@/lib/db";
@@ -56,6 +59,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ table: 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [created] = (await db.insert(t as any).values(parsed.values as any).returning()) as any[];
     forgetBoiMasters();
+    // A new priced row (DRP / seal - not Shaft Dia) starts its price history.
+    const item = def.key;
+    if (isBoiPriceItem(item) && BOI_PRICE_ITEMS[item].fields.some((f) => created[f.key] != null)) {
+      const claims = await tryDecodeToken(req);
+      await recordBoiPrices(db, item, [created], "new-row", historyUser(claims?.sub));
+    }
     await auditMasterChange(req, {
       master: `BOI Master · ${def.title}`,
       table: getTableName(t),
