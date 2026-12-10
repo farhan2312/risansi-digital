@@ -547,9 +547,9 @@ export function DepartmentWorkspace({
       }
       return toInput(ec.actual_packing_date) ? [] : [toInput(ec.planning_readiness_date).slice(0, 10)];
     };
-    // Planning: owed while the latest lot is In plan — a Partial ready lot meets its own date.
+    // Planning: owed while the latest lot is In plan — a Partial ready lot meets its own date; on Hold none is owed.
     const met = (ec: Row) =>
-      ready(ec) || (toInput(ec.actual_spare_status) || toInput(ec.actual_pump_status)).trim().toLowerCase() === "partial ready";
+      ready(ec) || ["partial ready", "hold"].includes((toInput(ec.actual_spare_status) || toInput(ec.actual_pump_status)).trim().toLowerCase());
     const dates = (
       table === "order_assembly_dispatch"
         ? ecs.flatMap(owed)

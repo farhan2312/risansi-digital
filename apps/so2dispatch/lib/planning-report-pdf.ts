@@ -43,9 +43,12 @@ function todayIst(): string {
 }
 
 /** Days past the earliest readiness date of an EC not yet ready; 0 when none. */
+/** On Planning's Hold: no readiness date owed. */
+const onHold = (ec: Row) => str(ec.actual_spare_status).toLowerCase() === "hold";
+
 function overdueDays(ecs: Row[]): number {
   const dates = ecs
-    .filter((ec) => !ecReady(ec))
+    .filter((ec) => !ecReady(ec) && !onHold(ec))
     .map((ec) => str(ec.planning_readiness_date).slice(0, 10))
     .filter(Boolean)
     .sort();
@@ -345,6 +348,7 @@ export function spareTone(l: SoLine, key: string): Tone | undefined {
   if (key === "overdue" && l.overdue > 0) return "red";
   if (key === "history" && l.dateMoves > 0) return "amber";
   if (key === "status" && l.ready) return "green";
+  if (key === "status" && /^hold$/i.test(l.status)) return "red";
   if (key === "shortage" && l.shortage) return "red";
   if (key === "assembly") return /fully packed/i.test(l.assembly) && !/,/.test(l.assembly) ? "green" : "amber";
   if (key === "dispatch") return dispatchTone(l.dispatch);
@@ -354,6 +358,7 @@ export function pumpTone(l: PumpLine, key: string): Tone | undefined {
   if (key === "history" && l.dateMoves > 0) return "amber";
   if ((key === "soStatus" || key === "ecStatus") && l.held) return "red";
   if (key === "soStatus" && l.soReady) return "green";
+  if (key === "soStatus" && /^hold$/i.test(l.soStatus)) return "red";
   if (key === "ecStatus") return l.ecDone ? "green" : /partial/i.test(l.ecStatus) ? "amber" : undefined;
   if (key === "boi" && l.boi) return /^(\d+)\/\1 /.test(l.boi) ? "green" : "amber";
   if (key === "dispatch") return dispatchTone(l.dispatch);

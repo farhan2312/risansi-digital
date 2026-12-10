@@ -195,7 +195,8 @@ export function pumpSheet(
     const slips = (Array.isArray(head.so_slips) ? head.so_slips : []) as Row[];
     const hist = readinessSummary(histories.get(orderId) ?? []);
     const overdue = (() => {
-      if (/^fully ready$/i.test(str(head.actual_spare_status))) return 0;
+      // Fully ready, or on Planning's Hold: no date owed, nothing late.
+      if (/^(fully ready|hold)$/i.test(str(head.actual_spare_status))) return 0;
       const d = str(head.planning_readiness_date).slice(0, 10);
       if (!d) return 0;
       const days = Math.round((new Date(`${today}T00:00:00Z`).getTime() - new Date(`${d}T00:00:00Z`).getTime()) / 86_400_000);
