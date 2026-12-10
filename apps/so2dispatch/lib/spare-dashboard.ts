@@ -22,6 +22,8 @@ export const STAGES = [
   "In plan",
   "Partial ready",
   "Fully ready, not packed",
+  // Planning's own Hold: kept in Planning, after its ready stages.
+  "Planning hold",
   "Fully packed",
   "On hold",
   "Pending",
@@ -44,6 +46,7 @@ const STAGE_CARDS = [
   ["dispatch:Pending:", "Pending"],
   ["packing:Fully packed", "Fully packed"],
   ["planning:Fully ready:Not packed", "Fully ready, not packed"],
+  ["planning:Hold:", "Planning hold"],
   ["planning:Partial ready:", "Partial ready"],
   ["planning:In plan:", "In plan"],
   ["planning:Date awaited:", "Date awaited"],
@@ -76,7 +79,7 @@ export type DashboardSo = {
   first_dispatch: string | null;
   /** Packed but on no packing slip yet. */
   no_slip: boolean;
-  holds: { by: "Order Making" | "CV" | "Accounts" | "Dispatch"; reason: string }[];
+  holds: { by: "Order Making" | "CV" | "Planning" | "Accounts" | "Dispatch"; reason: string }[];
 };
 
 export type Bucket = { label: string; count: number; value?: number };
@@ -147,6 +150,7 @@ const REP_CARDS: RepCardStage<RepStage>[] = [
   { dept: "planning", card: "In plan", stage: "In plan" },
   { dept: "planning", card: "Partial ready", stage: "Partial ready" },
   { dept: "planning", card: "Fully ready, not packed", stage: "Fully ready, not packed" },
+  { dept: "planning", card: "Planning hold", stage: "Planning hold" },
   { dept: "packing", card: "Pending", stage: "Packing pending" },
   { dept: "packing", card: "Partially packed", stage: "Partially packed" },
   { dept: "packing", card: "Fully packed", stage: "Fully packed" },
@@ -212,6 +216,7 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
     const holds: DashboardSo["holds"] = [];
     if (o.om_status === "Hold") holds.push({ by: "Order Making", reason: str(o.om_hold_reason) });
     if (o.clearance_status === "Hold") holds.push({ by: "CV", reason: str(o.clearance_hold_reason) });
+    if (staged.get(o.id) === "Planning hold") holds.push({ by: "Planning", reason: "" });
     if (o.accounts_hold_status === "Hold") holds.push({ by: "Accounts", reason: str(o.accounts_hold_reason) });
     if (str(o.dispatch_status) === "Hold") holds.push({ by: "Dispatch", reason: str(f?.hold_reason) });
     const inr = Number(o.order_value_inr ?? ((o.order_currency ?? "INR").toUpperCase() === "INR" ? o.order_value : 0)) || 0;

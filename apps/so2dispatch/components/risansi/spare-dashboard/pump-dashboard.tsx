@@ -19,6 +19,7 @@ const STAGE_COLOR: Record<PumpStage, string> = {
   "Assembled, not packed": "var(--viz-seq-6)",
   "Partially packed": "var(--viz-seq-7)",
   "Fully packed": "var(--viz-seq-7)",
+  "Planning hold": "var(--viz-yellow)",
   "On hold": "var(--viz-red)",
   "Pending": "var(--viz-seq-8)",
   "Dispatch hold": "var(--viz-orange)",
@@ -40,6 +41,7 @@ const REP_GROUPS: RepGroup<PumpRepStage>[] = [
       { stage: "In plan", label: "In plan" },
       { stage: "Partial ready", label: "Partial ready" },
       { stage: "Fully ready, not assembled", label: "Fully ready, not assembled" },
+      { stage: "Planning hold", label: "Planning hold", tone: "rose" },
     ],
   },
   {

@@ -119,6 +119,7 @@ export const STATUS_COLORS: Record<string, string> = {
   "planning:Fully ready": "#10b981",
   "planning:Partial ready": "#f59e0b",
   "planning:In plan": "#fcd34d",
+  "planning:Hold": "#f43f5e",
   "planning:Date awaited": "#94a3b8",
   "assembly:Fully packed": "#10b981",
   "assembly:Partially packed": "#6ee7b7",

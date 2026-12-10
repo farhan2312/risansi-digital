@@ -15,6 +15,7 @@ const STAGE_COLOR: Record<Stage, string> = {
   "Partial ready": "var(--viz-seq-3)",
   "Fully ready, not packed": "var(--viz-seq-4)",
   "Fully packed": "var(--viz-seq-5)",
+  "Planning hold": "var(--viz-yellow)",
   "On hold": "var(--viz-red)",
   "Pending": "var(--viz-seq-6)",
   "Dispatch hold": "var(--viz-orange)",
@@ -36,6 +37,7 @@ const REP_GROUPS: RepGroup<RepStage>[] = [
       { stage: "In plan", label: "In plan" },
       { stage: "Partial ready", label: "Partial ready" },
       { stage: "Fully ready, not packed", label: "Fully ready, not packed" },
+      { stage: "Planning hold", label: "Planning hold", tone: "rose" },
     ],
   },
   {

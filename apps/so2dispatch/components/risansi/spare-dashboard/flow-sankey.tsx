@@ -31,7 +31,7 @@ export type FlowSpec = {
 export const PUMP_FLOW: FlowSpec = {
   exits: ["Cancelled / Diverted", "Only Billing", "No EC yet", "On hold"],
   phases: [
-    { title: "Planning", href: "/risansi/departments/planning?type=pump", stay: ["Date awaited", "In plan", "Partial ready"], onward: "Ready" },
+    { title: "Planning", href: "/risansi/departments/planning?type=pump", stay: ["Date awaited", "In plan", "Partial ready", "Planning hold"], onward: "Ready" },
     { title: "Assembly", href: "/risansi/departments/assembly", stay: ["Fully ready, not assembled", "Partial assembled"], onward: "Assembled" },
     { title: "Packing", href: "/risansi/departments/packing?type=pump", stay: ["Assembled, not packed", "Partially packed", "Fully packed"], onward: "At Dispatch" },
     { title: "Dispatch", href: "/risansi/departments/dispatch", stay: ["Pending", "Dispatch hold", "LOT dispatch", "LOT dispatch - Pending"], end: "Fully dispatch" },
@@ -42,7 +42,7 @@ export const PUMP_FLOW: FlowSpec = {
 export const SPARE_FLOW: FlowSpec = {
   exits: ["Cancelled / Diverted", "Only Billing", "No EC yet", "On hold"],
   phases: [
-    { title: "Planning", href: "/risansi/departments/planning?type=spare", stay: ["Date awaited", "In plan", "Partial ready"], onward: "Ready" },
+    { title: "Planning", href: "/risansi/departments/planning?type=spare", stay: ["Date awaited", "In plan", "Partial ready", "Planning hold"], onward: "Ready" },
     { title: "Packing", href: "/risansi/departments/packing?type=spare", stay: ["Fully ready, not packed", "Fully packed"], onward: "At Dispatch" },
     { title: "Dispatch", href: "/risansi/departments/dispatch", stay: ["Pending", "Dispatch hold", "LOT dispatch", "LOT dispatch - Pending"], end: "Fully dispatch" },
   ],

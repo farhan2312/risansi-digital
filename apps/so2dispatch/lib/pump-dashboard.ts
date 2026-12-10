@@ -38,6 +38,8 @@ export const PUMP_STAGES = [
   "In plan",
   "Partial ready",
   "Fully ready, not assembled",
+  // Planning's own Hold: kept in Planning, after its ready stages.
+  "Planning hold",
   "Partial assembled",
   "Assembled, not packed",
   "Partially packed",
@@ -69,7 +71,7 @@ export type PumpSo = {
   delivery_date: string | null;
   first_dispatch: string | null;
   no_slip: boolean;
-  holds: { by: "Order Making" | "CV" | "Accounts" | "Dispatch"; reason: string }[];
+  holds: { by: "Order Making" | "CV" | "Planning" | "Accounts" | "Dispatch"; reason: string }[];
 };
 
 /** A department's standing across all SOs but the cancelled and diverted. */
@@ -153,6 +155,7 @@ export function stageOf(dispatchStatus: string, s: PumpSummary | undefined): Pum
   if (s.assembly.status === "Partial assembled") return "Partial assembled";
   if (s.planning.status === "Fully ready") return "Fully ready, not assembled";
   if (s.planning.status === "Partial ready") return "Partial ready";
+  if (s.planning.status === "Hold") return "Planning hold";
   if (s.planning.status === "In plan") return "In plan";
   return "Date awaited";
 }
@@ -166,7 +169,7 @@ function standings(s: PumpSummary, dispatch: string): Record<string, Standing> {
     drawing: s.drawing.closed ? "done" : gadStarted ? "progress" : "pending",
     purchase: !s.purchase.required ? "na" : s.purchase.state === "Closed" ? "done" : s.purchase.received > 0 ? "progress" : "pending",
     quality: !s.quality.required ? "na" : s.quality.state === "Closed" ? "done" : s.quality.submitted > 0 ? "progress" : "pending",
-    planning: s.planning.status === "Fully ready" ? "done" : ["Partial ready", "In plan"].includes(s.planning.status) ? "progress" : "pending",
+    planning: s.planning.status === "Fully ready" ? "done" : s.planning.status === "Hold" ? "hold" : ["Partial ready", "In plan"].includes(s.planning.status) ? "progress" : "pending",
     assembly: s.assembly.status === "Fully assembled" ? "done" : s.assembly.status === "Partial assembled" ? "progress" : "pending",
     packing: s.packing.status === "Fully packed" ? "done" : s.packing.status === "Partially packed" ? "progress" : "pending",
     // Dispatch's own hold is Hold on its row, as on its page.
@@ -205,6 +208,7 @@ const STAGE_CARDS = [
   ["pl_ready_unpkd", "Assembled, not packed"],
   ["asm_part", "Partial assembled"],
   ["pl_ready_unasm", "Fully ready, not assembled"],
+  ["pl_hold", "Planning hold"],
   ["pl_partial", "Partial ready"],
   ["pl_plan", "In plan"],
   ["pl_awaited", "Date awaited"],
@@ -219,6 +223,7 @@ const REP_CARDS: RepCardStage<PumpRepStage>[] = [
   { dept: "planning", card: "In plan", stage: "In plan" },
   { dept: "planning", card: "Partial ready", stage: "Partial ready" },
   { dept: "planning", card: "Fully ready, not assembled", stage: "Fully ready, not assembled" },
+  { dept: "planning", card: "Planning hold", stage: "Planning hold" },
   { dept: "assembly", card: "Assembly pending", stage: "Assembly pending" },
   { dept: "assembly", card: "Partial assembled", stage: "Partial assembled" },
   { dept: "assembly", card: "Fully assembled", stage: "Assembled, not packed" },
@@ -305,6 +310,7 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
     const holds: PumpSo["holds"] = [];
     if (o.om_status === "Hold") holds.push({ by: "Order Making", reason: str(o.om_hold_reason) });
     if (o.clearance_status === "Hold") holds.push({ by: "CV", reason: str(o.clearance_hold_reason) });
+    if (summaries[o.id]?.planning.status === "Hold") holds.push({ by: "Planning", reason: "" });
     if (o.accounts_hold_status === "Hold") holds.push({ by: "Accounts", reason: str(o.accounts_hold_reason) });
     if (str(o.dispatch_status) === "Hold") holds.push({ by: "Dispatch", reason: str(f?.hold_reason) });
     const inr = Number(o.order_value_inr ?? ((o.order_currency ?? "INR").toUpperCase() === "INR" ? o.order_value : 0)) || 0;

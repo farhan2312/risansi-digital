@@ -13,6 +13,7 @@ import { ChartCard, Columns, Donut, HBars, StackBar, type Datum } from "./charts
 const HOLD_KINDS: { by: string; label: string; color: string }[] = [
   { by: "Order Making", label: "Order Making hold", color: "var(--viz-violet)" },
   { by: "CV", label: "CV hold", color: "var(--viz-red)" },
+  { by: "Planning", label: "Planning hold", color: "var(--viz-blue)" },
   { by: "Accounts", label: "Accounts hold", color: "var(--viz-yellow)" },
   { by: "Dispatch", label: "Dispatch hold", color: "var(--viz-orange)" },
 ];

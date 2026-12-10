@@ -27,6 +27,7 @@ function spareEcStage(e: EcFacts): string {
   const plan = (e.plan ?? "").trim();
   if (plan === "Fully ready") return "Fully ready, not packed";
   if (plan === "Partial ready") return "Partial ready";
+  if (plan === "Hold") return "Planning hold";
   if (plan === "In plan") return "In plan";
   return "Date awaited";
 }
@@ -40,6 +41,8 @@ function pumpEcStage(e: EcFacts): string {
   if (e.assembled > 0) return "Partial assembled";
   if (q > 0 && e.ready >= q) return "Fully ready, not assembled";
   if (e.ready > 0) return "Partial ready";
+  // Nothing ready and the SO on Planning's Hold.
+  if ((e.plan ?? "").trim() === "Hold") return "Planning hold";
   if (e.has_lots || (e.plan ?? "").trim() === "In plan") return "In plan";
   return "Date awaited";
 }

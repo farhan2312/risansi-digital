@@ -299,6 +299,7 @@ const PUMP_REP_LABEL: Record<PumpStage, string | null> = {
   "In plan": "In plan",
   "Partial ready": "Partial ready",
   "Fully ready, not assembled": "Fully ready, not assembled",
+  "Planning hold": "Planning hold",
   "Partial assembled": "Part assembled",
   "Assembled, not packed": "Assembled, not packed",
   "Partially packed": "Part packed",
@@ -391,6 +392,8 @@ const READY_NOT_PACKED = "Fully ready, not packed";
 function sparePlanBucket(o: OrderListRow, status: SoDeptStatus | undefined): string | null {
   if (CLOSED.includes(o.dispatch_status ?? "")) return null;
   const plan = sparePlanning(o, status);
+  // Planning's own Hold, apart from the CV / Dispatch "Hold".
+  if (plan === "Hold") return "Planning hold";
   if (plan !== "Fully ready") return plan;
   const lots = o.lots ?? [];
   const packed = lots.length
@@ -743,8 +746,8 @@ export async function buildOrdersListPdf(
       ? [READY_NOT_PACKED, PACKED_NOT_DISPATCHED, FULLY_DISPATCHED]
       : ["Fully ready, not assembled", "Assembled, not packed", "Fully packed, not dispatched", FULLY_DISPATCHED];
     const EARLY = spare
-      ? ["Date awaited", "In plan", "Partial ready"]
-      : ["Date awaited", "In plan", "Partial ready", "Part assembled", "Part packed", "Dispatch hold", "Lot dispatched"];
+      ? ["Date awaited", "In plan", "Partial ready", "Planning hold"]
+      : ["Date awaited", "In plan", "Partial ready", "Planning hold", "Part assembled", "Part packed", "Dispatch hold", "Lot dispatched"];
     const PLAN = [...EARLY, ...LAST];
     const bucketOf = (o: OrderListRow) =>
       spare ? spareRepBucket(o, statuses.get(o.id)) : PUMP_REP_LABEL[pumpStageOf(o.dispatch_status ?? "", pump!.get(o.id))];

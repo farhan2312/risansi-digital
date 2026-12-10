@@ -98,7 +98,7 @@ export type SparesReport = {
   ageing: { label: string; count: number; tone: "ok" | "warn" | "late" | "none" }[];
 };
 
-export const PLANNING_ORDER = ["Fully ready", "Partial ready", "In plan", "Date awaited"];
+export const PLANNING_ORDER = ["Fully ready", "Partial ready", "In plan", "Hold", "Date awaited"];
 // A Spare with no readiness lot is not with Assembly & Packing yet — it has no
 // status there, shown as "Not ready yet".
 export const ASSEMBLY_ORDER = ["Pending", "Partially packed", "Fully packed", "Not ready yet"];
