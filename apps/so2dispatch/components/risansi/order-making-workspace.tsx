@@ -25,6 +25,7 @@ import { RetrofitLine } from "./retrofit-line";
 import { CHECKLIST_STATES, checklistRequired } from "@/lib/so-checklist";
 import { OmReportPanel } from "./om-report-panel";
 import { FilterFoldButton, useFilterFold } from "./order-list-filter-bar";
+import { CLEARANCE_FILTER_OPTIONS, NOT_SET } from "@/lib/order-list-filter";
 import {
   BILL_MODE_FILTER_OPTIONS,
   SO_CATEGORY_FILTER_OPTIONS,
@@ -861,6 +862,21 @@ export function OrderMakingWorkspace({
           ]}
           selected={filter.versioned ?? null}
           onChange={(next) => setParams({ ver: next, page: null })}
+        />
+        {/* Central Visibility's Clear / Hold, and Accounts' Hold / Clear. */}
+        <MultiSelectFilter
+          label="CV clearance"
+          allLabel="Clear or hold"
+          options={CLEARANCE_FILTER_OPTIONS}
+          selected={filter.clearance}
+          onChange={(next) => setParams({ clear: next, page: null })}
+        />
+        <MultiSelectFilter
+          label="Accounts hold"
+          allLabel="Hold or clear"
+          options={["Hold", "Clear", NOT_SET]}
+          selected={filter.accountsHold}
+          onChange={(next) => setParams({ ahold: next, page: null })}
         />
         {/* The SO checklist: either team's part still to fill, or all done. */}
         <SingleSelectFilter

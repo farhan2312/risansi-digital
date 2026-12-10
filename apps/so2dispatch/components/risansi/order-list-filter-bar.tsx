@@ -50,7 +50,7 @@ import { ALIGNMENT_STATUSES, BASE_PLATE_FILTER, WOODEN_BOX_FILTER } from "@/lib/
 
 /** Where Central Visibility's hold reason is a filter. */
 const CV_HOLD_REASON_FILTER_DEPTS: readonly string[] = ["planning", "purchase", "drawing", "assembly", "dispatch", "accounts", "billing", "quality"];
-/** Where the cards already pick out the overdue and held SOs: no Overdue only / On hold buttons, nor Accounts hold. */
+/** Where the cards already pick out the overdue and held SOs: no Overdue only / On hold buttons. */
 const CARD_FILTERED_DEPTS: readonly string[] = ["quality"];
 import { listAccountsHoldReasonsAction } from "@/app/risansi/orders/actions";
 
@@ -615,8 +615,8 @@ export function OrderListFilterBar({
             onChange={(next) => setParams({ dsm: serializeDeptStatusMulti(next) })}
           />
         )}
-        {/* Accounts' Hold / Clear on the SO: every department (but Quality) and the Orders list. */}
-        {!(dept && CARD_FILTERED_DEPTS.includes(dept)) && (
+        {/* Accounts' Hold / Clear on the SO: every department and the Orders list. */}
+        {(
           <MultiSelectFilter
             label="Accounts hold"
             allLabel="Hold or clear"
@@ -649,8 +649,8 @@ export function OrderListFilterBar({
           selected={filter.versioned ?? null}
           onChange={(next) => setParams({ ver: next })}
         />
-        {/* Planning: Central Visibility's Clear / Hold on the SO. */}
-        {dept === "planning" && (
+        {/* Every department: Central Visibility's Clear / Hold on the SO. */}
+        {dept && (
           <MultiSelectFilter
             label="CV clearance"
             allLabel="Clear or hold"

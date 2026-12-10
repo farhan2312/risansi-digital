@@ -11,6 +11,7 @@ import { HOLD_BY, type HoldBy } from "@/lib/dept-status";
 import { CHECKLIST_STATES, type ChecklistState } from "@/lib/so-checklist";
 import {
   BILL_MODE_FILTER_OPTIONS,
+  CLEARANCE_FILTER_OPTIONS,
   NOT_SET,
   SO_CATEGORY_FILTER_OPTIONS,
   type OrderListFilter,
@@ -71,6 +72,10 @@ export type OrderMakingFilter = {
   sentPpc: "yes" | "no" | null;
   /** SOs with a new version made (v1 on), or still on v0. URL `ver`. */
   versioned: "yes" | "no" | null;
+  /** Central Visibility's Clear / Hold (blank counts as Clear). URL `clear`. */
+  clearance: string[];
+  /** Accounts' Hold / Clear / Not set. URL `ahold`. */
+  accountsHold: string[];
   /** The SO checklist: its SO or PO part still to fill, either, or all done. */
   checklist: ChecklistState | null;
   /** The 48-hour TAT: past it and not sent to Operation yet, or sent past it. */
@@ -83,7 +88,7 @@ export const UNASSIGNED = "none";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Every parameter the filter owns — what "Clear all" empties. */
-export const OM_FILTER_KEYS = ["zone", "rep", "market", "type", "bmode", "btype", "socat", "datefield", "from", "to", "missing", "asg", "sos", "omhold", "sops", "ppc", "ver", "ckl", "omtat"];
+export const OM_FILTER_KEYS = ["zone", "rep", "market", "type", "bmode", "btype", "socat", "datefield", "from", "to", "missing", "asg", "sos", "omhold", "sops", "ppc", "ver", "ckl", "omtat", "clear", "ahold"];
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const list = (v: string | undefined) => [...new Set((v ?? "").split(",").map((x) => x.trim()).filter(Boolean))];
@@ -113,6 +118,8 @@ export function parseOrderMakingFilter(get: (key: string) => string | undefined)
     sentOps: get("sops") === "yes" || get("sops") === "no" ? (get("sops") as "yes" | "no") : null,
     sentPpc: get("ppc") === "yes" || get("ppc") === "no" ? (get("ppc") as "yes" | "no") : null,
     versioned: get("ver") === "yes" || get("ver") === "no" ? (get("ver") as "yes" | "no") : null,
+    clearance: list(get("clear")).filter((v) => CLEARANCE_FILTER_OPTIONS.includes(v)),
+    accountsHold: list(get("ahold")).filter((v) => v === "Hold" || v === "Clear" || v === NOT_SET),
     checklist: CHECKLIST_STATES.find((s) => s.value === get("ckl"))?.value ?? null,
     tat: get("omtat") === "pending_late" || get("omtat") === "sent_late" ? (get("omtat") as "pending_late" | "sent_late") : null,
     sort: SORTS.includes(sort as OmSort) ? (sort as OmSort) : null,
@@ -137,6 +144,8 @@ export function isOrderMakingFiltered(f: OrderMakingFilter): boolean {
     f.sentOps ||
     f.sentPpc ||
     f.versioned ||
+    f.clearance.length ||
+    f.accountsHold.length ||
     f.checklist ||
     f.tat
   );
@@ -179,9 +188,9 @@ export function sharedFacets(f: OrderMakingFilter): OrderListFilter {
     dispatchStages: [],
     packingStatuses: [],
     versioned: f.versioned,
-    clearance: [],
+    clearance: f.clearance,
     holdReasons: [],
-    accountsHold: [],
+    accountsHold: f.accountsHold,
     accountsHoldReasons: [],
   };
 }
