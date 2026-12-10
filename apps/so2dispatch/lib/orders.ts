@@ -5105,7 +5105,6 @@ export function pumpOrderCards(): KpiCardDef[] {
     card("Quality", "qc_qap", "QAP docs pending", qapPendingSql("o"), "danger"),
     card("Planning", "pl_awaited", "Date awaited", `${SO_PLANNING_STATUS} = 'Date awaited'`, "pending"),
     card("Planning", "pl_plan", "In plan", `${SO_PLANNING_STATUS} = 'In plan'`, "part"),
-    card("Planning", "pl_hold", "Hold", `${SO_PLANNING_STATUS} = 'Hold'`, "danger"),
     card("Planning", "pl_partial", "Partial ready", `${SO_PLANNING_STATUS} = 'Partial ready'`, "part"),
     // Fully ready, split by what Assembly & Packing has done with it since.
     card(
@@ -5123,6 +5122,8 @@ export function pumpOrderCards(): KpiCardDef[] {
        AND ${soStageStatusSql("packing", "o")} = 'Packing pending'`,
       "done"
     ),
+    // Planning's own Hold, after the ready ones.
+    card("Planning", "pl_hold", "Planning hold", `${SO_PLANNING_STATUS} = 'Hold'`, "danger"),
     // Assembly and Packing, a group each (one team works both).
     card("Assembly", "asm_pending", "Assembly pending", `${soStageStatusSql("assembly", "o")} = '${asmPending}'`, "pending"),
     card("Assembly", "asm_part", "Partial assembled", `${soStageStatusSql("assembly", "o")} = '${asmPart}'`, "part"),
@@ -5216,7 +5217,6 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
     card("Proforma Invoice", "billing", READINESS_AWAITED, "Readiness date awaited"),
     card("Planning", "planning", "Date awaited", "Date awaited"),
     card("Planning", "planning", "In plan", "In plan"),
-    card("Planning", "planning", "Hold", "Planning hold"),
     card("Planning", "planning", "Partial ready", "Partial ready"),
     card(
       "Planning",
@@ -5227,6 +5227,8 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
       `${SO_PLANNING_STATUS} = 'Fully ready'
                 AND EXISTS (SELECT 1 FROM order_items it WHERE it.order_id = o.id AND (${packingState("Not packed")})) AND ${open}`
     ),
+    // Planning's own Hold, after the ready ones.
+    card("Planning", "planning", "Hold", "Planning hold"),
     // A Spare is packed, never assembled: the Departments filter's Packing.
     ...(["Pending", "Partially packed", "Fully packed"] as const).map((status): KpiCardDef => ({
       key: `packing:${status}`,
@@ -5505,7 +5507,7 @@ function groupSpareCards(cards: KpiCardDef[]): KpiCardDef[] {
     // Of the Fully ready: not packed yet, and packed but not gone out.
     ...take("s:ready_notpacked", "Ready", "Fully ready, not packed"),
     ...take("pkd", "Ready"),
-    ...take("s:Hold", "Hold"),
+    ...take("s:Hold", "Planning hold"),
     ...take("hold:cv", "Hold"),
     ...take("hold:accounts", "Hold"),
     ...take("hold:dispatch", "Hold"),
@@ -5539,7 +5541,7 @@ function groupPumpCards(cards: KpiCardDef[]): KpiCardDef[] {
     ...take("s:Fully ready", "Ready"),
     ...take("s:ready_unassembled", "Ready", "Fully ready, not assembled"),
     ...take("s:ready_unpacked", "Ready", "Assembled, not packed"),
-    ...take("s:Hold", "Hold"),
+    ...take("s:Hold", "Planning hold"),
     ...take("hold:cv", "Hold"),
     ...take("hold:accounts", "Hold"),
     ...take("hold:dispatch", "Hold"),

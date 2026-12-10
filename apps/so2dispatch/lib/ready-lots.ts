@@ -111,9 +111,9 @@ export function lotsError(lots: ReadyLot[]): string | null {
     const lot = lots[i];
     const n = i + 1;
     if (!READY_LOT_STATUSES.includes(lot.status)) return `Lot ${n}: choose In plan, Hold, Partial ready or Fully ready.`;
-    // Hold: its date is optional.
-    if (lot.status === "Hold" ? lot.ready_date !== "" && !ISO.test(lot.ready_date) : !ISO.test(lot.ready_date)) return `Lot ${n}: enter its date.`;
-    if (lot.ecs && Object.keys(lot.ecs).length === 0) return `Lot ${n}: tick the ECs in it.`;
+    // Hold: no date and no ECs to give.
+    if (lot.status !== "Hold" && !ISO.test(lot.ready_date)) return `Lot ${n}: enter its date.`;
+    if (lot.status !== "Hold" && lot.ecs && Object.keys(lot.ecs).length === 0) return `Lot ${n}: tick the ECs in it.`;
     if (lot.status === "Fully ready" && i < lots.length - 1) {
       return `Lot ${n} is Fully ready, so no lot can come after it.`;
     }

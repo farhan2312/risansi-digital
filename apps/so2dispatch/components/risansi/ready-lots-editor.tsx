@@ -96,7 +96,10 @@ export function ReadyLotsEditor({
                   <select
                     aria-label={`Lot ${i + 1} status`}
                     value={lot.status}
-                    onChange={(e) => set(i, { status: e.target.value })}
+                    // Hold: no date and no ECs — they are cleared.
+                    onChange={(e) =>
+                      set(i, e.target.value === "Hold" ? { status: "Hold", ready_date: "", ...(lot.ecs ? { ecs: {} } : {}) } : { status: e.target.value })
+                    }
                     className={inputClass}
                   >
                     <option value="">—</option>
@@ -106,13 +109,17 @@ export function ReadyLotsEditor({
                       </option>
                     ))}
                   </select>
-                  <input
-                    aria-label={`Lot ${i + 1} date`}
-                    type="date"
-                    value={lot.ready_date}
-                    onChange={(e) => set(i, { ready_date: e.target.value })}
-                    className={inputClass}
-                  />
+                  {lot.status === "Hold" ? (
+                    <span className="text-xs text-muted">On hold — no date needed</span>
+                  ) : (
+                    <input
+                      aria-label={`Lot ${i + 1} date`}
+                      type="date"
+                      value={lot.ready_date}
+                      onChange={(e) => set(i, { ready_date: e.target.value })}
+                      className={inputClass}
+                    />
+                  )}
                 </>
               ) : (
                 <>
@@ -132,7 +139,7 @@ export function ReadyLotsEditor({
               ) : (
                 <span />
               )}
-              {ecs && ecs.length > 0 && (
+              {ecs && ecs.length > 0 && lot.status !== "Hold" && (
                 <div className="col-span-4 -mt-1 mb-1 ml-[4rem] rounded-lg border border-card-border bg-surface p-2">
                   <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">ECs in Lot {i + 1}</p>
                   <div className="space-y-1">

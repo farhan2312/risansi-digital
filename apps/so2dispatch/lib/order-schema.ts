@@ -312,7 +312,7 @@ export const PUMP_SO_PLANNING_FIELDS: OrderField[] = [
     column: "planning_readiness_date",
     label: "Assembly Readiness Date",
     type: "date",
-    dependsOn: [{ column: "actual_spare_status", value: "Date awaited", not: true }],
+    dependsOn: [{ column: "actual_spare_status", value: ["Date awaited", "Hold"], not: true }],
   },
   { column: "pump_readiness_remarks", label: "Remarks", type: "text", multiline: true },
 ];
@@ -949,7 +949,7 @@ export const ORDER_SECTIONS: OrderSection[] = [
         column: "planning_readiness_date",
         label: "Readiness Date Rcvd from Planning",
         type: "date",
-        dependsOn: [{ column: "actual_spare_status", value: "Date awaited", not: true }],
+        dependsOn: [{ column: "actual_spare_status", value: ["Date awaited", "Hold"], not: true }],
       },
       // A Spare is ready or it isn't: no planning status, assembly or
       // assembled quantity to plan for it.
