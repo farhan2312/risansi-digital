@@ -3885,7 +3885,8 @@ const CV_HOLD_SQL = `COALESCE(o.clearance_status, '') = 'Hold'`;
  */
 function withCvHold(dept: DeptFilterKey, status: string, own: () => string): string {
   if (status === NOT_APPLICABLE) return own();
-  if (status === HOLD) return dept === "dispatch" ? own() : CV_HOLD_SQL;
+  // Dispatch's Hold and Planning's Hold are their own statuses; elsewhere Hold is Central Visibility's.
+  if (status === HOLD) return dept === "dispatch" || dept === "planning" ? own() : CV_HOLD_SQL;
   return `(${own()})`;
 }
 

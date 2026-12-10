@@ -221,9 +221,10 @@ export function statusesFor(dept: DeptFilterKey, types: string[] = []): string[]
     if (spare && !pump) return [...SPARE_ASSEMBLY_WORDS];
     if (pump && !spare) return [...PUMP_ASSEMBLY_WORDS];
   }
-  // Central Visibility's hold is a badge, not a status: only Dispatch has a Hold (its own).
+  // Central Visibility's hold is a badge, not a status: only Dispatch and Planning have a Hold (their own).
   const list = DEPT_STATUSES[dept];
   if (dept === "dispatch") return list.includes(HOLD) ? list : [...list, HOLD];
+  if (dept === "planning") return list;
   return list.filter((s) => s !== HOLD);
 }
 
