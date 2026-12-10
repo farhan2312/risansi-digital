@@ -5272,9 +5272,9 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
       ...totalHoldCard("accounts", clear).filter((k) => k.key !== "hold:accounts"),
     ];
   }
-  // Hold is no status card: the SO hold card counts it (Dispatch keeps its own).
+  // Hold is no status card: the SO hold card counts it (Dispatch and Planning keep their own).
   // Not at Dispatch yet is the Orders list's filter, never a Dispatch card.
-  const own = statusesFor(dept, types).filter((st) => (st !== HOLD || dept === "dispatch") && st !== NOT_AT_DISPATCH);
+  const own = statusesFor(dept, types).filter((st) => (st !== HOLD || dept === "dispatch" || dept === "planning") && st !== NOT_AT_DISPATCH);
   // Dispatch: in the order an SO goes — Pending, LOT dispatch, Final lot pending, Fully dispatch — then its own Hold.
   const DISPATCH_ORDER = [PENDING, "LOT dispatch", LOT_DISPATCH_PENDING, "Fully dispatch", HOLD];
   const statuses =
