@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 
 import PageHeader from "../../components/ui/PageHeader";
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { History, Pencil, Plus, Search, Tags, Trash2 } from "lucide-react";
+import { dotDate } from "../../components/ui/PriceTrendChart";
+import BoiPriceUpdateModal from "./BoiPriceUpdateModal";
+import BoiPriceHistoryModal from "./BoiPriceHistoryModal";
 import { VFD_FIELDS } from "../../lib/boi-vfd";
 import { formatInr, vfdNetPrice } from "../../lib/commercial";
 import BoiTableTab from "./BoiTableTab";
@@ -34,12 +37,13 @@ import { useViewOnly } from "../../hooks/useViewOnly";
 //   VFD  boi_vfd, docs/BOI "VFD PRICE LIST 01-05-26 Dis 66.5 %"; the Commercial
 //        Summary's VFD row picks from it by motor kW.
 //   DRP        RTD probe / RTD panel prices; the DRP row suggests probe + panel.
-//   Shaft Dia  shaft dia per pump model (the DRP probe is sized from it).
+//   Mech Seal  ACME mechanical seal prices.
+// Shaft Dia moved to its own sidebar page, Shaft Dia Master (ShaftDiaPage.tsx,
+// user 2026-12-11).
 
 const TABS = [
   { key: "vfd", label: "VFD" },
   { key: "drp", label: "DRP" },
-  { key: "shaft", label: "Shaft Dia" },
   { key: "mechseal", label: "Mech Seal" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
@@ -49,6 +53,12 @@ const show = (v: string | null) => (v === null || v === "" ? "—" : String(Numb
 
 export default function BoiMasterPage() {
   const [tab, setTab] = useState<TabKey>("vfd");
+  // New price lists without losing the old prices (user, 2026-12-11).
+  const [updatingPrices, setUpdatingPrices] = useState(false);
+  const [priceNote, setPriceNote] = useState("");
+  // Bumped after Update prices saves, so the open tab reads its rows again.
+  const [reloadKey, setReloadKey] = useState(0);
+  const viewOnly = useViewOnly();
   return (
     <div className="min-h-full bg-background">
     <div className="flex w-full flex-col gap-4 px-4 pt-4 pb-10 sm:px-6 min-[1101px]:px-0">
@@ -56,6 +66,13 @@ export default function BoiMasterPage() {
         icon={<DatabaseIcon />}
         title="BOI Master"
         subtitle="Bought-out item price lists used by the Commercial Summary"
+        actions={
+          viewOnly ? undefined : (
+            <Button variant="outline" onClick={() => setUpdatingPrices(true)}>
+              <Tags /> Update prices
+            </Button>
+          )
+        }
       >
         <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)}>
           <TabsList aria-label="BOI item type">
@@ -67,23 +84,41 @@ export default function BoiMasterPage() {
           </TabsList>
         </Tabs>
       </PageHeader>
-      {tab === "vfd" && <VfdTab />}
+      {priceNote && (
+        <Alert className="flex items-center justify-between gap-2 text-[12.5px]">
+          <span>{priceNote}</span>
+          <Button variant="ghost" size="sm" onClick={() => setPriceNote("")}>
+            Dismiss
+          </Button>
+        </Alert>
+      )}
+      {tab === "vfd" && <VfdTab key={reloadKey} />}
       {tab === "drp" && (
         <BoiTableTab
+          key={reloadKey}
           tab="drp"
-          intro="DRP (Dry Run Protection) per pump = RTD probe (smallest size ≥ the pump model's shaft dia, from the Shaft Dia tab) + RTD panel. The Commercial Summary suggests it for every tag."
+          intro="DRP (Dry Run Protection) per pump = RTD probe (smallest size ≥ the pump model's shaft dia, from the Shaft Dia Master) + RTD panel. The Commercial Summary suggests it for every tag."
         />
       )}
       {tab === "mechseal" && (
         <BoiTableTab
+          key={reloadKey}
           tab="mechseal"
           intro="Mechanical seal prices (ACME). The Commercial Summary's Mechanical Seal row suggests the price from the Sealing step's seal type, MOC (SS304 / SS316) and SiC face, and the pump's shaft dia."
         />
       )}
-      {tab === "shaft" && (
-        <BoiTableTab
-          tab="shaft"
-          intro="Shaft dia of every pump model. Used to size the DRP probe; a model with a blank shaft dia gets no DRP suggestion."
+      {updatingPrices && (
+        <BoiPriceUpdateModal
+          tab={tab}
+          onClose={() => setUpdatingPrices(false)}
+          onSaved={(count, effectiveDate) => {
+            setUpdatingPrices(false);
+            setReloadKey((n) => n + 1);
+            setPriceNote(
+              `New prices saved for ${count} row${count === 1 ? "" : "s"} from ${dotDate(effectiveDate)}. ` +
+                "The previous prices are kept in each row's History.",
+            );
+          }}
         />
       )}
     </div>
@@ -105,6 +140,7 @@ function VfdTab() {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<BoiVfdRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<BoiVfdRow | null>(null);
+  const [historyRow, setHistoryRow] = useState<BoiVfdRow | null>(null);
   // 360° View: the rows only - no Add, Edit or Delete.
   const viewOnly = useViewOnly();
 
@@ -220,6 +256,9 @@ function VfdTab() {
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => setHistoryRow(r)} title="Price history">
+                        <History /> History
+                      </Button>
                       {!viewOnly && (
                         <Button variant="outline" size="sm" onClick={() => setEditing(r)}>
                           <Pencil /> Edit
@@ -263,6 +302,7 @@ function VfdTab() {
           }}
         />
       )}
+      {historyRow && <BoiPriceHistoryModal item="vfd" row={historyRow as unknown as Record<string, unknown> & { id: string }} onClose={() => setHistoryRow(null)} />}
       {deleting && (
         <DeleteConfirm
           what="VFD"

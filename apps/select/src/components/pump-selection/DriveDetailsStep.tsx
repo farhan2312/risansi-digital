@@ -406,6 +406,12 @@ const money = (v: string | number | null): string => {
   return n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 };
 
+/** "2026-05-22" -> "22.05.2026" (a price list's effective date). */
+const dotDate = (v: string | null): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v ?? "");
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : "";
+};
+
 // Drive System input option lists (from the drive-selection spec sheet).
 const MOTOR_MAKES = ["BBL", "Havells", "CGL", "ABB", "Siemens", "Other"];
 // Motor mounting options. The value's FIRST WORD is what the motor-options
@@ -1355,6 +1361,29 @@ const DriveDetailsStep = ({
   );
   // A motor that matches no card is a manual entry (ManualMotorPanel).
   const motorManual = Boolean(formData.driveMotorFrameSize) && motorStatus !== "loading" && !motorSelectionInList;
+  // The picked motor's row in the master, and whether the master's price has
+  // moved on since it was picked (a new price list) - the tag keeps its price
+  // until "Use new price".
+  const selectedMotorMaster = formData.driveMotorFrameSize
+    ? motorOptions.find(
+        (m) => formData.driveMotorFrameSize === (m.frameSize ?? "") && formData.driveMotorMake === (m.brand ?? ""),
+      )
+    : undefined;
+  const differs = (master: string | number | null, stored: unknown) =>
+    master !== null && Number(master) !== Number(stored === "" || stored == null ? NaN : stored);
+  const motorPriceChanged =
+    !!selectedMotorMaster &&
+    (differs(selectedMotorMaster.finalPrice, formData.driveMotorFinalPrice) ||
+      differs(selectedMotorMaster.lpPrice, formData.driveMotorLpPrice));
+  const takeNewMotorPrice = (m: MotorMasterRow) => {
+    const up = upliftedPrice(m.finalPrice);
+    setFormData({
+      ...formData,
+      driveMotorLpPrice: m.lpPrice ?? "",
+      driveMotorFinalPrice: m.finalPrice ?? "",
+      driveMotorPriceUplifted: up === null ? "" : String(up),
+    });
+  };
 
   // Identifies the persisted pick among the fetched candidates. Shared by the
   // card list and the out-of-list fallback below so both agree on what
@@ -1380,6 +1409,23 @@ const DriveDetailsStep = ({
         ] as [string, GearboxOption[]][]
       ).some(([source, opts]) => opts.some((o) => isGearboxSelected(source, o))),
   );
+
+  // The picked gearbox's row in the current screen, and whether its master rate
+  // has moved on since it was picked (a new price list) - the tag keeps its
+  // rate until "Use new price" (user, 2026-12-11). Not for a manual gearbox.
+  const selectedGearboxMaster =
+    gearboxRec && formData.gearboxModel && !formData.gearboxRpmManual
+      ? (
+          [
+            ["PBL", gearboxRec.pbl],
+            ["PTL", gearboxRec.ptl],
+            ["Top Gear", gearboxRec.topGear],
+          ] as [string, GearboxOption[]][]
+        ).flatMap(([source, opts]) => opts.filter((o) => isGearboxSelected(source, o)))[0]
+      : undefined;
+  const gearboxPriceChanged = !!selectedGearboxMaster && differs(selectedGearboxMaster.ratePerNos, formData.gearboxRatePerNos);
+  const takeNewGearboxPrice = (o: GearboxOption) =>
+    setFormData({ ...formData, gearboxRatePerNos: o.ratePerNos != null ? String(o.ratePerNos) : "" });
 
   const clearGearbox = () =>
     setFormData({
@@ -1954,6 +2000,28 @@ const DriveDetailsStep = ({
                     confirmed={Boolean(formData.gearboxConfirmed)}
                     onConfirm={() => setFormData({ ...formData, gearboxConfirmed: true })}
                   />
+                )}
+
+                {/* The gearbox master got a new rate after this tag picked its
+                    gearbox: the tag keeps the rate it picked until the user
+                    takes the new one (user, 2026-12-11). */}
+                {selectedGearboxMaster && gearboxPriceChanged && (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line bg-paper px-3 py-2 text-[12.5px] text-fg-2">
+                    <span>
+                      This tag has the rate from when the gearbox was picked:{" "}
+                      <b className="mono text-fg">₹{money(formData.gearboxRatePerNos || null)}</b>. Current rate
+                      {selectedGearboxMaster.effectiveDate ? ` (list ${dotDate(selectedGearboxMaster.effectiveDate)})` : ""}:{" "}
+                      <b className="mono text-fg">₹{money(selectedGearboxMaster.ratePerNos)}</b>
+                      {gbFlangePct !== 0 ? ` (the +${gbFlangePct}% flange is added on top)` : ""}.
+                    </span>
+                    <button
+                      type="button"
+                      className="rounded-md bg-accent px-2.5 py-1 text-[12px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                      onClick={() => takeNewGearboxPrice(selectedGearboxMaster)}
+                    >
+                      Use new price
+                    </button>
+                  </div>
                 )}
               </>
             )}
@@ -2617,6 +2685,33 @@ const DriveDetailsStep = ({
                           </button>
                         );
                       })}
+                    </div>
+                  )}
+
+                  {/* The motor master got a new price list after this tag picked
+                      its motor: the tag keeps the price it picked until the
+                      user takes the new one (user, 2026-12-11). */}
+                  {motorStatus === "ready" && selectedMotorMaster && motorPriceChanged && (
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line bg-paper px-3 py-2 text-[12.5px] text-fg-2">
+                      <span>
+                        This tag has the price from when the motor was picked: final{" "}
+                        <b className="mono text-fg">₹{money(formData.driveMotorFinalPrice || null)}</b>. Current price
+                        {selectedMotorMaster.effectiveDate ? ` (list ${dotDate(selectedMotorMaster.effectiveDate)})` : ""}: final{" "}
+                        <b className="mono text-fg">₹{money(selectedMotorMaster.finalPrice)}</b>
+                        {selectedMotorMaster.lpPrice !== null && (
+                          <>
+                            , LP <b className="mono text-fg">₹{money(selectedMotorMaster.lpPrice)}</b>
+                          </>
+                        )}
+                        .
+                      </span>
+                      <button
+                        type="button"
+                        className="rounded-md bg-accent px-2.5 py-1 text-[12px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                        onClick={() => takeNewMotorPrice(selectedMotorMaster)}
+                      >
+                        Use new price
+                      </button>
                     </div>
                   )}
 

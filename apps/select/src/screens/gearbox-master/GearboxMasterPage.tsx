@@ -34,8 +34,12 @@ import { Alert, Field } from "@/components/shadcn/field";
 import { ConfirmDialog } from "@/components/shadcn/alert-dialog";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import { useViewOnly } from "../../hooks/useViewOnly";
+import { History, Tags } from "lucide-react";
+import { dotDate } from "../../components/ui/PriceTrendChart";
+import GearboxPriceUpdateModal from "./GearboxPriceUpdateModal";
+import GearboxPriceHistoryModal from "./GearboxPriceHistoryModal";
 
-type FieldDef = { key: keyof GearboxMasterRow; label: string; numeric: boolean; required?: boolean };
+type FieldDef = { key: keyof GearboxMasterRow; label: string; numeric: boolean; required?: boolean; date?: boolean };
 
 // power_rating_raw is deliberately excluded — ignored per spec, the server
 // derives/keeps it in sync from power_rating_kw.
@@ -46,6 +50,7 @@ const FIELDS: FieldDef[] = [
   { key: "powerRatingKw", label: "Power Rating (kW)", numeric: true },
   { key: "serviceFactor", label: "Service Factor", numeric: true },
   { key: "ratePerNos", label: "Rate per Nos.", numeric: true },
+  { key: "effectiveDate", label: "Rate Effective Date", numeric: false, date: true },
 ];
 
 const TABLE_TABS: { key: GearboxTableKey; label: string }[] = [
@@ -73,6 +78,7 @@ const COLUMNS: ColumnSpec<GearboxMasterRow>[] = [
   { key: "powerRatingKw", label: "Power Rating (kW)", get: (r) => r.powerRatingKw, numeric: true, filter: "range" },
   { key: "serviceFactor", label: "Service Factor", get: (r) => r.serviceFactor, numeric: true, filter: "range" },
   { key: "ratePerNos", label: "Rate per Nos.", get: (r) => r.ratePerNos, numeric: true, filter: "range" },
+  { key: "effectiveDate", label: "Rate Effective Date", get: (r) => r.effectiveDate },
 ];
 
 const errorMessage = (err: unknown, fallback: string): string =>
@@ -97,6 +103,12 @@ const GearboxMasterPage = () => {
   const [editRow, setEditRow] = useState<GearboxMasterRow | null>(null);
   const [deleteRow, setDeleteRow] = useState<GearboxMasterRow | null>(null);
   const [creating, setCreating] = useState(false);
+  // New price lists without losing the old rates (user, 2026-12-11).
+  const [updatingPrices, setUpdatingPrices] = useState(false);
+  const [historyRow, setHistoryRow] = useState<GearboxMasterRow | null>(null);
+  const [priceNote, setPriceNote] = useState("");
+  // Bumped after Update prices saves, to re-read the open table.
+  const [reload, setReload] = useState(0);
   // 360° View: the rows only - no Add, Edit or Delete.
   const viewOnly = useViewOnly();
 
@@ -108,7 +120,16 @@ const GearboxMasterPage = () => {
       .then(setRows)
       .catch(() => setError("Couldn't load gearbox master data."))
       .finally(() => setIsLoading(false));
-  }, [table]);
+  }, [table, reload]);
+
+  const handlePricesSaved = (count: number, effectiveDate: string) => {
+    setUpdatingPrices(false);
+    setReload((n) => n + 1);
+    setPriceNote(
+      `New rates saved for ${count} gearbox row${count === 1 ? "" : "s"} from ${dotDate(effectiveDate)}. ` +
+        "The previous rates are kept in each row's History.",
+    );
+  };
 
 
   // 50 rows/page. Resets to page 1 whenever the search or table tab changes.
@@ -166,12 +187,26 @@ const GearboxMasterPage = () => {
               />
             </div>
             {!viewOnly && (
+              <Button variant="outline" onClick={() => setUpdatingPrices(true)}>
+                <Tags /> Update prices
+              </Button>
+            )}
+            {!viewOnly && (
               <Button onClick={() => setCreating(true)}>
                 <PlusIcon /> Add row
               </Button>
             )}
           </div>
         </div>
+
+        {priceNote && (
+          <Alert className="mb-3 flex items-center justify-between gap-2 text-[12.5px]">
+            <span>{priceNote}</span>
+            <Button variant="ghost" size="sm" onClick={() => setPriceNote("")}>
+              Dismiss
+            </Button>
+          </Alert>
+        )}
 
         {isLoading && (
           <Card className="p-4">
@@ -216,6 +251,7 @@ const GearboxMasterPage = () => {
                     <SortTh controls={controls} colKey="powerRatingKw" className={TH}>Power Rating (kW)</SortTh>
                     <SortTh controls={controls} colKey="serviceFactor" className={TH}>Service Factor</SortTh>
                     <SortTh controls={controls} colKey="ratePerNos" className={TH}>Rate per Nos.</SortTh>
+                    <SortTh controls={controls} colKey="effectiveDate" className={TH}>Rate Effective Date</SortTh>
                     <th className={`${TH} w-[1%]`}>Actions</th>
                   </tr>
                 </thead>
@@ -228,10 +264,14 @@ const GearboxMasterPage = () => {
                       <td className={`${TD} ${NUM}`}>{val(r.powerRatingKw)}</td>
                       <td className={`${TD} ${NUM}`}>{val(r.serviceFactor)}</td>
                       <td className={`${TD} ${NUM}`}>{val(r.ratePerNos)}</td>
+                      <td className={`${TD} ${NUM} text-muted-foreground`}>{dotDate(r.effectiveDate, "On record")}</td>
                       <td className={TD}>
                         <div className="flex items-center gap-1">
                           <Button variant="ghost" size="sm" onClick={() => setDetailsRow(r)}>
                             <DetailsIcon /> Details
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => setHistoryRow(r)} title="Rate history">
+                            <History /> History
                           </Button>
                           {!viewOnly && (
                             <Button variant="outline" size="sm" onClick={() => setEditRow(r)}>
@@ -249,7 +289,7 @@ const GearboxMasterPage = () => {
                   ))}
                   {filtered.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-0">
+                      <td colSpan={8} className="p-0">
                         <EmptyState compact icon="search" title="No rows match these filters" description="Try a different keyword or clear some filters." />
                       </td>
                     </tr>
@@ -267,6 +307,10 @@ const GearboxMasterPage = () => {
         {editRow && <EditModal table={table} row={editRow} onClose={() => setEditRow(null)} onSaved={handleSaved} />}
         {creating && <CreateModal table={table} onClose={() => setCreating(false)} onCreated={handleCreated} />}
         {deleteRow && <DeleteModal table={table} row={deleteRow} onClose={() => setDeleteRow(null)} onDeleted={handleDeleted} />}
+        {updatingPrices && (
+          <GearboxPriceUpdateModal initialTable={table} onClose={() => setUpdatingPrices(false)} onSaved={handlePricesSaved} />
+        )}
+        {historyRow && <GearboxPriceHistoryModal table={table} row={historyRow} onClose={() => setHistoryRow(null)} />}
       </div>
     </div>
   );
@@ -289,7 +333,9 @@ const DetailsModal = ({ row, onClose }: { row: GearboxMasterRow; onClose: () => 
           {FIELDS.map((f) => (
             <div key={f.key} className="flex flex-col gap-0.5 rounded-md bg-muted/60 px-3 py-2">
               <span className="text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">{f.label}</span>
-              <strong className={`text-[13px] font-semibold text-foreground ${f.numeric ? NUM : ""}`}>{val(row[f.key])}</strong>
+              <strong className={`text-[13px] font-semibold text-foreground ${f.numeric || f.date ? NUM : ""}`}>
+                {f.date ? dotDate(row[f.key] as string | null, "On record") : val(row[f.key])}
+              </strong>
             </div>
           ))}
         </div>
@@ -310,7 +356,7 @@ const FormFields = ({ form, set, required }: { form: Record<string, string>; set
       <Field key={f.key} label={f.label} htmlFor={`gb-${f.key}`} required={required && !!f.required}>
         <Input
           id={`gb-${f.key}`}
-          type={f.numeric ? "number" : "text"}
+          type={f.date ? "date" : f.numeric ? "number" : "text"}
           step={f.numeric ? "any" : undefined}
           value={form[f.key]}
           onChange={(e) => set(f.key, e.target.value)}

@@ -57,6 +57,7 @@ const DEFAULTS: Record<string, { title: string; description: string }> = {
   "/admin/gearbox-master": { title: "Gearbox Master", description: "PBL, PTL and Top Gear master rows" },
   "/admin/motor-master": { title: "Motor Master", description: "Motor prices across Siemens / ABB / CGL / Havells (IE2, 1500 RPM)" },
   "/admin/boi-master": { title: "BOI Master", description: "Bought-out item prices" },
+  "/admin/shaft-dia": { title: "Shaft Dia Master", description: "Shaft dia of every pump model" },
   "/admin/users": { title: "Users & Access", description: "Accounts are managed at Risansi Digital" },
   "/admin/audit": { title: "Audit Log", description: "Full activity trail · who signed in, from where, and everything they did" },
   "/admin/bug-tracker": { title: "Bug Tracker", description: "Reports filed from the Report a Bug button across the portal" },

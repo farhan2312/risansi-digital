@@ -1,10 +1,11 @@
 import { asc } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin } from "@/lib/auth";
+import { AuthError, requireAdmin, tryDecodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { motorMaster } from "@/lib/db/schema";
 import { auditMasterChange, rowLabel } from "@/lib/master-audit";
+import { historyUser, recordMotorPrices } from "@/lib/motor-price-history";
 
 export const dynamic = "force-dynamic";
 
@@ -109,6 +110,11 @@ export async function POST(req: Request) {
   }
 
   const [created] = await db.insert(motorMaster).values(values).returning();
+  // A new motor starts its price history with the price it was added at.
+  if (created.lpPrice !== null || created.finalPrice !== null) {
+    const claims = await tryDecodeToken(req);
+    await recordMotorPrices(db, [created], "new-motor", historyUser(claims?.sub));
+  }
   await auditMasterChange(req, {
     master: "Motor Master",
     table: "motor_master",

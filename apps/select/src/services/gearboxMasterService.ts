@@ -14,6 +14,8 @@ export interface GearboxMasterRow {
   gearBoxType: string | null;
   serviceFactor: string | null;
   ratePerNos: string | null;
+  /** The rate's price-list effective date, "YYYY-MM-DD" (null = on record before 2026-12-11). */
+  effectiveDate: string | null;
 }
 
 export type GearboxMasterPatch = Partial<Omit<GearboxMasterRow, "id">>;
@@ -55,4 +57,36 @@ export const deleteGearboxRow = async (
   id: string
 ): Promise<void> => {
   await apiClient.delete(`/gearbox-master/${table}/${id}`);
+};
+
+/** One price list of a gearbox row (gearbox_price_history), oldest first. */
+export interface GearboxPriceHistoryRow {
+  id: string;
+  ratePerNos: string | null;
+  /** "YYYY-MM-DD", or null for the rate on record before price lists were dated. */
+  effectiveDate: string | null;
+  /** initial | price-update | edit | new-gearbox */
+  source: string | null;
+  createdAt: string | null;
+}
+
+export const getGearboxPriceHistory = async (
+  table: GearboxTableKey,
+  id: string
+): Promise<GearboxPriceHistoryRow[]> => {
+  const { data } = await apiClient.get<GearboxPriceHistoryRow[]>(`/gearbox-master/${table}/${id}/history`);
+  return data;
+};
+
+/** New rates for many gearbox rows at once (one item per row). The old rates
+ * stay in the history. */
+export const saveGearboxPriceUpdate = async (
+  effectiveDate: string,
+  items: { table: GearboxTableKey; id: string; ratePerNos: string }[]
+): Promise<{ updated: number }> => {
+  const { data } = await apiClient.post<{ updated: number }>("/gearbox-master/price-update", {
+    effectiveDate,
+    items,
+  });
+  return data;
 };

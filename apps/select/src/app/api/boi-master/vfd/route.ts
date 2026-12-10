@@ -1,7 +1,9 @@
 import { asc, getTableName } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin } from "@/lib/auth";
+import { AuthError, requireAdmin, tryDecodeToken } from "@/lib/auth";
+import { recordBoiPrices } from "@/lib/boi-price-history";
+import { historyUser } from "@/lib/motor-price-history";
 import { parseVfdBody, vfdLabel } from "@/lib/boi-vfd";
 import { db } from "@/lib/db";
 import { boiVfd } from "@/lib/db/schema";
@@ -49,6 +51,11 @@ export async function POST(req: Request) {
       .values(parsed.values as typeof boiVfd.$inferInsert)
       .returning();
     forgetBoiMasters();
+    // A new drive starts its price history with the price it was added at.
+    if (created.listPrice !== null) {
+      const claims = await tryDecodeToken(req);
+      await recordBoiPrices(db, "vfd", [created], "new-row", historyUser(claims?.sub));
+    }
     await auditMasterChange(req, {
       master: "BOI Master",
       table: getTableName(boiVfd),

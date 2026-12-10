@@ -55,6 +55,36 @@ export const deleteMotorMasterRow = async (id: string): Promise<void> => {
   await apiClient.delete(`/motor-master/${id}`);
 };
 
+/** One price list of a motor (motor_price_history), oldest first. */
+export interface MotorPriceHistoryRow {
+  id: string;
+  lpPrice: string | null;
+  finalPrice: string | null;
+  /** "YYYY-MM-DD" */
+  effectiveDate: string | null;
+  /** initial | price-update | edit | new-motor */
+  source: string | null;
+  createdAt: string | null;
+}
+
+export const getMotorPriceHistory = async (id: string): Promise<MotorPriceHistoryRow[]> => {
+  const { data } = await apiClient.get<MotorPriceHistoryRow[]>(`/motor-master/${id}/history`);
+  return data;
+};
+
+/** New prices for many motors at once (blank = keep the current price). The old
+ * prices stay in the history. Returns the updated rows. */
+export const saveMotorPriceUpdate = async (
+  effectiveDate: string,
+  items: { id: string; lpPrice: string; finalPrice: string }[]
+): Promise<{ updated: number; rows: MotorMasterRow[] }> => {
+  const { data } = await apiClient.post<{ updated: number; rows: MotorMasterRow[] }>(
+    "/motor-master/price-update",
+    { effectiveDate, items }
+  );
+  return data;
+};
+
 /** Motor candidates for the Drive step's selection cards — screened by the
  * fixed motor rating (kW) plus RPM/mounting, optionally narrowed by make.
  * Read-only and open to any authenticated user (see /api/motor-options),

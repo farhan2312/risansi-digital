@@ -434,7 +434,7 @@ export function drpOptionFor(
   if (!model) return { option: null, note: "No pump model selected yet" };
   const key = model.trim().toUpperCase();
   const shaftDia = shafts.find((s) => s.model.trim().toUpperCase() === key)?.shaftDia ?? null;
-  if (shaftDia === null) return { option: null, note: `No shaft dia for ${model} in the BOI Master Shaft Dia tab` };
+  if (shaftDia === null) return { option: null, note: `No shaft dia for ${model} in the Shaft Dia Master` };
   const probe = probes.filter((p) => p.sizeMm >= shaftDia).sort((a, b) => a.sizeMm - b.sizeMm)[0];
   if (!probe) return { option: null, note: `No RTD probe of ${shaftDia} mm or more in the BOI Master` };
   const panelRate = panel?.ratePerNos ?? null;
@@ -520,7 +520,7 @@ export function mechSealOptionFor(
   const moc = (seal.moc ?? "").toUpperCase().replace(/\s+/g, "");
   const grade = moc === "SS304" ? "304" : moc === "SS316" ? "316" : null;
   if (!grade) return none(`${seal.moc || "Seal MOC"} not priced — the list is SS304 / SS316 only`);
-  if (shaftDia === null) return none("No shaft dia for this pump model in the BOI Master Shaft Dia tab");
+  if (shaftDia === null) return none("No shaft dia for this pump model in the Shaft Dia Master");
   const atShaft = listed.filter((r) => Math.abs(r.shaftSizeMm - shaftDia) < 0.01);
   const row = (auger ? atShaft.find((r) => /AUG/i.test(r.type ?? "")) : undefined) ?? atShaft.find((r) => !/AUG/i.test(r.type ?? ""));
   if (!row) return none(`No ${series} seal for a ${shaftDia} mm shaft`);

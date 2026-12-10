@@ -1020,11 +1020,39 @@ const gearboxColumns = () => ({
   gearBoxType: varchar("gear_box_type", { length: 50 }),
   serviceFactor: numeric("service_factor", { precision: 6, scale: 2 }),
   ratePerNos: numeric("rate_per_nos", { precision: 12, scale: 2 }),
+  // Date the rate's price list took effect (Update prices, 2026-12-11). NULL for
+  // the rates on record before then. "YYYY-MM-DD", no time-zone shift.
+  effectiveDate: date("effective_date", { mode: "string" }),
 });
 
 export const pblGearbox = pgTable("pbl_gearbox", gearboxColumns());
 export const ptlGearbox = pgTable("ptl_gearbox", gearboxColumns());
 export const topGearGearbox = pgTable("top_gear_gearbox", gearboxColumns());
+
+// Every rate a gearbox row has had (user, 2026-12-11) - same idea as
+// motor_price_history: the three gearbox tables keep the CURRENT rate (what
+// selection reads), and each rate is also written here, one row per gearbox
+// row per price-list date (the same date saved again corrects that list's row;
+// lib/gearbox-price-history.ts). gearbox_table is the master's key (pbl / ptl /
+// top-gear); the row's identity is copied in so a deleted row's history still
+// reads. Seeded with the 364 rates of 2026-12-11.
+export const gearboxPriceHistory = pgTable("gearbox_price_history", {
+  id: uuid("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  gearboxTable: varchar("gearbox_table", { length: 20 }).notNull(),
+  gearboxId: uuid("gearbox_id"),
+  powerRatingKw: numeric("power_rating_kw", { precision: 8, scale: 3 }),
+  outputRpm: numeric("output_rpm", { precision: 8, scale: 2 }),
+  model: varchar("model", { length: 50 }),
+  gearBoxType: varchar("gear_box_type", { length: 50 }),
+  serviceFactor: numeric("service_factor", { precision: 6, scale: 2 }),
+  ratePerNos: numeric("rate_per_nos", { precision: 12, scale: 2 }),
+  effectiveDate: date("effective_date", { mode: "string" }),
+  // initial | price-update | edit | new-gearbox
+  source: varchar("source", { length: 20 }),
+  // The signed-in user (token sub) - no FK, like the other created_by columns.
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
+});
 
 // Standard motor rating (KW ↔ HP) reference, from "MOTOR RATING.xlsx" — 25
 // rows, one KW value per row with its standard HP equivalent. kw is unique.
@@ -1086,6 +1114,31 @@ export const motorMaster = pgTable("motor_master", {
   // a quote can say which price list it used. NULL for rows loaded before this
   // column existed. mode "string" keeps it as "YYYY-MM-DD" (no timezone shift).
   effectiveDate: date("effective_date", { mode: "string" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
+});
+
+// Every price list a motor has had (user, 2026-12-11), so a new price never
+// loses the old one and the trend can be shown. motor_master stays the CURRENT
+// price (what selection reads); one row here per motor per price-list date -
+// a price saved again with the same effective date corrects that list's row
+// (lib/motor-price-history.ts). Seeded with the 597 prices of 2026-12-11.
+// The motor's identity is copied in, so a deleted motor's history still reads.
+export const motorPriceHistory = pgTable("motor_price_history", {
+  id: uuid("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  motorId: uuid("motor_id").references(() => motorMaster.id, { onDelete: "set null" }),
+  brand: varchar("brand", { length: 20 }),
+  motorKw: numeric("motor_kw", { precision: 10, scale: 3 }),
+  motorRpm: integer("motor_rpm"),
+  motorType: varchar("motor_type", { length: 20 }),
+  mounting: varchar("mounting", { length: 20 }),
+  frameSize: varchar("frame_size", { length: 50 }),
+  lpPrice: numeric("lp_price", { precision: 14, scale: 2 }),
+  finalPrice: numeric("final_price", { precision: 14, scale: 2 }),
+  effectiveDate: date("effective_date", { mode: "string" }),
+  // initial | price-update (the Update prices pop-up) | edit | new-motor
+  source: varchar("source", { length: 20 }),
+  // The signed-in user (token sub), like the other created_by columns - no FK.
+  createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
 });
 
@@ -1530,7 +1583,7 @@ export const boiDrpPanel = pgTable("boi_drp_panel", {
 // Shaft dia per pump model — one row per model (every pump_model_master model
 // plus H120L6), from the user's SHAFT DIA / MODEL image (families expanded:
 // "H-48/50/52" -> H48, H50, H50L6, 2H48 …). Blank = not given yet (8H20,
-// barrel models). BOI Master "Shaft Dia" tab; DRP picks its probe from it.
+// barrel models). Shaft Dia Master page (was the BOI Master "Shaft Dia" tab); DRP picks its probe from it.
 export const pumpShaftDia = pgTable("pump_shaft_dia", {
   id: uuid("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   model: varchar("model", { length: 100 }).notNull().unique(),
@@ -1607,6 +1660,28 @@ export const boiMechSeal = pgTable("boi_mech_seal", {
   priceListDate: date("price_list_date", { mode: "string" }),
   createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
   updatedAt: timestamp("updated_at", { withTimezone: true }).$defaultFn(() => new Date()),
+});
+
+// Every price a BOI Master row has had (user, 2026-12-11) - same idea as
+// motor_price_history / gearbox_price_history, one table for all BOI price
+// items: item = vfd | drp-probe | drp-panel | mech-seal (lib/boi-prices.ts),
+// prices = that item's price fields as stored (VFD listPrice / discountPct /
+// bopExtra, DRP ratePerNos, seal price304 / price316). The BOI tables keep the
+// CURRENT price (what the Commercial Summary suggests); one history row per BOI
+// row per price-list date (the same date saved again corrects that list's row;
+// lib/boi-price-history.ts). Seeded with the 66 prices of 2026-12-11.
+export const boiPriceHistory = pgTable("boi_price_history", {
+  id: uuid("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  item: varchar("item", { length: 20 }).notNull(),
+  rowId: uuid("row_id"),
+  rowLabel: varchar("row_label", { length: 200 }),
+  prices: jsonb("prices").$type<Record<string, string | null>>().notNull(),
+  effectiveDate: date("effective_date", { mode: "string" }),
+  // initial | price-update | edit | new-row
+  source: varchar("source", { length: 20 }),
+  // The signed-in user (token sub) - no FK, like the other created_by columns.
+  createdBy: uuid("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
 });
 
 // Technical Data Sheet sends (user, 2026-11-03): "Send to operation" on a drive
