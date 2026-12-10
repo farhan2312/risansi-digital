@@ -4,7 +4,7 @@ import { EcLink } from "./ec-link";
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Layers, Loader2, MessageSquare, Moon, Package, Pencil, Plus, Sun, Wrench, X } from "lucide-react";
-import { ADD_ON_PUMP_FIELDS, PUMP_LIKE, READY_LOT_LIMIT } from "@/lib/order-schema";
+import { ADD_ON_PUMP_FIELDS, PUMP_LIKE, READY_LOT_LIMIT, lotNotReady } from "@/lib/order-schema";
 import {
   ASSEMBLY_SHIFTS,
   PDI_CHOICES,
@@ -933,7 +933,7 @@ function LotStagesModal({
           <div className="space-y-3">
             {lots.map((l, i) => {
               // A lot only In plan is not ready: nothing to assemble or pack yet.
-              const named = l.ecs.length > 0 && l.status !== "In plan";
+              const named = l.ecs.length > 0 && !lotNotReady(l.status);
               const view = shown[i];
               const assembled = !!view.assembled_date;
               const some = view.ecs.some((x) => x.assembled > 0);
@@ -951,7 +951,7 @@ function LotStagesModal({
                         {l.ecs.length > 0
                           ? view.ecs.map((x) => `${label(x.id)} ${x.assembled}/${x.qty} assembled`).join(" · ")
                           : "No ECs named — Planning sets them in its lot form."}
-                        {l.status === "In plan" ? " · In plan, not ready yet" : ""}
+                        {lotNotReady(l.status) ? ` · ${l.status}, not ready yet` : ""}
                       </p>
                     </div>
                     <span className="flex items-center gap-2">

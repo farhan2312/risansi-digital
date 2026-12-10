@@ -295,9 +295,9 @@ export function pumpEcStatus(readyQty: unknown, quantity: unknown): string {
 
 // The same four as a Spare: a pump SO is planned as a Spare is. (Older
 // values — Assembled, Packed… — still show where they were recorded.)
-export const PUMP_PLANNING_STATUSES = ["Date awaited", "In plan", "Partial ready", "Fully ready"];
+export const PUMP_PLANNING_STATUSES = ["Date awaited", "In plan", "Hold", "Partial ready", "Fully ready"];
 /** Where a Spare EC stands in Planning (Actual Spare Status). */
-export const SPARE_PLANNING_STATUSES = ["Date awaited", "Partial ready", "In plan", "Fully ready"];
+export const SPARE_PLANNING_STATUSES = ["Date awaited", "Partial ready", "In plan", "Hold", "Fully ready"];
 
 /**
  * Planning's form for a pump SO, as a Spare SO's: the SO's status (kept, as
@@ -1821,10 +1821,16 @@ export const BILLING_DOC_FIELDS: OrderField[] = [
  * Assembly & Packing reads them to know what can be packed.
  */
 export const READY_LOT_LIMIT = 3;
-// A lot can be planned before it is ready ("In plan", with its planned date);
-// only a Partial or Fully ready lot is ready — what Assembly & Packing takes.
-export const READY_LOT_STATUSES = ["In plan", "Partial ready", "Fully ready"];
+// A lot can be planned before it is ready ("In plan", with its planned date),
+// or held by Planning ("Hold", its date optional — Planning's own, never seen
+// as ready); only a Partial or Fully ready lot is ready — what Assembly & Packing takes.
+export const READY_LOT_STATUSES = ["In plan", "Hold", "Partial ready", "Fully ready"];
 export const LOT_READY_STATUSES = ["Partial ready", "Fully ready"];
+/** A lot (or SO) not ready for Assembly & Packing: In plan, or on Planning's Hold. */
+export const LOT_NOT_READY_STATUSES = ["In plan", "Hold"];
+export function lotNotReady(status: unknown): boolean {
+  return LOT_NOT_READY_STATUSES.includes(String(status ?? "").trim());
+}
 export const READY_LOT_FIELDS: OrderField[] = [
   { column: "status", label: "Status", type: "select", options: opts(READY_LOT_STATUSES) },
   { column: "ready_date", label: "Date", type: "date" },
@@ -1832,8 +1838,9 @@ export const READY_LOT_FIELDS: OrderField[] = [
 
 /** Whether a Spare EC's status opens its readiness lots. */
 export function readyLotsOpen(actualSpareStatus: unknown): boolean {
-  // In plan too: a lot can be planned before any is ready.
-  return READY_LOT_STATUSES.includes(String(actualSpareStatus ?? "").trim());
+  // In plan too: a lot can be planned before any is ready. Not Hold: an SO
+  // on Planning's Hold has no lots to open until Planning adds one.
+  return ["In plan", "Partial ready", "Fully ready"].includes(String(actualSpareStatus ?? "").trim());
 }
 
 export const LOT_FIELDS: OrderField[] = [

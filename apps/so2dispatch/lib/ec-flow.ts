@@ -58,7 +58,7 @@ export async function ecFlowStages(sos: { id: string; stage: string }[], kind: "
               COALESCE(NULLIF(pl.actual_spare_status, ''), NULLIF(pl.actual_pump_status, ''), NULLIF(pl.planning_status, '')) AS plan,
               ${ASSEMBLY_STATE_SQL("it")} AS asm,
               (SELECT COALESCE(sum(rl.qty), 0)::int FROM order_ready_lots rl
-                WHERE rl.item_id = it.id AND rl.status IS DISTINCT FROM 'In plan') AS ready,
+                WHERE rl.item_id = it.id AND COALESCE(rl.status, '') NOT IN ('In plan', 'Hold')) AS ready,
               EXISTS (SELECT 1 FROM order_ready_lots rl WHERE rl.item_id = it.id) AS has_lots,
               (SELECT COALESCE(sum(la.qty), 0)::int FROM order_lot_assembly la
                 WHERE la.item_id = it.id AND la.assembled_date IS NOT NULL) AS assembled,

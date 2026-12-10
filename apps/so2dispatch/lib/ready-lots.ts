@@ -11,7 +11,7 @@
 // Plain module (no server imports): the form and the server action share the
 // rules below.
 
-import { READY_LOT_LIMIT, READY_LOT_STATUSES } from "@/lib/order-schema";
+import { READY_LOT_LIMIT, READY_LOT_STATUSES, lotNotReady } from "@/lib/order-schema";
 
 export type ReadyLot = {
   status: string;
@@ -81,7 +81,8 @@ export function allocated(lots: ReadyLot[], ecId: string, skip = -1): number {
  * cover every EC's quantity, Partial ready while some is still to come.
  */
 export function autoLotStatus(lots: ReadyLot[], i: number, ecs: LotEc[]): string {
-  const upTo = lots.slice(0, i + 1);
+  // A lot on Hold before it covers nothing: what it holds is not ready.
+  const upTo = lots.slice(0, i + 1).filter((l, k) => k === i || l.status !== "Hold");
   const all = ecs.length > 0 && ecs.every((e) => allocated(upTo, e.id) >= e.quantity);
   return all ? "Fully ready" : "Partial ready";
 }
@@ -109,14 +110,21 @@ export function lotsError(lots: ReadyLot[]): string | null {
   for (let i = 0; i < lots.length; i++) {
     const lot = lots[i];
     const n = i + 1;
-    if (!READY_LOT_STATUSES.includes(lot.status)) return `Lot ${n}: choose In plan, Partial ready or Fully ready.`;
-    if (!ISO.test(lot.ready_date)) return `Lot ${n}: enter its date.`;
+    if (!READY_LOT_STATUSES.includes(lot.status)) return `Lot ${n}: choose In plan, Hold, Partial ready or Fully ready.`;
+    // Hold: its date is optional.
+    if (lot.status === "Hold" ? lot.ready_date !== "" && !ISO.test(lot.ready_date) : !ISO.test(lot.ready_date)) return `Lot ${n}: enter its date.`;
     if (lot.ecs && Object.keys(lot.ecs).length === 0) return `Lot ${n}: tick the ECs in it.`;
     if (lot.status === "Fully ready" && i < lots.length - 1) {
       return `Lot ${n} is Fully ready, so no lot can come after it.`;
     }
-    if (i > 0 && lot.ready_date < lots[i - 1].ready_date) {
-      return `Lot ${n}'s date cannot be before Lot ${i}'s.`;
+    if (lot.status === "Fully ready") {
+      const held = lots.findIndex((l) => l.status === "Hold");
+      if (held >= 0 && held < i) return `Lot ${held + 1} is on Hold: release it before a lot is Fully ready.`;
+    }
+    // Dates in order, a Hold lot without one aside.
+    const p = lots.slice(0, i).map((l) => l.ready_date).findLastIndex(Boolean);
+    if (lot.ready_date && p >= 0 && lot.ready_date < lots[p].ready_date) {
+      return `Lot ${n}'s date cannot be before Lot ${p + 1}'s.`;
     }
   }
   return null;
@@ -216,7 +224,7 @@ export function packingError(lots: PackingLot[]): string | null {
     if (l.packing_shift && !PACKING_SHIFTS.includes(l.packing_shift)) return `Lot ${i + 1}: choose Day or Night shift.`;
     if (l.pdi && !PDI_OPTIONS.includes(l.pdi)) return `Lot ${i + 1}: choose PDI Yes or No.`;
     if (!l.packed_date) continue;
-    if (l.status === "In plan") return `Lot ${i + 1} is only In plan: it cannot be packed yet.`;
+    if (lotNotReady(l.status)) return `Lot ${i + 1} is only ${l.status}: it cannot be packed yet.`;
     if (!ISO.test(l.packed_date)) return `Lot ${i + 1}: enter a valid packing date.`;
     if (l.ready_date && l.packed_date < l.ready_date) {
       return `Lot ${i + 1} cannot be packed before it was ready (${l.ready_date.split("-").reverse().join("-")}).`;

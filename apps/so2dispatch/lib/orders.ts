@@ -1072,7 +1072,7 @@ export async function syncReadyQtyFromLots(itemId: string): Promise<void> {
   await query(
     `UPDATE order_planning pl
         SET ready_qty = (SELECT COALESCE(sum(rl.qty), 0)::int FROM order_ready_lots rl
-                          WHERE rl.item_id = pl.item_id AND rl.status IS DISTINCT FROM 'In plan')
+                          WHERE rl.item_id = pl.item_id AND COALESCE(rl.status, '') NOT IN ('In plan', 'Hold'))
        FROM order_items it
       WHERE it.id = pl.item_id AND pl.item_id = $1 AND it.item_type = ANY($2)
         AND EXISTS (SELECT 1 FROM order_ready_lots rl WHERE rl.item_id = pl.item_id AND rl.qty IS NOT NULL)`,
@@ -3528,9 +3528,9 @@ export async function listSoEcsForSection(
  * the filter and the dashboards agree.
  */
 export const ASSEMBLY_STATE_SQL = (it: string) => `(CASE
-    WHEN EXISTS (SELECT 1 FROM order_ready_lots asl WHERE asl.item_id = ${it}.id AND asl.status IS DISTINCT FROM 'In plan')
+    WHEN EXISTS (SELECT 1 FROM order_ready_lots asl WHERE asl.item_id = ${it}.id AND COALESCE(asl.status, '') NOT IN ('In plan', 'Hold'))
       THEN (SELECT COALESCE(asl.packing_status, 'In Progress') FROM order_ready_lots asl
-             WHERE asl.item_id = ${it}.id AND asl.status IS DISTINCT FROM 'In plan' ORDER BY asl.seq DESC LIMIT 1)
+             WHERE asl.item_id = ${it}.id AND COALESCE(asl.status, '') NOT IN ('In plan', 'Hold') ORDER BY asl.seq DESC LIMIT 1)
     WHEN EXISTS (SELECT 1 FROM order_assembly_dispatch asd
                   WHERE asd.item_id = ${it}.id AND asd.actual_packing_date IS NOT NULL)
       THEN 'Fully packed'
@@ -3542,7 +3542,7 @@ export const ASSEMBLY_STATE_SQL = (it: string) => `(CASE
  */
 const SPARE_READY_FOR_ASSEMBLY = (it: string) =>
   `(NOT (${spareEcSql(it, "o")})
-     OR EXISTS (SELECT 1 FROM order_ready_lots rl WHERE rl.item_id = ${it}.id AND rl.status IS DISTINCT FROM 'In plan'))`;
+     OR EXISTS (SELECT 1 FROM order_ready_lots rl WHERE rl.item_id = ${it}.id AND COALESCE(rl.status, '') NOT IN ('In plan', 'Hold')))`;
 
 const PACKED = `EXISTS (SELECT 1 FROM order_assembly_dispatch ad
                         WHERE ad.item_id = it.id
@@ -3669,7 +3669,7 @@ export const SO_PLANNING_STATUS = `COALESCE((SELECT NULLIF(spl.actual_spare_stat
  * quantity), or one packed already. Until then it has no status there.
  */
 const SO_REACHED_ASSEMBLY = `EXISTS (SELECT 1 FROM order_items ri WHERE ri.order_id = o.id AND (
-    EXISTS (SELECT 1 FROM order_ready_lots rrl WHERE rrl.item_id = ri.id AND rrl.status IS DISTINCT FROM 'In plan')
+    EXISTS (SELECT 1 FROM order_ready_lots rrl WHERE rrl.item_id = ri.id AND COALESCE(rrl.status, '') NOT IN ('In plan', 'Hold'))
     OR EXISTS (SELECT 1 FROM order_planning rpl WHERE rpl.item_id = ri.id
                  AND (rpl.actual_spare_status IN ('Partial ready', 'Fully ready')
                       OR rpl.actual_pump_status IN ('Partially ready', 'Fully ready')
@@ -5105,6 +5105,7 @@ export function pumpOrderCards(): KpiCardDef[] {
     card("Quality", "qc_qap", "QAP docs pending", qapPendingSql("o"), "danger"),
     card("Planning", "pl_awaited", "Date awaited", `${SO_PLANNING_STATUS} = 'Date awaited'`, "pending"),
     card("Planning", "pl_plan", "In plan", `${SO_PLANNING_STATUS} = 'In plan'`, "part"),
+    card("Planning", "pl_hold", "Hold", `${SO_PLANNING_STATUS} = 'Hold'`, "danger"),
     card("Planning", "pl_partial", "Partial ready", `${SO_PLANNING_STATUS} = 'Partial ready'`, "part"),
     // Fully ready, split by what Assembly & Packing has done with it since.
     card(
@@ -5215,6 +5216,7 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
     card("Proforma Invoice", "billing", READINESS_AWAITED, "Readiness date awaited"),
     card("Planning", "planning", "Date awaited", "Date awaited"),
     card("Planning", "planning", "In plan", "In plan"),
+    card("Planning", "planning", "Hold", "Planning hold"),
     card("Planning", "planning", "Partial ready", "Partial ready"),
     card(
       "Planning",
@@ -5307,7 +5309,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
       {
         key: `s:${st}`,
         // Dispatch's own Hold reads as a dispatch hold, not a clearance one.
-        label: dept === "dispatch" && st === "Hold" ? "Dispatch hold" : st,
+        label: dept === "dispatch" && st === "Hold" ? "Dispatch hold" : planning && st === "Hold" ? "Planning hold" : st,
         sql: `(${deptStatusPredicate(dept, st)}) AND ${orderOpenSql("o")}`,
         params: { ...clear, dstatus: st },
         tone: toneFor(st),
@@ -5503,6 +5505,7 @@ function groupSpareCards(cards: KpiCardDef[]): KpiCardDef[] {
     // Of the Fully ready: not packed yet, and packed but not gone out.
     ...take("s:ready_notpacked", "Ready", "Fully ready, not packed"),
     ...take("pkd", "Ready"),
+    ...take("s:Hold", "Hold"),
     ...take("hold:cv", "Hold"),
     ...take("hold:accounts", "Hold"),
     ...take("hold:dispatch", "Hold"),
@@ -5536,6 +5539,7 @@ function groupPumpCards(cards: KpiCardDef[]): KpiCardDef[] {
     ...take("s:Fully ready", "Ready"),
     ...take("s:ready_unassembled", "Ready", "Fully ready, not assembled"),
     ...take("s:ready_unpacked", "Ready", "Assembled, not packed"),
+    ...take("s:Hold", "Hold"),
     ...take("hold:cv", "Hold"),
     ...take("hold:accounts", "Hold"),
     ...take("hold:dispatch", "Hold"),

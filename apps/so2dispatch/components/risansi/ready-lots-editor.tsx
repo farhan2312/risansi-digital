@@ -58,7 +58,8 @@ export function ReadyLotsEditor({
       else delete map[ecId];
       return { ...l, ecs: map };
     });
-    next[i] = { ...next[i], status: autoLotStatus(next, i, ecs ?? []) };
+    // A lot on Hold stays on Hold: only Planning releases it.
+    next[i] = { ...next[i], status: next[i].status === "Hold" ? "Hold" : autoLotStatus(next, i, ecs ?? []) };
     onChange(next);
   };
 

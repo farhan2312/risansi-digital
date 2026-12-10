@@ -20,7 +20,7 @@ import {
   WOODEN_BOX_FILTER,
   WOODEN_BOX_KEY,
 } from "@/lib/assembly";
-import { LD_DATE_FIELD, PUMP_SO_PLANNING_FIELDS, SORTABLE_DATE_COLUMNS, isChallanMode, withLdCombined } from "@/lib/order-schema";
+import { LD_DATE_FIELD, PUMP_SO_PLANNING_FIELDS, SORTABLE_DATE_COLUMNS, isChallanMode, lotNotReady, withLdCombined } from "@/lib/order-schema";
 import { BOI_ITEMS, BOI_STATUSES, PURCHASE_FILTER_KEYS } from "@/lib/purchase-filter";
 import { DRAWING_FILTER_KEYS, GAD_STATUSES, PART_STATUSES, STD_CHOICES } from "@/lib/drawing-filter";
 import { isCentral } from "@/lib/roles";
@@ -513,7 +513,7 @@ export function DepartmentWorkspace({
   const sentToAssembly = (ecs: Row[]) =>
     ecs.some(
       (ec) =>
-        packingLotsFromRows(ec.ready_lots).some((l) => l.status !== "In plan") ||
+        packingLotsFromRows(ec.ready_lots).some((l) => !lotNotReady(l.status)) ||
         /^(Partial ready|Fully ready)$/.test(toInput(ec.actual_spare_status) || toInput(ec.actual_pump_status)) ||
         !!toInput(ec.actual_packing_date)
     );
@@ -714,7 +714,7 @@ export function DepartmentWorkspace({
         <span className="block text-[11px] text-muted">{shortDate(l.ready_date) || "—"}</span>
         {plan && <span className="block text-[11px] text-foreground">{plan}</span>}
         {/* Packing only once there is something ready to pack. */}
-        {(l.packed_date || l.status !== "In plan") && (
+        {(l.packed_date || !lotNotReady(l.status)) && (
           <span className={`block text-[11px] font-medium ${l.packed_date ? "text-emerald-700" : "text-amber-700"}`}>
             {l.packed_date ? `Packed ${shortDate(l.packed_date)}` : PACKING_IN_PROGRESS}
           </span>

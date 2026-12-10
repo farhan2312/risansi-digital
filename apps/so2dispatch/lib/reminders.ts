@@ -139,7 +139,7 @@ const REMINDERS_SQL = `
        WHERE it.order_id = o.id
          -- A Spare reaches Assembly once Planning has a lot ready (as its page): till then the date is Planning's.
          AND (NOT (${spareEcSql("it", "o")})
-              OR EXISTS (SELECT 1 FROM order_ready_lots rl WHERE rl.item_id = it.id AND rl.status IS DISTINCT FROM 'In plan'))
+              OR EXISTS (SELECT 1 FROM order_ready_lots rl WHERE rl.item_id = it.id AND COALESCE(rl.status, '') NOT IN ('In plan', 'Hold')))
     ) r ON r.due IS NOT NULL
    WHERE r.due <= ${TODAY_IST} + 7
 

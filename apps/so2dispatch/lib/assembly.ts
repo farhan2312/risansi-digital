@@ -344,7 +344,8 @@ export function lotStagesError(
   for (const l of lots) {
     const n = `Lot ${l.n}`;
     const mine = entries.filter((e) => l.ecs.some((x) => x.row_id === e.lot_row_id));
-    if (mine.length && l.status === "In plan") return `${n} is In plan, not ready: nothing to assemble yet.`;
+    // In plan or on Planning's Hold (LOT_NOT_READY_STATUSES): nothing to assemble yet.
+    if (mine.length && ["In plan", "Hold"].includes(l.status)) return `${n} is ${l.status}, not ready: nothing to assemble yet.`;
     for (const e of mine) {
       if (!Number.isInteger(e.qty) || e.qty < 1) return `${n}: enter how many to assemble (1 or more).`;
       if (e.plan_date && !ISO.test(e.plan_date)) return `${n}: enter a valid assembly date.`;

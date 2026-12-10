@@ -4043,3 +4043,10 @@ CREATE TABLE IF NOT EXISTS order_version_deletions (
     deleted_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS order_version_deletions_order_idx ON order_version_deletions (order_id, deleted_at);
+
+-- Planning's Hold: a readiness lot (and the SO's Planning status) can be Hold,
+-- kept in Planning only — it never reaches Assembly & Packing. Its date is
+-- optional. Applied to ec_to_dispatch 2026-12-10. Idempotent.
+ALTER TABLE order_ready_lots DROP CONSTRAINT IF EXISTS order_ready_lots_status_check;
+ALTER TABLE order_ready_lots ADD CONSTRAINT order_ready_lots_status_check
+    CHECK (status IS NULL OR status IN ('In plan', 'Hold', 'Partial ready', 'Fully ready'));

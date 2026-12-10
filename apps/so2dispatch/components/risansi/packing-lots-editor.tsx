@@ -1,6 +1,7 @@
 "use client";
 
 import { PACKED_FOR, PACKING_IN_PROGRESS, PACKING_SHIFTS, PDI_OPTIONS, type PackingLot } from "@/lib/ready-lots";
+import { lotNotReady } from "@/lib/order-schema";
 
 function formatDate(value: string): string {
   if (!value) return "—";
@@ -158,8 +159,8 @@ export function PackingLotsEditor({
               </div>
               <label className="block">
                 <span className="mb-1 block text-[12px] font-medium text-brand-label">Packed on</span>
-                {lot.status === "In plan" ? (
-                  <span className="text-xs text-muted">Not ready yet — In plan</span>
+                {lotNotReady(lot.status) ? (
+                  <span className="text-xs text-muted">Not ready yet — {lot.status}</span>
                 ) : editing ? (
                   <input
                     aria-label={`Lot ${i + 1} packed on`}
