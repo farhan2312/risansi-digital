@@ -24,7 +24,8 @@ export type ReadyLot = {
 };
 
 /** A pump EC as the lots allocate it. */
-export type LotEc = { id: string; label: string; quantity: number };
+/** model: the EC's Internal Model, shown beside its EC No. so Planning sees which pump goes in the lot. */
+export type LotEc = { id: string; label: string; quantity: number; model?: string };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 

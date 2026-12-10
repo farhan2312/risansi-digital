@@ -142,15 +142,18 @@ export function ReadyLotsEditor({
                       // A later lot offers only what earlier ones left.
                       if (left === 0 && mine === 0) return null;
                       return (
-                        <label key={ec.id} className="flex flex-wrap items-center gap-2 text-[13px]">
+                        <label key={ec.id} className="flex items-center gap-2 text-[13px]">
                           <input
                             type="checkbox"
                             checked={mine > 0}
                             disabled={!editable}
                             onChange={(e) => setQty(i, ec.id, e.target.checked ? left : 0)}
-                            className="h-4 w-4 accent-primary"
+                            className="h-4 w-4 shrink-0 accent-primary"
                           />
-                          <span className="min-w-[7rem] font-medium text-foreground">{ec.label}</span>
+                          <span className="min-w-0 flex-1 break-words font-medium text-foreground">
+                            {ec.label}
+                            {ec.model && <span className="font-normal text-muted"> ({ec.model})</span>}
+                          </span>
                           {mine > 0 && editable ? (
                             <input
                               type="number"
@@ -159,12 +162,12 @@ export function ReadyLotsEditor({
                               value={mine}
                               aria-label={`${ec.label} quantity in lot ${i + 1}`}
                               onChange={(e) => setQty(i, ec.id, Math.min(left, Math.max(0, Math.floor(Number(e.target.value) || 0))))}
-                              className="h-8 w-16 rounded-md border border-input-border bg-surface px-2 text-[13px]"
+                              className="h-8 w-16 shrink-0 rounded-md border border-input-border bg-surface px-2 text-[13px]"
                             />
                           ) : mine > 0 ? (
                             <span className="font-semibold">{mine}</span>
                           ) : null}
-                          <span className="text-xs text-muted">
+                          <span className="shrink-0 whitespace-nowrap text-xs text-muted">
                             {mine > 0 ? `of ${left} left` : `${left} of ${ec.quantity} left`}
                           </span>
                         </label>
