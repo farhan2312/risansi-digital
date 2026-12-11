@@ -3419,8 +3419,20 @@ export async function importEcsAction(
   const preview = await previewEcImport(f.buffer);
   if (preview.error) return { ok: false, error: preview.error };
   await limitEcImportToAssigned(preview, user);
+  // The ECs ticked on the preview (by EC No.); none sent: every one that passed.
+  let picked: Set<string> | null = null;
+  const pickedRaw = formData.get("ecs");
+  if (typeof pickedRaw === "string") {
+    try {
+      const list: unknown = JSON.parse(pickedRaw);
+      if (Array.isArray(list)) picked = new Set(list.filter((x): x is string => typeof x === "string").map((x) => x.trim().toUpperCase()));
+    } catch {
+      return { ok: false, error: "The ECs ticked could not be read." };
+    }
+  }
+  const isPicked = (e: { ecNo: string }) => !picked || picked.has(e.ecNo.trim().toUpperCase());
 
-  const todo = preview.ecs.filter((e) => (e.status === "ok" || e.status === "warn") && e.orderId);
+  const todo = preview.ecs.filter((e) => (e.status === "ok" || e.status === "warn") && e.orderId && isPicked(e));
   const failed: { ecNo: string; error: string }[] = [];
   const touched = new Map<string, { label: string; versioned: boolean; ecs: string[] }>();
   for (const e of todo) {
@@ -3451,7 +3463,7 @@ export async function importEcsAction(
   }
   // ECs already in the portal the sheet changes: those fields, saved as the EC form saves them.
   let updated = 0;
-  for (const e of preview.ecs.filter((x) => x.status === "update" && x.itemId && x.changes?.length)) {
+  for (const e of preview.ecs.filter((x) => x.status === "update" && x.itemId && x.changes?.length && isPicked(x))) {
     try {
       const r = await updateOrderSectionAction(e.itemId!, "order_items", Object.fromEntries(e.changes!.map((c) => [c.field, c.to])));
       if (r.ok) updated++;
