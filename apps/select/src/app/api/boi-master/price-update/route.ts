@@ -2,7 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
-import { AuthError, requireAdmin } from "@/lib/auth";
+import { AuthError, requireMasterAccess } from "@/lib/auth";
 import { BOI_PRICE_DB, recordBoiPrices } from "@/lib/boi-price-history";
 import { BOI_PRICE_ITEMS, isBoiPriceItem, type BoiPriceItem } from "@/lib/boi-prices";
 import { forgetBoiMasters } from "@/lib/commercial-server";
@@ -29,7 +29,7 @@ type Row = Record<string, unknown> & { id: string };
 export async function POST(req: Request) {
   let claims;
   try {
-    claims = await requireAdmin(req);
+    claims = await requireMasterAccess(req);
   } catch (e) {
     if (e instanceof AuthError) return error(e.message, e.statusCode);
     throw e;

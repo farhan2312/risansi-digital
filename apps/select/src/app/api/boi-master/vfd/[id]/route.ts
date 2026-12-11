@@ -1,7 +1,7 @@
 import { eq, getTableName } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin, tryDecodeToken } from "@/lib/auth";
+import { AuthError, requireMasterAccess, tryDecodeToken } from "@/lib/auth";
 import { recordBoiPrices } from "@/lib/boi-price-history";
 import { boiPricesChanged } from "@/lib/boi-prices";
 import { historyUser } from "@/lib/motor-price-history";
@@ -19,7 +19,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 async function guardAdmin(req: Request): Promise<Response | null> {
   try {
-    await requireAdmin(req);
+    await requireMasterAccess(req);
     return null;
   } catch (e) {
     if (e instanceof AuthError) return error(e.message, e.statusCode);

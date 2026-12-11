@@ -1,7 +1,7 @@
 import { eq, getTableName } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin, tryDecodeToken } from "@/lib/auth";
+import { AuthError, requireMasterAccess, tryDecodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pblGearbox, ptlGearbox, topGearGearbox } from "@/lib/db/schema";
 import { auditMasterChange, rowLabel } from "@/lib/master-audit";
@@ -51,7 +51,7 @@ function numOrNull(v: unknown): string | null {
 
 async function guardAdmin(req: Request): Promise<Response | null> {
   try {
-    await requireAdmin(req);
+    await requireMasterAccess(req);
     return null;
   } catch (e) {
     if (e instanceof AuthError) return error(e.message, e.statusCode);

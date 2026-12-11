@@ -29,6 +29,11 @@
 // view only. middleware.ts refuses every call that would change anything
 // (only GETs and the read-only calculations in VIEW_360_READ_POSTS pass), and
 // the pages hide what would save.
+//
+// purchase (user, 2026-12-11; migrations/identity/0020) - three pages only, with
+// full access: BOI Master, Motor Master and Gearbox Master (PURCHASE_PAGES), their
+// prices, price updates and history. No other page (not even Shaft Dia Master or
+// My Bug Reports); middleware.ts closes every other page and API.
 
 export type AppRole =
   | "user_master"
@@ -39,6 +44,7 @@ export type AppRole =
   | "operation"
   | "crm"
   | "view_360"
+  | "purchase"
   | "selection_head"
   | "pulley_owner"
   | "admin"
@@ -56,6 +62,7 @@ export const ROLE_LABELS: Record<string, string> = {
   operation: "Operation",
   crm: "CRM",
   view_360: "360° View",
+  purchase: "Purchase",
   user: "User",
 };
 
@@ -121,6 +128,10 @@ export const isViewOnlyRole = (role: string | null | undefined): boolean => isRe
 /** Add, correct and delete parts of the spare parts lists: whoever can quote a spare
  *  (not the view-only roles or operation). */
 export const canEditSpareParts = (role: string | null | undefined): boolean => Boolean(role) && !isViewOnlyRole(role) && !isOperationRole(role);
+
+/** Purchase's only pages: the three price masters, full access. */
+export const PURCHASE_PAGES = ["/admin/boi-master", "/admin/motor-master", "/admin/gearbox-master"] as const;
+export const isPurchaseRole = (role: string | null | undefined): boolean => role === "purchase";
 
 /** Operation's only pages. */
 export const OPERATION_PAGES = ["/pump-docs", "/spare-docs"] as const;

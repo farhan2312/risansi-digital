@@ -3,7 +3,7 @@ import type { JWTPayload } from "jose";
 
 import { SHARED_COOKIE, sharedSessionPayload } from "@/lib/effective-role";
 import { sessionVerdict } from "@/lib/session-guard";
-import { CRM_PAGES, OPERATION_PAGES, REP_PAGES, VIEW_360_READ_POSTS, hasClientOperationDocs, isCrmRole, isOperationRole, isRepRole, isView360Role, isViewOnlyRole } from "@/lib/roles";
+import { CRM_PAGES, OPERATION_PAGES, PURCHASE_PAGES, REP_PAGES, VIEW_360_READ_POSTS, hasClientOperationDocs, isCrmRole, isOperationRole, isPurchaseRole, isRepRole, isView360Role, isViewOnlyRole } from "@/lib/roles";
 
 /** APIs a Rep / Rep Manager has no business with (outside their read-only
  *  Dashboard / Enquiries / Pump Selection / Reports): the client price pages. */
@@ -16,6 +16,12 @@ const VIEW_ONLY_NO_WRITE_API = ["/api/product-pumps", "/api/media-list", "/api/f
 /** All Operation can call: their documents, their session, and the top bar's bug
  *  report and bell. Everything else is closed, so a new route stays closed to them. */
 const OPERATION_API = ["/api/operation-docs", "/api/auth", "/api/bug-reports"];
+
+/** All Purchase can call (user, 2026-12-11): the BOI, Motor and Gearbox Masters, their
+ *  session, and the top bar's bug report and bell. Not the Shaft Dia Master, which the
+ *  BOI Master's table API also serves. Everything else is closed. */
+const PURCHASE_API = ["/api/boi-master", "/api/motor-master", "/api/gearbox-master", "/api/auth", "/api/bug-reports"];
+const PURCHASE_BLOCKED_API = ["/api/boi-master/table/shaft-dia"];
 
 /** Server-side gate for pages AND the API. Runs before any protected page is
  * served, so direct URL entry, client-side navigation, and the back button are
@@ -163,6 +169,11 @@ async function guardApi(req: NextRequest, pathname: string) {
     return apiError("Not available for your role.", 403);
   }
 
+  if (isPurchaseRole(payload.role as string | undefined)) {
+    const under = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
+    if (!PURCHASE_API.some(under) || PURCHASE_BLOCKED_API.some(under)) return apiError("Not available for your role.", 403);
+  }
+
   if (payload.mustChangePassword === true && !MUST_CHANGE_PASSWORD_API_PATHS.has(pathname)) {
     return apiError("Change your password before continuing.", 403);
   }
@@ -251,6 +262,12 @@ export async function middleware(req: NextRequest) {
     if (CRM_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return NextResponse.next();
     const reports = pathname === "/selection-summary" || pathname.startsWith("/selection-summary/");
     return NextResponse.redirect(new URL(reports ? "/client-operation-docs" : "/dashboard", req.url));
+  }
+  // Purchase: BOI, Motor and Gearbox Master only (PURCHASE_PAGES); everything else -
+  // the dashboard they land on after signing in too - goes to the Motor Master.
+  if (isPurchaseRole(role as string | undefined)) {
+    const allowed = PURCHASE_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+    return allowed ? NextResponse.next() : NextResponse.redirect(new URL("/admin/motor-master", req.url));
   }
   // Operation: Pump Docs and Spare Docs only; everything else goes to Pump Docs.
   const onOperationPage = OPERATION_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));

@@ -1,7 +1,7 @@
 import { getTableName } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin, tryDecodeToken } from "@/lib/auth";
+import { AuthError, requireMasterAccess, tryDecodeToken } from "@/lib/auth";
 import { parseBoiBody } from "@/lib/boi-master";
 import { recordBoiPrices } from "@/lib/boi-price-history";
 import { BOI_PRICE_ITEMS, isBoiPriceItem } from "@/lib/boi-prices";
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 async function guardAdmin(req: Request): Promise<Response | null> {
   try {
-    await requireAdmin(req);
+    await requireMasterAccess(req);
     return null;
   } catch (e) {
     if (e instanceof AuthError) return error(e.message, e.statusCode);

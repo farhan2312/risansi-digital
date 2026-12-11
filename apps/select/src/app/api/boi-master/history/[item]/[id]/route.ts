@@ -1,5 +1,5 @@
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin } from "@/lib/auth";
+import { AuthError, requireMasterAccess } from "@/lib/auth";
 import { loadBoiPriceHistory } from "@/lib/boi-price-history";
 import { isBoiPriceItem } from "@/lib/boi-prices";
 
@@ -10,7 +10,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** A BOI row's price lists, oldest first (BOI Master → History). */
 export async function GET(req: Request, { params }: { params: Promise<{ item: string; id: string }> }) {
   try {
-    await requireAdmin(req);
+    await requireMasterAccess(req);
   } catch (e) {
     if (e instanceof AuthError) return error(e.message, e.statusCode);
     throw e;

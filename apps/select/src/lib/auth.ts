@@ -9,7 +9,7 @@
  * wrong cookie.
  */
 import { SHARED_COOKIE, sharedSessionPayload } from "@/lib/effective-role";
-import { canManageEnquiries, isView360Role } from "@/lib/roles";
+import { canManageEnquiries, isPurchaseRole, isView360Role } from "@/lib/roles";
 
 /** How long the claims below say they are good for. The real lifetime is the
  *  shared session's own; this only fills iat/exp for code that reads them. */
@@ -93,6 +93,16 @@ export async function tryDecodeToken(req: Request): Promise<TokenClaims | null> 
 export async function requireAdmin(req: Request): Promise<TokenClaims> {
   const claims = await decodeToken(req);
   if (claims.role !== "admin" && claims.role !== "system_admin" && !view360Reads(req, claims)) {
+    throw new AuthError("Admin access required", 403);
+  }
+  return claims;
+}
+
+/** The price masters - Motor, Gearbox and BOI Master: the admin roles plus purchase
+ *  (user, 2026-12-11), who has only these three pages, with full access. */
+export async function requireMasterAccess(req: Request): Promise<TokenClaims> {
+  const claims = await decodeToken(req);
+  if (claims.role !== "admin" && claims.role !== "system_admin" && !isPurchaseRole(claims.role) && !view360Reads(req, claims)) {
     throw new AuthError("Admin access required", 403);
   }
   return claims;

@@ -1,5 +1,5 @@
 import { error, json } from "@/lib/api";
-import { AuthError, requireAdmin } from "@/lib/auth";
+import { AuthError, requireMasterAccess } from "@/lib/auth";
 import { isGearboxTable, loadGearboxPriceHistory } from "@/lib/gearbox-price-history";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** A gearbox row's price lists, oldest first (Gearbox Master → History). */
 export async function GET(req: Request, { params }: { params: Promise<{ table: string; id: string }> }) {
   try {
-    await requireAdmin(req);
+    await requireMasterAccess(req);
   } catch (e) {
     if (e instanceof AuthError) return error(e.message, e.statusCode);
     throw e;
