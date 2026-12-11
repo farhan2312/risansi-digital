@@ -113,8 +113,8 @@ export type ProjectListQuery = {
   /** Date window, ISO instants, on `dateField`. */
   from?: string;
   to?: string;
-  /** Which date the window is on: the enquiry date (default) or the date it was assigned. */
-  dateField?: "enquiry" | "assigned";
+  /** Which date the window is on: the enquiry date (default), the date it was assigned, or the TAT due day. */
+  dateField?: "enquiry" | "assigned" | "tat";
   /** Only enquiries assigned to the signed-in user. */
   mine?: boolean;
   /** Reps / zone / market / industry / status (shared with the Dashboard). */

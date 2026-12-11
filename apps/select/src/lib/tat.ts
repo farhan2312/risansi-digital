@@ -1,19 +1,23 @@
-// TAT, turnaround time (user, 2026-12-11). An enquiry - pump or spare - is due 48 hours
-// after its Enquiry Date, Sundays not counted, as whole days: the end of the 2nd working
-// day after it (Monday's is due Wednesday, Friday's and Saturday's Tuesday... Friday's
-// Monday). A spare whose quotation has more than 25 parts in all (every part's quantity
-// added up, as typed on the Commercial page) has 72 hours: 3 working days. Review > Send to
+// TAT, turnaround time (user, 2026-12-11). A pump enquiry is due 48 hours after its
+// Enquiry Date, Sundays not counted, as whole days: the end of the 2nd working day after
+// it (Monday's is due Wednesday, Friday's and Saturday's Tuesday). A spare has 24 hours
+// (the end of the next working day), or 48 hours once its quotation has 25 parts or more
+// in all (every part's quantity added up, as typed on the Commercial page). Review > Send to
 // operation stops the clock. Each version has its own, from its own (revised) Enquiry
 // Date. Hold doesn't stop it - the late reason says why. Sent after the due day needs a
 // reason (projects.tat_late_*). Not Quoted / Regret (picked on the Edit form) have none,
 // nor enquiries entered before TAT_FROM. The due day is worked out in SQL
 // (lib/tat-server.ts) and comes on the list rows as tat_due. Client-safe.
 
-/** Working days: 48 hours. */
+/** Working days for a pump: 48 hours. */
 export const TAT_DAYS = 2;
-/** Working days for a spare with more than TAT_SPARE_QTY parts: 72 hours. */
-export const TAT_SPARE_DAYS = 3;
+/** Working days for a spare under TAT_SPARE_QTY parts: 24 hours. */
+export const TAT_SPARE_DAYS = 1;
+/** Working days for a spare of TAT_SPARE_QTY parts or more: 48 hours. */
+export const TAT_SPARE_BIG_DAYS = 2;
 export const TAT_SPARE_QTY = 25;
+/** The rule in words, for headings and hints. */
+export const TAT_RULE = "Turnaround time: Enquiry Date to Send to operation, Sundays not counted. Pump 48 h; spare 24 h, or 48 h from 25 parts.";
 /** Enquiries (versions) entered from this day (IST) have a TAT. */
 export const TAT_FROM = "2026-12-11";
 

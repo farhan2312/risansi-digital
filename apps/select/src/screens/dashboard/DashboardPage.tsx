@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, ArrowRight, ChartBar, CircleAlert, CircleCheck, Clock, FileText, FolderOpen, ShieldCheck, Tag as TagIcon } from "lucide-react";
+import { Activity, ArrowRight, ChartBar, CircleAlert, CircleCheck, Clock, FileText, FolderOpen, ShieldCheck, Tag as TagIcon, Timer } from "lucide-react";
 
 import { DonutChart, fmtDay, fmtNum, TrendChart, type TrendSeries } from "../../components/charts/charts";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
@@ -17,6 +17,8 @@ import DashboardListModal, { type DashboardListTarget } from "./DashboardListMod
 import ClientMix from "./ClientMix";
 import EnquiryFilterBar from "../../components/projects/EnquiryFilterBar";
 import type { EnquiryFilters } from "../../lib/enquiry-filters";
+import type { DashboardTat, DashboardTatCounts } from "../../lib/dashboard-shared";
+import { TAT_FROM, TAT_RULE, TAT_STATES, type TatState } from "../../lib/tat";
 import { usePageTitle } from "../../components/layout/PageTitle";
 // shadcn/ui (user, 2026-11-13: the Dashboard in the new look, branch select-shadcn).
 import { Badge } from "@/components/shadcn/badge";
@@ -166,6 +168,155 @@ function Bars({ items, color }: { items: { key: string; label: ReactNode; value:
         </li>
       ))}
     </ul>
+  );
+}
+
+// --- TAT (user, 2026-12-11; lib/tat.ts) ---------------------------------------
+
+const TAT_TILES: { state: TatState; key: keyof DashboardTatCounts; tone: Tone; hint: string }[] = [
+  { state: "On track", key: "onTrack", tone: "primary", hint: "Not sent yet, due later" },
+  { state: "Due today", key: "dueToday", tone: "warning", hint: "Not sent yet, due today" },
+  { state: "Overdue", key: "overdue", tone: "danger", hint: "Not sent yet, past its due day" },
+  { state: "Sent on time", key: "onTime", tone: "success", hint: "Sent to operation by its due day" },
+  { state: "Sent late", key: "late", tone: "danger", hint: "Sent to operation after its due day" },
+];
+
+/** On time of all sent, as a % with a small bar: green from 90, amber from 70, else red. */
+function RateBar({ rate }: { rate: number | null }) {
+  if (rate === null) return <span className="text-muted-foreground">—</span>;
+  const color = rate >= 90 ? "var(--color-success)" : rate >= 70 ? "var(--color-warning)" : "var(--color-destructive)";
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
+        <span className="block h-full rounded-full" style={{ width: `${rate}%`, background: color }} />
+      </span>
+      <span className="font-mono font-semibold text-foreground tabular-nums">{rate}%</span>
+    </span>
+  );
+}
+
+const daysFmt = (n: number | null) => (n === null ? "—" : `${n} day${n === 1 ? "" : "s"}`);
+
+/** Where every enquiry stands on its TAT, by person, and why the late ones were late.
+ *  Each figure opens its enquiries. */
+function TatSection({ tat, windowLabel, onOpen }: { tat: DashboardTat | undefined; windowLabel: string; onOpen: (title: string, filters: EnquiryFilters) => void }) {
+  const empty = !tat || tat.total === 0;
+  // A figure: a button opening its list, or a dash.
+  const figure = (n: number, title: string, filters: EnquiryFilters, strong = false) =>
+    n > 0 ? (
+      <button
+        type="button"
+        onClick={() => onOpen(title, filters)}
+        className={`rounded px-1 font-mono tabular-nums outline-none hover:bg-primary/8 hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/30 ${strong ? "font-semibold text-foreground" : "text-foreground/85"}`}
+      >
+        {fmtNum(n)}
+      </button>
+    ) : (
+      <span className="px-1 font-mono text-muted-foreground/60 tabular-nums">0</span>
+    );
+  return (
+    <Section className="mt-4" icon={<Timer />} title="TAT" subtitle={`${TAT_RULE} · ${windowLabel}`}>
+      {empty ? (
+        <p className="py-8 text-center text-[12.5px] text-muted-foreground">
+          No enquiry with a TAT in this period. It counts enquiries entered from {fmtDay(TAT_FROM)}.
+        </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+            <div className="rounded-md bg-muted/60 px-3 py-2.5" title="Sent on time, of all sent to operation">
+              <div className="text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">On-time rate</div>
+              <div className="mt-1.5 text-[13px]">
+                <RateBar rate={tat.onTimeRate} />
+              </div>
+              <div className="mt-1 text-[11px] text-muted-foreground">
+                {fmtNum(tat.onTime)} of {fmtNum(tat.onTime + tat.late)} sent
+              </div>
+            </div>
+            <div className="rounded-md bg-muted/60 px-3 py-2.5" title="Working days from the Enquiry Date to Send to operation, Sundays not counted">
+              <div className="text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">Avg. to send</div>
+              <div className="mt-1 font-mono text-[20px] leading-tight font-semibold text-foreground tabular-nums">{daysFmt(tat.avgDays)}</div>
+              <div className="mt-1 text-[11px] text-muted-foreground">0 = sent on the Enquiry Date</div>
+            </div>
+            {TAT_TILES.map((t) => (
+              <button
+                key={t.state}
+                type="button"
+                disabled={tat[t.key] === 0}
+                onClick={() => onOpen(`TAT · ${t.state}`, { tat: [t.state] })}
+                title={t.hint}
+                className="group/cell rounded-md bg-muted/60 px-3 py-2.5 text-left transition-colors outline-none enabled:hover:bg-primary/8 focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:cursor-default"
+              >
+                <span className="flex items-center justify-between gap-1">
+                  <Badge tone={t.tone} dot>
+                    {t.state}
+                  </Badge>
+                  {tat[t.key] > 0 && <ArrowRight className="size-3 text-muted-foreground opacity-0 transition group-hover/cell:opacity-100" />}
+                </span>
+                <span className="mt-1.5 block font-mono text-[22px] leading-none font-semibold text-foreground tabular-nums">{fmtNum(tat[t.key])}</span>
+                <span className="mt-1 block text-[11px] text-muted-foreground">
+                  {tat.total ? Math.round((tat[t.key] / tat.total) * 100) : 0}% of {fmtNum(tat.total)}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+            {/* By person */}
+            <div className="min-w-0 overflow-x-auto xl:col-span-2">
+              <div className="mb-1.5 text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">By assigned person</div>
+              <table className="w-full min-w-[620px] text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-border text-left text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
+                    <th className="py-1.5 pr-2 font-medium">Assigned to</th>
+                    <th className="px-1 py-1.5 text-right font-medium">Enquiries</th>
+                    <th className="px-1 py-1.5 text-right font-medium">Open</th>
+                    <th className="px-1 py-1.5 text-right font-medium">Overdue</th>
+                    <th className="px-1 py-1.5 text-right font-medium">On time</th>
+                    <th className="px-1 py-1.5 text-right font-medium">Late</th>
+                    <th className="px-2 py-1.5 font-medium">On-time rate</th>
+                    <th className="py-1.5 pl-1 text-right font-medium">Avg. to send</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {tat.people.map((p) => {
+                    // "Not assigned" can't be filtered on by name: its figures are plain.
+                    const who = (states: TatState[]): EnquiryFilters => ({ tat: states, assignee: [p.name] });
+                    const cell = (n: number, title: string, states: TatState[], strong = false) =>
+                      p.assigned ? figure(n, `TAT · ${p.name} · ${title}`, who(states), strong) : <span className="px-1 font-mono tabular-nums">{fmtNum(n)}</span>;
+                    return (
+                      <tr key={p.name}>
+                        <td className="max-w-[200px] truncate py-1.5 pr-2 font-medium text-foreground" title={p.name}>
+                          {p.assigned ? p.name : <span className="italic text-muted-foreground">{p.name}</span>}
+                        </td>
+                        <td className="px-1 py-1.5 text-right">{cell(p.total, "all", [...TAT_STATES], true)}</td>
+                        <td className="px-1 py-1.5 text-right">{cell(p.onTrack + p.dueToday, "open", ["On track", "Due today"])}</td>
+                        <td className="px-1 py-1.5 text-right">{cell(p.overdue, "Overdue", ["Overdue"])}</td>
+                        <td className="px-1 py-1.5 text-right">{cell(p.onTime, "Sent on time", ["Sent on time"])}</td>
+                        <td className="px-1 py-1.5 text-right">{cell(p.late, "Sent late", ["Sent late"])}</td>
+                        <td className="px-2 py-1.5">
+                          <RateBar rate={p.onTimeRate} />
+                        </td>
+                        <td className="py-1.5 pl-1 text-right font-mono text-foreground/85 tabular-nums">{daysFmt(p.avgDays)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Why late */}
+            <div className="min-w-0">
+              <div className="mb-1.5 text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">Why they were late</div>
+              {tat.reasons.length === 0 ? (
+                <p className="py-6 text-center text-[12.5px] text-muted-foreground">None sent late</p>
+              ) : (
+                <Bars color="var(--color-destructive)" items={tat.reasons.map((r) => ({ key: r.label, label: r.label, value: r.count }))} />
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </Section>
   );
 }
 
@@ -620,6 +771,13 @@ const DashboardPage = () => {
 
       {data && (
         <>
+          {/* TAT: where each stands, by person, why late (user, 2026-12-11) */}
+          <TatSection
+            tat={data.tat}
+            windowLabel={windowLabel}
+            onOpen={(title, extra) => setListTarget({ kind: "enquiries", status: "all", title, filters: extra })}
+          />
+
           {/* Trend + tag status */}
           <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
             <Section

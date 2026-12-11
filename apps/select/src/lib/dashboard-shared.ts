@@ -66,6 +66,29 @@ export interface DashboardData {
   };
   approvals: { awaiting: number; approved: number; rejected: number };
   recent: DashboardEnquiry[];
+  /** TAT (user, 2026-12-11; lib/tat.ts) of the enquiries in scope that have one. */
+  tat?: DashboardTat;
+}
+
+/** One person's (or everyone's) TAT figures. open = On track + Due today. */
+export interface DashboardTatCounts {
+  total: number;
+  onTrack: number;
+  dueToday: number;
+  overdue: number;
+  onTime: number;
+  late: number;
+}
+
+export interface DashboardTat extends DashboardTatCounts {
+  /** Sent on time of all sent, as a %; null when none is sent. */
+  onTimeRate: number | null;
+  /** Average working days (Sundays not counted) from the Enquiry Date to Send to operation. */
+  avgDays: number | null;
+  /** By who it is assigned to, busiest first ("Not assigned" for none). */
+  people: (DashboardTatCounts & { name: string; assigned: boolean; onTimeRate: number | null; avgDays: number | null })[];
+  /** Why the late ones were late, most first. */
+  reasons: { label: string; count: number }[];
 }
 
 // --- GET /api/dashboard/list: the list behind a KPI card ----------------------

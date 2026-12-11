@@ -23,6 +23,8 @@ export interface DashboardListTarget {
   /** A pump's enquiries by their Commercial status (default: Technical). */
   side?: "technical" | "commercial";
   title: string;
+  /** More filters on top of the dashboard's: a TAT figure's state and person (user, 2026-12-11). */
+  filters?: EnquiryFilters;
 }
 
 /** Rows fetched per batch; the next batch loads as the list is scrolled to its end. */
@@ -133,7 +135,8 @@ export default function DashboardListModal({
         from: period.from,
         to: period.to,
         mine,
-        filters,
+        // A TAT figure's list narrows the dashboard's filters (its state, its person).
+        filters: target.filters ? { ...filters, ...target.filters } : filters,
         rep,
       })
         .then((res) => {
@@ -152,7 +155,7 @@ export default function DashboardListModal({
           if (id === reqId.current) setLoading(false);
         });
     },
-    [target.kind, target.status, target.side, q, period.from, period.to, mine, filters, rep],
+    [target.kind, target.status, target.side, target.filters, q, period.from, period.to, mine, filters, rep],
   );
 
   // First batch - again whenever the search (or list) changes, from the top.

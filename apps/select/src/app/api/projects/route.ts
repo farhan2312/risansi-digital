@@ -11,7 +11,7 @@ import type { ClearanceNow } from "@/lib/clearance";
 import { KPI_FILTER_KEYS, filtersFromParams, sortFromParam, type EnquiryKpis, type EnquirySortKey } from "@/lib/enquiry-filters";
 import { commercialStatusSql, enquiryFilterSql, enquiryStatusColumns, enquiryStatusFields, enquiryStatusSql } from "@/lib/enquiry-filters-server";
 import { repScope } from "@/lib/rep-scope";
-import { tatDaysSql, tatDueSql } from "@/lib/tat-server";
+import { tatDaysSql, tatDueDateSql, tatDueSql } from "@/lib/tat-server";
 import { orderSubtypeLabel, orderTypeLabel } from "@/lib/roles";
 import { PROJECT_REMARKS_REQUIRED, clientDetailsFrom, enquiryCategoryFrom, orderSubtypeFrom, orderTypeFrom } from "@/lib/enquiry-fields";
 
@@ -78,8 +78,10 @@ export async function GET(req: Request) {
     if (windowTo) conditions.push(sql`${col} <= ${windowTo}`);
   } else {
     const istDay = (d: Date) => sql`(${d.toISOString()}::timestamptz at time zone 'Asia/Kolkata')::date`;
-    if (windowFrom) conditions.push(sql`${projects.enquiryDate} >= ${istDay(windowFrom)}`);
-    if (windowTo) conditions.push(sql`${projects.enquiryDate} <= ${istDay(windowTo)}`);
+    // "tat": the TAT due day (user, 2026-12-11; lib/tat-server.ts) - those with no TAT drop out.
+    const day = dateField === "tat" ? tatDueDateSql : sql`${projects.enquiryDate}`;
+    if (windowFrom) conditions.push(sql`${day} >= ${istDay(windowFrom)}`);
+    if (windowTo) conditions.push(sql`${day} <= ${istDay(windowTo)}`);
   }
   // Client / reps / zone / market / industry / status (shared with the Dashboard) - added
   // below, once the KPI cards have taken the rest.
