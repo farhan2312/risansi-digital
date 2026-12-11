@@ -4,6 +4,7 @@ import { CalendarRange } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
 import { canSeeDispatchPlan, isCentral } from "@/lib/roles";
 import { FinalDispatchTarget } from "@/components/risansi/final-dispatch-target";
+import { DispatchPlanRemarks } from "@/components/risansi/dispatch-plan-remarks";
 import { DISPATCH_PLAN_DAYS, type DispatchPlanRow, type DispatchPlanStage } from "@/lib/dispatch-plan";
 import { selectDispatchPlan } from "@/lib/dispatch-plan-report";
 import { ReportDialogButton } from "@/components/risansi/report-dialog";
@@ -342,6 +343,7 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                 <th className="whitespace-nowrap px-4 py-3">Bill Mode</th>
                 <th className="whitespace-nowrap px-4 py-3">Payment Terms</th>
                 <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Remarks</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-card-border">
@@ -508,6 +510,9 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                           </Chip>
                         </>
                       )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <DispatchPlanRemarks orderId={r.id} remarks={r.remarks} note={r.remarks_note} by={r.remarks_by} canEdit={isCentral(user.role)} />
                     </td>
                   </tr>
                 );

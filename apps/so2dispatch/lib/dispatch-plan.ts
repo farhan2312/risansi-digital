@@ -1,6 +1,7 @@
 import "server-only";
 import { query } from "@/lib/db";
 import { PUMP_LIKE } from "@/lib/order-schema";
+import { parseDispatchPlanRemarks } from "@/lib/dispatch-plan-remarks";
 
 import { SO_PACKING_STATUSES, basePlateSql, basePlateStepsSql, soStageStatusSql, woodenBoxSql } from "@/lib/assembly";
 import { boiReceivedSql, omClearSql, onlyBillingSql, orderOpenSql, orderStatusSql, releasedSql } from "@/lib/dept-view";
@@ -87,6 +88,10 @@ export type DispatchPlanRow = {
   /** Central Visibility's To Be Dispatch Date (final_dispatch_target_date), and who set it. */
   final_dispatch_target: string | null;
   final_dispatch_target_by: string | null;
+  /** Central Visibility's Remarks: reasons from the list, a note, and who set them. */
+  remarks: string[];
+  remarks_note: string | null;
+  remarks_by: string | null;
   /** The SO's Alignment: base plate and wooden box, whether needed and where each stands (as Assembly & Packing's). */
   alignment: {
     base_plate: string | null;
@@ -138,7 +143,7 @@ const LOTS = `FROM order_ready_lots rl JOIN order_items ri ON ri.id = rl.item_id
 
 export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise<DispatchPlanRow[]> {
   const spare = kind === "spare";
-  const result = await query<DispatchPlanRow>(
+  const result = await query<Omit<DispatchPlanRow, "remarks"> & { remarks_raw: string | null }>(
     `WITH so AS (
        SELECT o.*
          FROM orders o
@@ -240,6 +245,7 @@ export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise
             to_char(COALESCE(so.dispatch_target_revised_date, so.dispatch_target_date), 'YYYY-MM-DD') AS dispatch_target,
             to_char(so.final_dispatch_target_date, 'YYYY-MM-DD') AS final_dispatch_target,
             so.final_dispatch_target_by,
+            so.dispatch_plan_remarks AS remarks_raw, so.dispatch_plan_note AS remarks_note, so.dispatch_plan_remarks_by AS remarks_by,
             jsonb_build_object(
               'base_plate', ${basePlateSql("so")}, 'base_plate_status', so.base_plate_status,
               'base_plate_date', to_char(so.base_plate_date, 'YYYY-MM-DD'),
@@ -270,5 +276,5 @@ export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise
       ORDER BY r.fully_ready DESC, COALESCE(r.partial_ready, false) DESC, r.plan_date NULLS FIRST, so.sl_no`,
     [spare ? ["Spare"] : PUMP_LIKE, DISPATCH_PLAN_DAYS]
   );
-  return result.rows;
+  return result.rows.map(({ remarks_raw, ...r }) => ({ ...r, remarks: parseDispatchPlanRemarks(remarks_raw) }));
 }
