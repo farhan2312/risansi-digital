@@ -12,7 +12,7 @@ import AssignEnquiryModal from "../../components/projects/AssignEnquiryModal";
 import AssignmentHistoryModal from "../../components/projects/AssignmentHistory";
 import ClearanceModal from "../../components/projects/ClearanceModal";
 import { holdReasonText } from "../../lib/clearance";
-import { daysText, tatHours, tatState, type TatState } from "../../lib/tat";
+import { TAT_RULE, daysText, tatHours, tatState, type TatState } from "../../lib/tat";
 import EnquiryVersionsModal from "../../components/projects/EnquiryVersionsModal";
 import EnquiryFilterBar from "../../components/projects/EnquiryFilterBar";
 import AssigneeKpis from "../../components/projects/AssigneeKpis";
@@ -202,7 +202,7 @@ const ProjectsPage = () => {
   // Date filter: a quick range, or explicit From/To days (which win), on the
   // enquiry date (default) or the date the enquiry was assigned.
   const dates = useDateRange("all");
-  const [dateField, setDateField] = useState<"enquiry" | "assigned">("enquiry");
+  const [dateField, setDateField] = useState<"enquiry" | "assigned" | "tat">("enquiry");
   const dateWindow = dates.window;
   const [pageInfo, setPageInfo] = useState({ total: 0, totalPages: 1 });
   // The KPI cards: enquiries only, across every page the filters match.
@@ -705,18 +705,19 @@ const ProjectsPage = () => {
             aria-label="Date to filter on"
             value={dateField}
             onChange={(e) => {
-              setDateField(e.target.value === "assigned" ? "assigned" : "enquiry");
+              setDateField(e.target.value === "assigned" || e.target.value === "tat" ? e.target.value : "enquiry");
               setPage(1);
             }}
           >
             <option value="enquiry">Enquiry date</option>
             <option value="assigned">Assigned date</option>
+            <option value="tat">TAT due date</option>
           </NativeSelect>
           <DateRangeFilter
             state={dates}
             onChange={() => setPage(1)}
-            fromLabel={dateField === "assigned" ? "Assigned from" : "Enquiry date from"}
-            toLabel={dateField === "assigned" ? "Assigned to" : "Enquiry date to"}
+            fromLabel={dateField === "assigned" ? "Assigned from" : dateField === "tat" ? "TAT due from" : "Enquiry date from"}
+            toLabel={dateField === "assigned" ? "Assigned to" : dateField === "tat" ? "TAT due to" : "Enquiry date to"}
             showClear={false}
             compact
           />
@@ -869,7 +870,7 @@ const ProjectsPage = () => {
             <span className={headCls}>Industry / Market</span>
             <span className={headCls}>Status</span>
             <span className={headCls}>Clearance</span>
-            <span className={headCls} title="Turnaround time: 48 hours from the Enquiry Date to Send to operation, Sundays not counted (72 hours for a spare of more than 25 parts)">
+            <span className={headCls} title={TAT_RULE}>
               TAT
             </span>
             <span>{sortHead("assignee", "Assigned To")}</span>
@@ -1037,28 +1038,33 @@ const ProjectsPage = () => {
                           <UserRound className="size-3.5" /> Not assigned
                         </span>
                       )}
-                      {manager && (
-                        <Button
-                          variant={project.assigned_to ? "link" : "outline"}
-                          size="sm"
-                          onClick={() => setAssigning(project)}
-                          className={project.assigned_to ? "mt-0.5 h-6 px-0 text-[11.5px]" : "mt-1 h-6 px-2 text-[11.5px]"}
-                          aria-label={`${project.assigned_to ? "Reassign" : "Assign"} enquiry ${project.project_code}`}
-                        >
-                          {project.assigned_to ? "Reassign" : "Assign"}
-                        </Button>
-                      )}
-                      {project.assigned_to && (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          onClick={() => setAssignHistoryFor(project)}
-                          className={`mt-0.5 h-6 px-0 text-[11.5px] text-muted-foreground ${manager ? "ml-2.5" : ""}`}
-                          aria-label={`Assignment history of ${project.project_code}`}
-                          title="Who it was assigned to, who reassigned it and why"
-                        >
-                          History
-                        </Button>
+                      {/* Under the name (past the initials), on one line. */}
+                      {(manager || project.assigned_to) && (
+                        <span className={`mt-0.5 flex flex-wrap items-center gap-x-2.5 ${project.assigned_to_name ? "pl-9" : ""}`}>
+                          {manager && (
+                            <Button
+                              variant={project.assigned_to ? "link" : "outline"}
+                              size="sm"
+                              onClick={() => setAssigning(project)}
+                              className={project.assigned_to ? "h-6 px-0 text-[11.5px]" : "mt-0.5 h-6 px-2 text-[11.5px]"}
+                              aria-label={`${project.assigned_to ? "Reassign" : "Assign"} enquiry ${project.project_code}`}
+                            >
+                              {project.assigned_to ? "Reassign" : "Assign"}
+                            </Button>
+                          )}
+                          {project.assigned_to && (
+                            <Button
+                              variant="link"
+                              size="sm"
+                              onClick={() => setAssignHistoryFor(project)}
+                              className="h-6 px-0 text-[11.5px] text-muted-foreground"
+                              aria-label={`Assignment history of ${project.project_code}`}
+                              title="Who it was assigned to, who reassigned it and why"
+                            >
+                              History
+                            </Button>
+                          )}
+                        </span>
                       )}
                     </span>
 
@@ -1585,6 +1591,8 @@ const StatusLine = ({ label, status, on, edited }: { label: string; status: stri
 );
 
 const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+/** "14 Dec" - the TAT's due day, which is always near (the year is in its hint). */
+const dayMonth = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 
 const TAT_TONE: Record<TatState, "success" | "warning" | "danger" | "primary"> = {
   "On track": "primary",
@@ -1614,8 +1622,10 @@ const TatCell = ({ project }: { project: ProjectRecord }) => {
       <Badge tone={TAT_TONE[state]} dot>
         {label}
       </Badge>
-      <span className="text-[11px] whitespace-nowrap text-muted-foreground">
-        Due {shortDay(`${project.tat_due}T00:00:00`)} · {tatHours(project.tat_days ?? 2)}
+      {/* Wraps inside the column rather than running into Assigned To. */}
+      <span className="flex max-w-full flex-wrap gap-x-1 text-[11px] leading-tight text-muted-foreground" title={`Due ${shortDay(`${project.tat_due}T00:00:00`)}`}>
+        <span className="whitespace-nowrap">Due {dayMonth(`${project.tat_due}T00:00:00`)}</span>
+        <span className="whitespace-nowrap">· {tatHours(project.tat_days ?? 2)}</span>
       </span>
       {reason && <span className="line-clamp-2 text-[11px] text-muted-foreground">{reason}</span>}
     </span>

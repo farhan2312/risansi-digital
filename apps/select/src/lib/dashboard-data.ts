@@ -13,7 +13,10 @@ import { IST_OFFSET_MS } from "@/lib/ist";
 import type { EnquiryFilters } from "@/lib/enquiry-filters";
 import { commercialStatusSql, enquiryFilterSql, enquiryStatusSql } from "@/lib/enquiry-filters-server";
 import { filterKey } from "@/lib/enquiry-filters";
-import type { DashboardData, DashboardEnquiry } from "@/lib/dashboard-shared";
+import type { DashboardData, DashboardEnquiry, DashboardTat, DashboardTatCounts } from "@/lib/dashboard-shared";
+import { holdReasonText } from "@/lib/clearance";
+import { workingDaysLate, type TatState } from "@/lib/tat";
+import { tatDueDateSql, tatStateSql } from "@/lib/tat-server";
 
 // Everything the Dashboard shows, in one call (GET /api/dashboard).
 //
@@ -56,6 +59,19 @@ export async function getDashboardData({
 
   const rollup = enquiryStatusSql;
 
+  // TAT: one row per enquiry in scope that has one (lib/tat-server.ts), counted below.
+  const tatRowsP = db
+    .select({
+      state: tatStateSql,
+      assignee: sql<string | null>`(select u.name from ${users} u where u.id = projects.assigned_to)`,
+      enquiryDate: projects.enquiryDate,
+      sentDay: sql<string | null>`to_char(projects.released_to_operation_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`,
+      reasonGroup: projects.tatLateReasonGroup,
+      reason: projects.tatLateReason,
+    })
+    .from(projects)
+    .where(and(projectWhere, sql`${tatDueDateSql} IS NOT NULL`));
+
   const [
     [projectCounts],
     [tagCounts],
@@ -66,6 +82,7 @@ export async function getDashboardData({
     enquiryDays,
     tagDays,
     recentRows,
+    tatRows,
   ] = await Promise.all([
     db
       .select({
@@ -158,6 +175,8 @@ export async function getDashboardData({
       .where(projectWhere)
       .orderBy(desc(projects.createdAt))
       .limit(RECENT_LIMIT),
+
+    tatRowsP,
   ]);
 
   // --- Tags for the recent enquiries ---------------------------------------
@@ -273,8 +292,54 @@ export async function getDashboardData({
       rejected: approvalCounts?.rejected ?? 0,
     },
     recent,
+    tat: tatFigures(tatRows),
   };
   return data;
+}
+
+// --- TAT ----------------------------------------------------------------------
+
+type TatRow = { state: TatState | null; assignee: string | null; enquiryDate: string | null; sentDay: string | null; reasonGroup: string | null; reason: string | null };
+
+const NOT_ASSIGNED = "Not assigned";
+
+function tatFigures(rows: TatRow[]): DashboardTat {
+  const blank = (): DashboardTatCounts & { days: number[] } => ({ total: 0, onTrack: 0, dueToday: 0, overdue: 0, onTime: 0, late: 0, days: [] });
+  const all = blank();
+  const people = new Map<string, ReturnType<typeof blank>>();
+  const reasons = new Map<string, number>();
+  for (const r of rows) {
+    if (!r.state) continue;
+    const name = r.assignee?.trim() || NOT_ASSIGNED;
+    const p = people.get(name) ?? blank();
+    people.set(name, p);
+    for (const c of [all, p]) {
+      c.total += 1;
+      if (r.state === "On track") c.onTrack += 1;
+      else if (r.state === "Due today") c.dueToday += 1;
+      else if (r.state === "Overdue") c.overdue += 1;
+      else if (r.state === "Sent on time") c.onTime += 1;
+      else c.late += 1;
+      // Working days it took, Sundays not counted.
+      if (r.sentDay && r.enquiryDate) c.days.push(workingDaysLate(r.enquiryDate, r.sentDay));
+    }
+    if (r.state === "Sent late") {
+      const why = holdReasonText(r.reasonGroup, r.reason) || "No reason given";
+      reasons.set(why, (reasons.get(why) ?? 0) + 1);
+    }
+  }
+  const rate = (c: DashboardTatCounts) => (c.onTime + c.late ? Math.round((c.onTime / (c.onTime + c.late)) * 100) : null);
+  const avg = (d: number[]) => (d.length ? Math.round((d.reduce((a, b) => a + b, 0) / d.length) * 10) / 10 : null);
+  const plain = ({ days, ...c }: ReturnType<typeof blank>) => c;
+  return {
+    ...plain(all),
+    onTimeRate: rate(all),
+    avgDays: avg(all.days),
+    people: [...people.entries()]
+      .map(([name, c]) => ({ name, assigned: name !== NOT_ASSIGNED, ...plain(c), onTimeRate: rate(c), avgDays: avg(c.days) }))
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)),
+    reasons: [...reasons.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+  };
 }
 
 
