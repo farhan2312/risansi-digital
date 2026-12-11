@@ -137,6 +137,12 @@ export async function createRevision(
         // Review starts on the side that moved; both keeps the last picks.
         ...(kind === "both" ? {} : { operationDocs: [kind] }),
         ...REVIEW_CLEARED,
+        // Its own TAT, from its own Enquiry Date (lib/tat.ts): no late reason yet.
+        tatLateReasonGroup: null,
+        tatLateReason: null,
+        tatLateRemarks: null,
+        tatLateBy: null,
+        tatLateAt: null,
         createdBy: input.createdBy,
         createdAt: now,
         updatedAt: now,

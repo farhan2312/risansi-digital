@@ -143,6 +143,14 @@ export const projects = pgTable("projects", {
   /** Operation confirmed it was mailed to the client (the portal sends no mail). Cleared with them. */
   mailedAt: timestamp("mailed_at", { withTimezone: true }),
   mailedBy: uuid("mailed_by"),
+  /** TAT (lib/tat.ts): sent to operation after its due day, why - a reason from the Hold
+   *  list (group, and its choice if the group has any) and remarks, who gave it and when.
+   *  Kept on Reopen (offered again on the next send); a new version starts without it. */
+  tatLateReasonGroup: varchar("tat_late_reason_group", { length: 80 }),
+  tatLateReason: varchar("tat_late_reason", { length: 120 }),
+  tatLateRemarks: text("tat_late_remarks"),
+  tatLateBy: uuid("tat_late_by"),
+  tatLateAt: timestamp("tat_late_at", { withTimezone: true }),
   /** The pump documents picked on Review to go to operation ("technical", "commercial",
    *  "techno"); null = all of them (older enquiries; a spare has one). Kept across a
    *  Save Version, as the picks for the next review (lib/saved-docs operationDocKinds). */

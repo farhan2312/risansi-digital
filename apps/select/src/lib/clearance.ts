@@ -23,6 +23,19 @@ export const HOLD_REASONS: { group: string; reasons: string[] }[] = [
 export const holdReasonText = (group: string | null | undefined, reason: string | null | undefined): string =>
   [group === OTHER_REASON_GROUP ? null : group, reason].filter(Boolean).join(" - ");
 
+/** A reason picked from the Hold list (group, and its choice if the group has any; Other:
+ *  one of the reasons added by hand), or null when it isn't one. Used by the TAT late
+ *  reason (lib/tat.ts). */
+export function knownHoldReason(group: unknown, reason: unknown, others: string[]): { group: string; reason: string | null } | null {
+  const g = String(group ?? "").trim();
+  const r = String(reason ?? "").trim() || null;
+  if (g === OTHER_REASON_GROUP) return r && others.includes(r) ? { group: g, reason: r } : null;
+  const known = HOLD_REASONS.find((x) => x.group === g);
+  if (!known) return null;
+  if (known.reasons.length ? !r || !known.reasons.includes(r) : r !== null) return null;
+  return { group: g, reason: r };
+}
+
 /** The current clearance, on an enquiry row of the list. */
 export type ClearanceNow = {
   status: ClearanceStatus;

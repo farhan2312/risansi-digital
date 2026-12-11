@@ -11,6 +11,7 @@ import type { ClearanceNow } from "@/lib/clearance";
 import { KPI_FILTER_KEYS, filtersFromParams, sortFromParam, type EnquiryKpis, type EnquirySortKey } from "@/lib/enquiry-filters";
 import { commercialStatusSql, enquiryFilterSql, enquiryStatusColumns, enquiryStatusFields, enquiryStatusSql } from "@/lib/enquiry-filters-server";
 import { repScope } from "@/lib/rep-scope";
+import { tatDaysSql, tatDueSql } from "@/lib/tat-server";
 import { orderSubtypeLabel, orderTypeLabel } from "@/lib/roles";
 import { PROJECT_REMARKS_REQUIRED, clientDetailsFrom, enquiryCategoryFrom, orderSubtypeFrom, orderTypeFrom } from "@/lib/enquiry-fields";
 
@@ -111,6 +112,9 @@ export async function GET(req: Request) {
     .select({
       project: projects,
       ...enquiryStatusColumns,
+      // TAT (lib/tat.ts): the due day, and 2 or 3 working days.
+      tatDue: tatDueSql,
+      tatDays: tatDaysSql,
       createdByName: users.name,
       assignedToName: assignee.name,
       // Commercial opens only once the Quotation step has generated one.
@@ -145,6 +149,8 @@ export async function GET(req: Request) {
     quotation_count: r.quotationCount,
     clearance: r.clearance,
     quotation_tsm: r.quotationTsm,
+    tat_due: r.tatDue,
+    tat_days: r.tatDue ? Number(r.tatDays) : null,
   }));
 
   if (!paginated) return json(items);
