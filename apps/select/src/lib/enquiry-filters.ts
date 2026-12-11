@@ -31,6 +31,8 @@ export type EnquiryFilters = {
   assignee?: string[];
   /** Where it is with operation (user, 2026-11-19): OPERATION_STATES. */
   operation?: string[];
+  /** TAT (user, 2026-12-11): lib/tat TAT_STATES. */
+  tat?: string[];
 };
 
 /** The Sent to operation filter's values: sent, or not sent yet (no review step since 2026-11-25). */
@@ -52,7 +54,7 @@ export type EnquiryKpis = {
 /** The filters the KPI cards set: the status and Sent to operation ones. */
 export const KPI_FILTER_KEYS = ["status", "commercialStatus", "statusMatch", "spareStatus", "operation"] as const;
 
-export const MULTI_FILTER_KEYS =["orderType", "pumpType", "spareType", "primaryRep", "secondaryRep", "zone", "market", "industry", "status", "commercialStatus", "spareStatus", "assignee", "operation"] as const;
+export const MULTI_FILTER_KEYS =["orderType", "pumpType", "spareType", "primaryRep", "secondaryRep", "zone", "market", "industry", "status", "commercialStatus", "spareStatus", "assignee", "operation", "tat"] as const;
 export type MultiFilterKey = (typeof MULTI_FILTER_KEYS)[number];
 
 /** Not Quoted, Regret and Sent to client are only ever picked by hand on the Edit form

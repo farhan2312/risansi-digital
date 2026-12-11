@@ -1,0 +1,57 @@
+// TAT, turnaround time (user, 2026-12-11). An enquiry - pump or spare - is due 48 hours
+// after its Enquiry Date, Sundays not counted, as whole days: the end of the 2nd working
+// day after it (Monday's is due Wednesday, Friday's and Saturday's Tuesday... Friday's
+// Monday). A spare whose quotation has more than 25 parts in all (every part's quantity
+// added up, as typed on the Commercial page) has 72 hours: 3 working days. Review > Send to
+// operation stops the clock. Each version has its own, from its own (revised) Enquiry
+// Date. Hold doesn't stop it - the late reason says why. Sent after the due day needs a
+// reason (projects.tat_late_*). Not Quoted / Regret (picked on the Edit form) have none,
+// nor enquiries entered before TAT_FROM. The due day is worked out in SQL
+// (lib/tat-server.ts) and comes on the list rows as tat_due. Client-safe.
+
+/** Working days: 48 hours. */
+export const TAT_DAYS = 2;
+/** Working days for a spare with more than TAT_SPARE_QTY parts: 72 hours. */
+export const TAT_SPARE_DAYS = 3;
+export const TAT_SPARE_QTY = 25;
+/** Enquiries (versions) entered from this day (IST) have a TAT. */
+export const TAT_FROM = "2026-12-11";
+
+/** The TAT filter's values: open ones by where they stand today, sent ones by whether
+ *  they went in time. */
+export const TAT_STATES = ["On track", "Due today", "Overdue", "Sent on time", "Sent late"] as const;
+export type TatState = (typeof TAT_STATES)[number];
+
+/** A day as YYYY-MM-DD in India. */
+export const istDay = (d: Date = new Date()): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
+
+const SUNDAY = 0;
+const utc = (day: string) => new Date(`${day}T00:00:00Z`);
+
+/** Working days after `due` up to and including `day` (Sundays skipped); 0 when day is on or before it. */
+export function workingDaysLate(due: string, day: string): number {
+  let n = 0;
+  for (let d = utc(due), end = utc(day); d < end; ) {
+    d = new Date(d.getTime() + 86_400_000);
+    if (d.getUTCDay() !== SUNDAY) n += 1;
+  }
+  return n;
+}
+
+/** Where an enquiry stands: sent (released to operation) on or before its due day, or after
+ *  it; open and due later, today, or overdue. `late` = working days past the due day. */
+export function tatState(due: string, sentAt: string | null, today: string = istDay()): { state: TatState; late: number } {
+  if (sentAt) {
+    const late = workingDaysLate(due, istDay(new Date(sentAt)));
+    return { state: late > 0 ? "Sent late" : "Sent on time", late };
+  }
+  const late = workingDaysLate(due, today);
+  // Due on a Saturday: the Sunday after it isn't counted, so it is still due that day.
+  return { state: late > 0 ? "Overdue" : today >= due ? "Due today" : "On track", late };
+}
+
+/** "48 h" / "72 h". */
+export const tatHours = (days: number) => `${days * 24} h`;
+
+/** "1 day" / "3 days". */
+export const daysText = (n: number) => `${n} day${n === 1 ? "" : "s"}`;

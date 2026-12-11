@@ -6,7 +6,10 @@ import { AuthError, decodeToken } from "@/lib/auth";
 import { DRIVE_GROUP_LABEL, NO_DRIVE_GROUP, SPARE_GROUP } from "@/lib/commercial";
 import { projectDriveGroups } from "@/lib/commercial-server";
 import { db } from "@/lib/db";
-import { projects, quotation, quotationVersion, techDocVersion } from "@/lib/db/schema";
+import { clearanceReason, projects, quotation, quotationVersion, techDocVersion } from "@/lib/db/schema";
+import { holdReasonText, knownHoldReason } from "@/lib/clearance";
+import { daysText, istDay, tatHours, workingDaysLate } from "@/lib/tat";
+import { tatNowColumns } from "@/lib/tat-server";
 import { viewDenied, workDenied } from "@/lib/enquiry-access";
 import { REVIEW_CLEARED } from "@/lib/enquiry-filters-server";
 import { SAVED_DOC_KINDS, operationDocKinds, unsavedDocsProblem, type SavedDocKind, type UnsavedSteps } from "@/lib/saved-docs";
@@ -18,6 +21,9 @@ import { loadTechDocData } from "@/lib/tech-doc-server";
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f-]{36}$/i;
+
+/** The TAT late reason saved with Send to operation (all null when sent in time). */
+type TatLateSet = { tatLateReasonGroup: string | null; tatLateReason: string | null; tatLateRemarks: string | null; tatLateBy: string | null; tatLateAt: Date | null };
 
 /** Statuses set to Completed by hand on the Edit form: that step needs no Save Version
  *  (user, 2026-11-19) - its documents go as SharePoint links instead. */
@@ -107,6 +113,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 // need their Save Version (user, 2026-11-21). reopen: a version sent to operation is
 // taken back (REVIEW_CLEARED: reviewed, sent and mailed cleared) to be reviewed and sent
 // again - with other documents ticked, say. The latest version only.
+// tatLate {group, reason?, remarks} (TAT, lib/tat.ts): sending after the due day needs why -
+// a reason from the Hold list and remarks - kept on the enquiry (tat_late_*). Sent in time
+// clears it.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let claims;
   try {
@@ -148,6 +157,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       technicalOverride: projects.technicalStatusOverride,
       commercialOverride: projects.commercialStatusOverride,
       isLatest: projects.isLatest,
+      ...tatNowColumns,
     })
     .from(projects)
     .where(eq(projects.id, id))
@@ -183,6 +193,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // Only the documents to send need their Save Version.
   const missing = unsavedDocsProblem(p.orderType, toSend, await unsavedSteps(id, p.orderType), handDoneOf(p));
   if (missing) return error(missing, 409);
+  // Sent: the TAT late reason saved with it (all null when in time), and for the audit.
+  let sentLate: TatLateSet | null = null;
+  let lateText = "";
   if (action === "reviewed") {
     if (p.reviewedAt) return error("This version is already reviewed.", 409);
     await db.update(projects).set({ reviewedAt: now, reviewedBy: who, ...pickedSet }).where(eq(projects.id, id));
@@ -190,20 +203,48 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // Sent straight away, no review first (user, 2026-11-25): the send counts as the
     // review too, so Operation's list still shows who sent it.
     if (p.releasedAt) return error("This version is already sent to operation.", 409);
+    // TAT: past the due day it needs the reason it is late.
+    let late: TatLateSet = {
+      tatLateReasonGroup: null,
+      tatLateReason: null,
+      tatLateRemarks: null,
+      tatLateBy: null,
+      tatLateAt: null,
+    };
+    if (p.tatDue && p.tatLateToday) {
+      const given = (body.tatLate ?? {}) as Record<string, unknown>;
+      const others = (await db.select({ label: clearanceReason.label }).from(clearanceReason)).map((r) => r.label);
+      const reason = knownHoldReason(given.group, given.reason, others);
+      const remarks = typeof given.remarks === "string" ? given.remarks.trim().slice(0, 2000) : "";
+      if (!reason || !remarks) {
+        return error(`Past the TAT (${tatHours(Number(p.tatDays))}, due ${p.tatDue}): pick the reason it is late and write the remarks.`, 409);
+      }
+      late = { tatLateReasonGroup: reason.group, tatLateReason: reason.reason, tatLateRemarks: remarks, tatLateBy: who, tatLateAt: now };
+      lateText = ` — ${daysText(workingDaysLate(p.tatDue, istDay(now)))} past the TAT (due ${p.tatDue}): ${holdReasonText(reason.group, reason.reason)} (${remarks})`;
+    }
     await db
       .update(projects)
-      .set({ releasedToOperationAt: now, releasedToOperationBy: who, ...(p.reviewedAt ? {} : { reviewedAt: now, reviewedBy: who }), ...pickedSet })
+      .set({ releasedToOperationAt: now, releasedToOperationBy: who, ...(p.reviewedAt ? {} : { reviewedAt: now, reviewedBy: who }), ...pickedSet, ...late })
       .where(eq(projects.id, id));
+    sentLate = late;
   }
   await logAudit(req, {
     action: action === "reviewed" ? "enquiry.reviewed" : "enquiry.sent_to_operation",
     entity: "projects",
     entityId: id,
-    detail: `${p.code}: ${action === "reviewed" ? "saved versions reviewed" : "sent to operation"}${picked ? ` (${picked.join(", ")})` : ""}`,
+    detail: `${p.code}: ${action === "reviewed" ? "saved versions reviewed" : "sent to operation"}${picked ? ` (${picked.join(", ")})` : ""}${lateText}`,
   });
   return json({
     reviewed_at: action === "reviewed" || !p.reviewedAt ? now : p.reviewedAt,
     released_to_operation_at: action === "send" ? now : null,
     operation_docs: picked,
+    ...(sentLate
+      ? {
+          tat_late_reason_group: sentLate.tatLateReasonGroup,
+          tat_late_reason: sentLate.tatLateReason,
+          tat_late_remarks: sentLate.tatLateRemarks,
+          tat_late_at: sentLate.tatLateAt,
+        }
+      : {}),
   });
 }

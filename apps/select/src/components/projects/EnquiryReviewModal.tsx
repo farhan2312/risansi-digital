@@ -1,15 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RotateCcw, Send, X } from "lucide-react";
+import { Clock, RotateCcw, Send, X } from "lucide-react";
 
 import { Button } from "@/components/shadcn/button";
+import { Textarea } from "@/components/shadcn/field";
+import { NativeSelect } from "@/components/shadcn/input";
 import DocLinksForm from "./DocLinksForm";
 import SavedDocsViewer from "./SavedDocsViewer";
 import { SAVED_DOC_KINDS, unsavedDocsProblem, type SavedDocKind, type SavedDocs, type UnsavedSteps } from "../../lib/saved-docs";
 import { missingDocLinks, ungeneratedDocsProblem, type DocLinkKind } from "../../lib/doc-links";
 import { TECHNO_COMMERCIAL_TITLE } from "../../lib/techno-commercial";
-import { getReviewState, reviewEnquiry, type ProjectRecord } from "../../services/projectService";
+import { HOLD_REASONS, OTHER_REASON_GROUP, holdReasonText } from "../../lib/clearance";
+import { daysText, tatHours, tatState } from "../../lib/tat";
+import { getClearance } from "../../services/clearanceService";
+import { getReviewState, reviewEnquiry, type ProjectRecord, type TatLateFields } from "../../services/projectService";
 
 // Send to operation on the Enquiries list: the versions saved with Save Version, as they
 // were saved, nothing to edit, and Send to operation, which puts them on Operation's Pump
@@ -21,6 +26,10 @@ import { getReviewState, reviewEnquiry, type ProjectRecord } from "../../service
 // without Commercial saved and the other way round. Once sent, Reopen takes it back from
 // operation to be reviewed and sent again (with other documents ticked, say).
 //
+// TAT (user, 2026-12-11; lib/tat.ts): past its due day, Send to operation needs the reason
+// it is late - picked from the Hold list, held enquiries start on their hold reason - and
+// remarks.
+//
 // Its shell is a plain overlay, not a Radix Dialog: printing goes through a hidden iframe
 // added to the page body (lib/enquiry-print), which a Radix focus trap would fight.
 
@@ -28,15 +37,42 @@ const DOC_LABEL: Record<SavedDocKind, string> = { technical: "Technical", commer
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 
+/** A Hold reason as one select value: "group|reason" ("group|" when the group has no choices). */
+const SEP = "|";
+
 export default function EnquiryReviewModal({
   project,
   onChanged,
   onClose,
 }: {
   project: ProjectRecord;
-  onChanged: (patch: Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at">) => void;
+  onChanged: (patch: Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at"> & Partial<TatLateFields>) => void;
   onClose: () => void;
 }) {
+  // TAT: where it stands; sending now after the due day needs the late reason.
+  const tat = project.tat_due ? tatState(project.tat_due, project.released_to_operation_at) : null;
+  const lateNow = !project.released_to_operation_at && tat?.state === "Overdue";
+  // Starts on the reason given before (sent late, then reopened), else the hold reason.
+  const [latePick, setLatePick] = useState(() =>
+    project.tat_late_reason_group
+      ? `${project.tat_late_reason_group}${SEP}${project.tat_late_reason ?? ""}`
+      : project.clearance?.status === "Hold" && project.clearance.group
+        ? `${project.clearance.group}${SEP}${project.clearance.reason ?? ""}`
+        : "",
+  );
+  const [lateRemarks, setLateRemarks] = useState(project.tat_late_remarks ?? "");
+  const [otherReasons, setOtherReasons] = useState<string[]>([]);
+  const lateMissing = lateNow && (!latePick || !lateRemarks.trim());
+  useEffect(() => {
+    if (!lateNow) return;
+    let cancelled = false;
+    getClearance(project.id)
+      .then((d) => !cancelled && setOtherReasons(d.otherReasons))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [project.id, lateNow]);
   const [docs, setDocs] = useState<SavedDocs | null>(null);
   const [unsaved, setUnsaved] = useState<UnsavedSteps>({ technical: false, commercial: false });
   const [hand, setHand] = useState({ technical: false, commercial: false });
@@ -101,8 +137,21 @@ export default function EnquiryReviewModal({
     setActionError("");
     setConfirmReopen(false);
     try {
-      const r = await reviewEnquiry(project.id, action, isPump ? pickedDocs : undefined);
-      onChanged({ reviewed_at: r.reviewed_at, released_to_operation_at: r.released_to_operation_at });
+      const [group, reason] = latePick.split(SEP);
+      const tatLate = action === "send" && lateNow ? { group, reason: reason || undefined, remarks: lateRemarks.trim() } : undefined;
+      const r = await reviewEnquiry(project.id, action, isPump ? pickedDocs : undefined, tatLate);
+      onChanged({
+        reviewed_at: r.reviewed_at,
+        released_to_operation_at: r.released_to_operation_at,
+        ...(action === "send"
+          ? {
+              tat_late_reason_group: r.tat_late_reason_group ?? null,
+              tat_late_reason: r.tat_late_reason ?? null,
+              tat_late_remarks: r.tat_late_remarks ?? null,
+              tat_late_at: r.tat_late_at ?? null,
+            }
+          : {}),
+      });
       if (r.operation_docs) setPicked(r.operation_docs);
     } catch (e) {
       setActionError((e as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Couldn't save that. Please try again.");
@@ -168,6 +217,63 @@ export default function EnquiryReviewModal({
           {docs && <SavedDocsViewer key={JSON.stringify(docs.links)} docs={docs} />}
         </div>
 
+        {/* TAT: past the due day, why it is late. */}
+        {docs && lateNow && project.is_latest !== false && tat && (
+          <section className="grid shrink-0 gap-2 border-t border-destructive/20 bg-destructive/[0.04] px-5 py-3" aria-label="Reason past the TAT">
+            <p className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium text-destructive">
+              <Clock className="size-3.5" />
+              Past the TAT: due {fmtDay(`${project.tat_due}T00:00:00`)} ({tatHours(project.tat_days ?? 2)}), {daysText(tat.late)} late. Give the reason to send it.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-[minmax(220px,320px)_1fr]">
+              <NativeSelect className="w-full" value={latePick} onChange={(e) => setLatePick(e.target.value)} aria-label="Reason it is late" disabled={busy}>
+                <option value="">Select the reason</option>
+                {HOLD_REASONS.map((r) =>
+                  r.reasons.length ? (
+                    <optgroup key={r.group} label={r.group}>
+                      {r.reasons.map((x) => (
+                        <option key={x} value={`${r.group}${SEP}${x}`}>
+                          {x}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : (
+                    <option key={r.group} value={`${r.group}${SEP}`}>
+                      {r.group}
+                    </option>
+                  ),
+                )}
+                {otherReasons.length > 0 && (
+                  <optgroup label={OTHER_REASON_GROUP}>
+                    {otherReasons.map((x) => (
+                      <option key={x} value={`${OTHER_REASON_GROUP}${SEP}${x}`}>
+                        {x}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </NativeSelect>
+              <Textarea
+                rows={1}
+                maxLength={2000}
+                value={lateRemarks}
+                onChange={(e) => setLateRemarks(e.target.value)}
+                placeholder="Remarks: why it is late"
+                aria-label="Remarks: why it is late"
+                disabled={busy}
+              />
+            </div>
+          </section>
+        )}
+        {/* Sent past the TAT: the reason given. */}
+        {project.released_to_operation_at && project.tat_late_at && (
+          <p className="shrink-0 border-t border-destructive/20 bg-destructive/[0.04] px-5 py-2 text-[12.5px] text-destructive">
+            <Clock className="mr-1.5 inline size-3.5 align-[-2px]" />
+            Sent past the TAT{tat && tat.late > 0 ? ` (${daysText(tat.late)} late)` : ""}:{" "}
+            <span className="font-medium">{holdReasonText(project.tat_late_reason_group, project.tat_late_reason)}</span>
+            {project.tat_late_remarks ? ` · ${project.tat_late_remarks}` : ""}
+          </p>
+        )}
+
         <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border bg-muted/40 px-5 py-3">
           {docs && isPump && (
             <fieldset className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1.5" disabled={sent || busy}>
@@ -220,7 +326,8 @@ export default function EnquiryReviewModal({
                 <span className="text-[12.5px] font-medium text-warning">{missing || noLink || quoteProblem}</span>
               )}
               <Button
-                disabled={busy || !docs || Boolean(missing) || Boolean(noLink) || Boolean(docs.links && quoteProblem) || (isPump && pickedDocs.length === 0)}
+                disabled={busy || !docs || Boolean(missing) || Boolean(noLink) || Boolean(docs.links && quoteProblem) || (isPump && pickedDocs.length === 0) || lateMissing}
+                title={lateMissing ? "Past the TAT: pick the reason it is late and write the remarks" : undefined}
                 onClick={() => void act("send")}
               >
                 <Send /> {busy ? "Sending…" : "Send to operation"}

@@ -6,6 +6,7 @@ import { sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { db } from "./db";
 import { commercialTagPrice, enquiryTags, projects, quotation, users } from "./db/schema";
 import { filterKey, type EnquiryFilterOptions, type EnquiryFilters } from "./enquiry-filters";
+import { tatFilterSql } from "./tat-server";
 
 const esc = (v: string) => v.replace(/([\\%_])/g, "\\$1");
 
@@ -151,6 +152,8 @@ export function enquiryFilterSql(f: EnquiryFilters): SQL[] {
   };
   const ops = (f.operation ?? []).map((v) => OPERATION_SQL[v]).filter(Boolean);
   if (ops.length) out.push(sql`(${sql.join(ops, sql` OR `)})`);
+  // TAT (user, 2026-12-11): on track / due today / overdue, sent on time / late.
+  push(tatFilterSql(f.tat ?? []));
   // Pumps and spares filter by status independently (user, 2026-11-06): Technical and
   // Commercial pick pumps, Spare status picks spares. Once any is picked, a type with
   // none of its own picked is left off.
