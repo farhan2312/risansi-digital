@@ -3368,7 +3368,7 @@ async function limitEcImportToAssigned(preview: EcImportPreview, user: { id: str
   const r = await query<{ id: string }>(`SELECT id::text FROM orders WHERE id = ANY($1::uuid[]) AND so_assignee_id = $2`, [ids, user.id]);
   const mine = new Set(r.rows.map((x) => x.id));
   for (const e of preview.ecs) {
-    if (e.orderId && !mine.has(e.orderId) && (e.status === "ok" || e.status === "warn")) {
+    if (e.orderId && !mine.has(e.orderId) && (e.status === "ok" || e.status === "warn" || e.status === "update")) {
       e.status = "error";
       e.errors.push(`SO ${e.soNo} is not assigned to you`);
     }
@@ -3404,11 +3404,13 @@ export async function previewEcImportAction(formData: FormData): Promise<{ ok: t
  * Create the ECs the file passes (read and checked again here, the browser's
  * preview not trusted), each as the Add-On creates one: the EC, its audit
  * line, the SO's BOI when the EC has bought-out items, a Spare joining its
- * SO's planning, the version notice — and each SO's first targets once.
+ * SO's planning, the version notice — and each SO's first targets once. An
+ * EC already in the portal that the sheet changes is saved as the EC form
+ * saves it (its checks, audit line and version notice), with only those fields.
  */
 export async function importEcsAction(
   formData: FormData
-): Promise<{ ok: true; created: number; skipped: number; failed: { ecNo: string; error: string }[] } | { ok: false; error: string }> {
+): Promise<{ ok: true; created: number; updated: number; skipped: number; failed: { ecNo: string; error: string }[] } | { ok: false; error: string }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canImportEcs(user.role)) return { ok: false, error: "You don't have permission to import ECs." };
@@ -3447,6 +3449,18 @@ export async function importEcsAction(
       failed.push({ ecNo: e.ecNo, error: "Could not be added" });
     }
   }
+  // ECs already in the portal the sheet changes: those fields, saved as the EC form saves them.
+  let updated = 0;
+  for (const e of preview.ecs.filter((x) => x.status === "update" && x.itemId && x.changes?.length)) {
+    try {
+      const r = await updateOrderSectionAction(e.itemId!, "order_items", Object.fromEntries(e.changes!.map((c) => [c.field, c.to])));
+      if (r.ok) updated++;
+      else failed.push({ ecNo: e.ecNo, error: r.error });
+    } catch (error) {
+      console.error("EC import: update failed:", error);
+      failed.push({ ecNo: e.ecNo, error: "Could not be updated" });
+    }
+  }
   // Once per SO: its first targets, and the departments told of ECs added to a revised Pump SO.
   for (const [orderId, t] of touched) {
     await autoFillTargets(orderId, user);
@@ -3462,5 +3476,6 @@ export async function importEcsAction(
   }
   revalidatePath("/risansi/orders");
   revalidatePath("/risansi/departments/order-making");
-  return { ok: true, created: todo.length - failed.length, skipped: preview.ecs.filter((e) => e.status === "skip").length, failed };
+  const failedNew = failed.filter((x) => todo.some((e) => e.ecNo === x.ecNo)).length;
+  return { ok: true, created: todo.length - failedNew, updated, skipped: preview.ecs.filter((e) => e.status === "skip").length, failed };
 }
