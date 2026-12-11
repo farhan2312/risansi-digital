@@ -99,6 +99,13 @@ export const enquiryStatusFields = (
 /** A Save Version changes what was reviewed, so it has to be reviewed, sent and mailed again. */
 export const REVIEW_CLEARED = { reviewedAt: null, reviewedBy: null, releasedToOperationAt: null, releasedToOperationBy: null, mailedAt: null, mailedBy: null };
 
+/** The version was sent to operation (and not reopened): no Save Version until it is
+ *  (user, 2026-12-11; lib/saved-docs SENT_TO_OPERATION_BLOCK). */
+export async function sentToOperation(projectId: string): Promise<boolean> {
+  const [p] = await db.select({ at: projects.releasedToOperationAt }).from(projects).where(sql`${projects.id} = ${projectId}`).limit(1);
+  return Boolean(p?.at);
+}
+
 /** A value as filterKey() sees it: lower case, letters and digits only. */
 const keyOf = (expr: SQL | AnyColumn) => sql`regexp_replace(lower(coalesce(${expr}, '')), '[^a-z0-9]', '', 'g')`;
 

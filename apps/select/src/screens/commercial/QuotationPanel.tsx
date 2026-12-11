@@ -31,6 +31,7 @@ import {
   type QuoteDiscount,
 } from "../../lib/commercial";
 import { SPARE_GROUP } from "../../lib/commercial";
+import { SENT_TO_OPERATION_BLOCK } from "../../lib/saved-docs";
 import {
   changeQuotationTsm,
   setQuotationErpSerial,
@@ -77,7 +78,7 @@ export default function QuotationPanel({
   pricesVersion,
   onGenerate,
   readOnly = false,
-  sendBlock = null,
+  sendBlock: pageBlock = null,
   onChanged,
 }: {
   projectId: string;
@@ -102,6 +103,8 @@ export default function QuotationPanel({
   // internal or client versions: it is saved once per enquiry version.
   const isSpare = group === SPARE_GROUP;
   const [quotation, setQuotation] = useState<QuotationInfo | null>(null);
+  // Sent to operation: no Save Version until it is reopened (user, 2026-12-11).
+  const sendBlock = pageBlock ?? (quotation?.sentToOperation ? SENT_TO_OPERATION_BLOCK : null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
   // The client's rep in sales — the TSM is locked to them. null = the client

@@ -11,7 +11,8 @@ import { loadCommercialSummary, projectDriveGroups } from "@/lib/commercial-serv
 import { buildSnapshot, freezeLiveInternal, loadQuotation } from "@/lib/quotation-server";
 import { sameTechDocSheet } from "@/lib/tech-doc";
 import { workDenied } from "@/lib/enquiry-access";
-import { REVIEW_CLEARED } from "@/lib/enquiry-filters-server";
+import { REVIEW_CLEARED, sentToOperation } from "@/lib/enquiry-filters-server";
+import { SENT_TO_OPERATION_BLOCK } from "@/lib/saved-docs";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (noWork) return noWork;
   const [current] = await db.select().from(quotation).where(eq(quotation.id, id)).limit(1);
   if (!current) return error("Quotation not found", 404);
+  if (await sentToOperation(current.projectId)) return error(SENT_TO_OPERATION_BLOCK, 409);
 
   const [snapshot, groups] = await Promise.all([buildSnapshot(current.projectId, current.driveGroup), projectDriveGroups(current.projectId)]);
   const spare = current.driveGroup === SPARE_GROUP;
