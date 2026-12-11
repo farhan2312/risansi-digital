@@ -11,6 +11,7 @@ import {
   ADMIN_LINKS,
   APPROVER_LINKS,
   PULLEY_OWNER_LINKS,
+  PURCHASE_LINKS,
   mainLinksFor,
   MY_BUG_LINKS,
   OPERATION_LINKS,
@@ -18,7 +19,7 @@ import {
   navIcons,
 } from "./navLinks";
 import { canApprove } from "../../lib/approval";
-import { isView360Role } from "../../lib/roles";
+import { isPurchaseRole, isView360Role } from "../../lib/roles";
 
 /** Collapsed to its icons (user, 2026-11-17), remembered on this browser. */
 const COLLAPSED_KEY = "sidebar-collapsed";
@@ -67,8 +68,13 @@ const Sidebar = () => {
       </button>
 
       <nav className="flex-1">
-        <p className="sidebar-group-label">Main</p>
-        {mainLinksFor(user?.role).map((l) => navLink(l.href, l.label, navIcons[l.icon]))}
+        {/* Purchase has no main pages, only its masters below. */}
+        {!isPurchaseRole(user?.role) && (
+          <>
+            <p className="sidebar-group-label">Main</p>
+            {mainLinksFor(user?.role).map((l) => navLink(l.href, l.label, navIcons[l.icon]))}
+          </>
+        )}
 
         {all && (
           <>
@@ -98,8 +104,16 @@ const Sidebar = () => {
           </>
         )}
 
+        {/* Purchase: the BOI, Motor and Gearbox Masters, and nothing else. */}
+        {isPurchaseRole(user?.role) && (
+          <>
+            <p className="sidebar-group-label">Masters</p>
+            {PURCHASE_LINKS.map((l) => navLink(l.href, l.label, navIcons[l.icon]))}
+          </>
+        )}
+
         {/* Their own bug reports, read-only — system admins use the Bug Tracker. */}
-        {user && user.role !== "system_admin" && user.role !== "operation" && (
+        {user && user.role !== "system_admin" && user.role !== "operation" && !isPurchaseRole(user.role) && (
           <>
             <p className="sidebar-group-label">Help</p>
             {MY_BUG_LINKS.map((l) => navLink(l.href, l.label, navIcons[l.icon]))}

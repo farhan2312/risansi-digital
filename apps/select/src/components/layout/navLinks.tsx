@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CRM_PAGES, REP_PAGES, hasClientOperationDocs, isCrmRole, isOperationRole, isRepRole } from "../../lib/roles";
+import { CRM_PAGES, PURCHASE_PAGES, REP_PAGES, hasClientOperationDocs, isCrmRole, isOperationRole, isPurchaseRole, isRepRole } from "../../lib/roles";
 
 /**
  * Single source of truth for the app's navigation, shared by the desktop
@@ -113,6 +113,8 @@ const CLIENT_OPERATION_DOCS_LINK: NavLink = { href: "/client-operation-docs", la
  *  only Pump Docs and Spare Docs. */
 export const mainLinksFor = (role: string | undefined): NavLink[] => {
   if (isOperationRole(role)) return OPERATION_LINKS;
+  // Purchase: no main pages, only their three masters (PURCHASE_LINKS).
+  if (isPurchaseRole(role)) return [];
   if (isRepRole(role)) return MAIN_LINKS.filter((l) => (REP_PAGES as readonly string[]).includes(l.href));
   // CRM: Dashboard, Enquiries, Pump Selection and Client Operation Docs.
   if (isCrmRole(role))
@@ -148,6 +150,9 @@ export const PULLEY_OWNER_LINKS: NavLink[] = ADMIN_LINKS.filter(
   (l) => l.href === "/admin/pulley-master",
 );
 
+/** purchase: the BOI, Motor and Gearbox Masters only (lib/roles PURCHASE_PAGES). */
+export const PURCHASE_LINKS: NavLink[] = ADMIN_LINKS.filter((l) => (PURCHASE_PAGES as readonly string[]).includes(l.href));
+
 /** Selection heads and system admins — whoever decides approvals
  * (APPROVER_ROLES in lib/approval.ts). */
 export const APPROVER_LINKS: NavLink[] = [
@@ -162,6 +167,7 @@ export const adminLinksFor = (role: string | undefined): NavLink[] => {
   if (role === "view_360") return [...OPERATION_LINKS, ...APPROVER_LINKS, ...ADMIN_LINKS];
   if (role === "selection_head") return APPROVER_LINKS;
   if (role === "pulley_owner") return PULLEY_OWNER_LINKS;
+  if (isPurchaseRole(role)) return PURCHASE_LINKS;
   if (role === "admin") return ADMIN_LINKS;
   return [];
 };
