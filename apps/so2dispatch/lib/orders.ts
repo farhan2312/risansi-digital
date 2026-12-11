@@ -1812,6 +1812,14 @@ export const ORDER_GROSS_INR_SQL = (o: string): string => `round(
     * (CASE WHEN upper(COALESCE(${o}.order_currency, 'INR')) <> 'INR' AND COALESCE(${o}.order_value, 0) <> 0
             THEN COALESCE(${o}.order_value_inr / ${o}.order_value, 1) ELSE 1 END)), 2)`;
 
+/** ORDER_GROSS_INR_SQL for a listed SO, given its order value in INR. */
+export function grossInr(o: { taxable_value?: string | null; gst_percent?: string | null }, valueInr: number): number {
+  const gross = o.taxable_value == null || o.taxable_value === "" ? NaN : Number(o.taxable_value);
+  if (Number.isFinite(gross)) return gross;
+  const gst = o.gst_percent == null || o.gst_percent === "" ? DEFAULT_GST_RATE : Number(o.gst_percent) || 0;
+  return Math.round(valueInr * (1 + gst / 100) * 100) / 100;
+}
+
 // Which parent column each 1:many child hangs off: per-SO tables key on
 // order_id, per-EC tables on item_id.
 export const CHILD_PARENT_COLUMN: Record<ChildTable, "order_id" | "item_id"> = {
@@ -5182,9 +5190,21 @@ const ORDER_VALUE_CARD: KpiCardDef = {
   money: true,
 };
 
-/** The Orders list's cards; withValue: the Order value card first (the Orders page itself). */
+/** After it: the SOs' gross order value in rupees (with GST), as Accounts counts it. */
+const GROSS_VALUE_CARD: KpiCardDef = {
+  key: "gross_value",
+  label: "Gross order value",
+  group: "Orders",
+  sql: null,
+  params: {},
+  tone: "neutral",
+  measure: `COALESCE(${ORDER_GROSS_INR_SQL("o")}, 0)`,
+  money: true,
+};
+
+/** The Orders list's cards; withValue: the Order value and Gross order value cards first (the Orders page itself). */
 export function orderListKpiCards(kind: "spare" | "pump", withValue = false): KpiCardDef[] {
-  return withValue ? [ORDER_VALUE_CARD, ...orderListStatusCards(kind)] : orderListStatusCards(kind);
+  return withValue ? [ORDER_VALUE_CARD, GROSS_VALUE_CARD, ...orderListStatusCards(kind)] : orderListStatusCards(kind);
 }
 
 function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {

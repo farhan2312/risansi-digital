@@ -70,7 +70,7 @@ export function SpareDashboardView({ data }: { data: SpareDashboard }) {
       <VizStyles />
 
       {/* Performance at a glance. */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
         <Metric
           icon={<PackageOpen className="h-5 w-5" />}
           label="SOs"
@@ -88,6 +88,7 @@ export function SpareDashboardView({ data }: { data: SpareDashboard }) {
         <Metric icon={<CalendarClock className="h-5 w-5" />} label="Due in 7 days" value={String(m.dueThisWeek)} sub="delivery date this week" tone={m.dueThisWeek ? "warn" : "default"} />
         <Metric icon={<PauseCircle className="h-5 w-5" />} label="On hold" value={String(m.holds)} sub="Order Making, CV, Accounts or Dispatch" tone={m.holds ? "warn" : "good"} />
         <Metric icon={<IndianRupee className="h-5 w-5" />} label="Order value" value={money(m.value)} sub="all SOs, cancelled included, in INR" />
+        <Metric icon={<IndianRupee className="h-5 w-5" />} label="Gross order value" value={money(m.gross)} sub="with GST, all SOs, in INR" />
       </div>
 
       {/* How the SOs travel: through each department to where each is now. */}

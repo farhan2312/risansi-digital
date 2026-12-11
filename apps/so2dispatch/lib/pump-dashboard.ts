@@ -8,6 +8,7 @@ import "server-only";
 
 import { query } from "@/lib/db";
 import {
+  grossInr,
   isTestSo,
   listOrdersPage,
   orderListKpiCards,
@@ -66,6 +67,8 @@ export type PumpSo = {
   reps: string[];
   zone: string;
   value_inr: number;
+  /** Gross order value in INR (with GST), as Accounts counts it. */
+  gross_inr: number;
   stage: PumpStage;
   dispatch: string;
   delivery_date: string | null;
@@ -120,6 +123,7 @@ export type PumpDashboard = {
   metrics: {
     sos: number;
     value: number;
+    gross: number;
     closed: number;
     open: number;
     /** Pump ECs, and pumps (their quantity), on the SOs in view. */
@@ -323,6 +327,7 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
       reps: str(o.reps).split(",").map((r) => r.trim()).filter(Boolean),
       zone: str(o.zone) || "No zone",
       value_inr: inr,
+      gross_inr: grossInr(o, inr),
       stage: staged.get(o.id) ?? restStage(o),
       // Central Visibility's hold is a badge on the SO, not a status: every department reads its own.
       dispatch: str(o.dispatch_status) || "Pending",
@@ -526,6 +531,7 @@ export async function getPumpDashboard(filter: OrderListFilter, card: string | n
     metrics: {
       sos: sos.length,
       value: sos.reduce((a, s) => a + s.value_inr, 0),
+      gross: sos.reduce((a, s) => a + s.gross_inr, 0),
       closed: sos.length - live.length,
       open: open.length,
       ecs: [...facts.values()].reduce((a, f) => a + (Number(f.ecs) || 0), 0),
