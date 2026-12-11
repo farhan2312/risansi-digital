@@ -5,7 +5,7 @@ import "server-only";
 // own (orderListKpiCards), so a card means the same thing on both pages.
 
 import { query } from "@/lib/db";
-import { isTestSo, listOrdersPage, orderListKpiCards, type OrderListOptions, type OrderListRow } from "@/lib/orders";
+import { grossInr, isTestSo, listOrdersPage, orderListKpiCards, type OrderListOptions, type OrderListRow } from "@/lib/orders";
 import type { KpiCard } from "@/lib/kpis";
 import type { OrderListFilter } from "@/lib/order-list-filter";
 import { CLOSED } from "@/lib/order-row-view";
@@ -73,6 +73,8 @@ export type DashboardSo = {
   reps: string[];
   zone: string;
   value_inr: number;
+  /** Gross order value in INR (with GST), as Accounts counts it. */
+  gross_inr: number;
   stage: Stage;
   dispatch: string;
   delivery_date: string | null;
@@ -125,6 +127,7 @@ export type SpareDashboard = {
     /** All SOs in view (cancelled and diverted included), and their value. */
     sos: number;
     value: number;
+    gross: number;
     closed: number;
     /** Of them, not fully dispatched yet. */
     open: number;
@@ -229,6 +232,7 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
       reps: str(o.reps).split(",").map((r) => r.trim()).filter(Boolean),
       zone: str(o.zone) || "No zone",
       value_inr: inr,
+      gross_inr: grossInr(o, inr),
       stage: staged.get(o.id) ?? restStage(o),
       // Central Visibility's hold is a badge on the SO, not a status: every department reads its own.
       dispatch: str(o.dispatch_status) || "Pending",
@@ -360,6 +364,7 @@ export async function getSpareDashboard(filter: OrderListFilter): Promise<SpareD
     metrics: {
       sos: sos.length,
       value: sos.reduce((a, s) => a + s.value_inr, 0),
+      gross: sos.reduce((a, s) => a + s.gross_inr, 0),
       closed: sos.length - live.length,
       open: open.length,
       onTimeRate: measured.length ? onTime.length / measured.length : null,
