@@ -7,6 +7,7 @@ import { canSeeDispatchPlan, isCentral } from "@/lib/roles";
 import { logAudit } from "@/lib/audit";
 import { subjectForOrder } from "@/lib/audit-subject";
 import { getOrderLabel } from "@/lib/orders";
+import { DISPATCH_PLAN_NOTE_MAX, DISPATCH_PLAN_REMARKS, parseDispatchPlanRemarks } from "@/lib/dispatch-plan-remarks";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -61,6 +62,45 @@ export async function setFinalDispatchTargetAction(orderId: string, date: string
     details: `To Be Dispatch Date: ${prev ?? "—"} → ${day || "—"}`,
     subject: await subjectForOrder(orderId),
   });
+  revalidatePath("/risansi/dispatch-plan");
+  return { ok: true };
+}
+
+/** Central Visibility's Remarks on an SO on the Dispatch Plan: reasons from the list, and a note (none clears them). */
+export async function setDispatchPlanRemarksAction(
+  orderId: string,
+  remarks: string[],
+  note: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!isCentral(user.role)) return { ok: false, error: "Only Central Visibility sets the Dispatch Plan remarks." };
+  if (!UUID_RE.test(orderId)) return { ok: false, error: "SO not found." };
+  const listed = new Set<string>(DISPATCH_PLAN_REMARKS);
+  const picked = parseDispatchPlanRemarks((Array.isArray(remarks) ? remarks : []).filter((r) => typeof r === "string" && listed.has(r)).join(","));
+  const text = String(note ?? "").trim();
+  if (text.length > DISPATCH_PLAN_NOTE_MAX) return { ok: false, error: `The note is limited to ${DISPATCH_PLAN_NOTE_MAX} characters.` };
+  const r = await query<{ prev: string | null; prev_note: string | null }>(
+    `WITH old AS (SELECT dispatch_plan_remarks AS prev, dispatch_plan_note AS prev_note FROM orders WHERE id = $1)
+     UPDATE orders SET dispatch_plan_remarks = NULLIF($2, ''), dispatch_plan_note = NULLIF($3, ''),
+                       dispatch_plan_remarks_by = $4, dispatch_plan_remarks_at = now()
+      WHERE id = $1
+     RETURNING (SELECT prev FROM old), (SELECT prev_note FROM old)`,
+    [orderId, picked.join(", "), text, user.full_name || user.email]
+  );
+  if (r.rows.length === 0) return { ok: false, error: "SO not found." };
+  const before = [parseDispatchPlanRemarks(r.rows[0].prev).join(", "), r.rows[0].prev_note ?? ""].filter(Boolean).join(" · ") || "—";
+  const after = [picked.join(", "), text].filter(Boolean).join(" · ") || "—";
+  if (before !== after) {
+    await logAudit({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "order.update",
+      category: "activity",
+      target: (await getOrderLabel(orderId)) ?? orderId,
+      details: `Dispatch Plan remarks: ${before} → ${after}`,
+      subject: await subjectForOrder(orderId),
+    });
+  }
   revalidatePath("/risansi/dispatch-plan");
   return { ok: true };
 }

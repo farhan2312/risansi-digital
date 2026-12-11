@@ -4050,3 +4050,12 @@ CREATE INDEX IF NOT EXISTS order_version_deletions_order_idx ON order_version_de
 ALTER TABLE order_ready_lots DROP CONSTRAINT IF EXISTS order_ready_lots_status_check;
 ALTER TABLE order_ready_lots ADD CONSTRAINT order_ready_lots_status_check
     CHECK (status IS NULL OR status IN ('In plan', 'Hold', 'Partial ready', 'Fully ready'));
+
+-- ---------------------------------------------------------------------------
+-- Dispatch Plan remarks: Central Visibility's reasons an SO is not out yet
+-- (picked from a list, any number), a note, and who set them when. Idempotent.
+-- ---------------------------------------------------------------------------
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_plan_remarks TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_plan_note TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_plan_remarks_by TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_plan_remarks_at TIMESTAMPTZ;

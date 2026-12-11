@@ -192,6 +192,7 @@ export function dispatchPlanSheet(rows: DispatchPlanRow[], spare: boolean, filte
     { label: "Bill Mode", width: 16, cell: (r) => billModeWord(r) },
     { label: "Payment Terms", width: 36, cell: (r) => termsText(r) },
     { label: "Status", width: 24, cell: statusCell },
+    { label: "Remarks", width: 36, cell: (r) => [...r.remarks, r.remarks_note ?? ""].filter(Boolean).join("\n") },
   ];
   const cols = all.filter((c) => !spare || !c.pumpOnly);
   const out = rows.map((r) => {
