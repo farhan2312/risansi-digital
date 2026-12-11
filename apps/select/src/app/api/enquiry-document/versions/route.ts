@@ -8,7 +8,8 @@ import { enquiryTags, projects, quotation, techDocVersion, users } from "@/lib/d
 import { sameSavedTechDocSheet, techDocGroups, techDocSheet, type TechDocGroup, type TechDocSheet, type TechDocVersion } from "@/lib/tech-doc";
 import { loadTechDocData } from "@/lib/tech-doc-server";
 import { workDenied, viewDenied } from "@/lib/enquiry-access";
-import { REVIEW_CLEARED } from "@/lib/enquiry-filters-server";
+import { REVIEW_CLEARED, sentToOperation } from "@/lib/enquiry-filters-server";
+import { SENT_TO_OPERATION_BLOCK } from "@/lib/saved-docs";
 
 export const dynamic = "force-dynamic";
 
@@ -75,6 +76,7 @@ export async function POST(req: Request) {
   ]);
   if (tags.some((t) => t.status !== "Completed")) return error("Complete every tag of the enquiry before saving the version.", 409);
   if (!quote) return error("Generate the quotation before saving the version.", 409);
+  if (await sentToOperation(projectId)) return error(SENT_TO_OPERATION_BLOCK, 409);
 
   const claims = await tryDecodeToken(req);
   const createdBy = claims?.sub && UUID.test(claims.sub) ? claims.sub : null;

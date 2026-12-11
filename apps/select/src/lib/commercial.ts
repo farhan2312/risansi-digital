@@ -742,6 +742,8 @@ export type QuotationInfo = {
   sentThisVersion: boolean;
   /** A pump's prices or documents differ from what was sent: it can be sent again. */
   changedSinceSent: boolean;
+  /** Sent to operation and not reopened: Save Version is blocked (lib/saved-docs SENT_TO_OPERATION_BLOCK). */
+  sentToOperation?: boolean;
   versions: QuotationVersionInfo[];
 };
 

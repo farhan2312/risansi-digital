@@ -163,7 +163,11 @@ export async function loadQuotation(projectId: string, driveGroup: string): Prom
       .where(inArray(quotationVersion.quotationId, quoteIds))
       .orderBy(asc(quotationVersion.createdAt)),
     buildSnapshot(projectId, driveGroup),
-    db.select({ version: projects.commercialVersionNo }).from(projects).where(eq(projects.id, projectId)).limit(1),
+    db
+      .select({ version: projects.commercialVersionNo, releasedAt: projects.releasedToOperationAt })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .limit(1),
   ]);
   // A Technical only version carries the client version saved before it as a copy
   // (lib/enquiry-revision.ts): the history shows this version's copy only.
@@ -200,6 +204,7 @@ export async function loadQuotation(projectId: string, driveGroup: string): Prom
     nextClientVersion: enquiry?.version ?? 0,
     sentThisVersion: sentHere !== null,
     changedSinceSent: sentHere !== null && !sameTechDocSheet(sentHere.snapshot, snapshot),
+    sentToOperation: Boolean(enquiry?.releasedAt),
     versions: versions
       .map(({ v, createdByName }) => ({
         id: v.id,

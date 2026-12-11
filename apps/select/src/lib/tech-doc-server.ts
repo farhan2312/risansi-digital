@@ -68,6 +68,7 @@ export async function loadTechDocData(projectId: string): Promise<TechDocData | 
       enquiryDate: projects.enquiryDate,
       config: projects.techDocConfig,
       offerConfig: projects.commercialOfferConfig,
+      releasedAt: projects.releasedToOperationAt,
     })
     .from(projects)
     .where(eq(projects.id, projectId))
@@ -147,6 +148,7 @@ export async function loadTechDocData(projectId: string): Promise<TechDocData | 
       return { tagId: t.id, tagName: t.name, form, pump: pumpFor(form) };
     }),
     mixed,
+    sentToOperation: Boolean(p.releasedAt),
     erpNumbers: Object.fromEntries(
       quotes.flatMap((q) => {
         const erp = erpQuotationNumber(q, mixed);

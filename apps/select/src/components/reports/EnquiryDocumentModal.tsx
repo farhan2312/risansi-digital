@@ -29,6 +29,7 @@ import RichTextButtons from "./RichTextButtons";
 import { saveOfferScopeText } from "../../services/commercialOfferService";
 import { downloadTechDocExcel } from "../../lib/tech-doc-excel";
 import { printHtml } from "../../lib/enquiry-print";
+import { SENT_TO_OPERATION_BLOCK } from "../../lib/saved-docs";
 import PrintPageSizeSelect, { usePrintPageSize } from "./PrintPageSize";
 import {
   getEnquiryDocument,
@@ -206,6 +207,8 @@ const EnquiryDocumentModal = ({
   const versionText = data ? `V${data.versionNo}` : "";
   const isLoading = data === null && error === null;
   const hasTags = (doc?.tags.length ?? 0) > 0;
+  // Sent to operation: no Save Version until it is reopened (user, 2026-12-11).
+  const opBlocked = Boolean(data?.sentToOperation);
 
   const handlePrint = async () => {
     if (!html) return;
@@ -334,12 +337,21 @@ const EnquiryDocumentModal = ({
                   <Button
                     size="sm"
                     onClick={() => void sendToOperation()}
-                    disabled={sending || saveState === "saving" || !hasTags || (Boolean(lastSent) && !editedSinceSent)}
-                    title={lastSent && !editedSinceSent ? "Nothing has changed since it was saved" : `Save this sheet as Version ${versionText}`}
+                    disabled={sending || saveState === "saving" || !hasTags || opBlocked || (Boolean(lastSent) && !editedSinceSent)}
+                    title={
+                      opBlocked
+                        ? SENT_TO_OPERATION_BLOCK
+                        : lastSent && !editedSinceSent
+                          ? "Nothing has changed since it was saved"
+                          : `Save this sheet as Version ${versionText}`
+                    }
                   >
                     <Save /> {sending ? "Saving…" : lastSent && !editedSinceSent ? `Version ${versionText} saved` : `Save Version ${versionText}`}
                   </Button>
                 </span>
+                {opBlocked && !readOnly && (!lastSent || editedSinceSent) && (
+                  <span className="w-full font-medium text-warning">Save Version is locked: {SENT_TO_OPERATION_BLOCK}</span>
+                )}
                 {sendError && <span className="w-full font-medium text-destructive">{sendError}</span>}
               </div>
 
