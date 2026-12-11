@@ -44,6 +44,15 @@ export interface ProjectRecord {
   /** Review: the saved versions were looked over, then sent to operation. */
   reviewed_at: string | null;
   released_to_operation_at: string | null;
+  /** TAT (lib/tat.ts, list endpoint only): the due day (YYYY-MM-DD) and its working days
+   *  (2, or 3 for a spare over 25 parts); null when it has none. */
+  tat_due?: string | null;
+  tat_days?: number | null;
+  /** Sent to operation after the due day: why (a Hold reason and remarks), and when. */
+  tat_late_reason_group: string | null;
+  tat_late_reason: string | null;
+  tat_late_remarks: string | null;
+  tat_late_at: string | null;
   /** Changed on the Edit form; null = updating by itself. */
   technical_status_override: string | null;
   commercial_status_override: string | null;
@@ -295,13 +304,21 @@ export const saveDocLinks = async (projectId: string, body: { clientFormat: bool
   return data;
 };
 
+/** TAT late reason, sent with Send to operation after the due day (lib/tat.ts). */
+export type TatLateInput = { group: string; reason?: string; remarks: string };
+
+/** The TAT late reason saved with a send (all null when sent in time). */
+export type TatLateFields = Pick<ProjectRecord, "tat_late_reason_group" | "tat_late_reason" | "tat_late_remarks" | "tat_late_at">;
+
 /** Marks the saved versions as reviewed, then records them as sent to operation; reopen
- *  takes a sent version back to be sent again. docs: a pump's documents picked to go. */
+ *  takes a sent version back to be sent again. docs: a pump's documents picked to go.
+ *  tatLate: why it is late, when sent after its TAT due day. */
 export const reviewEnquiry = async (
   projectId: string,
   action: "reviewed" | "send" | "reopen",
   docs?: SavedDocKind[],
-): Promise<Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at"> & { operation_docs: SavedDocKind[] | null }> => {
-  const { data } = await apiClient.post(`/projects/${projectId}/review`, { action, ...(docs ? { docs } : {}) });
+  tatLate?: TatLateInput,
+): Promise<Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at"> & Partial<TatLateFields> & { operation_docs: SavedDocKind[] | null }> => {
+  const { data } = await apiClient.post(`/projects/${projectId}/review`, { action, ...(docs ? { docs } : {}), ...(tatLate ? { tatLate } : {}) });
   return data;
 };

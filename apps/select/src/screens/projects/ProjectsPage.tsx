@@ -12,6 +12,7 @@ import AssignEnquiryModal from "../../components/projects/AssignEnquiryModal";
 import AssignmentHistoryModal from "../../components/projects/AssignmentHistory";
 import ClearanceModal from "../../components/projects/ClearanceModal";
 import { holdReasonText } from "../../lib/clearance";
+import { daysText, tatHours, tatState, type TatState } from "../../lib/tat";
 import EnquiryVersionsModal from "../../components/projects/EnquiryVersionsModal";
 import EnquiryFilterBar from "../../components/projects/EnquiryFilterBar";
 import AssigneeKpis from "../../components/projects/AssigneeKpis";
@@ -105,7 +106,7 @@ const PAGE_SIZE = 20;
 // Sized to fit beside the sidebar at 100% zoom from 1280px wide (user, 2026-11-13: the right
 // side was cut off on a 1536px laptop): icon actions to 1535px, labelled from 2xl.
 const ROW_COLS =
-  "grid-cols-2 gap-y-2 xl:grid-cols-[28px_minmax(92px,1fr)_minmax(44px,0.45fr)_minmax(100px,1.4fr)_minmax(72px,0.9fr)_minmax(66px,0.7fr)_minmax(120px,1fr)_minmax(66px,0.6fr)_minmax(92px,0.8fr)_124px] xl:gap-y-0 2xl:grid-cols-[28px_minmax(92px,1fr)_minmax(44px,0.45fr)_minmax(100px,1.4fr)_minmax(72px,0.9fr)_minmax(66px,0.7fr)_minmax(120px,1fr)_minmax(66px,0.6fr)_minmax(92px,0.8fr)_318px]";
+  "grid-cols-2 gap-y-2 xl:grid-cols-[28px_minmax(92px,1fr)_minmax(44px,0.45fr)_minmax(100px,1.4fr)_minmax(72px,0.9fr)_minmax(66px,0.7fr)_minmax(120px,1fr)_minmax(66px,0.6fr)_minmax(80px,0.65fr)_minmax(92px,0.8fr)_124px] xl:gap-y-0 2xl:grid-cols-[28px_minmax(92px,1fr)_minmax(44px,0.45fr)_minmax(100px,1.4fr)_minmax(72px,0.9fr)_minmax(66px,0.7fr)_minmax(120px,1fr)_minmax(66px,0.6fr)_minmax(80px,0.65fr)_minmax(92px,0.8fr)_318px]";
 
 const ProjectsPage = () => {
   const router = useRouter();
@@ -857,7 +858,7 @@ const ProjectsPage = () => {
         <Card className="mt-4 overflow-hidden">
           {/* Never clipped: if the columns ever need more room than there is, the table scrolls sideways. */}
           <div className="overflow-x-auto">
-          <div className="xl:min-w-[900px]">
+          <div className="xl:min-w-[980px]">
           {/* Column headings (wide screens; below xl each enquiry stacks as a card) */}
           <div className={`hidden border-b border-border bg-muted/60 px-4 py-2 xl:grid ${ROW_COLS} items-center gap-x-2 [&>*]:min-w-0`}>
             <span />
@@ -868,6 +869,9 @@ const ProjectsPage = () => {
             <span className={headCls}>Industry / Market</span>
             <span className={headCls}>Status</span>
             <span className={headCls}>Clearance</span>
+            <span className={headCls} title="Turnaround time: 48 hours from the Enquiry Date to Send to operation, Sundays not counted (72 hours for a spare of more than 25 parts)">
+              TAT
+            </span>
             <span>{sortHead("assignee", "Assigned To")}</span>
             <span className={`flex items-center justify-end gap-2 ${headCls}`}>
               {sort.length > 0 && (
@@ -1009,6 +1013,8 @@ const ProjectsPage = () => {
                         {hold && <span className="line-clamp-2 text-[11px] text-muted-foreground">{holdReasonText(project.clearance!.group, project.clearance!.reason)}</span>}
                       </button>
                     </span>
+
+                    <TatCell project={project} />
 
                     {/* Who works it and since when; the User-Master assigns / reassigns here. */}
                     <span className="min-w-0" title={project.created_by_name ? `Created by ${project.created_by_name}` : undefined}>
@@ -1579,5 +1585,41 @@ const StatusLine = ({ label, status, on, edited }: { label: string; status: stri
 );
 
 const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+const TAT_TONE: Record<TatState, "success" | "warning" | "danger" | "primary"> = {
+  "On track": "primary",
+  "Due today": "warning",
+  Overdue: "danger",
+  "Sent on time": "success",
+  "Sent late": "danger",
+};
+
+/** TAT (lib/tat.ts): where it stands, over its due day and hours; sent late, the reason. */
+const TatCell = ({ project }: { project: ProjectRecord }) => {
+  if (!project.tat_due) {
+    return (
+      <span className="text-[12px] text-muted-foreground" title="No TAT: entered before TAT began, no Enquiry Date, or Not Quoted / Regret">
+        —
+      </span>
+    );
+  }
+  const { state, late } = tatState(project.tat_due, project.released_to_operation_at);
+  const label = state === "Overdue" ? `Overdue ${daysText(late)}` : state === "Sent late" ? `Late ${daysText(late)}` : state;
+  const reason = project.tat_late_at ? holdReasonText(project.tat_late_reason_group, project.tat_late_reason) : "";
+  return (
+    <span
+      className="flex min-w-0 flex-col items-start gap-1"
+      title={[reason && `Late: ${reason}`, project.tat_late_remarks].filter(Boolean).join(" · ") || undefined}
+    >
+      <Badge tone={TAT_TONE[state]} dot>
+        {label}
+      </Badge>
+      <span className="text-[11px] whitespace-nowrap text-muted-foreground">
+        Due {shortDay(`${project.tat_due}T00:00:00`)} · {tatHours(project.tat_days ?? 2)}
+      </span>
+      {reason && <span className="line-clamp-2 text-[11px] text-muted-foreground">{reason}</span>}
+    </span>
+  );
+};
 
 export default ProjectsPage;

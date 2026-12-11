@@ -14,6 +14,7 @@ import {
   type EnquiryFilters,
   type MultiFilterKey,
 } from "../../lib/enquiry-filters";
+import { TAT_STATES } from "../../lib/tat";
 
 // The enquiry filters shared by the Enquiries page and the Dashboard: client
 // search, then multi-select primary rep, secondary rep, zone, market, industry
@@ -250,6 +251,7 @@ export default function EnquiryFilterBar({
       {multi("industry", "Industry", opts?.industries)}
       {multi("assignee", "Assigned to", opts?.assignees)}
       {multi("operation", "Sent to operation", OPERATION_STATES)}
+      {multi("tat", "TAT", TAT_STATES)}
       {/* Pumps and spares filter by status independently. */}
       {!onlySpares && multi("status", "Technical status", ENQUIRY_STATUSES)}
       {!onlySpares && multi("commercialStatus", "Commercial status", ENQUIRY_STATUSES)}
