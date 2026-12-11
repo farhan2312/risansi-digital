@@ -1,7 +1,7 @@
 "use client";
 
 // The EC import pop-up on Order Making: pick the ERP's EC export, see every
-// EC it makes (rows with the same EC No. as one, its quantity taken once) and
+// EC it makes (rows with the same EC No. as one: a Pump's quantity taken once, a Spare's added up) and
 // what the check found, then import those that passed.
 
 import { useEffect, useRef, useState } from "react";
@@ -82,7 +82,7 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
           <div>
             <h2 className="text-lg font-semibold">Import ECs</h2>
             <p className="text-xs text-white/75">
-              The ERP&apos;s EC export, as it comes. Each EC goes on its SO (already in the portal); rows with the same EC No. become one EC, its quantity taken once.
+              The ERP&apos;s EC export, as it comes. Each EC goes on its SO (already in the portal); rows with the same EC No. become one EC — a Pump EC&apos;s quantity taken once, a Spare EC&apos;s quantities added up.
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white disabled:opacity-50">

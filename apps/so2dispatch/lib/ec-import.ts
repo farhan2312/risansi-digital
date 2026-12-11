@@ -2,8 +2,9 @@ import "server-only";
 // The EC import: ECs for SOs already in the portal, from the ERP's EC export
 // (R_MKT_EC_PUMP_EXCEL), read as it comes. The header row is found by name
 // (a Unit Code line above it is passed over), each row read and checked,
-// rows sharing an EC No. made one EC — its quantity taken once, everything
-// (quantity too) the same or the EC is an error — and each EC checked against its SO.
+// rows sharing an EC No. made one EC — everything but the quantity the same or
+// the EC is an error; a Pump's quantity taken once (its rows must agree), a
+// Spare's rows' quantities added — and each EC checked against its SO.
 // Nothing is written here; the action creates the ECs the preview passed.
 
 import ExcelJS from "exceljs";
@@ -252,25 +253,27 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
     read.push({ row: r, soNo, ecNo, input, errors, warnings });
   }
 
-  // Rows sharing an EC No.: one EC, its quantity taken once (not added); anything that differs, quantity too, is an error.
+  // Rows sharing an EC No.: one EC; anything but the quantity that differs is an error.
+  // Its quantity (Pump: once; Spare: added) is settled once its SO gives its type, below.
   const byEc = new Map<string, Read[]>();
   for (const x of read) {
     const key = x.ecNo ? x.ecNo.toUpperCase() : `row:${x.row}`;
     byEc.set(key, [...(byEc.get(key) ?? []), x]);
   }
   const ecs: ImportEc[] = [];
+  const rowQtys = new Map<ImportEc, number[]>();
   for (const group of byEc.values()) {
     const first = group[0];
     const errors = [...new Set(group.flatMap((g) => g.errors.map((e) => (group.length > 1 ? `Row ${g.row}: ${e}` : e))))];
     const warnings = [...new Set(group.flatMap((g) => g.warnings))];
-    const sig = (g: Read) => JSON.stringify({ so: g.soNo.toUpperCase(), ...g.input });
+    const sig = (g: Read) => JSON.stringify({ so: g.soNo.toUpperCase(), ...g.input, quantity: undefined });
     if (group.length > 1 && group.some((g) => sig(g) !== sig(first))) {
       const differ = (Object.keys({ so_no: 1, ...first.input }) as Field[]).filter(
-        (k) => group.some((g) => (k === "so_no" ? g.soNo.toUpperCase() !== first.soNo.toUpperCase() : g.input[k as keyof NewItemInput] !== first.input[k as keyof NewItemInput]))
+        (k) => k !== "quantity" && group.some((g) => (k === "so_no" ? g.soNo.toUpperCase() !== first.soNo.toUpperCase() : g.input[k as keyof NewItemInput] !== first.input[k as keyof NewItemInput]))
       );
       errors.push(`Rows ${group.map((g) => g.row).join(", ")} share this EC No. but differ in: ${differ.join(", ")}`);
     }
-    ecs.push({
+    const ec: ImportEc = {
       rows: group.map((g) => g.row),
       soNo: first.soNo,
       ecNo: first.ecNo,
@@ -279,7 +282,9 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
       status: "ok",
       errors,
       warnings,
-    });
+    };
+    ecs.push(ec);
+    rowQtys.set(ec, group.map((g) => Number(g.input.quantity) || 0));
   }
 
   // Against the portal: the SO (open, not Only Billing, its type), and an EC No. already there.
@@ -320,6 +325,16 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
       // The EC takes its SO's Order Type, as on the Add-On.
       if (so.order_type) e.input.item_type = so.order_type;
       e.orderId = so.id;
+    }
+    // Over several rows: a Pump EC's quantity once (the rows must agree), a Spare EC's added up.
+    const qtys = rowQtys.get(e) ?? [];
+    if (qtys.length > 1) {
+      if (PUMP_LIKE.includes(String(e.input.item_type ?? ""))) {
+        if (new Set(qtys).size > 1) e.errors.push(`Rows ${e.rows.join(", ")} share this Pump EC No. but give different quantities (${qtys.join(", ")})`);
+      } else {
+        const sum = qtys.reduce((a, q) => a + q, 0);
+        if (sum) e.input.quantity = String(sum);
+      }
     }
     const already = e.ecNo ? haveBy.get(e.ecNo.toUpperCase()) : undefined;
     if (already !== undefined) {
