@@ -2,14 +2,17 @@ import "server-only";
 // The EC import: ECs for SOs already in the portal, from the ERP's EC export
 // (R_MKT_EC_PUMP_EXCEL), read as it comes. The header row is found by name
 // (a Unit Code line above it is passed over), each row read and checked,
-// rows sharing an EC No. made one EC — their quantities added, everything
-// else the same or the EC is an error — and each EC checked against its SO.
-// Nothing is written here; the action creates the ECs the preview passed.
+// rows sharing an EC No. made one EC — everything but the quantity the same or
+// the EC is an error; a Pump's quantity taken once (its rows must agree), a
+// Spare's rows' quantities added — and each EC checked against its SO. An EC
+// already in the portal is compared with it: what the sheet changes is listed
+// (Quantity: 22 → 2), to be made on import; the same, it is skipped.
+// Nothing is written here; the action creates (or updates) the ECs the preview passed.
 
 import ExcelJS from "exceljs";
 import { query } from "@/lib/db";
 import { CLOSED_ORDER_STATUSES, orderStatusSql } from "@/lib/dept-view";
-import { PUMP_LIKE, PUMP_TYPE_OPTIONS } from "@/lib/order-schema";
+import { ORDER_SECTIONS, PUMP_LIKE, PUMP_TYPE_OPTIONS } from "@/lib/order-schema";
 import type { NewItemInput } from "@/lib/orders";
 
 type Field = keyof NewItemInput | "so_no";
@@ -116,7 +119,10 @@ function yesNo(raw: string): string | undefined {
   return s === "yes" || s === "y" ? "Yes" : s === "no" || s === "n" ? "No" : undefined;
 }
 
-/** One EC as the import will create it: the rows it came from, its fields, and what the check found. */
+/** One field an import changes on an EC already in the portal: as it is, and as the sheet has it. */
+export type EcChange = { field: keyof NewItemInput; label: string; from: string; to: string };
+
+/** One EC as the import will create (or update) it: the rows it came from, its fields, and what the check found. */
 export type ImportEc = {
   /** Sheet rows (1-based) that make it. */
   rows: number[];
@@ -125,10 +131,29 @@ export type ImportEc = {
   input: NewItemInput;
   /** The SO it goes on, once found. */
   orderId: string | null;
-  status: "ok" | "warn" | "skip" | "error";
+  /** ok / warn: a new EC; update: one in the portal the sheet changes; skip: in the portal, nothing to change. */
+  status: "ok" | "warn" | "update" | "skip" | "error";
   errors: string[];
   warnings: string[];
+  /** update: the EC in the portal, and what the sheet changes on it. */
+  itemId?: string;
+  changes?: EcChange[];
 };
+
+/** An EC's fields as the EC form names them. */
+const EC_LABEL = new Map((ORDER_SECTIONS.find((s) => s.key === "item")?.fields ?? []).map((f) => [f.column, f.label]));
+
+/** Two values the same: blanks alike, numbers by value (2 = 2.00). */
+function sameValue(a: unknown, b: unknown): boolean {
+  const x = a == null ? "" : String(a).trim();
+  const y = b == null ? "" : String(b).trim();
+  if (x === y) return true;
+  return x !== "" && y !== "" && Number.isFinite(Number(x)) && Number.isFinite(Number(y)) && Number(x) === Number(y);
+}
+
+/** A Spare carries no pump details. */
+const PUMP_ONLY_FIELDS = ["pump_type", "suction", "delivery", "pump_sno", "application", "liquid", "capacity", "capacity_unit", "head", "head_unit",
+  "drive_motor_rating", "drive_motor_rating_unit", "drive_motor_speed", "pump_speed", "tag_no", "base_plate", "boi", "ec_link"] as const;
 
 export type EcImportPreview = {
   ecs: ImportEc[];
@@ -193,7 +218,8 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
   }
 
   // Each row: its fields, read and checked.
-  type Read = { row: number; soNo: string; ecNo: string; input: NewItemInput; errors: string[]; warnings: string[] };
+  // given: the fields the sheet itself fills (not a default), the only ones an EC already in the portal is changed in.
+  type Read = { row: number; soNo: string; ecNo: string; input: NewItemInput; given: (keyof NewItemInput)[]; errors: string[]; warnings: string[] };
   const read: Read[] = [];
   for (let r = headRow + 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
@@ -249,16 +275,24 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
     }
     input.base_plate = yesNo(text("base_plate")) ?? "No";
     input.boi = yesNo(text("boi")) ?? "No";
-    read.push({ row: r, soNo, ecNo, input, errors, warnings });
+    const defaulted = new Set<string>(["ec_no", "item_type"]);
+    if (!yesNo(text("base_plate"))) defaulted.add("base_plate");
+    if (!yesNo(text("boi"))) defaulted.add("boi");
+    if (!text("application")) defaulted.add("application");
+    const given = (Object.keys(input) as (keyof NewItemInput)[]).filter((k) => !defaulted.has(k) && String(input[k] ?? "").trim() !== "");
+    read.push({ row: r, soNo, ecNo, input, given, errors, warnings });
   }
 
-  // Rows sharing an EC No.: one EC, the quantities added; anything else that differs is an error.
+  // Rows sharing an EC No.: one EC; anything but the quantity that differs is an error.
+  // Its quantity (Pump: once; Spare: added) is settled once its SO gives its type, below.
   const byEc = new Map<string, Read[]>();
   for (const x of read) {
     const key = x.ecNo ? x.ecNo.toUpperCase() : `row:${x.row}`;
     byEc.set(key, [...(byEc.get(key) ?? []), x]);
   }
   const ecs: ImportEc[] = [];
+  const rowQtys = new Map<ImportEc, number[]>();
+  const givenOf = new Map<ImportEc, (keyof NewItemInput)[]>();
   for (const group of byEc.values()) {
     const first = group[0];
     const errors = [...new Set(group.flatMap((g) => g.errors.map((e) => (group.length > 1 ? `Row ${g.row}: ${e}` : e))))];
@@ -270,17 +304,19 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
       );
       errors.push(`Rows ${group.map((g) => g.row).join(", ")} share this EC No. but differ in: ${differ.join(", ")}`);
     }
-    const qty = group.reduce((a, g) => a + (Number(g.input.quantity) || 0), 0);
-    ecs.push({
+    const ec: ImportEc = {
       rows: group.map((g) => g.row),
       soNo: first.soNo,
       ecNo: first.ecNo,
-      input: { ...first.input, quantity: qty ? String(qty) : first.input.quantity },
+      input: { ...first.input },
       orderId: null,
       status: "ok",
       errors,
       warnings,
-    });
+    };
+    ecs.push(ec);
+    rowQtys.set(ec, group.map((g) => Number(g.input.quantity) || 0));
+    givenOf.set(ec, first.given);
   }
 
   // Against the portal: the SO (open, not Only Billing, its type), and an EC No. already there.
@@ -297,8 +333,10 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
         )
       : Promise.resolve({ rows: [] }),
     ecNos.length
-      ? query<{ ec: string; so_no: string | null }>(
-          `SELECT upper(btrim(i.ec_no)) AS ec, o.so_no FROM order_items i JOIN orders o ON o.id = i.order_id
+      ? query<{ ec: string; id: string; order_id: string; so_no: string | null; item: Record<string, unknown>; lots_qty: number | null }>(
+          `SELECT upper(btrim(i.ec_no)) AS ec, i.id::text AS id, i.order_id::text AS order_id, o.so_no, to_jsonb(i) AS item,
+                  (SELECT sum(l.qty) FROM order_ready_lots l WHERE l.item_id = i.id)::int AS lots_qty
+             FROM order_items i JOIN orders o ON o.id = i.order_id
             WHERE upper(btrim(i.ec_no)) = ANY($1::text[])`,
           [ecNos]
         )
@@ -306,7 +344,8 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
   ]);
   const soBy = new Map<string, (typeof sos.rows)[number][]>();
   for (const s of sos.rows) soBy.set(s.so_no.trim().toUpperCase(), [...(soBy.get(s.so_no.trim().toUpperCase()) ?? []), s]);
-  const haveBy = new Map(have.rows.map((h) => [h.ec, h.so_no]));
+  const haveBy = new Map<string, (typeof have.rows)[number][]>();
+  for (const h of have.rows) haveBy.set(h.ec, [...(haveBy.get(h.ec) ?? []), h]);
   for (const e of ecs) {
     const found = soBy.get(e.soNo.toUpperCase()) ?? [];
     if (e.soNo && found.length === 0) e.errors.push(`SO ${e.soNo} is not in the portal`);
@@ -322,10 +361,46 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
       if (so.order_type) e.input.item_type = so.order_type;
       e.orderId = so.id;
     }
-    const already = e.ecNo ? haveBy.get(e.ecNo.toUpperCase()) : undefined;
-    if (already !== undefined) {
+    // Over several rows: a Pump EC's quantity once (the rows must agree), a Spare EC's added up.
+    const qtys = rowQtys.get(e) ?? [];
+    if (qtys.length > 1) {
+      if (PUMP_LIKE.includes(String(e.input.item_type ?? ""))) {
+        if (new Set(qtys).size > 1) e.errors.push(`Rows ${e.rows.join(", ")} share this Pump EC No. but give different quantities (${qtys.join(", ")})`);
+      } else {
+        const sum = qtys.reduce((a, q) => a + q, 0);
+        if (sum) e.input.quantity = String(sum);
+      }
+    }
+    const isPump = PUMP_LIKE.includes(String(e.input.item_type ?? ""));
+    // A Spare carries no pump details.
+    if (!isPump) for (const f of PUMP_ONLY_FIELDS) delete e.input[f];
+    // Already in the portal: what the sheet changes on it (only the fields the sheet fills), else skipped.
+    const inPortal = e.ecNo ? (haveBy.get(e.ecNo.toUpperCase()) ?? []) : [];
+    if (inPortal.length) {
       e.status = "skip";
-      e.warnings = [`Already in the portal${already ? ` (on ${already})` : ""}: not imported again`];
+      const cur = inPortal[0];
+      if (inPortal.length > 1) {
+        e.warnings = [`In the portal more than once (${inPortal.map((h) => h.so_no ?? "?").join(", ")}): not changed`];
+        continue;
+      }
+      if (e.orderId && cur.order_id !== e.orderId) {
+        e.warnings = [`Already in the portal on ${cur.so_no ?? "another SO"}, not ${e.soNo}: not changed`];
+        continue;
+      }
+      const changes: EcChange[] = (givenOf.get(e) ?? [])
+        .filter((f) => f in e.input && !sameValue(cur.item[f], e.input[f]))
+        .map((f) => ({ field: f, label: EC_LABEL.get(f) ?? f, from: cur.item[f] == null ? "" : String(cur.item[f]), to: String(e.input[f] ?? "") }));
+      if (!changes.length) {
+        e.warnings = [`Already in the portal${cur.so_no ? ` (on ${cur.so_no})` : ""}: no change`];
+        continue;
+      }
+      e.itemId = cur.id;
+      e.changes = changes;
+      const qty = Number(e.input.quantity);
+      if (changes.some((c) => c.field === "quantity") && cur.lots_qty && qty < cur.lots_qty) {
+        e.errors.push(`Planning's lots hold ${cur.lots_qty} of this EC, more than the new quantity ${qty}: change the lots first`);
+      }
+      e.status = e.errors.length ? "error" : "update";
       continue;
     }
     if (e.errors.length) {
@@ -333,13 +408,9 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
       continue;
     }
     // A pump's Add-On fields the sheet leaves blank: to fill on the EC later.
-    if (PUMP_LIKE.includes(String(e.input.item_type ?? ""))) {
+    if (isPump) {
       const later = PUMP_LATER.filter(([f]) => !e.input[f]).map(([, l]) => l);
       if (later.length) e.warnings.push(`To fill later: ${later.join(", ")}`);
-    } else {
-      // A Spare carries no pump details.
-      for (const f of ["pump_type", "suction", "delivery", "pump_sno", "application", "liquid", "capacity", "capacity_unit", "head", "head_unit",
-        "drive_motor_rating", "drive_motor_rating_unit", "drive_motor_speed", "pump_speed", "tag_no", "base_plate", "boi", "ec_link"] as const) delete e.input[f];
     }
     e.status = e.warnings.length ? "warn" : "ok";
   }

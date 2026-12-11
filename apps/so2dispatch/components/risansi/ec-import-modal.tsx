@@ -1,19 +1,21 @@
 "use client";
 
 // The EC import pop-up on Order Making: pick the ERP's EC export, see every
-// EC it makes (rows with the same EC No. as one, their quantities added) and
-// what the check found, then import those that passed.
+// EC it makes (rows with the same EC No. as one: a Pump's quantity taken once, a Spare's added up),
+// what it changes on an EC already in the portal, and what the check found;
+// then import those that passed.
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, FileUp, Loader2, MinusCircle, X, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileUp, Loader2, MinusCircle, RefreshCw, X, XCircle } from "lucide-react";
 import { importEcsAction, previewEcImportAction } from "@/app/risansi/orders/actions";
 import type { EcImportPreview, ImportEc } from "@/lib/ec-import";
 
 const STATUS: Record<ImportEc["status"], { label: string; cls: string; Icon: typeof CheckCircle2 }> = {
   ok: { label: "Ready", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300", Icon: CheckCircle2 },
   warn: { label: "Ready · fill later", cls: "bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300", Icon: AlertTriangle },
-  skip: { label: "Already in portal", cls: "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-white/10 dark:text-slate-300", Icon: MinusCircle },
+  update: { label: "Will update", cls: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300", Icon: RefreshCw },
+  skip: { label: "No change", cls: "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-white/10 dark:text-slate-300", Icon: MinusCircle },
   error: { label: "Error", cls: "bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300", Icon: XCircle },
 };
 
@@ -37,7 +39,7 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
   const [preview, setPreview] = useState<EcImportPreview | null>(null);
   const [busy, setBusy] = useState<"read" | "import" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ created: number; skipped: number; failed: { ecNo: string; error: string }[] } | null>(null);
+  const [done, setDone] = useState<{ created: number; updated: number; skipped: number; failed: { ecNo: string; error: string }[] } | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
@@ -59,7 +61,9 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
     else setError(r.error);
   };
 
-  const ready = preview?.ecs.filter((e) => e.status === "ok" || e.status === "warn") ?? [];
+  const ready = preview?.ecs.filter((e) => e.status === "ok" || e.status === "warn" || e.status === "update") ?? [];
+  const toUpdate = ready.filter((e) => e.status === "update").length;
+  const toAdd = ready.length - toUpdate;
   const count = (s: ImportEc["status"]) => preview?.ecs.filter((e) => e.status === s).length ?? 0;
 
   const run = async () => {
@@ -82,7 +86,7 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
           <div>
             <h2 className="text-lg font-semibold">Import ECs</h2>
             <p className="text-xs text-white/75">
-              The ERP&apos;s EC export, as it comes. Each EC goes on its SO (already in the portal); rows with the same EC No. become one EC, their quantities added.
+              The ERP&apos;s EC export, as it comes. Each EC goes on its SO (already in the portal); rows with the same EC No. become one EC — a Pump EC&apos;s quantity taken once, a Spare EC&apos;s quantities added up. An EC already in the portal shows what the sheet changes, made on import.
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white disabled:opacity-50">
@@ -114,7 +118,7 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
           {file && <span className="truncate text-sm text-muted">{file.name}</span>}
           {preview && (
             <div className="ml-auto flex flex-wrap gap-1.5 text-xs">
-              {(["ok", "warn", "skip", "error"] as const).map((s) =>
+              {(["ok", "warn", "update", "skip", "error"] as const).map((s) =>
                 count(s) ? (
                   <span key={s} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset ${STATUS[s].cls}`}>
                     {STATUS[s].label} {count(s)}
@@ -131,11 +135,11 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
             <div className="py-8 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
               <p className="mt-3 text-base font-semibold text-foreground">
-                {done.created} EC{done.created === 1 ? "" : "s"} imported
+                {done.created} EC{done.created === 1 ? "" : "s"} imported{done.updated ? `, ${done.updated} updated` : ""}
               </p>
               <p className="mt-1 text-sm text-muted">
-                {done.skipped ? `${done.skipped} already in the portal, skipped. ` : ""}
-                {done.failed.length ? `${done.failed.length} could not be added: ${done.failed.map((x) => x.ecNo).join(", ")}.` : ""}
+                {done.skipped ? `${done.skipped} already in the portal, no change. ` : ""}
+                {done.failed.length ? `${done.failed.length} could not be saved: ${done.failed.map((x) => `${x.ecNo} (${x.error})`).join(", ")}.` : ""}
               </p>
             </div>
           ) : !preview ? (
@@ -172,6 +176,11 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
                       <td className="px-3 py-2 font-semibold tabular-nums text-foreground">{e.input.quantity ?? "—"}</td>
                       <td className="px-3 py-2 text-xs text-muted">{e.rows.length > 1 ? `${e.rows.length} rows (${e.rows.join(", ")})` : e.rows[0]}</td>
                       <td className="px-3 py-2 text-xs">
+                        {e.changes?.map((c) => (
+                          <p key={c.field} className="text-sky-700 dark:text-sky-300">
+                            {c.label}: <span className="line-through opacity-70">{c.from || "blank"}</span> → <span className="font-semibold">{c.to || "blank"}</span>
+                          </p>
+                        ))}
                         {e.errors.map((x) => (
                           <p key={x} className="text-rose-700 dark:text-rose-300">{x}</p>
                         ))}
@@ -199,7 +208,9 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#1F3864] to-[#2F5496] px-4 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-40"
             >
               {busy === "import" && <Loader2 className="h-4 w-4 animate-spin" />}
-              Import {ready.length} EC{ready.length === 1 ? "" : "s"}
+              {toUpdate
+                ? `${toAdd ? `Import ${toAdd} new, ` : ""}${toAdd ? "update" : "Update"} ${toUpdate} EC${toUpdate === 1 ? "" : "s"}`
+                : `Import ${ready.length} EC${ready.length === 1 ? "" : "s"}`}
             </button>
           )}
         </div>
