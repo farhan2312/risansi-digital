@@ -19,6 +19,11 @@ const STATUS: Record<ImportEc["status"], { label: string; cls: string; Icon: typ
   error: { label: "Error", cls: "bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300", Icon: XCircle },
 };
 
+/** An EC the import can make or update: it passed the check. */
+const importable = (e: ImportEc) => e.status === "ok" || e.status === "warn" || e.status === "update";
+/** How a ticked EC is named to the import: its EC No. */
+const keyOf = (e: ImportEc) => e.ecNo.trim().toUpperCase();
+
 export function EcImportButton({ className }: { className: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -39,6 +44,8 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
   const [preview, setPreview] = useState<EcImportPreview | null>(null);
   const [busy, setBusy] = useState<"read" | "import" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The ECs ticked to import (by EC No.): every one that passed, to begin with.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<{ created: number; updated: number; skipped: number; failed: { ecNo: string; error: string }[] } | null>(null);
 
   useEffect(() => {
@@ -57,11 +64,22 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
     fd.set("file", f);
     const r = await previewEcImportAction(fd);
     setBusy(null);
-    if (r.ok) setPreview(r.preview);
-    else setError(r.error);
+    if (r.ok) {
+      setPreview(r.preview);
+      setPicked(new Set(r.preview.ecs.filter(importable).map(keyOf)));
+    } else setError(r.error);
   };
 
-  const ready = preview?.ecs.filter((e) => e.status === "ok" || e.status === "warn" || e.status === "update") ?? [];
+  const passed = preview?.ecs.filter(importable) ?? [];
+  const ready = passed.filter((e) => picked.has(keyOf(e)));
+  const allPicked = passed.length > 0 && ready.length === passed.length;
+  const toggle = (e: ImportEc) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(keyOf(e))) n.delete(keyOf(e));
+      else n.add(keyOf(e));
+      return n;
+    });
   const toUpdate = ready.filter((e) => e.status === "update").length;
   const toAdd = ready.length - toUpdate;
   const count = (s: ImportEc["status"]) => preview?.ecs.filter((e) => e.status === s).length ?? 0;
@@ -72,6 +90,7 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
     setError(null);
     const fd = new FormData();
     fd.set("file", file);
+    fd.set("ecs", JSON.stringify(ready.map(keyOf)));
     const r = await importEcsAction(fd);
     setBusy(null);
     if (!r.ok) return setError(r.error);
@@ -86,7 +105,7 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
           <div>
             <h2 className="text-lg font-semibold">Import ECs</h2>
             <p className="text-xs text-white/75">
-              The ERP&apos;s EC export, as it comes. Each EC goes on its SO (already in the portal); rows with the same EC No. become one EC — a Pump EC&apos;s quantity taken once, a Spare EC&apos;s quantities added up. An EC already in the portal shows what the sheet changes, made on import.
+              The ERP&apos;s EC export, as it comes. Each EC goes on its SO (already in the portal); rows with the same EC No. become one EC — a Pump EC&apos;s quantity taken once, a Spare EC&apos;s quantities added up. An EC already in the portal shows what the sheet changes, made on import. Untick any EC not to import.
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white disabled:opacity-50">
@@ -150,6 +169,20 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
             <table className="w-full min-w-[900px] text-sm">
               <thead>
                 <tr className="text-left text-[11px] font-semibold uppercase tracking-wide">
+                  <th className="w-8 px-3 py-2">
+                    <input
+                      type="checkbox"
+                      aria-label="Tick every EC that can be imported"
+                      title={allPicked ? "Untick all" : "Tick all"}
+                      checked={allPicked}
+                      ref={(el) => {
+                        if (el) el.indeterminate = ready.length > 0 && !allPicked;
+                      }}
+                      disabled={!passed.length || !!busy}
+                      onChange={() => setPicked(allPicked ? new Set() : new Set(passed.map(keyOf)))}
+                      className="h-4 w-4 accent-[#2F5496]"
+                    />
+                  </th>
                   {["Status", "SO No.", "EC No.", "EC Date", "Type", "Model No.", "Qty", "Rows", "Notes"].map((h) => (
                     <th key={h} className="px-3 py-2">
                       {h}
@@ -161,7 +194,19 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
                 {preview.ecs.map((e, i) => {
                   const st = STATUS[e.status];
                   return (
-                    <tr key={`${e.ecNo}-${i}`} className="align-top">
+                    <tr key={`${e.ecNo}-${i}`} className={`align-top ${importable(e) && !picked.has(keyOf(e)) ? "opacity-50" : ""}`}>
+                      <td className="px-3 py-2">
+                        {importable(e) && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Import ${e.ecNo}`}
+                            checked={picked.has(keyOf(e))}
+                            disabled={!!busy}
+                            onChange={() => toggle(e)}
+                            className="h-4 w-4 accent-[#2F5496]"
+                          />
+                        )}
+                      </td>
                       <td className="whitespace-nowrap px-3 py-2">
                         <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${st.cls}`}>
                           <st.Icon className="h-3 w-3" />
