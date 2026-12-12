@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, X } from "lucide-react";
 import { createOrderVersionAction } from "@/app/risansi/orders/version-actions";
+import { VERSION_REQUESTERS, requesterLabel } from "@/lib/amendments-shared";
 
 /**
  * A new version of a Pump SO — by Order Making PO, Central Visibility or
@@ -26,6 +27,8 @@ export function NewVersionDialog({
 }) {
   const router = useRouter();
   const [reason, setReason] = useState("");
+  // Who asked for it: the client and / or departments (one or more).
+  const [askers, setAskers] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const now = versionNo || 0;
@@ -42,9 +45,13 @@ export function NewVersionDialog({
       setError("Say why the new version is made.");
       return;
     }
+    if (askers.length === 0) {
+      setError("Pick who asked for the new version.");
+      return;
+    }
     setSaving(true);
     setError(null);
-    const res = await createOrderVersionAction(orderId, reason);
+    const res = await createOrderVersionAction(orderId, reason, askers);
     setSaving(false);
     if (!res.ok) {
       setError(res.error);
@@ -100,6 +107,29 @@ export function NewVersionDialog({
             className="w-full rounded-[10px] border border-input-border bg-surface px-3 py-2 text-[14px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20"
           />
         </label>
+        <fieldset className="mt-3">
+          <legend className="mb-1 block text-[13px] font-medium text-brand-label">
+            Asked by <span className="text-danger">*</span> <span className="font-normal text-muted">(one or more)</span>
+          </legend>
+          <div className="flex flex-wrap gap-1.5">
+            {VERSION_REQUESTERS.map((k) => {
+              const on = askers.includes(k);
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setAskers((xs) => (on ? xs.filter((x) => x !== k) : [...xs, k]))}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset transition-colors ${
+                    on ? "bg-primary text-primary-foreground ring-primary" : "bg-surface text-foreground ring-input-border hover:bg-background"
+                  }`}
+                >
+                  {requesterLabel(k)}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
         {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button

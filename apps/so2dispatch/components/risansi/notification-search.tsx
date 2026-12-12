@@ -13,6 +13,7 @@ const KINDS: { value: string; label: string }[] = [
   { value: "ld_due", label: "LD date" },
   { value: "boi_status", label: "BOI" },
   { value: "mention", label: "Tagged" },
+  { value: "amendment", label: "EC amendment" },
   { value: "bug_status", label: "Bug report" },
 ];
 

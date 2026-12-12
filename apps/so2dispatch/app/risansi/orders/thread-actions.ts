@@ -5,8 +5,10 @@ import { query } from "@/lib/db";
 import { getOrderRep, listOrderDeptStatuses } from "@/lib/orders";
 import { orderStatusOf, acrossEcs } from "@/lib/order-row-view";
 import { orderStatusSql, repMatches } from "@/lib/dept-view";
-import { canSeeClientInChat, hasNoChat, isRep, chatLabel, parseGuestPeer } from "@/lib/roles";
-import { emitToUser } from "@/lib/notifications";
+import { canSeeClientInChat, chatSide, hasNoChat, isRep, chatLabel, parseGuestPeer } from "@/lib/roles";
+import { emitNotification, emitToUser } from "@/lib/notifications";
+import { AMENDMENT_STATUSES, amendmentTargets, canDecideAmendment, type AmendmentStatus } from "@/lib/amendments-shared";
+import { AmendmentError, amendmentOfMessage, createAmendment, decideAmendment, editAmendment, getAmendment } from "@/lib/amendments";
 import { logAudit } from "@/lib/audit";
 import { subjectForOrder } from "@/lib/audit-subject";
 
@@ -246,6 +248,25 @@ export async function editMessageAction(orderId: string, peer: string, messageId
   if (text === "") return { ok: false, error: "A message can't be empty — delete it instead." };
   if (text.length > MAX_MESSAGE_LENGTH) return { ok: false, error: `Messages are limited to ${MAX_MESSAGE_LENGTH} characters.` };
   try {
+    // An EC amendment: its text changes in the request and every copy, while it is Open.
+    const amendmentId = await amendmentOfMessage(messageId);
+    if (amendmentId) {
+      const a = await getAmendment(amendmentId);
+      if (!a || a.order_id !== orderId) return { ok: false, error: "That message is not here." };
+      const done = await editAmendment(amendmentId, user.id, text);
+      if (!done) return { ok: false, error: a.status === "Open" ? "Only its sender can edit an EC amendment." : `It is ${a.status}: it can no longer be edited.` };
+      if (done.was !== text) {
+        await logAudit({
+          actor: { id: user.id, email: user.email, role: user.role },
+          action: "message.edit",
+          category: "activity",
+          target: "EC amendment",
+          details: `Was: ${done.was.slice(0, 500)}\nNow: ${text.slice(0, 500)}`,
+          subject: await subjectForOrder(orderId),
+        });
+      }
+      return { ok: true, messages: await listMessages(orderId, peer, user) };
+    }
     const was = await editMessage(messageId, user.id, text);
     if (!was || was.order_id !== orderId) return { ok: false, error: "Only its author can edit a message." };
     if (was.body !== text) {
@@ -275,6 +296,7 @@ export async function deleteMessageAction(orderId: string, peer: string, message
   if (!UUID_RE.test(messageId)) return { ok: false, error: "That message is not here." };
   if (!(await mayOpen(user, orderId, peer))) return { ok: false, error: "You don't have access to that conversation." };
   try {
+    if (await amendmentOfMessage(messageId)) return { ok: false, error: "An EC amendment is kept for the Amendments report: it cannot be deleted." };
     const gone = await deleteMessage(messageId, user.id);
     if (!gone || gone.order_id !== orderId) return { ok: false, error: "Only its author can delete a message." };
     await logAudit({
@@ -465,5 +487,132 @@ export async function listChatPeopleAction(): Promise<{ ok: true; people: { id: 
   } catch (error) {
     console.error("listChatPeopleAction failed:", error);
     return { ok: false, error: "Could not load the people." };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// EC amendment requests (lib/amendments)
+// ---------------------------------------------------------------------------
+
+/** The SO's ECs, for the amendment's EC picker. */
+export async function amendmentEcsAction(
+  orderId: string
+): Promise<{ ok: true; ecs: { id: string; ec_no: string | null; model_no: string | null }[] } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!UUID_RE.test(orderId) || !(await repOwns(user, orderId))) return { ok: false, error: "You don't have access to that SO." };
+  const r = await query<{ id: string; ec_no: string | null; model_no: string | null }>(
+    `SELECT id::text, ec_no, model_no FROM order_items WHERE order_id = $1 ORDER BY seq`,
+    [orderId]
+  );
+  return { ok: true, ecs: r.rows };
+}
+
+export type AmendmentPostResult = { ok: true; messages: OrderMessage[]; peer: string } | { ok: false; error: string };
+
+/**
+ * Ask Order Making and Planning (never one's own side) to amend the SO or the
+ * ECs picked (optional). One request, a copy in the sender's chat with each;
+ * they hear of it. The chat shown after is the open one when it got a copy,
+ * else the first that did.
+ */
+export async function postAmendmentAction(orderId: string, peer: string, body: string, itemIds: string[] = []): Promise<AmendmentPostResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (hasNoChat(user.role)) return { ok: false, error: "You don't have access to that conversation." };
+  if (!UUID_RE.test(orderId) || !(await repOwns(user, orderId))) return { ok: false, error: "You don't have access to that SO." };
+  const targets = amendmentTargets(user.role).filter((t) => canUsePeer(user.role, t));
+  if (targets.length === 0) return { ok: false, error: "There is no one to send an EC amendment to." };
+  const text = String(body ?? "").trim();
+  if (text === "") return { ok: false, error: "Say what is to be amended." };
+  if (text.length > MAX_MESSAGE_LENGTH) return { ok: false, error: `Messages are limited to ${MAX_MESSAGE_LENGTH} characters.` };
+  const ids = [...new Set((Array.isArray(itemIds) ? itemIds : []).filter((x) => typeof x === "string" && UUID_RE.test(x)))];
+  const side = chatSide(user.role);
+  try {
+    const { ecNos } = await createAmendment({
+      orderId,
+      itemIds: ids,
+      body: text,
+      user: { id: user.id, full_name: user.full_name, role: user.role },
+      side,
+      sentTo: targets,
+      copies: targets.map((t) => sidesFor(user.role, t)!),
+    });
+    for (const t of targets) await markConversationRead(user.id, orderId, t);
+    const so = (await query<{ so_no: string | null; sl_no: number }>(`SELECT so_no, sl_no::int AS sl_no FROM orders WHERE id = $1`, [orderId])).rows[0];
+    const soLabel = so?.so_no || `#${so?.sl_no ?? ""}`;
+    const ecs = ecNos.length ? ` (${ecNos.join(", ")})` : "";
+    const snippet = text.length > 160 ? `${text.slice(0, 160)}…` : text;
+    await Promise.all([
+      emitNotification({
+        roles: targets.flatMap((t) => (t === "order_making" ? ["order_making", "order_making_so"] : [t])),
+        orderId,
+        type: "amendment",
+        message: `EC amendment asked by ${user.full_name} (${chatLabel(side)}) on ${soLabel}${ecs}: "${snippet}"`,
+      }),
+      logAudit({
+        actor: { id: user.id, email: user.email, role: user.role },
+        action: "order.update",
+        category: "activity",
+        target: soLabel,
+        details: `EC amendment asked of ${targets.map(chatLabel).join(" and ")}${ecs}: ${text.slice(0, 500)}`,
+        subject: await subjectForOrder(orderId),
+      }),
+    ]);
+    const show = targets.includes(peer) ? peer : targets[0];
+    return { ok: true, messages: await listMessages(orderId, show, user), peer: show };
+  } catch (error) {
+    if (error instanceof AmendmentError) return { ok: false, error: error.message };
+    console.error("postAmendmentAction failed:", error);
+    return { ok: false, error: "Could not send the EC amendment." };
+  }
+}
+
+/** Order Making (or Central) marks a request Done or Rejected — a rejection says why — or Open again. */
+export async function decideAmendmentAction(
+  orderId: string,
+  peer: string,
+  amendmentId: string,
+  status: string,
+  remark: string
+): Promise<ThreadResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!canDecideAmendment(user.role)) return { ok: false, error: "Only Order Making or Central Visibility marks an EC amendment Done or Rejected." };
+  if (!UUID_RE.test(amendmentId) || !(AMENDMENT_STATUSES as readonly string[]).includes(status)) return { ok: false, error: "That EC amendment is not here." };
+  if (!(await mayOpen(user, orderId, peer))) return { ok: false, error: "You don't have access to that conversation." };
+  const note = String(remark ?? "").trim().slice(0, 1000);
+  if (status === "Rejected" && !note) return { ok: false, error: "Say why it is rejected." };
+  try {
+    const a = await getAmendment(amendmentId);
+    if (!a || a.order_id !== orderId) return { ok: false, error: "That EC amendment is not here." };
+    const done = await decideAmendment(amendmentId, status as AmendmentStatus, status === "Open" ? "" : note, { id: user.id, full_name: user.full_name });
+    if (!done) return { ok: false, error: "That EC amendment is not here." };
+    const so = (await query<{ so_no: string | null; sl_no: number }>(`SELECT so_no, sl_no::int AS sl_no FROM orders WHERE id = $1`, [orderId])).rows[0];
+    const soLabel = so?.so_no || `#${so?.sl_no ?? ""}`;
+    const ecs = a.ec_nos.length ? ` (${a.ec_nos.join(", ")})` : "";
+    await logAudit({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "order.update",
+      category: "activity",
+      target: soLabel,
+      details: `EC amendment${ecs} by ${a.requested_by_name}: ${done.was} → ${status}${note && status !== "Open" ? ` — ${note}` : ""}`,
+      subject: await subjectForOrder(orderId),
+    });
+    if (a.requested_by && a.requested_by !== user.id && status !== done.was) {
+      await emitToUser({
+        userId: a.requested_by,
+        type: "amendment",
+        orderId,
+        message:
+          status === "Open"
+            ? `Your EC amendment on ${soLabel}${ecs} is open again (${user.full_name}).`
+            : `Your EC amendment on ${soLabel}${ecs} was marked ${status} by ${user.full_name}${note ? `: "${note}"` : "."}`,
+      });
+    }
+    return { ok: true, messages: await listMessages(orderId, peer, user) };
+  } catch (error) {
+    console.error("decideAmendmentAction failed:", error);
+    return { ok: false, error: "Could not save that." };
   }
 }

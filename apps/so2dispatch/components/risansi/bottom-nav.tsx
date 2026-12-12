@@ -30,10 +30,12 @@ import {
   ADMIN_NAV,
   DEPARTMENT_NAV,
   DISPATCH_PLAN_NAV,
+  AMENDMENTS_NAV,
   PRIMARY_NAV,
   activeNavHref,
   type NavItem,
 } from "./nav-config";
+import { canSeeAmendmentReport } from "@/lib/amendments-shared";
 import { mayOpenPage } from "@/lib/view-pages";
 import { ThemeToggle } from "./theme-toggle";
 import { ViewModeToggle } from "./view-mode-toggle";
@@ -234,6 +236,12 @@ export function BottomNav({
               {canSeeDispatchPlan(user.role) && mayOpenPage(user, DISPATCH_PLAN_NAV.href) && (
                 <div className="mb-4 space-y-1">
                   <SheetLink item={DISPATCH_PLAN_NAV} />
+                </div>
+              )}
+
+              {canSeeAmendmentReport(user.role) && (
+                <div className="mb-4 space-y-1">
+                  <SheetLink item={AMENDMENTS_NAV} />
                 </div>
               )}
 

@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowRight,
   AtSign,
+  FilePen,
   Bell,
   Inbox,
   Bug,
@@ -53,6 +54,7 @@ const NOTIF_ICON = {
   ld_due: Scale,
   boi_status: Package,
   mention: AtSign,
+  amendment: FilePen,
 } as const;
 
 const NOTIF_TONE = {
@@ -65,6 +67,8 @@ const NOTIF_TONE = {
   ld_due: "bg-amber-50 text-amber-600",
   boi_status: "bg-blue-50 text-blue-600",
   mention: "bg-violet-50 text-violet-600",
+  // EC amendments stand out: fuchsia, as on the chat card.
+  amendment: "bg-fuchsia-100 text-fuchsia-700",
 } as const;
 
 function timeAgo(iso: string): string {
@@ -147,6 +151,7 @@ const NOTIF_LABEL = {
   ld_due: "LD date",
   boi_status: "BOI",
   mention: "Tagged",
+  amendment: "EC amendment",
 } as const;
 
 /** "2026-10-21" in India, for grouping by day. */
@@ -221,12 +226,16 @@ function NotificationFeed({
               const tone = NOTIF_TONE[n.type] ?? "bg-slate-100 text-slate-600";
               const fresh = seen !== null && new Date(n.created_at).getTime() > seen;
               // A tag opens the chat it was in instead (OpenChatButton).
-              const href = n.type !== "mention" && (n.order_id || n.bug_report_id) ? hrefFor(n) : null;
+              const href = n.type !== "mention" && n.type !== "amendment" && (n.order_id || n.bug_report_id) ? hrefFor(n) : null;
               return (
                 <li
                   key={n.id}
                   className={`group relative flex items-start gap-3 overflow-hidden rounded-xl border bg-surface px-4 py-3.5 shadow-sm transition-colors ${
-                    fresh ? "border-primary/40 bg-primary/[0.03]" : "border-card-border hover:border-primary/30"
+                    n.type === "amendment"
+                      ? "border-fuchsia-300 bg-fuchsia-50/70 dark:border-fuchsia-500/40 dark:bg-fuchsia-500/10"
+                      : fresh
+                        ? "border-primary/40 bg-primary/[0.03]"
+                        : "border-card-border hover:border-primary/30"
                   }`}
                 >
                   {fresh && <span className="absolute bottom-3 left-0 top-3 w-1 rounded-r-full bg-primary" aria-hidden />}
@@ -257,7 +266,7 @@ function NotificationFeed({
                       {clockTime(n.created_at)} · {timeAgo(n.created_at)}
                     </p>
                   </div>
-                  {n.type === "mention" && n.order_id && (
+                  {(n.type === "mention" || n.type === "amendment") && n.order_id && (
                     <OpenChatButton
                       orderId={n.order_id}
                       soLabel={n.so_no ?? ""}
@@ -316,7 +325,7 @@ export default async function NotificationsPage({
   // Search and kind: the feed's q / ntype, the escalations' eq.
   const search = (params.q ?? "").trim() || null;
   const kind = (params.ntype ?? "").trim();
-  const NOTIF_KINDS = ["dept_update", "target_date", "payment_terms", "dept_complete", "delay", "ld_due", "boi_status", "mention", "bug_status"];
+  const NOTIF_KINDS = ["dept_update", "target_date", "payment_terms", "dept_complete", "delay", "ld_due", "boi_status", "mention", "amendment", "bug_status"];
   const kinds = NOTIF_KINDS.includes(kind) ? [kind] : null;
   const eSearch = (params.eq ?? "").trim() || null;
   const showClient = canSeeClient(user.role);

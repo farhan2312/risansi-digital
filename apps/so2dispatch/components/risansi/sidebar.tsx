@@ -32,10 +32,12 @@ import {
   ADMIN_NAV,
   DEPARTMENT_NAV,
   DISPATCH_PLAN_NAV,
+  AMENDMENTS_NAV,
   PRIMARY_NAV,
   activeNavHref,
   type NavItem,
 } from "./nav-config";
+import { canSeeAmendmentReport } from "@/lib/amendments-shared";
 import { mayOpenPage } from "@/lib/view-pages";
 import { ThemeToggle } from "./theme-toggle";
 import { ViewModeToggle } from "./view-mode-toggle";
@@ -199,6 +201,7 @@ export function Sidebar({
             ))}
             {/* After Orders: the pump SOs that can go out in the next two weeks. */}
             {canSeeDispatchPlan(user.role) && mayOpenPage(user, DISPATCH_PLAN_NAV.href) && <NavLink item={DISPATCH_PLAN_NAV} />}
+            {canSeeAmendmentReport(user.role) && <NavLink item={AMENDMENTS_NAV} />}
             {getsNotifications(user.role) && (
               <NavLink
                 item={{

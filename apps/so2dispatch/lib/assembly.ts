@@ -199,6 +199,44 @@ export function pumpLotsFromEcs(ecRows: Row[]): PumpLot[] {
  * lot's assembled day once every EC's share is (the last entry's), else
  * blank; and its next planned day and shift (the last, once all is done).
  */
+/**
+ * Assembly entries the lots no longer hold: on an EC's row of a lot that no
+ * longer has a share of it (Planning took its quantity), or more of an EC
+ * than its share now is.
+ */
+export function staleAssembly(lots: Pick<PumpLot, "ecs" | "entries">[]): AsmEntry[] {
+  return lots.flatMap((l) =>
+    l.entries.filter((e) => {
+      const x = l.ecs.find((y) => y.row_id === e.lot_row_id);
+      if (!x) return true;
+      return l.entries.filter((o) => o.lot_row_id === x.row_id).reduce((t, o) => t + o.qty, 0) > x.qty;
+    })
+  );
+}
+
+/**
+ * Planning's lots about to be saved over a pump SO's ECs (their rows with each
+ * lot's assembly, asm): the lots Assembly has recorded on whose quantity of an
+ * EC changes, or which go — as saveReadyLots flags them. A lot added, or only
+ * its status or date changed, is no clash.
+ */
+export function lotAssemblyClashes(ecRows: Row[], lots: { ecs?: Record<string, number> }[]): string[] {
+  return ecRows.flatMap((ec) => {
+    const id = str(ec.id);
+    const rows = Array.isArray(ec.ready_lots) ? (ec.ready_lots as Row[]) : [];
+    const said = rows.flatMap((row, i) => {
+      const asm = (Array.isArray(row.asm) ? (row.asm as Row[]) : []).reduce((t, e) => t + (Number(e.qty) || 0), 0);
+      if (asm <= 0) return [];
+      const lot = lots[i];
+      if (!lot) return [`Lot ${i + 1} removed (${asm} assembled)`];
+      const was = Number(row.qty ?? 0) || 0;
+      const now = lot.ecs ? (lot.ecs[id] ?? 0) : 0;
+      return now !== was ? [`Lot ${i + 1}: ${was} → ${now} (${asm} assembled)`] : [];
+    });
+    return said.length ? [`${str(ec.ec_no) || "EC"}: ${said.join("; ")}`] : [];
+  });
+}
+
 export function lotAssembly(
   ecs: { id: string; qty: number }[],
   entries: Pick<AsmEntry, "item_id" | "qty" | "plan_date" | "shift" | "assembled_date">[]

@@ -1086,21 +1086,50 @@ export async function saveReadyLots(
   lots: { status: string; ready_date: string | null; qty?: number | null }[],
   // Who made the change, for the lots' history.
   actor?: { id: string; role: string }
-): Promise<number> {
-  if (!UUID_RE.test(itemId)) return 0;
+): Promise<{ flagged: number; lotsChanged: boolean }> {
+  if (!UUID_RE.test(itemId)) return { flagged: 0, lotsChanged: false };
   // A Fully ready lot may have no date: stored as none, not as "".
   lots = lots.map((l) => ({ status: l.status, ready_date: l.ready_date || null, qty: l.qty ?? null }));
   // Packed lots Planning changed: Assembly & Packing re-checks them.
   let flagged = 0;
+  // A lot Assembly had recorded on, its quantity changed or removed: newly flagged on the SO.
+  let lotsChanged = false;
   await withTransaction(async (c) => {
     // Lot by lot in place, so what Assembly & Packing recorded against a lot
     // (its packing date) stays with it; a lot whose status changes carries
     // its packing status along.
-    const existing = await c.query<{ id: string; status: string | null; ready_date: string | null }>(
-      `SELECT id, status, to_char(ready_date, 'YYYY-MM-DD') AS ready_date
-         FROM order_ready_lots WHERE item_id = $1 ORDER BY seq`,
+    const existing = await c.query<{ id: string; status: string | null; ready_date: string | null; qty: number | null; asm: number }>(
+      `SELECT id, status, to_char(ready_date, 'YYYY-MM-DD') AS ready_date, qty,
+              (SELECT COALESCE(sum(la.qty), 0)::int FROM order_lot_assembly la WHERE la.lot_row_id = rl.id) AS asm
+         FROM order_ready_lots rl WHERE item_id = $1 ORDER BY seq`,
       [itemId]
     );
+    // Assembly recorded on a lot whose quantity Planning now changes, or which
+    // it removes: the SO is flagged, for Assembly to start afresh or keep it
+    // (lib/assembly lotAssemblyClashes; a lot added, or only its status or
+    // date changed, is not).
+    const clashes = existing.rows.flatMap((was, i) => {
+      if (was.asm <= 0) return [];
+      const lot = lots[i];
+      if (!lot) return [`Lot ${i + 1} removed (${was.asm} assembled)`];
+      return (lot.qty ?? 0) !== (was.qty ?? 0) ? [`Lot ${i + 1}: ${was.qty ?? 0} → ${lot.qty ?? 0} (${was.asm} assembled)`] : [];
+    });
+    if (clashes.length) {
+      const r = await c.query<{ fresh: boolean }>(
+        `WITH old AS (SELECT o.id, o.lots_changed_at FROM orders o JOIN order_items it ON it.order_id = o.id WHERE it.id = $1 FOR UPDATE OF o)
+         UPDATE orders o
+            SET lots_changed_note = CASE WHEN o.lots_changed_at IS NULL OR o.lots_changed_note IS NULL
+                                         THEN (SELECT COALESCE(ec_no, 'EC') FROM order_items WHERE id = $1) || ': ' || $2
+                                         ELSE o.lots_changed_note || E'\n' || (SELECT COALESCE(ec_no, 'EC') FROM order_items WHERE id = $1) || ': ' || $2 END,
+                lots_changed_at = now(),
+                lots_changed_by = COALESCE((SELECT full_name FROM users WHERE id = $3::uuid), o.lots_changed_by)
+           FROM old
+          WHERE o.id = old.id
+      RETURNING old.lots_changed_at IS NULL OR old.lots_changed_at < now() - interval '10 minutes' AS fresh`,
+        [itemId, clashes.join("; "), actor?.id ?? null]
+      );
+      lotsChanged = r.rows[0]?.fresh === true;
+    }
     // What changed, lot by lot, into the history.
     const log = (
       lotNo: number,
@@ -1220,7 +1249,7 @@ export async function saveReadyLots(
   });
   // The lots decide how much is packed and sent: the dispatch status follows.
   await recomputeDispatchStatusForItem(itemId);
-  return flagged;
+  return { flagged, lotsChanged };
 }
 
 /**
@@ -2977,6 +3006,9 @@ export async function listItemsForSection(
                  -- SO status there, and its assembly plan entries.
                  to_jsonb(it) - 'order_copy_file_data' AS ec,
                  (SELECT rpl.ready_qty FROM order_planning rpl WHERE rpl.item_id = it.id) AS ready_qty,
+                 -- Planning changed lots Assembly had recorded on: the Lots dialog says so.
+                 to_char(o.lots_changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS lots_changed_at,
+                 o.lots_changed_by, o.lots_changed_note,
                  -- Its bought-out items, as Purchase has them (as on Planning).
                  COALESCE((SELECT jsonb_agg(to_jsonb(bi) ORDER BY bi.created_at)
                              FROM order_boi_items bi WHERE bi.item_id = it.id), '[]'::jsonb) AS boi_items,

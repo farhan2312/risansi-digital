@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Loader2, Trash2, X } from "lucide-react";
+import { requesterLabel } from "@/lib/amendments-shared";
 import {
   deleteCurrentVersionAction,
   loadVersionDeletePreviewAction,
@@ -155,7 +156,7 @@ export function DeleteVersionDialog({
                   {madeBy && (
                     <p className="text-xs">
                       v{n} was made {when(madeBy.created_at)}
-                      {madeBy.created_by_name ? ` by ${madeBy.created_by_name}` : ""} — {madeBy.reason}
+                      {madeBy.created_by_name ? ` by ${madeBy.created_by_name}` : ""} — {madeBy.reason}{madeBy.requested_by?.length ? ` · asked by ${madeBy.requested_by.map(requesterLabel).join(", ")}` : ""}
                     </p>
                   )}
                 </div>

@@ -4059,3 +4059,44 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_plan_remarks TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_plan_note TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_plan_remarks_by TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS dispatch_plan_remarks_at TIMESTAMPTZ;
+
+-- ---------------------------------------------------------------------------
+-- EC amendment requests: any department asks Order Making and Planning, in the
+-- SO's chat, to amend an SO / its ECs. One row per request (the report reads
+-- it); its chat copies (one per recipient) point at it (order_messages.amendment_id).
+-- Order Making marks it Done or Rejected, with a remark. Idempotent.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS order_amendments (
+    id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id          UUID        NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    -- The ECs it is for (optional), and their numbers as they were then.
+    item_ids          UUID[]      NOT NULL DEFAULT '{}',
+    ec_nos            TEXT[]      NOT NULL DEFAULT '{}',
+    body              TEXT        NOT NULL,
+    requested_by      UUID        REFERENCES users(id) ON DELETE SET NULL,
+    requested_by_name TEXT        NOT NULL,
+    requested_role    TEXT        NOT NULL,
+    -- The requester's chat side (Central Visibility, or the department's lane).
+    requested_side    TEXT        NOT NULL,
+    sent_to           TEXT[]      NOT NULL,
+    status            TEXT        NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Done', 'Rejected')),
+    status_remark     TEXT,
+    status_by         UUID        REFERENCES users(id) ON DELETE SET NULL,
+    status_by_name    TEXT,
+    status_at         TIMESTAMPTZ,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    edited_at         TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS order_amendments_order_idx ON order_amendments (order_id, created_at);
+CREATE INDEX IF NOT EXISTS order_amendments_created_idx ON order_amendments (created_at);
+ALTER TABLE order_messages ADD COLUMN IF NOT EXISTS amendment_id UUID REFERENCES order_amendments(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS order_messages_amendment_idx ON order_messages (amendment_id) WHERE amendment_id IS NOT NULL;
+
+-- A new SO version names who asked for it: departments (chat sides) or the client.
+ALTER TABLE order_versions ADD COLUMN IF NOT EXISTS requested_by TEXT[] NOT NULL DEFAULT '{}';
+
+-- Planning changed (or removed) a pump lot Assembly had already recorded on:
+-- Assembly is told, and starts the SO's assembly afresh or keeps it.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS lots_changed_at TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS lots_changed_by TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS lots_changed_note TEXT;

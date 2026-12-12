@@ -3,7 +3,7 @@
 import { EcLink } from "./ec-link";
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Layers, Loader2, MessageSquare, Moon, Package, Pencil, Plus, Sun, Wrench, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Layers, Loader2, MessageSquare, Moon, Package, Pencil, Plus, RotateCcw, Sun, Wrench, X } from "lucide-react";
 import { ADD_ON_PUMP_FIELDS, PUMP_LIKE, READY_LOT_LIMIT, lotNotReady } from "@/lib/order-schema";
 import {
   ASSEMBLY_SHIFTS,
@@ -22,11 +22,12 @@ import {
   pendingRemarks,
   pumpLotsFromEcs,
   soStatuses,
+  staleAssembly,
   type AsmEntry,
   type LotStages,
   type PumpLot,
 } from "@/lib/assembly";
-import { saveLotStagesAction } from "@/app/risansi/orders/assembly-actions";
+import { keepAssemblyAction, saveLotStagesAction, startAssemblyFreshAction } from "@/app/risansi/orders/assembly-actions";
 import { PackingPlanHistoryButton } from "./packing-plan-history";
 import { PackingSlipsInline } from "./packing-slips-inline";
 import { AlignmentLotsForm, AlignmentValue } from "./alignment-cell";
@@ -267,6 +268,17 @@ export function AssemblyPumpTable({
           </span>
           <VersionTag order={g.head} />
           <HoldBadge order={g.head} />
+          {/* Planning changed lots Assembly had recorded on: start afresh or keep it (the Lots dialog). */}
+          {str(g.head.lots_changed_at) && (
+            <button
+              type="button"
+              onClick={() => setLotsFor(g.key)}
+              title={str(g.head.lots_changed_note)}
+              className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-200"
+            >
+              <AlertTriangle className="h-2.5 w-2.5" /> Lots changed
+            </button>
+          )}
         </>
       ),
       list: true,
@@ -761,11 +773,17 @@ export function AssemblyPumpTable({
         if (!so) return null;
         return (
           <LotStagesModal
-            key={so.orderId}
+            // Opened afresh when the SO's lots change under it (Start fresh).
+            key={`${so.orderId}:${str(so.ecs[0].lots_changed_at)}:${so.ecs.flatMap((e) => (Array.isArray(e.ready_lots) ? (e.ready_lots as Row[]) : []).flatMap((r) => (Array.isArray(r.asm) ? (r.asm as Row[]) : []).map((a) => str(a.id)))).join(",")}`}
             orderId={so.orderId}
             soLabel={str(so.ecs[0].so_no) || `#${str(so.ecs[0].sl_no)}`}
             ecs={so.ecs.map(ecOf)}
             lots={pumpLotsFromEcs(so.ecs)}
+            changed={
+              str(so.ecs[0].lots_changed_at)
+                ? { at: str(so.ecs[0].lots_changed_at), by: str(so.ecs[0].lots_changed_by), note: str(so.ecs[0].lots_changed_note) }
+                : null
+            }
             canEdit={canEdit}
             onClose={() => setLotsFor(null)}
             stage={stage}
@@ -806,6 +824,7 @@ function LotStagesModal({
   canEdit,
   onClose,
   stage,
+  changed = null,
 }: {
   orderId: string;
   soLabel: string;
@@ -813,6 +832,8 @@ function LotStagesModal({
   lots: PumpLot[];
   canEdit: boolean;
   onClose: () => void;
+  /** Planning changed lots Assembly had recorded on: when, who, what. */
+  changed?: { at: string; by: string; note: string } | null;
   /** Assembly's half of each lot (its ECs assembled) or Packing's (plan, PDI, status); both when not given. */
   stage?: "assembly" | "packing";
 }) {
@@ -825,6 +846,10 @@ function LotStagesModal({
   const ro = !canEdit;
   // A packed lot's assembly is locked; Edit lot opens it again (to correct it, or unpack).
   const [editing, setEditing] = useState<number[]>([]);
+  // Assembly the lots no longer hold (Planning changed them), and the choice it brings.
+  const stale = staleAssembly(initialLots);
+  const [freshAsk, setFreshAsk] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const dirty = JSON.stringify([lots, entries]) !== JSON.stringify([initialLots, initialEntries]);
   const set = (i: number, patch: Partial<PumpLot>) => setLots((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
   const setEntry = (key: string, patch: Partial<Entry>) => setEntries((es) => es.map((e) => (e.key === key ? { ...e, ...patch } : e)));
@@ -863,7 +888,25 @@ function LotStagesModal({
     ]);
   }
 
+  async function reset(how: "fresh" | "keep") {
+    setResetting(true);
+    setError(null);
+    const res = await (how === "fresh" ? startAssemblyFreshAction(orderId) : keepAssemblyAction(orderId));
+    setResetting(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setFreshAsk(false);
+    // The SO's lots as they now stand: the dialog opens afresh on them (its key).
+    router.refresh();
+  }
+
   async function save() {
+    if (stale.length) {
+      setError("Some assembly recorded no longer fits Planning's lots: Start fresh first (above).");
+      return;
+    }
     const stages: LotStages[] = lots.map((l) => ({
       n: l.n,
       asm_remarks: l.asm_remarks,
@@ -924,6 +967,88 @@ function LotStagesModal({
             </button>
           </div>
         </div>
+
+        {/* Planning changed lots Assembly had recorded on, or some assembly no longer fits them. */}
+        {(changed || stale.length > 0) && stage !== "packing" && (
+          <div role="alert" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+            <p className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle className="h-4 w-4" />
+              Planning changed the lots after assembly was recorded
+              {changed?.at && (
+                <span className="font-normal">
+                  {" "}
+                  ·{" "}
+                  {new Date(changed.at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" })}
+                  {changed.by ? ` by ${changed.by}` : ""}
+                </span>
+              )}
+            </p>
+            {changed?.note && (
+              <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+                {changed.note.split("\n").map((n, k) => (
+                  <li key={k}>{n}</li>
+                ))}
+              </ul>
+            )}
+            {stale.length > 0 && (
+              <>
+                <p className="mt-2 text-xs font-semibold">Assembly recorded that the lots no longer hold:</p>
+                <ul className="mt-0.5 list-disc space-y-0.5 pl-5 text-xs">
+                  {stale.map((e) => (
+                    <li key={e.id}>
+                      {label(e.item_id)} ×{e.qty}
+                      {e.assembled_date ? ` · assembled ${shortDate(e.assembled_date)}` : e.plan_date ? ` · planned ${shortDate(e.plan_date)}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {!ro &&
+              (freshAsk ? (
+                <div className="mt-2 rounded-lg border border-amber-300 bg-white/70 px-3 py-2 text-xs dark:bg-transparent">
+                  <p>
+                    Start fresh clears all assembly recorded on this SO, and each lot&apos;s alignment done and packing. Planning&apos;s lots,
+                    Alignment needed and the plans stay. Continue?
+                  </p>
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" onClick={() => setFreshAsk(false)} className="h-7 rounded-md border border-amber-300 bg-white px-2.5 font-medium text-amber-950 hover:bg-amber-100">
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={() => reset("fresh")}
+                      className="inline-flex h-7 items-center gap-1 rounded-md bg-amber-600 px-2.5 font-semibold text-white hover:bg-amber-700 disabled:opacity-70"
+                    >
+                      {resetting && <Loader2 className="h-3 w-3 animate-spin" />}
+                      Yes, start fresh
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFreshAsk(true)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Start fresh
+                  </button>
+                  {/* Only when all that is recorded still fits the lots. */}
+                  {changed && stale.length === 0 && (
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={() => reset("keep")}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-70"
+                    >
+                      Keep as is
+                    </button>
+                  )}
+                </div>
+              ))}
+          </div>
+        )}
 
         {lots.length === 0 ? (
           <p className="rounded-xl border border-dashed border-card-border px-4 py-8 text-center text-sm text-muted">

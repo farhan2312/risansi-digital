@@ -1138,7 +1138,7 @@ export async function updateOrderSectionAction(
             return { ok: false, error: `EC ${before?.item?.ec_no ?? ""}: the lots hold ${total}, more than its quantity ${qty}.` };
           }
         }
-        const flagged = await saveReadyLots(id, withQty, { id: user.id, role: user.role });
+        const { flagged, lotsChanged } = await saveReadyLots(id, withQty, { id: user.id, role: user.role });
         if (named) await syncReadyQtyFromLots(id);
         // A lot already packed changed: Assembly & Packing re-checks it.
         if (flagged > 0 && before) {
@@ -1148,6 +1148,15 @@ export async function updateOrderSectionAction(
             itemId: id,
             type: "dept_update",
             message: `Planning changed ${flagged === 1 ? "a lot" : `${flagged} lots`} already packed on ${before.item.ec_no ?? "an EC"}: re-check the packing.`,
+          });
+        }
+        // A lot Assembly had recorded on changed: its assembly is started afresh, or kept (the Lots dialog).
+        if (lotsChanged && before) {
+          await emitNotification({
+            roles: ["assembly"],
+            orderId: String(before.order.id),
+            type: "dept_update",
+            message: `${String(before.order.so_no ?? `#${before.order.sl_no}`)}: Planning changed lots Assembly had already recorded on. Open its lots to start the assembly afresh or keep it.`,
           });
         }
       }

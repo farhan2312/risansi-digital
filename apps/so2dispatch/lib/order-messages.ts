@@ -2,6 +2,7 @@ import { query } from "@/lib/db";
 import { identityDb } from "@/lib/db-identity";
 import { ALL_ROLES, canSeeClientInChat, chatLane, hasNoChat, isCentral, isRep, parseGuestPeer, type Role } from "@/lib/roles";
 import { deptQueueSql, deptViewForRole, orderOpenSql, orderStatusSql, releasedSql } from "@/lib/dept-view";
+import type { AmendmentInfo } from "@/lib/amendments-shared";
 
 /**
  * Per-SO discussion, as two-party conversations.
@@ -40,6 +41,8 @@ export type OrderMessage = {
   mine: boolean;
   /** The people it tags (@Name). */
   mentions?: { user_id: string; name: string }[];
+  /** An EC amendment request (kind 'amendment'): the request it is a copy of. */
+  amendment?: AmendmentInfo | null;
 };
 
 /** A discussion entry is a plain note or a flagged delay. */
@@ -69,7 +72,11 @@ const MESSAGE_COLUMNS = `m.id, m.dept_role, m.to_role, m.author_id,
             to_char(m.edited_at AT TIME ZONE 'UTC', ${ISO}) AS edited_at,
             COALESCE((SELECT jsonb_agg(jsonb_build_object('user_id', mm.user_id, 'name', mu.full_name))
                         FROM order_message_mentions mm JOIN users mu ON mu.id = mm.user_id
-                       WHERE mm.message_id = m.id), '[]'::jsonb) AS mentions`;
+                       WHERE mm.message_id = m.id), '[]'::jsonb) AS mentions,
+            (SELECT jsonb_build_object('id', a.id, 'status', a.status, 'ec_nos', to_jsonb(a.ec_nos), 'sent_to', to_jsonb(a.sent_to),
+                                       'status_remark', a.status_remark, 'status_by_name', a.status_by_name,
+                                       'status_at', to_char(a.status_at AT TIME ZONE 'UTC', ${ISO}))
+               FROM order_amendments a WHERE a.id = m.amendment_id) AS amendment`;
 
 /**
  * A message's chat as the pair of its sides, in order: its author's side and
@@ -360,7 +367,9 @@ export async function latestActivity(
   const result = await query<{ at: string | null }>(
     `SELECT CASE WHEN count(*) = 0 THEN NULL ELSE
               concat_ws('|', to_char(MAX(m.created_at) AT TIME ZONE 'UTC', ${ISO}), count(*),
-                        to_char(MAX(m.edited_at) AT TIME ZONE 'UTC', ${ISO})) END AS at
+                        to_char(MAX(m.edited_at) AT TIME ZONE 'UTC', ${ISO}),
+                        -- An amendment marked Done / Rejected shows on its cards too.
+                        (SELECT to_char(MAX(a.status_at) AT TIME ZONE 'UTC', ${ISO}) FROM order_amendments a WHERE a.order_id = $1)) END AS at
        FROM order_messages m
       WHERE m.order_id = $1 AND ${visibleSql(viewer.role, param, "$2")}`,
     params
@@ -431,6 +440,8 @@ export type ChatSummary = {
   last_at: string;
   last_body: string;
   last_author: string;
+  /** The last entry's kind: note, delay or amendment. */
+  last_kind: string;
   /** The last word is the other side's, on an SO still going: the viewer owes a reply. */
   waiting: boolean;
 };
@@ -522,6 +533,7 @@ export async function listAllChats(
               to_char(MAX(m.created_at) AT TIME ZONE 'UTC', ${ISO}) AS last_at,
               (ARRAY_AGG(m.body ORDER BY m.created_at DESC))[1] AS last_body,
               (ARRAY_AGG(m.author_name ORDER BY m.created_at DESC))[1] AS last_author,
+              (ARRAY_AGG(m.kind ORDER BY m.created_at DESC))[1] AS last_kind,
               (ARRAY_AGG(m.author_role ORDER BY m.created_at DESC))[1] AS last_role,
               bool_and(${orderOpenSql("o")} AND ${orderStatusSql("o")} <> 'Fully dispatch') AS so_live,
               ${search ? `bool_or(m.body ILIKE ${like} OR m.author_name ILIKE ${like})` : "false"} AS hit
@@ -895,7 +907,7 @@ export async function editMessage(id: string, authorId: string, body: string): P
   const result = await query<ChangedMessage>(
     `UPDATE order_messages m SET body = $3, edited_at = now()
        FROM (SELECT id, body FROM order_messages WHERE id = $1) old
-      WHERE m.id = old.id AND m.author_id = $2
+      WHERE m.id = old.id AND m.author_id = $2 AND m.amendment_id IS NULL
       RETURNING m.order_id, m.dept_role, m.to_role, m.kind, old.body`,
     [id, authorId, body]
   );
@@ -905,7 +917,7 @@ export async function editMessage(id: string, authorId: string, body: string): P
 /** Delete an entry — its author's own only. Null when it is not theirs (or gone). */
 export async function deleteMessage(id: string, authorId: string): Promise<ChangedMessage | null> {
   const result = await query<ChangedMessage>(
-    `DELETE FROM order_messages WHERE id = $1 AND author_id = $2
+    `DELETE FROM order_messages WHERE id = $1 AND author_id = $2 AND amendment_id IS NULL
       RETURNING order_id, dept_role, to_role, kind, body`,
     [id, authorId]
   );
