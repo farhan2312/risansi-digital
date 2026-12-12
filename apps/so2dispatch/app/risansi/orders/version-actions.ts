@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query, withTransaction } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { VERSION_REQUESTERS, requesterLabel } from "@/lib/amendments-shared";
 import { canMakeVersions } from "@/lib/roles";
 import { isClosedStatus } from "@/lib/dept-view";
 import type { DeptKey } from "@/lib/dept-completion";
@@ -104,12 +105,16 @@ export async function chooseOnVersionAction(orderId: string, choice: VersionChoi
  * goes on as the next version, a copy of it, which they then edit as usual.
  * The departments working on it hear of the new version.
  */
-export async function createOrderVersionAction(orderId: string, reason: string): Promise<NewVersionResult> {
+export async function createOrderVersionAction(orderId: string, reason: string, requestedBy: string[] = []): Promise<NewVersionResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin makes a new version of an SO." };
   const why = reason.trim().slice(0, 1000);
   if (!why) return { ok: false, error: "Say why the new version is made." };
+  // Who asked for it: the client and / or departments, at least one.
+  const askers = VERSION_REQUESTERS.filter((k) => (Array.isArray(requestedBy) ? requestedBy : []).includes(k));
+  if (askers.length === 0) return { ok: false, error: "Pick who asked for the new version." };
+  const askedBy = askers.map(requesterLabel).join(", ");
 
   try {
     const o = (
@@ -124,7 +129,7 @@ export async function createOrderVersionAction(orderId: string, reason: string):
     const label = o.so_no ?? `#${o.sl_no}`;
 
     const { frozen, current } = await withTransaction((client) =>
-      freezeVersion(client, { orderId, reason: why, userId: user.id, userName: user.full_name.trim() || user.email })
+      freezeVersion(client, { orderId, reason: why, requestedBy: [...askers], userId: user.id, userName: user.full_name.trim() || user.email })
     );
 
     // Who works on it: each of them hears of the new version.
@@ -139,14 +144,14 @@ export async function createOrderVersionAction(orderId: string, reason: string):
         action: "order.update",
         category: "activity",
         target: label,
-        details: `New version: v${frozen} saved read-only, the SO is now v${current} — reason: ${why}`,
+        details: `New version: v${frozen} saved read-only, the SO is now v${current} — asked by ${askedBy} — reason: ${why}`,
         subject: { orderId, soNo: label },
       }),
       emitNotification({
         roles,
         orderId,
         type: "dept_update",
-        message: `${label} revised to v${current} · ${why} · v${frozen} is kept read-only under the SO's Versions`,
+        message: `${label} revised to v${current} · ${why} (asked by ${askedBy}) · v${frozen} is kept read-only under the SO's Versions`,
       }),
     ]);
     revalidatePath("/risansi/departments/order-making");

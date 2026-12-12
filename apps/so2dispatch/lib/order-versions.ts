@@ -25,6 +25,8 @@ export type OrderVersion = {
   id: string;
   version_no: number;
   reason: string;
+  /** Who asked for the next version: the client and / or departments (lib/amendments-shared VERSION_REQUESTERS). */
+  requested_by: string[];
   created_by_name: string | null;
   created_at: string;
 };
@@ -118,7 +120,7 @@ export const isVersionedType = (orderType: unknown) => PUMP_LIKE.includes(String
 /** The SO's frozen versions, oldest first. */
 export async function listOrderVersions(orderId: string): Promise<OrderVersion[]> {
   const r = await query<OrderVersion>(
-    `SELECT id, version_no, reason, created_by_name, created_at::text AS created_at
+    `SELECT id, version_no, reason, requested_by, created_by_name, created_at::text AS created_at
        FROM order_versions WHERE order_id = $1 ORDER BY version_no`,
     [orderId]
   );
@@ -128,7 +130,7 @@ export async function listOrderVersions(orderId: string): Promise<OrderVersion[]
 /** One frozen version, whole. */
 export async function getOrderVersion(orderId: string, versionNo: number): Promise<(OrderVersion & { snapshot: VersionSnapshot }) | null> {
   const r = await query<OrderVersion & { snapshot: VersionSnapshot }>(
-    `SELECT id, version_no, reason, created_by_name, created_at::text AS created_at, snapshot
+    `SELECT id, version_no, reason, requested_by, created_by_name, created_at::text AS created_at, snapshot
        FROM order_versions WHERE order_id = $1 AND version_no = $2`,
     [orderId, versionNo]
   );
@@ -142,7 +144,7 @@ export async function getOrderVersion(orderId: string, versionNo: number): Promi
  */
 export async function freezeVersion(
   client: PoolClient,
-  input: { orderId: string; reason: string; userId: string; userName: string }
+  input: { orderId: string; reason: string; requestedBy?: string[]; userId: string; userName: string }
 ): Promise<{ frozen: number; current: number }> {
   const lock = await client.query<{ version_no: number }>(`SELECT version_no FROM orders WHERE id = $1 FOR UPDATE`, [input.orderId]);
   if (lock.rows.length === 0) throw new Error("Order not found.");
@@ -151,9 +153,9 @@ export async function freezeVersion(
   const snap = await readSnapshot(input.orderId, client);
   if (!snap) throw new Error("Order not found.");
   await client.query(
-    `INSERT INTO order_versions (order_id, version_no, reason, snapshot, created_by, created_by_name)
-     VALUES ($1, $2, $3, $4::jsonb, $5, $6)`,
-    [input.orderId, frozen, input.reason, JSON.stringify(snap), input.userId, input.userName]
+    `INSERT INTO order_versions (order_id, version_no, reason, snapshot, created_by, created_by_name, requested_by)
+     VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7::text[])`,
+    [input.orderId, frozen, input.reason, JSON.stringify(snap), input.userId, input.userName, input.requestedBy ?? []]
   );
   // The new version keeps its SO Sent to Operation and SO Sent to PPC dates
   // (the frozen version keeps them too): they are edited, not filled again.

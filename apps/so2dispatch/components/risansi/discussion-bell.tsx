@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, MessagesSquare } from "lucide-react";
+import { AlertTriangle, FilePen, Loader2, MessagesSquare } from "lucide-react";
 import { departmentHrefForRole, isCentral, roleLabel, chatLabel } from "@/lib/roles";
 import type { InboxEntry } from "@/lib/order-messages";
 import { discussionInboxAction } from "@/app/risansi/orders/thread-actions";
@@ -170,7 +170,10 @@ export function DiscussionBell({
                   key={e.id}
                   type="button"
                   onClick={() => go(e)}
-                  className="block w-full border-b border-card-border px-4 py-3 text-left transition-colors last:border-0 hover:bg-background"
+                  className={`block w-full border-b border-card-border px-4 py-3 text-left transition-colors last:border-0 ${
+                    // An EC amendment stands out: fuchsia, as on its chat card.
+                    e.kind === "amendment" ? "border-l-4 border-l-fuchsia-500 bg-fuchsia-50 hover:bg-fuchsia-100 dark:bg-fuchsia-500/10" : "hover:bg-background"
+                  }`}
                 >
                   <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
                     <span className="text-xs font-semibold text-foreground">
@@ -180,6 +183,12 @@ export function DiscussionBell({
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
                         <AlertTriangle className="h-2.5 w-2.5" />
                         Delay
+                      </span>
+                    )}
+                    {e.kind === "amendment" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                        <FilePen className="h-2.5 w-2.5" />
+                        EC amendment
                       </span>
                     )}
                     <span className="ml-auto text-[10px] text-muted-foreground">

@@ -1,0 +1,235 @@
+import "server-only";
+// EC amendment requests (lib/amendments-shared for the rules). One request is
+// one order_amendments row, posted in the requester's chat with each side it
+// goes to (Order Making, Planning) as a message of kind 'amendment' pointing at
+// it. Its text is edited in every copy at once; it is never deleted, so the
+// Amendments report stays whole. Order Making (or Central) marks it Done or
+// Rejected, with a remark.
+
+import { query, withTransaction } from "@/lib/db";
+import { chatLane } from "@/lib/roles";
+import type { AmendmentStatus } from "@/lib/amendments-shared";
+
+const ISO = `'YYYY-MM-DD"T"HH24:MI:SS"Z"'`;
+
+/** The chat sides one copy of a request sits between: as order_messages stores them. */
+export type CopySides = { deptRole: string; toRole: string | null };
+
+/**
+ * Make a request: the row, and one chat copy per recipient (each in the
+ * sender's chat with it). The ECs named must be the SO's; their numbers are
+ * kept as they are now. Returns the request's id and its EC Nos.
+ */
+export async function createAmendment(input: {
+  orderId: string;
+  itemIds: string[];
+  body: string;
+  user: { id: string; full_name: string; role: string };
+  side: string;
+  sentTo: string[];
+  copies: CopySides[];
+}): Promise<{ id: string; ecNos: string[] }> {
+  return withTransaction(async (c) => {
+    const ecs = input.itemIds.length
+      ? (
+          await c.query<{ id: string; ec_no: string | null }>(
+            `SELECT id::text, ec_no FROM order_items WHERE order_id = $1 AND id = ANY($2::uuid[]) ORDER BY seq`,
+            [input.orderId, input.itemIds]
+          )
+        ).rows
+      : [];
+    if (ecs.length !== input.itemIds.length) throw new AmendmentError("An EC picked is not on this SO.");
+    const ecNos = ecs.map((e) => e.ec_no?.trim() || "EC");
+    const a = await c.query<{ id: string }>(
+      `INSERT INTO order_amendments (order_id, item_ids, ec_nos, body, requested_by, requested_by_name, requested_role, requested_side, sent_to)
+       VALUES ($1, $2::uuid[], $3::text[], $4, $5, $6, $7, $8, $9::text[]) RETURNING id::text`,
+      [input.orderId, ecs.map((e) => e.id), ecNos, input.body, input.user.id, input.user.full_name, input.user.role, input.side, input.sentTo]
+    );
+    const id = a.rows[0].id;
+    for (const s of input.copies) {
+      await c.query(
+        `INSERT INTO order_messages (order_id, dept_role, to_role, author_id, author_name, author_role, body, kind, amendment_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'amendment', $8)`,
+        [input.orderId, s.deptRole, s.toRole, input.user.id, input.user.full_name, input.user.role, input.body, id]
+      );
+    }
+    return { id, ecNos };
+  });
+}
+
+/** A request's own facts, for checks. */
+export async function getAmendment(id: string): Promise<{
+  id: string;
+  order_id: string;
+  body: string;
+  status: AmendmentStatus;
+  requested_by: string | null;
+  requested_by_name: string;
+  requested_side: string;
+  ec_nos: string[];
+} | null> {
+  const r = await query<{
+    id: string;
+    order_id: string;
+    body: string;
+    status: AmendmentStatus;
+    requested_by: string | null;
+    requested_by_name: string;
+    requested_side: string;
+    ec_nos: string[];
+  }>(
+    `SELECT id::text, order_id::text, body, status, requested_by::text, requested_by_name, requested_side, ec_nos
+       FROM order_amendments WHERE id = $1`,
+    [id]
+  );
+  return r.rows[0] ?? null;
+}
+
+/** The request a chat message is a copy of, if any. */
+export async function amendmentOfMessage(messageId: string): Promise<string | null> {
+  const r = await query<{ a: string | null }>(`SELECT amendment_id::text AS a FROM order_messages WHERE id = $1`, [messageId]);
+  return r.rows[0]?.a ?? null;
+}
+
+/** Its requester changes its text — in the request and every copy — while it is Open. Null when not theirs or no longer Open. */
+export async function editAmendment(id: string, authorId: string, body: string): Promise<{ was: string } | null> {
+  return withTransaction(async (c) => {
+    const r = await c.query<{ was: string }>(
+      `UPDATE order_amendments a SET body = $3, edited_at = now()
+         FROM (SELECT id, body FROM order_amendments WHERE id = $1 FOR UPDATE) old
+        WHERE a.id = old.id AND a.requested_by = $2 AND a.status = 'Open'
+        RETURNING old.body AS was`,
+      [id, authorId, body]
+    );
+    if (!r.rows[0]) return null;
+    await c.query(`UPDATE order_messages SET body = $2, edited_at = now() WHERE amendment_id = $1`, [id, body]);
+    return r.rows[0];
+  });
+}
+
+/** Mark a request Done or Rejected (with a remark), or back to Open. */
+export async function decideAmendment(
+  id: string,
+  status: AmendmentStatus,
+  remark: string,
+  user: { id: string; full_name: string }
+): Promise<{ was: AmendmentStatus } | null> {
+  const r = await query<{ was: AmendmentStatus }>(
+    `UPDATE order_amendments a
+        SET status = $2, status_remark = NULLIF($3, ''),
+            status_by = CASE WHEN $2 = 'Open' THEN NULL ELSE $4::uuid END,
+            status_by_name = CASE WHEN $2 = 'Open' THEN NULL ELSE $5 END,
+            status_at = now()
+       FROM (SELECT id, status FROM order_amendments WHERE id = $1 FOR UPDATE) old
+      WHERE a.id = old.id
+      RETURNING old.status AS was`,
+    [id, status, remark, user.id, user.full_name]
+  );
+  return r.rows[0] ?? null;
+}
+
+/** One request, as the Amendments report lists it. */
+export type AmendmentRow = {
+  id: string;
+  order_id: string;
+  so_no: string | null;
+  sl_no: number;
+  client_name: string | null;
+  ec_nos: string[];
+  body: string;
+  requested_by_name: string;
+  requested_role: string;
+  requested_side: string;
+  sent_to: string[];
+  status: AmendmentStatus;
+  status_remark: string | null;
+  status_by_name: string | null;
+  status_at: string | null;
+  created_at: string;
+  edited_at: string | null;
+};
+
+export type AmendmentFilter = {
+  from?: string | null;
+  to?: string | null;
+  sides?: string[];
+  statuses?: string[];
+  search?: string | null;
+  orderId?: string | null;
+};
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The requests, newest first, as filtered (dates are India days, inclusive). */
+export async function listAmendments(f: AmendmentFilter, limit = 2000): Promise<AmendmentRow[]> {
+  const params: unknown[] = [];
+  const add = (v: unknown) => `$${params.push(v)}`;
+  const where: string[] = [];
+  if (f.from && DAY.test(f.from)) where.push(`a.created_at >= (${add(f.from)}::date::timestamp AT TIME ZONE 'Asia/Kolkata')`);
+  if (f.to && DAY.test(f.to)) where.push(`a.created_at < ((${add(f.to)}::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')`);
+  if (f.sides?.length) where.push(`a.requested_side = ANY(${add(f.sides.map(chatLane))}::text[])`);
+  if (f.statuses?.length) where.push(`a.status = ANY(${add(f.statuses)}::text[])`);
+  if (f.orderId) where.push(`a.order_id = ${add(f.orderId)}::uuid`);
+  const term = (f.search ?? "").trim();
+  if (term) {
+    const like = add(`%${term.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`);
+    where.push(`(o.so_no ILIKE ${like} OR a.body ILIKE ${like} OR a.requested_by_name ILIKE ${like}
+                 OR EXISTS (SELECT 1 FROM unnest(a.ec_nos) e WHERE e ILIKE ${like}))`);
+  }
+  const r = await query<AmendmentRow>(
+    `SELECT a.id::text, a.order_id::text, o.so_no, o.sl_no::int AS sl_no, o.client_name, a.ec_nos, a.body,
+            a.requested_by_name, a.requested_role, a.requested_side, a.sent_to, a.status, a.status_remark, a.status_by_name,
+            to_char(a.status_at AT TIME ZONE 'UTC', ${ISO}) AS status_at,
+            to_char(a.created_at AT TIME ZONE 'UTC', ${ISO}) AS created_at,
+            to_char(a.edited_at AT TIME ZONE 'UTC', ${ISO}) AS edited_at
+       FROM order_amendments a JOIN orders o ON o.id = a.order_id
+      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+      ORDER BY a.created_at DESC
+      LIMIT ${Math.min(Math.max(limit, 1), 5000)}`,
+    params
+  );
+  return r.rows;
+}
+
+/** A request the server refuses, with the reason to show. */
+export class AmendmentError extends Error {}
+
+/** One new SO version, as the report lists it: who asked for it, and why. */
+export type VersionRequestRow = {
+  order_id: string;
+  so_no: string | null;
+  sl_no: number;
+  client_name: string | null;
+  /** The version made (the one frozen + 1). */
+  version_no: number;
+  reason: string;
+  requested_by: string[];
+  created_by_name: string | null;
+  created_at: string;
+};
+
+/** The SO versions made, newest first, as filtered (a side filter matches any requester; "client" too). */
+export async function listVersionRequests(f: AmendmentFilter, limit = 2000): Promise<VersionRequestRow[]> {
+  const params: unknown[] = [];
+  const add = (v: unknown) => `$${params.push(v)}`;
+  const where: string[] = [];
+  if (f.from && DAY.test(f.from)) where.push(`v.created_at >= (${add(f.from)}::date::timestamp AT TIME ZONE 'Asia/Kolkata')`);
+  if (f.to && DAY.test(f.to)) where.push(`v.created_at < ((${add(f.to)}::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')`);
+  if (f.sides?.length) where.push(`v.requested_by && ${add(f.sides.map((s) => (s === "client" ? s : chatLane(s))))}::text[]`);
+  if (f.orderId) where.push(`v.order_id = ${add(f.orderId)}::uuid`);
+  const term = (f.search ?? "").trim();
+  if (term) {
+    const like = add(`%${term.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`);
+    where.push(`(o.so_no ILIKE ${like} OR v.reason ILIKE ${like} OR v.created_by_name ILIKE ${like})`);
+  }
+  const r = await query<VersionRequestRow>(
+    `SELECT v.order_id::text, o.so_no, o.sl_no::int AS sl_no, o.client_name, (v.version_no + 1)::int AS version_no, v.reason,
+            v.requested_by, v.created_by_name, to_char(v.created_at AT TIME ZONE 'UTC', ${ISO}) AS created_at
+       FROM order_versions v JOIN orders o ON o.id = v.order_id
+      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+      ORDER BY v.created_at DESC
+      LIMIT ${Math.min(Math.max(limit, 1), 5000)}`,
+    params
+  );
+  return r.rows;
+}

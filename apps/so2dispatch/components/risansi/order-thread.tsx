@@ -5,25 +5,34 @@ import {
   AlertTriangle,
   ArrowRight,
   AtSign,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Loader2,
   MessageSquare,
+  FilePen,
   Pencil,
+  RotateCcw,
   Send,
   Trash2,
+  XCircle,
 } from "lucide-react";
+import Link from "next/link";
+import { amendmentTargets, canDecideAmendment, canSeeAmendmentReport } from "@/lib/amendments-shared";
 import { isCentral, roleLabel, chatLabel, chatPeerName, chatSide, parseGuestPeer } from "@/lib/roles";
 import type {
   ConversationSummary,
   OrderMessage,
 } from "@/lib/order-messages";
 import {
+  amendmentEcsAction,
+  decideAmendmentAction,
   deleteMessageAction,
   editMessageAction,
   listChatPeopleAction,
   listConversationsAction,
   openThreadAction,
+  postAmendmentAction,
   postMessageAction,
 } from "@/app/risansi/orders/thread-actions";
 import { DelayLogsModal } from "./delay-logs-modal";
@@ -124,8 +133,15 @@ export function OrderThread({
   const sinceRef = useRef<string | null>(null);
   const peerRef = useRef<string | null>(null);
 
-  // Composer — a note, or the same message flagged as a delay.
-  const [mode, setMode] = useState<"note" | "delay">("note");
+  // Composer — a note, the same message flagged as a delay, or an EC amendment
+  // request (to Order Making and Planning, with the ECs it is for, if any).
+  const [mode, setMode] = useState<"note" | "delay" | "amendment">("note");
+  const [soEcs, setSoEcs] = useState<{ id: string; ec_no: string | null; model_no: string | null }[] | null>(null);
+  const [amendEcs, setAmendEcs] = useState<string[]>([]);
+  const ecsAsked = useRef(false);
+  // Marking an amendment Done / Rejected: which one, to what, and the remark.
+  const [deciding, setDeciding] = useState<{ id: string; status: "Done" | "Rejected" } | null>(null);
+  const [decideRemark, setDecideRemark] = useState("");
   const [showLogs, setShowLogs] = useState(false);
   const [body, setBody] = useState("");
   // Other departments ticked on their buttons: the message goes to them as well.
@@ -270,6 +286,27 @@ export function OrderThread({
     event.preventDefault();
     if (!peer || body.trim() === "" || sending) return;
     setSending(true);
+    if (composing === "amendment") {
+      const res = await postAmendmentAction(orderId, peer, body, amendEcs);
+      setSending(false);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setError(null);
+      setBody("");
+      setMode("note");
+      setAmendEcs([]);
+      setAlsoTo([]);
+      setPicking(null);
+      setPickDept(null);
+      // It went to Order Making and Planning: shown in the first of them when the open chat is neither.
+      if (res.peer !== peer) setPeer(res.peer);
+      setMessages(res.messages);
+      refreshConversations();
+      onSent?.();
+      return;
+    }
     const mentions = [...tagged].filter(([name]) => body.includes(`@${name}`)).map(([, id]) => id);
     const res = await postMessageAction(orderId, peer, body, composing, others, mentions);
     setSending(false);
@@ -319,15 +356,31 @@ export function OrderThread({
     refreshConversations();
   }
 
-  // Only your own entries may be edited or deleted.
-  const canEditMsg = (m: OrderMessage) => m.mine;
-  const canDeleteMsg = (m: OrderMessage) => m.mine;
+  async function decide(amendmentId: string, status: "Open" | "Done" | "Rejected", remark: string) {
+    if (!peer || busyId) return;
+    setBusyId(amendmentId);
+    const res = await decideAmendmentAction(orderId, peer, amendmentId, status, remark);
+    setBusyId(null);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setError(null);
+    setDeciding(null);
+    setDecideRemark("");
+    setMessages(res.messages);
+  }
+
+  // Only your own entries may be edited or deleted. An EC amendment: edited
+  // while it is Open, never deleted (the Amendments report keeps it).
+  const canEditMsg = (m: OrderMessage) => m.mine && (m.kind !== "amendment" || m.amendment?.status === "Open");
+  const canDeleteMsg = (m: OrderMessage) => m.mine && m.kind !== "amendment";
 
   /** An entry's text — or, while it is being edited, the box to change it. */
-  function messageBody(m: OrderMessage, tone: "mine" | "plain" | "delay") {
+  function messageBody(m: OrderMessage, tone: "mine" | "plain" | "delay" | "amendment") {
     if (editingId !== m.id) {
       return (
-        <p className={`whitespace-pre-wrap break-words text-sm ${tone === "delay" ? "text-amber-950" : ""}`}>{withTags(m.body, m.mentions, tone === "mine")}</p>
+        <p className={`whitespace-pre-wrap break-words text-sm ${tone === "delay" ? "text-amber-950" : tone === "amendment" ? "text-fuchsia-950" : ""}`}>{withTags(m.body, m.mentions, tone === "mine")}</p>
       );
     }
     return (
@@ -367,14 +420,16 @@ export function OrderThread({
   }
 
   /** Edit and Delete under an entry (Delete asks first), and "edited" once changed. */
-  function messageTools(m: OrderMessage, tone: "mine" | "plain" | "delay") {
+  function messageTools(m: OrderMessage, tone: "mine" | "plain" | "delay" | "amendment") {
     if (editingId === m.id) return null;
     const link =
       tone === "mine"
         ? "text-primary-foreground/80 hover:text-primary-foreground"
         : tone === "delay"
           ? "text-amber-800 hover:text-amber-950"
-          : "text-muted-foreground hover:text-foreground";
+          : tone === "amendment"
+            ? "text-fuchsia-800 hover:text-fuchsia-950"
+            : "text-muted-foreground hover:text-foreground";
     const edited = m.edited_at ? <span title={`Edited ${stamp(m.edited_at)}`}>· edited</span> : null;
     if (confirmId === m.id) {
       return (
@@ -500,12 +555,17 @@ export function OrderThread({
   // toggle was last left on — derived, so switching tabs needs no reset and
   // there is no window where the two disagree.
   const composing = canLogDelay ? mode : "note";
+  // An EC amendment goes to Order Making and Planning — never the sender's own side.
+  const amendTo = amendmentTargets(role);
+  const decider = canDecideAmendment(role);
   // Header summary, so a collapsed card still shows there is something here.
   const totalUnread = conversations.reduce((n, c) => n + c.unread, 0);
   const totalMessages = conversations.reduce((n, c) => n + c.total, 0);
   const Toggle = collapsible ? "button" : "div";
 
   const delayCount = messages.filter((m) => m.kind === "delay").length;
+  const amendOpen = messages.filter((m) => m.kind === "amendment" && m.amendment?.status === "Open").length;
+  const amendCount = messages.filter((m) => m.kind === "amendment").length;
 
   return (
     <section
@@ -548,6 +608,13 @@ export function OrderThread({
               {delayCount === 1 ? "" : "s"}
             </span>
           )}
+          {amendCount > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-100 px-2 py-0.5 text-[11px] font-semibold text-fuchsia-800">
+              <FilePen className="h-3 w-3" />
+              {amendCount} EC amendment{amendCount === 1 ? "" : "s"}
+              {amendOpen > 0 ? ` · ${amendOpen} open` : ""}
+            </span>
+          )}
           {!open && totalUnread === 0 && totalMessages > 0 && (
             <span className="text-xs text-muted">{totalMessages}</span>
           )}
@@ -563,6 +630,15 @@ export function OrderThread({
               ? `Visible to you and ${peerLabel} only`
               : "Pick who to talk to."}
           </p>
+          {canSeeAmendmentReport(role) && (
+            <Link
+              href={`/risansi/amendments?order=${orderId}`}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-fuchsia-300 bg-fuchsia-50 px-3 text-xs font-semibold text-fuchsia-900 transition-colors hover:bg-fuchsia-100"
+            >
+              <FilePen className="h-3.5 w-3.5" />
+              EC amendments
+            </Link>
+          )}
           {central && (
             <button
               type="button"
@@ -661,6 +737,117 @@ export function OrderThread({
               </p>
             ) : (
               messages.map((m) => {
+                // --- EC amendment: asked of Order Making and Planning, with its ECs and status.
+                if (m.kind === "amendment") {
+                  const a = m.amendment;
+                  const st = a?.status ?? "Open";
+                  const busy = !!a && busyId === a.id;
+                  return (
+                    <div key={m.id} className="rounded-xl border-2 border-fuchsia-300 bg-fuchsia-50 px-4 py-3 dark:border-fuchsia-500/40 dark:bg-fuchsia-500/10">
+                      <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
+                          <FilePen className="h-3 w-3" />
+                          EC amendment
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            st === "Done" ? "bg-emerald-100 text-emerald-800" : st === "Rejected" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {st}
+                        </span>
+                        {a?.ec_nos.map((ec) => (
+                          <span key={ec} className="rounded-md bg-white px-1.5 py-0.5 text-[11px] font-medium text-fuchsia-900 ring-1 ring-inset ring-fuchsia-200">
+                            {ec}
+                          </span>
+                        ))}
+                        <span className="text-[11px] font-semibold text-fuchsia-900">{stamp(m.created_at)}</span>
+                      </div>
+                      {messageBody(m, "amendment")}
+                      {a && st !== "Open" && (
+                        <p className="mt-1.5 text-xs text-fuchsia-950">
+                          <span className="font-semibold">{st}</span>
+                          {a.status_by_name ? ` by ${a.status_by_name}` : ""}
+                          {a.status_at ? ` · ${stamp(a.status_at)}` : ""}
+                          {a.status_remark ? ` — ${a.status_remark}` : ""}
+                        </p>
+                      )}
+                      {a && decider && deciding?.id === a.id && (
+                        <div className="mt-2 space-y-1.5">
+                          <textarea
+                            value={decideRemark}
+                            onChange={(e) => setDecideRemark(e.target.value)}
+                            rows={2}
+                            maxLength={1000}
+                            autoFocus
+                            placeholder={deciding.status === "Rejected" ? "Why is it rejected? (required)" : "Remark (optional)"}
+                            className="w-full rounded-lg border border-fuchsia-300 bg-white px-2.5 py-1.5 text-sm text-foreground focus:border-fuchsia-500 focus:outline-none"
+                          />
+                          <div className="flex justify-end gap-1.5">
+                            <button type="button" onClick={() => setDeciding(null)} className="h-7 rounded-md border border-input-border bg-surface px-2.5 text-xs font-medium text-foreground hover:bg-background">
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => decide(a.id, deciding.status, decideRemark)}
+                              disabled={busy || (deciding.status === "Rejected" && !decideRemark.trim())}
+                              className={`inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-semibold text-white disabled:opacity-60 ${
+                                deciding.status === "Done" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-rose-600 hover:bg-rose-700"
+                              }`}
+                            >
+                              {busy && <Loader2 className="h-3 w-3 animate-spin" />}
+                              Mark {deciding.status}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-fuchsia-800">
+                        <span>
+                          {m.author_name} · {roleLabel(m.author_role)}
+                          {a?.sent_to.length ? ` → ${a.sent_to.map(chatLabel).join(", ")}` : ""}
+                        </span>
+                        <span className="inline-flex flex-wrap items-center gap-2">
+                          {a && decider && deciding?.id !== a.id && (
+                            st === "Open" ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeciding({ id: a.id, status: "Done" });
+                                    setDecideRemark("");
+                                  }}
+                                  className="inline-flex items-center gap-0.5 font-semibold text-emerald-700 hover:underline"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" /> Done
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeciding({ id: a.id, status: "Rejected" });
+                                    setDecideRemark("");
+                                  }}
+                                  className="inline-flex items-center gap-0.5 font-semibold text-rose-700 hover:underline"
+                                >
+                                  <XCircle className="h-3 w-3" /> Reject
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => decide(a.id, "Open", "")}
+                                disabled={busy}
+                                className="inline-flex items-center gap-0.5 font-semibold text-fuchsia-800 hover:underline disabled:opacity-60"
+                              >
+                                <RotateCcw className="h-3 w-3" /> Reopen
+                              </button>
+                            )
+                          )}
+                          {messageTools(m, "amendment")}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
                 // --- delay: the same message, flagged and dated.
                 if (m.kind === "delay") {
                   return (
@@ -762,28 +949,70 @@ export function OrderThread({
                 the order Tailwind emits them, not on the order written here. */}
             {canLogDelay && (
               <div className="inline-flex rounded-lg border border-card-border p-0.5">
-                {(["note", "delay"] as const).map((value) => (
+                {(["note", "delay", ...(amendTo.length ? (["amendment"] as const) : [])] as const).map((value) => (
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setMode(value)}
+                    onClick={() => {
+                      setMode(value);
+                      // The SO's ECs, to pick which the amendment is for: loaded once.
+                      if (value === "amendment" && !ecsAsked.current) {
+                        ecsAsked.current = true;
+                        amendmentEcsAction(orderId).then((r) => setSoEcs(r.ok ? r.ecs : []));
+                      }
+                    }}
                     className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors ${
                       mode === value
                         ? value === "delay"
                           ? "bg-amber-600 text-white"
-                          : "bg-primary text-primary-foreground"
+                          : value === "amendment"
+                            ? "bg-fuchsia-600 text-white"
+                            : "bg-primary text-primary-foreground"
                         : "text-muted hover:text-foreground"
                     }`}
                   >
-                    {value === "note" ? "Note" : "Log a delay"}
+                    {value === "note" ? "Note" : value === "delay" ? "Log a delay" : "EC amendment"}
                   </button>
                 ))}
               </div>
             )}
 
 
+            {/* An EC amendment: who it goes to, and the ECs it is for (optional). */}
+            {composing === "amendment" && (
+              <div className="space-y-1.5 rounded-lg border border-fuchsia-200 bg-fuchsia-50/60 px-3 py-2 dark:border-fuchsia-500/30 dark:bg-fuchsia-500/10">
+                <p className="text-xs text-fuchsia-900 dark:text-fuchsia-200">
+                  Goes to <span className="font-semibold">{amendTo.map(chatLabel).join(" and ")}</span>, in your chat with each. Pick the ECs it is for (optional):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {soEcs === null ? (
+                    <span className="text-[11px] text-muted">Loading the ECs…</span>
+                  ) : soEcs.length === 0 ? (
+                    <span className="text-[11px] text-muted">No ECs on this SO yet: it is for the SO.</span>
+                  ) : (
+                    soEcs.map((ec) => {
+                      const on = amendEcs.includes(ec.id);
+                      return (
+                        <button
+                          key={ec.id}
+                          type="button"
+                          onClick={() => setAmendEcs((xs) => (on ? xs.filter((x) => x !== ec.id) : [...xs, ec.id]))}
+                          title={ec.model_no ?? undefined}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset transition-colors ${
+                            on ? "bg-fuchsia-600 text-white ring-fuchsia-600" : "bg-white text-fuchsia-900 ring-fuchsia-200 hover:bg-fuchsia-100"
+                          }`}
+                        >
+                          {ec.ec_no || "EC"}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* The same message to the departments ticked above: each its own private chat. */}
-            {others.length > 0 && (
+            {composing !== "amendment" && others.length > 0 && (
               <p className="text-xs text-muted">
                 Sending to {[peerLabel, ...others.map(peerName)].join(", ")}. Each gets it in their own private chat with you.
               </p>
@@ -867,7 +1096,9 @@ export function OrderThread({
                 maxLength={MAX_MESSAGE_LENGTH}
                 disabled={!peer || sending}
                 placeholder={
-                  composing === "delay"
+                  composing === "amendment"
+                    ? "What is to be amended, and why?"
+                    : composing === "delay"
                     ? "What exactly is holding it up?"
                     : others.length > 0
                       ? `Message ${others.length + 1} departments…`
@@ -883,18 +1114,22 @@ export function OrderThread({
                 className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-[10px] px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                   composing === "delay"
                     ? "bg-amber-600 text-white hover:bg-amber-700"
-                    : "bg-primary text-primary-foreground hover:bg-primary-hover"
+                    : composing === "amendment"
+                      ? "bg-fuchsia-600 text-white hover:bg-fuchsia-700"
+                      : "bg-primary text-primary-foreground hover:bg-primary-hover"
                 }`}
               >
                 {sending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : composing === "delay" ? (
                   <AlertTriangle className="h-4 w-4" />
+                ) : composing === "amendment" ? (
+                  <FilePen className="h-4 w-4" />
                 ) : (
                   <Send className="h-4 w-4" />
                 )}
-                {composing === "delay" ? "Log delay" : "Send"}
-                {others.length > 0 && ` to ${others.length + 1}`}
+                {composing === "delay" ? "Log delay" : composing === "amendment" ? "Ask amendment" : "Send"}
+                {composing !== "amendment" && others.length > 0 && ` to ${others.length + 1}`}
               </button>
             </div>
           </form>

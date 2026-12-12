@@ -20,6 +20,7 @@ import {
 } from "@/lib/order-schema";
 import type { EcCancelled, VersionSnapshot, VersionsData } from "@/lib/order-versions";
 import { CHOICE_DEPTS, CHOICE_LABEL } from "@/lib/version-dept-choice";
+import { requesterLabel } from "@/lib/amendments-shared";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -412,7 +413,7 @@ export function VersionsBody({
           <p className="font-semibold">Version {picked} · read-only</p>
           <p className="mt-0.5 text-xs">
             Saved {when(frozen.created_at)}
-            {frozen.created_by_name ? ` by ${frozen.created_by_name}` : ""}, when v{picked + 1} was made — {frozen.reason}
+            {frozen.created_by_name ? ` by ${frozen.created_by_name}` : ""}, when v{picked + 1} was made — {frozen.reason}{frozen.requested_by?.length ? ` · asked by ${frozen.requested_by.map(requesterLabel).join(", ")}` : ""}
           </p>
           <p className="mt-0.5 text-xs opacity-80">The SO and every department&apos;s work as they stood then. The departments work on v{currentNo}.</p>
         </div>
@@ -434,7 +435,7 @@ export function VersionsBody({
           {madeBy && (
             <p className="mb-3 text-xs text-muted">
               Made {when(madeBy.created_at)}
-              {madeBy.created_by_name ? ` by ${madeBy.created_by_name}` : ""} — {madeBy.reason}
+              {madeBy.created_by_name ? ` by ${madeBy.created_by_name}` : ""} — {madeBy.reason}{madeBy.requested_by?.length ? ` · asked by ${madeBy.requested_by.map(requesterLabel).join(", ")}` : ""}
             </p>
           )}
           {changes.length === 0 ? (
