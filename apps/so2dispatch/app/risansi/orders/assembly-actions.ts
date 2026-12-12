@@ -24,6 +24,7 @@ import {
   pumpLotsFromEcs,
   soAlignmentFromLots,
   soStatuses,
+  staleAssembly,
   type AsmEntry,
   type LotStages,
   woodenBoxFromPackingSql,
@@ -97,7 +98,13 @@ export async function saveLotStagesAction(orderId: string, lots: LotStages[], en
     shift: t(e.shift),
     assembled_date: t(e.assembled_date),
   }));
+  return writeLotStages(user, orderId, clean, sent);
+}
 
+type Actor = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
+
+/** saveLotStagesAction's work, the lots and entries as sent (cleaned). */
+async function writeLotStages(user: Actor, orderId: string, clean: LotStages[], sent: AsmEntry[]): Promise<AssemblyResult> {
   try {
     const ecs = await soEcLots(orderId);
     const before = pumpLotsFromEcs(ecs as unknown as Record<string, unknown>[]);
@@ -214,6 +221,116 @@ export async function saveLotStagesAction(orderId: string, lots: LotStages[], en
   } catch (error) {
     console.error("saveLotStages failed:", error);
     return { ok: false, error: "Could not save the lots." };
+  }
+}
+
+const shortDay = (s: string) =>
+  /^\d{4}-\d{2}-\d{2}/.test(s)
+    ? new Date(`${s.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" })
+    : "";
+
+/**
+ * Planning changed lots Assembly had recorded on (or some assembly no longer
+ * fits them): the SO's assembly starts afresh. Every assembly entry goes, and
+ * each lot's alignment done and packing with it (they stand on its assembly);
+ * Planning's lots, Alignment needed and the plans stay. Refused while a lot is
+ * on a packing slip.
+ */
+export async function startAssemblyFreshAction(orderId: string): Promise<AssemblyResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!canEditSection(user.role, "order_assembly_dispatch")) {
+    return { ok: false, error: "Only Assembly & Packing can record assembly and packing." };
+  }
+  if (!UUID_RE.test(orderId)) return { ok: false, error: "SO not found." };
+  try {
+    const ecs = await soEcLots(orderId);
+    const before = pumpLotsFromEcs(ecs as unknown as Record<string, unknown>[]);
+    const ecNo = new Map(ecs.map((e) => [e.id, e.ec_no ?? "EC"]));
+    const old = before.flatMap((l) => l.entries.map((e) => ({ ...e, n: l.n })));
+    const clean: LotStages[] = before.map((l) => ({
+      n: l.n,
+      asm_remarks: l.asm_remarks,
+      packing_plan_date: l.packing_plan_date,
+      packing_shift: l.packing_shift,
+      pdi: l.pdi,
+      final_alignment: l.final_alignment,
+      alignment_plan_date: l.final_alignment === "Yes" ? l.alignment_plan_date : "",
+      alignment_date: "",
+      packed_date: "",
+      pack_status: "",
+      pack_remarks: "",
+      recheck_ok: false,
+    }));
+    const res = await writeLotStages(user, orderId, clean, []);
+    if (!res.ok) return res;
+    // The rows no lot holds now (Planning took their quantity) keep no summary either.
+    await query(
+      `UPDATE order_ready_lots rl
+          SET assembly_plan_date = NULL, assembly_shift = NULL, assembled_date = NULL, alignment_date = NULL,
+              recheck_at = NULL, recheck_note = NULL
+         FROM order_items it
+        WHERE it.id = rl.item_id AND it.order_id = $1 AND it.item_type = ANY($2)`,
+      [orderId, PUMP_LIKE]
+    );
+    const flag = await query<{ note: string | null }>(
+      `UPDATE orders o SET lots_changed_at = NULL, lots_changed_by = NULL, lots_changed_note = NULL
+         FROM (SELECT lots_changed_note FROM orders WHERE id = $1) was
+        WHERE o.id = $1 RETURNING was.lots_changed_note AS note`,
+      [orderId]
+    );
+    const cleared = old.length
+      ? old
+          .map((e) => `Lot ${e.n} ${ecNo.get(e.item_id) ?? "EC"} ×${e.qty}${e.assembled_date ? ` assembled ${shortDay(e.assembled_date)}` : e.plan_date ? ` planned ${shortDay(e.plan_date)}` : ""}`)
+          .join("; ")
+      : "none";
+    await logAudit({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "order.update",
+      category: "activity",
+      target: "Assembly & packing",
+      details: `Assembly started afresh${flag.rows[0]?.note ? ` (Planning changed the lots — ${flag.rows[0].note.replace(/\n/g, " | ")})` : ""}. Cleared: ${cleared}`.slice(0, 2000),
+      subject: await subjectForOrder(orderId),
+    });
+    revalidatePath("/risansi/departments/assembly");
+    revalidatePath("/risansi/departments/packing");
+    return { ok: true };
+  } catch (error) {
+    console.error("startAssemblyFresh failed:", error);
+    return { ok: false, error: "Could not start the assembly afresh." };
+  }
+}
+
+/** Planning's lot change looked at: the assembly recorded still fits, and is kept. */
+export async function keepAssemblyAction(orderId: string): Promise<AssemblyResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!canEditSection(user.role, "order_assembly_dispatch")) {
+    return { ok: false, error: "Only Assembly & Packing can record assembly and packing." };
+  }
+  if (!UUID_RE.test(orderId)) return { ok: false, error: "SO not found." };
+  try {
+    const before = pumpLotsFromEcs((await soEcLots(orderId)) as unknown as Record<string, unknown>[]);
+    if (staleAssembly(before).length) return { ok: false, error: "Some assembly recorded no longer fits the lots: start afresh." };
+    const flag = await query<{ note: string | null }>(
+      `UPDATE orders o SET lots_changed_at = NULL, lots_changed_by = NULL, lots_changed_note = NULL
+         FROM (SELECT lots_changed_note FROM orders WHERE id = $1) was
+        WHERE o.id = $1 RETURNING was.lots_changed_note AS note`,
+      [orderId]
+    );
+    await logAudit({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "order.update",
+      category: "activity",
+      target: "Assembly & packing",
+      details: `Assembly kept as recorded after Planning changed the lots${flag.rows[0]?.note ? ` — ${flag.rows[0].note.replace(/\n/g, " | ")}` : ""}`.slice(0, 2000),
+      subject: await subjectForOrder(orderId),
+    });
+    revalidatePath("/risansi/departments/assembly");
+    return { ok: true };
+  } catch (error) {
+    console.error("keepAssembly failed:", error);
+    return { ok: false, error: "Could not save that." };
   }
 }
 

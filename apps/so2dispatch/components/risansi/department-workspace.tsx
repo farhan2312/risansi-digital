@@ -19,6 +19,7 @@ import {
   SO_PACKING_STATUSES,
   WOODEN_BOX_FILTER,
   WOODEN_BOX_KEY,
+  lotAssemblyClashes,
 } from "@/lib/assembly";
 import { LD_DATE_FIELD, PUMP_SO_PLANNING_FIELDS, SORTABLE_DATE_COLUMNS, isChallanMode, lotNotReady, withLdCombined } from "@/lib/order-schema";
 import { BOI_ITEMS, BOI_STATUSES, PURCHASE_FILTER_KEYS } from "@/lib/purchase-filter";
@@ -2108,14 +2109,25 @@ function EditSectionModal({
   const spareAssembly =
     table === "order_assembly_dispatch" && toInput(data.item_type).trim().toLowerCase() === "spare";
   const [packLots, setPackLots] = useState<PackingLot[]>(() => packingLotsFromRows(data.ready_lots));
+  // A pump SO's lots changed where Assembly has already recorded: said first,
+  // and saved only once Planning says so (Assembly then starts it afresh).
+  const [asmClash, setAsmClash] = useState<string[] | null>(null);
 
-  async function save(e: FormEvent) {
+  async function save(e: FormEvent, confirmed = false) {
     e.preventDefault();
     const lotProblem = spareLots ? lotsError(lots) : spareAssembly ? packingError(packLots) : null;
     if (lotProblem) {
       setError(lotProblem);
       return;
     }
+    if (spareLots && soEcs?.length && !confirmed) {
+      const clash = lotAssemblyClashes(soEcs, lots);
+      if (clash.length) {
+        setAsmClash(clash);
+        return;
+      }
+    }
+    setAsmClash(null);
     const vals = values;
     setSaving(true);
     setError(null);
@@ -2385,6 +2397,36 @@ function EditSectionModal({
               );
             })}
           </div>
+
+          {asmClash && (
+            <div role="alert" className="mt-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+              <p className="font-semibold">Assembly has already recorded work on lots this changes:</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+                {asmClash.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs">Saving tells Assembly the lots changed: they will start this SO&apos;s assembly afresh (or keep it).</p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAsmClash(null)}
+                  className="h-8 rounded-lg border border-amber-300 bg-white px-3 text-xs font-medium text-amber-950 hover:bg-amber-100"
+                >
+                  Go back
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={(ev) => save(ev as unknown as FormEvent, true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-70"
+                >
+                  {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Save anyway
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="mt-6 flex gap-3">
             <button

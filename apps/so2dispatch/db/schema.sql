@@ -4094,3 +4094,9 @@ CREATE INDEX IF NOT EXISTS order_messages_amendment_idx ON order_messages (amend
 
 -- A new SO version names who asked for it: departments (chat sides) or the client.
 ALTER TABLE order_versions ADD COLUMN IF NOT EXISTS requested_by TEXT[] NOT NULL DEFAULT '{}';
+
+-- Planning changed (or removed) a pump lot Assembly had already recorded on:
+-- Assembly is told, and starts the SO's assembly afresh or keeps it.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS lots_changed_at TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS lots_changed_by TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS lots_changed_note TEXT;
