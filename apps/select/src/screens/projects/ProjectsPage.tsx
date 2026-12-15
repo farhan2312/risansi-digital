@@ -245,10 +245,27 @@ const ProjectsPage = () => {
   // could land after the "mine" one and show every enquiry under "Assigned to me".
   const scopeDefaulted = useRef(false);
   const [scopeReady, setScopeReady] = useState(false);
+  // Opened from a Dashboard list (/projects?enquiry=<no.>&focus=<id>[&tag=<id>]; user,
+  // 2026-12-15): search that enquiry no. under All enquiries, then open the row, scroll
+  // to it and mark it (and the tag) - the effect after toggleExpanded below.
+  const focusRef = useRef<{ id: string; tagId: string | null } | null>(null);
+  const [focusMark, setFocusMark] = useState<{ id: string; tagId: string | null } | null>(null);
   useEffect(() => {
     if (scopeDefaulted.current) return;
     if (!user && userLoading) return;
     scopeDefaulted.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const focusCode = params.get("enquiry")?.trim();
+    const focusId = params.get("focus");
+    if (focusCode && focusId) {
+      focusRef.current = { id: focusId, tagId: params.get("tag") };
+      setEnquiryCodeFilter(focusCode);
+      setDebouncedFilters({ clientName: "", enquiryCode: focusCode });
+      // Off the address bar, so a refresh shows the plain list.
+      window.history.replaceState(null, "", window.location.pathname);
+      setScopeReady(true);
+      return;
+    }
     // (A rep's list is already just their own; "Assigned to me" means nothing to them.)
     if (user && !worksOnAnyEnquiry(user.role) && !isViewOnlyRole(user.role)) {
       setScope("mine");
@@ -441,6 +458,32 @@ const ProjectsPage = () => {
       return next;
     });
   };
+
+  // The Dashboard's enquiry: once its row is in the list, open its tags (a pump), scroll
+  // to it and mark it for a few seconds. Not in the list (not visible to this role): the
+  // enquiry no. search simply stays.
+  useEffect(() => {
+    const focus = focusRef.current;
+    if (!focus || isLoading) return;
+    const row = projects.find((p) => p.id === focus.id);
+    if (!row) return;
+    focusRef.current = null;
+    if (row.order_type !== "spare" && !expanded.has(row.id)) toggleExpanded(row.id);
+    setFocusMark(focus);
+    requestAnimationFrame(() => document.getElementById(`enquiry-${row.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, isLoading]);
+  // The tag, once its enquiry's tags have loaded.
+  useEffect(() => {
+    if (!focusMark?.tagId || !tagsByProject[focusMark.id]) return;
+    const tagId = focusMark.tagId;
+    requestAnimationFrame(() => document.getElementById(`tag-${tagId}`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
+  }, [focusMark, tagsByProject]);
+  useEffect(() => {
+    if (!focusMark) return;
+    const t = setTimeout(() => setFocusMark(null), 5000);
+    return () => clearTimeout(t);
+  }, [focusMark]);
 
   const startAddTag = (projectId: string) => {
     setAddingTagFor(projectId);
@@ -908,7 +951,11 @@ const ProjectsPage = () => {
               const showCopy = !viewOnly;
               const hasMenu = showReview || showCopy || manager;
               return (
-                <li key={project.id} className={isOpen ? "bg-primary/[0.025]" : ""}>
+                <li
+                  key={project.id}
+                  id={`enquiry-${project.id}`}
+                  className={`${isOpen ? "bg-primary/[0.025]" : ""} ${focusMark?.id === project.id && !focusMark.tagId ? "ring-2 ring-inset ring-primary/60 bg-primary/[0.06]" : ""} scroll-mt-24 transition-[background-color,box-shadow] duration-700`}
+                >
                   <div className={`group grid px-4 py-3 transition-colors hover:bg-muted/50 ${ROW_COLS} items-center gap-x-2 [&>*]:min-w-0`}>
                     <Button
                       variant="ghost"
@@ -1244,7 +1291,11 @@ const ProjectsPage = () => {
                             {tags.map((tag) => {
                               const isRenaming = renamingTagId === tag.id;
                               return (
-                                <li key={tag.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-2.5 hover:bg-muted/40">
+                                <li
+                                  key={tag.id}
+                                  id={`tag-${tag.id}`}
+                                  className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-2.5 transition-[background-color,box-shadow] duration-700 hover:bg-muted/40 ${focusMark?.tagId === tag.id ? "ring-2 ring-inset ring-primary/60 bg-primary/[0.06]" : ""}`}
+                                >
                                   <span className="h-8 w-[3px] shrink-0 rounded-full" style={{ background: lifecycleStyle(tag.status).color }} aria-hidden />
                                   <div className="min-w-[180px] flex-1">
                                     <div className="flex flex-wrap items-center gap-2">
