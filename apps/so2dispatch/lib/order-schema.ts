@@ -1158,7 +1158,7 @@ export function orderMakingRequired(
 }
 
 /** Every Sales Order detail that applies is in (an SO No. at its prefix alone is not). */
-function salesOrderFilled(read: (column: string) => string): boolean {
+export function salesOrderFilled(read: (column: string) => string): boolean {
   return ORDER_MAKING_EDITABLE.filter((f) => SO_DETAIL_COLUMNS.includes(f.column)).every(
     (f) => !dependsOnSatisfied(f, read) || withoutBarePrefix(f.column, read(f.column)).trim() !== ""
   );

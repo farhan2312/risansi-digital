@@ -5,7 +5,7 @@ import { KpiStrip } from "./kpi-strip";
 import type { KpiCard } from "@/lib/kpis";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, Ban, CopyPlus, Download, Eye, FileSpreadsheet, FileText, History, Loader2, MessageSquare, Pencil, Plus, Trash2, UserRound, Users, X } from "lucide-react";
+import { AlertTriangle, Ban, Check, CopyPlus, Download, Eye, FileSpreadsheet, FileText, History, Loader2, MessageSquare, Pencil, Plus, Trash2, UserRound, Users, X } from "lucide-react";
 import { NewVersionDialog } from "./new-version-dialog";
 import { DeleteVersionDialog } from "./delete-version-dialog";
 import { VersionsModal } from "./versions-modal";
@@ -47,6 +47,7 @@ import {
   ORDER_MAKING_SO_EDITABLE,
   firstOrderMakingMissing,
   orderMakingRequired,
+  salesOrderFilled,
   omTat,
   SO_DETAIL_COLUMNS,
   dependsOnSatisfied,
@@ -1179,11 +1180,39 @@ const FORM_SECTIONS: { title: string; fields: (f: OrderField) => boolean }[] = [
   { title: "Handover", fields: (f) => f.group === "Handover" },
 ];
 
+/**
+ * Order Making's form, in three steps, each saved on its own:
+ *
+ * 1. Client & PO — Order Making PO fills them and assigns the SO member.
+ *    Saving a new one creates the order.
+ * 2. Sales Order — the SO member it is assigned to (or Order Making PO) fills
+ *    the SO details; this is where the SO gets its number.
+ * 3. Handover — Order Making PO's SO Sent to Operation Date, once the SO
+ *    details are in.
+ *
+ * A save sends only its own step's fields, so each one is a single, clear
+ * change to the order. An Order Making SO member sees step 1 read only and
+ * fills step 2; an SO not assigned to them opens view only.
+ */
+const FORM_STEPS: { n: 1 | 2 | 3; title: string; sections: string[] }[] = [
+  { n: 1, title: "Client & PO", sections: ["Client", "Purchase Order"] },
+  { n: 2, title: "Sales Order", sections: ["Sales Order"] },
+  { n: 3, title: "Handover", sections: ["Handover"] },
+];
+
+/** The columns a step saves: its sections' fields. */
+function stepColumns(n: 1 | 2 | 3): Set<string> {
+  const sections = FORM_SECTIONS.filter((s) => FORM_STEPS[n - 1].sections.includes(s.title));
+  return new Set(ORDER_MAKING_EDITABLE.filter((f) => sections.some((s) => s.fields(f))).map((f) => f.column));
+}
+const STEP_COLUMNS = { 1: stepColumns(1), 2: stepColumns(2), 3: stepColumns(3) } as const;
+const stepOf = (column: string): 1 | 2 | 3 | null =>
+  STEP_COLUMNS[1].has(column) ? 1 : STEP_COLUMNS[2].has(column) ? 2 : STEP_COLUMNS[3].has(column) ? 3 : null;
+
 function OrderMakingEdit({
   row,
   mode,
   members,
-  viewerId,
   viewOnly = false,
   onClose,
 }: {
@@ -1199,10 +1228,12 @@ function OrderMakingEdit({
 }) {
   const router = useRouter();
   const editable = mode === "so" ? ORDER_MAKING_SO_EDITABLE : ORDER_MAKING_EDITABLE;
+  // Who the SO is assigned to, as saved — a new order's once step 1 is.
+  const [savedAssignee, setSavedAssignee] = useState<string>(row?.so_assignee_id ?? "");
   const [assignee, setAssignee] = useState<string>(row?.so_assignee_id ?? "");
   // Taken off whoever had it: why.
   const [assignReason, setAssignReason] = useState("");
-  const reassigned = !!row?.so_assignee_id && assignee !== row.so_assignee_id;
+  const reassigned = !!savedAssignee && assignee !== savedAssignee;
   // An FR SO opens with its discount, packing, GST and gross value at 0; an
   // SO with no SO No. yet, with all but its number ("SO26/1/").
   const [values, setValues] = useState<Record<string, string>>(() => {
@@ -1215,8 +1246,46 @@ function OrderMakingEdit({
     if (start.bill_mode === ONLY_BILLING && !str(start.so_reference).trim()) start.so_reference = soNoPrefix(start.so_date);
     return start;
   });
+  // The order as last saved: from the row, then each step's save on top. A
+  // new order has none until step 1 creates it.
+  const [orderId, setOrderId] = useState<string | null>(row?.id ?? null);
+  const [savedValues, setSavedValues] = useState<Record<string, string> | null>(() =>
+    row
+      ? Object.fromEntries(
+          [...ORDER_MAKING_FIELDS.map((f) => f.column), "status_override", "om_status"].map((c) => [
+            c,
+            str(row[c as keyof OrderMakingRow]).slice(0, ORDER_MAKING_FIELDS.find((f) => f.column === c)?.type === "date" ? 10 : undefined),
+          ])
+        )
+      : null
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const read = (c: string) => values[c] ?? "";
+  const saved = savedValues ? (c: string) => savedValues[c] ?? "" : undefined;
+  const set = (c: string, v: string) => {
+    setNotice(null);
+    setValues((prev) => withValueRules(prev, c, v));
+  };
+
+  // Which steps there are: an SO member never sees the Handover, and a step
+  // with no field that applies (Only Billing's handover) is left out.
+  const stepFields = (n: 1 | 2 | 3) =>
+    ORDER_MAKING_EDITABLE.filter((f) => STEP_COLUMNS[n].has(f.column) && dependsOnSatisfied(f, read));
+  const steps = FORM_STEPS.filter((s) => (s.n !== 3 || mode === "po") && stepFields(s.n).length > 0);
+  // Step 2 opens once the order exists; step 3 once its SO details are saved in full.
+  const soSaved = !!saved && salesOrderFilled(saved);
+  const unlocked = (n: 1 | 2 | 3) => viewOnly || n === 1 || (n === 2 ? !!orderId : soSaved);
+  const [step, setStep] = useState<1 | 2 | 3>(() => {
+    if (!row) return 1;
+    if (mode === "so") return 2;
+    const snap = (c: string) => str(row[c as keyof OrderMakingRow]);
+    if (!salesOrderFilled(snap)) return firstOrderMakingMissing("po", snap) && !viewOnly ? 1 : 2;
+    return !snap("ec_sent_operation_date").trim() && !viewOnly ? 3 : 1;
+  });
+  const current = steps.some((s) => s.n === step) ? step : (steps[0]?.n ?? 1);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !saving && onClose();
@@ -1224,21 +1293,22 @@ function OrderMakingEdit({
     return () => document.removeEventListener("keydown", onKey);
   }, [saving, onClose]);
 
-  const read = (c: string) => values[c] ?? "";
-  // The SO as last saved: once its Sales Order details were in, SO Sent to Operation is owed.
-  const saved = row ? (c: string) => str(row[c as keyof OrderMakingRow]) : undefined;
-  const set = (c: string, v: string) => setValues((prev) => withValueRules(prev, c, v));
-  // Order Making PO filling an SO assigned to themself: its Sales Order details too.
-  // Assigning is part of the PO details: picking yourself here asks for no
-  // Sales Order details. Once the SO is saved as yours (and stays yours), they are owed.
-  const selfAssigned = mode === "po" && !!viewerId && row?.so_assignee_id === viewerId && assignee === viewerId;
-  // The fields this form will not save without (marked *).
-  const requiredHere = new Set(
-    [...orderMakingRequired(mode, read, saved), ...(selfAssigned ? orderMakingRequired("so", read) : [])].map((f) => f.column)
-  );
+  /** What this step will not save without (marked *): its own share of Order Making's required fields. */
+  const requiredFor = (n: 1 | 2 | 3): OrderField[] =>
+    n === 2
+      ? orderMakingRequired("so", read)
+      : orderMakingRequired("po", read, saved).filter((f) => STEP_COLUMNS[n].has(f.column));
+  const requiredHere = new Set(requiredFor(current).map((f) => f.column));
+  const blank = (f: OrderField) => dependsOnSatisfied(f, read) && withoutBarePrefix(f.column, read(f.column)).trim() === "";
+
+  // Unsaved changes on a step, so its tab can say so.
+  const norm = (c: string, v: string) => withoutBarePrefix(c, v).trim();
+  const dirty = (n: 1 | 2 | 3) =>
+    !viewOnly && stepFields(n).some((f) => norm(f.column, read(f.column)) !== norm(f.column, saved?.(f.column) ?? ""));
 
   // Picking a client from the directory fills the Client group.
   function applyClient(client: MarketIntellClient) {
+    setNotice(null);
     setValues((prev) => ({
       ...prev,
       client_code: client.code,
@@ -1251,59 +1321,84 @@ function OrderMakingEdit({
     }));
   }
 
+  function fail(message: string, column?: string, goTo?: 1 | 2 | 3) {
+    setError(message);
+    if (goTo) setStep(goTo);
+    if (column) setTimeout(() => document.getElementById(column)?.focus(), 0);
+  }
+
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (mode === "po" && !values.client_code?.trim()) {
-      setError("Client Code is required.");
-      return;
+    if (viewOnly) return;
+    const n = current;
+    setNotice(null);
+    if (n === 1 && mode === "po" && !values.client_code?.trim()) return fail("Client Code is required.", "client_code");
+    if (n === 1 && members && reassigned && !assignReason.trim()) {
+      return fail(assignee ? "Say why the SO is reassigned." : "Say why the SO is unassigned.", "assign_reason");
     }
-    if (members && reassigned && !assignReason.trim()) {
-      setError(assignee ? "Say why the SO is reassigned." : "Say why the SO is unassigned.");
-      document.getElementById("assign_reason")?.focus();
-      return;
-    }
-    // Order Making PO: every Purchase Order detail; an SO member: every Sales Order detail.
-    const missing = firstOrderMakingMissing(mode, read, saved) ?? (selfAssigned ? firstOrderMakingMissing("so", read) : null);
-    if (missing) {
-      setError(`${missing.label} is required.`);
-      document.getElementById(missing.column)?.focus();
-      return;
+    const missing = requiredFor(n).find(blank);
+    if (missing) return fail(`${missing.label} is required.`, missing.column);
+    // Order Making PO owes the Handover once the SO details are in (lib/order-schema):
+    // a save on another step that the server would refuse for it says so, on that step.
+    if (mode === "po" && n !== 3) {
+      const owed = orderMakingRequired("po", read, saved).find((f) => STEP_COLUMNS[3].has(f.column) && blank(f));
+      if (owed && soSaved) return fail(`${owed.label} is required first — fill the Handover.`, owed.column, 3);
     }
     setSaving(true);
     setError(null);
-    // Only fields that apply go: a PO typed before switching to FR is not saved.
+    // Only this step's fields that apply go: a PO typed before switching to FR is not saved.
     const applies = (k: string) => {
       const f = editable.find((x) => x.column === k);
-      return !!f && dependsOnSatisfied(f, read);
+      return !!f && STEP_COLUMNS[n].has(k) && dependsOnSatisfied(f, read);
     };
     const sending = Object.fromEntries(Object.entries(values).filter(([k]) => applies(k)));
-    // Blank fields are left out of a new order rather than sent as "".
-    const res = row
-      ? await updateOrderSectionAction(row.id, "orders", sending)
+    // A new order is created by step 1; blank fields are left out rather than sent as "".
+    const res = orderId
+      ? await updateOrderSectionAction(orderId, "orders", sending)
       : await createOrderAction(
           Object.fromEntries(Object.entries(sending).filter(([, v]) => v.trim() !== "")) as NewOrderInput,
           { orderMakingForm: true }
         );
     if (!res.ok) {
       setSaving(false);
-      setError(res.error);
-      return;
+      // A field another step owns (the Handover, say): open that step.
+      const field = ORDER_MAKING_EDITABLE.find((f) => res.error.startsWith(`${f.label} is required`));
+      const owner = field ? stepOf(field.column) : null;
+      return fail(res.error, field?.column, owner && owner !== n && steps.some((s) => s.n === owner) ? owner : undefined);
     }
-    // Who fills the SO details, when it is new or has changed.
-    const created = !row && "id" in res ? (res as { id: string }).id : null;
-    const orderId: string | null = row ? row.id : created;
-    if (members && orderId && assignee !== (row?.so_assignee_id ?? "")) {
-      const a = await assignSoAction(orderId, assignee || null, reassigned ? assignReason : null);
+    const id = orderId ?? ("id" in res ? (res as { id: string }).id : null);
+    setOrderId(id);
+    setSavedValues((prev) => ({
+      ...(prev ?? {}),
+      ...Object.fromEntries(Object.entries(sending).map(([k, v]) => [k, withoutBarePrefix(k, v).trim() === "" ? "" : v])),
+    }));
+    // Step 1 assigns who fills the SO details, when that is new or has changed.
+    let assignedNote = "";
+    if (n === 1 && members && id && assignee !== savedAssignee) {
+      const a = await assignSoAction(id, assignee || null, reassigned ? assignReason : null);
       if (!a.ok) {
         setSaving(false);
         setError(`Saved, but not assigned: ${a.error}`);
         router.refresh();
         return;
       }
+      setSavedAssignee(assignee);
+      setAssignReason("");
+      const m = members.find((x) => x.id === assignee);
+      assignedNote = assignee ? ` and assigned to ${m ? memberLabel(m) : "the SO member"}` : " and unassigned";
     }
     setSaving(false);
     router.refresh();
-    onClose();
+    // On to the next step while it is still to do; done otherwise.
+    if (n === 1 && !soSaved) {
+      setNotice(`${orderId ? "Saved" : "Order created"}${assignedNote}. The SO details are next — or close, for the SO member to fill them.`);
+      setStep(2);
+    } else if (n === 2 && mode === "po" && steps.some((s) => s.n === 3) && !saved?.("ec_sent_operation_date").trim()) {
+      setNotice("SO details saved. The Handover is next, once the SO goes to Operation.");
+      setStep(3);
+    } else {
+      onClose();
+    }
   }
 
   // A Challan order is worth 0 INR: its value and currency are set, not typed.
@@ -1342,13 +1437,80 @@ function OrderMakingEdit({
   };
   // Under the SO No.: a note when it strays from SO<yy>/1/<no.>, or when another SO has it.
   const soNoNote = numberFormatNote("so_no", read("so_no"));
-  const soNoTaken = useSoNoTaken(read("so_no"), row?.id ?? null);
+  const soNoTaken = useSoNoTaken(read("so_no"), orderId);
+
+  // The steps on screen: all of them stacked when only viewing, else the current one.
+  const shownSections = FORM_SECTIONS.filter((s) =>
+    viewOnly ? steps.some((st) => st.sections.includes(s.title)) : FORM_STEPS[current - 1].sections.includes(s.title)
+  );
+
+  const section = (sec: (typeof FORM_SECTIONS)[number]) => {
+    // Only what applies, as the Order details form: FR takes a complaint
+    // instead of a quotation and PO, a Spare has no total quantity.
+    const usd = isUsd(read("order_currency"));
+    const fields = ORDER_MAKING_EDITABLE.filter((f) => sec.fields(f) && dependsOnSatisfied(f, read))
+      // A USD order's gross in USD, just before its Gross Order Value in INR.
+      .flatMap((f) => (usd && f.column === "taxable_value" ? [...USD_GROSS_FIELDS.filter((g) => g.column === "gross_value_usd"), f] : [f]));
+    if (fields.length === 0) return null;
+    const isSo = sec.title === "Sales Order";
+    // An SO member sees the client and PO as they stand, to fill against.
+    const readOnly = viewOnly || (mode === "so" && !isSo);
+    return (
+      <section
+        key={sec.title}
+        className={`mb-4 rounded-xl border p-4 ${readOnly ? "border-card-border bg-background/60" : "border-card-border"}`}
+      >
+        <h3 className="mb-3 text-sm font-semibold text-foreground">
+          {sec.title}
+          {readOnly && <span className="ml-2 text-[11px] font-normal text-muted">view only</span>}
+        </h3>
+        {readOnly ? (
+          <dl className="grid grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+            {fields.map((f) => (
+              <div key={f.column} className="text-sm">
+                <dt className="text-[12px] text-muted">{grossLabel(f.column, f.label, read("order_currency"))}</dt>
+                <dd className="font-medium text-foreground">
+                  {formatDisplay(f, f.column === "so_no" ? withoutBarePrefix("so_no", read(f.column)) : read(f.column)) || "—"}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+            {fields.map((f) => (
+              <label key={f.column} htmlFor={f.column} className="block text-sm">
+                <span className="mb-1 block text-[13px] font-medium text-brand-label">
+                  {grossLabel(f.column, f.label, read("order_currency"))}
+                  {(f.column === "client_code" || requiredHere.has(f.column)) && <span className="text-danger"> *</span>}
+                </span>
+                {input(f)}
+                {usd && f.column === "taxable_value" && (
+                  <span className="mt-1 block text-[11px] text-muted">
+                    {read("order_fx_rate") ? `Auto, at USD → INR ${read("order_fx_rate")}` : "Auto, once the USD → INR rate is entered"}
+                  </span>
+                )}
+                {challanLocked(f) && <span className="mt-1 block text-[11px] text-muted">0 INR on a Challan order</span>}
+                {f.column === "so_no" && (soNoNote || soNoTaken) && (
+                  <span className="mt-1 block text-[11px] text-amber-700 dark:text-amber-400">
+                    {soNoTaken ? `Already on ${soNoTaken}.` : soNoNote}
+                  </span>
+                )}
+              </label>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  const soLabel = withoutBarePrefix("so_no", saved?.("so_no") ?? "") || (row ? `#${row.sl_no}` : "");
+  const submitLabel = current === 1 ? (members && assignee !== savedAssignee ? "Assign & save" : orderId ? "Save" : "Save & create") : current === 2 ? "Save SO details" : "Save handover";
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={mode === "so" ? "Fill SO details" : "Edit client and purchase order details"}
+      aria-label={mode === "so" ? "Fill SO details" : orderId ? "Edit order" : "New order"}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-6"
       onClick={() => !saving && onClose()}
     >
@@ -1360,10 +1522,10 @@ function OrderMakingEdit({
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-semibold text-foreground">
-              {mode === "so" ? "SO details" : row ? "Client, PO & SO details" : "New order"}
+              {mode === "so" ? "SO details" : orderId ? "Order details" : "New order"}
             </h2>
             <p className="text-xs text-muted">
-              {row ? `SO ${str(row.so_no) || `#${row.sl_no}`} · ` : ""}
+              {soLabel ? `SO ${soLabel} · ` : ""}
               {mode === "so"
                 ? viewOnly
                   ? `view only — assigned to ${row?.so_assignee_name ?? "no one yet"}`
@@ -1384,135 +1546,150 @@ function OrderMakingEdit({
           </button>
         </div>
 
-        {mode === "po" && <ClientLookup onSelect={applyClient} label="Fill client details from directory" />}
+        {/* The steps: each saved on its own, opened in turn. */}
+        {!viewOnly && (
+          <ol className="mb-4 grid gap-2" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+            {steps.map((s, i) => {
+              const open = unlocked(s.n);
+              const active = s.n === current;
+              const done =
+                s.n === 1 ? !!orderId : s.n === 2 ? soSaved : !!saved?.("ec_sent_operation_date").trim();
+              return (
+                <li key={s.n}>
+                  <button
+                    type="button"
+                    disabled={!open || saving}
+                    onClick={() => {
+                      setError(null);
+                      setNotice(null);
+                      setStep(s.n);
+                    }}
+                    title={
+                      open
+                        ? undefined
+                        : s.n === 2
+                          ? "Save the client and PO first"
+                          : "Opens once the SO details are saved"
+                    }
+                    className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
+                      active
+                        ? "border-primary bg-primary/[0.06]"
+                        : open
+                          ? "border-card-border hover:bg-background"
+                          : "cursor-not-allowed border-card-border opacity-50"
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                        done ? "bg-emerald-500 text-white" : active ? "bg-primary text-primary-foreground" : "bg-background text-muted"
+                      }`}
+                    >
+                      {done ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                    </span>
+                    <span className="min-w-0">
+                      <span className={`block truncate text-sm font-medium ${active ? "text-primary" : "text-foreground"}`}>
+                        {s.title}
+                        {dirty(s.n) && !active && <span className="ml-1 text-amber-600" title="Unsaved changes">•</span>}
+                      </span>
+                      <span className="block truncate text-[11px] text-muted">
+                        {s.n === 1 ? "Order Making PO · assign" : s.n === 2 ? "SO member · SO No." : "Sent to Operation"}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
+        {mode === "po" && current === 1 && !viewOnly && <ClientLookup onSelect={applyClient} label="Fill client details from directory" />}
 
         {error && (
           <div role="alert" className="mb-3 rounded-[10px] border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">
             {error}
           </div>
         )}
+        {notice && !error && (
+          <div role="status" className="mb-3 rounded-[10px] border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-300">
+            {notice}
+          </div>
+        )}
 
-        {FORM_SECTIONS.map((section) => {
-          // Only what applies, as the Order details form: FR takes a
-          // complaint instead of a quotation and PO, a Spare has no total
-          // quantity.
-          const usd = isUsd(read("order_currency"));
-          const fields = ORDER_MAKING_EDITABLE.filter((f) => section.fields(f) && dependsOnSatisfied(f, read))
-            // A USD order's gross in USD, just before its Gross Order Value in INR.
-            .flatMap((f) => (usd && f.column === "taxable_value" ? [...USD_GROSS_FIELDS.filter((g) => g.column === "gross_value_usd"), f] : [f]));
-          if (fields.length === 0) return null;
-          const isSo = section.title === "Sales Order";
-          const isHandover = section.title === "Handover";
-          // The Handover (SO Sent to Operation) is Order Making PO's: an SO member does not see it.
-          if (isHandover && mode === "so") return null;
-          // An SO member sees the client and PO as they stand, to fill against.
-          const readOnly = viewOnly || (mode === "so" && !isSo);
-          return (
-            <section
-              key={section.title}
-              className={`mb-4 rounded-xl border p-4 ${isSo && mode === "so" ? "border-primary/40 bg-primary/[0.03]" : "border-card-border"} ${readOnly ? "bg-background/60" : ""}`}
+        {shownSections.map(section)}
+
+        {/* Step 1: who fills the SO details. Order Making PO, Central and Admin assign. */}
+        {current === 1 && members && !viewOnly && (
+          <section className="mb-4 rounded-xl border border-card-border p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
+                Assign SO details to
+                <select
+                  value={assignee}
+                  onChange={(e) => setAssignee(e.target.value)}
+                  className="h-9 cursor-pointer rounded-lg border border-input-border bg-surface px-2 text-sm text-foreground"
+                >
+                  <option value="">Unassigned</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {memberLabel(m)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {reassigned && (
+                <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted">
+                  Why {assignee ? "reassigned" : "unassigned"} <span className="text-danger">*</span>
+                  <input
+                    id="assign_reason"
+                    value={assignReason}
+                    onChange={(e) => setAssignReason(e.target.value)}
+                    placeholder={`From ${row?.so_assignee_name ?? "the earlier member"}`}
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-input-border bg-surface px-2 text-xs text-foreground"
+                  />
+                </label>
+              )}
+            </div>
+            <p className="mt-2 text-[11px] text-muted">The member fills step 2, the Sales Order details, on the SOs assigned to them.</p>
+          </section>
+        )}
+
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            {!viewOnly && current > 1 && steps.some((s) => s.n < current) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setNotice(null);
+                  setStep(steps.filter((s) => s.n < current).at(-1)!.n);
+                }}
+                disabled={saving}
+                className="inline-flex h-9 items-center rounded-lg border border-input-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-background"
+              >
+                Back
+              </button>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="inline-flex h-9 items-center rounded-lg border border-input-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-background"
             >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-foreground">
-                  {section.title}
-                  {readOnly && <span className="ml-2 text-[11px] font-normal text-muted">view only</span>}
-                </h3>
-                {/* Who fills it: Order Making PO, Central and Admin assign. */}
-                {isSo && members && !viewOnly && (
-                  <label className="inline-flex items-center gap-2 text-xs text-muted">
-                    Assigned to
-                    <select
-                      value={assignee}
-                      onChange={(e) => setAssignee(e.target.value)}
-                      className="h-8 cursor-pointer rounded-lg border border-input-border bg-surface px-2 text-xs text-foreground"
-                    >
-                      <option value="">Unassigned</option>
-                      {members.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {memberLabel(m)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {isSo && members && !viewOnly && reassigned && (
-                  <label className="flex w-full items-center gap-2 text-xs text-muted sm:w-auto">
-                    Why {assignee ? "reassigned" : "unassigned"} <span className="text-danger">*</span>
-                    <input
-                      id="assign_reason"
-                      value={assignReason}
-                      onChange={(e) => setAssignReason(e.target.value)}
-                      placeholder={`From ${row?.so_assignee_name ?? "the earlier member"}`}
-                      className="h-8 min-w-0 flex-1 rounded-lg border border-input-border bg-surface px-2 text-xs text-foreground sm:w-56"
-                    />
-                  </label>
-                )}
-              </div>
-              {readOnly ? (
-                <dl className="grid grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {fields.map((f) => (
-                    <div key={f.column} className="text-sm">
-                      <dt className="text-[12px] text-muted">{grossLabel(f.column, f.label, read("order_currency"))}</dt>
-                      <dd className="font-medium text-foreground">
-                        {formatDisplay(f, f.column === "so_no" ? withoutBarePrefix("so_no", read(f.column)) : read(f.column)) || "—"}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {fields.map((f) => (
-                    <label key={f.column} htmlFor={f.column} className="block text-sm">
-                      <span className="mb-1 block text-[13px] font-medium text-brand-label">
-                        {grossLabel(f.column, f.label, read("order_currency"))}
-                        {(f.column === "client_code" || requiredHere.has(f.column)) && <span className="text-danger"> *</span>}
-                      </span>
-                      {input(f)}
-                      {usd && f.column === "taxable_value" && (
-                        <span className="mt-1 block text-[11px] text-muted">
-                          {read("order_fx_rate") ? `Auto, at USD → INR ${read("order_fx_rate")}` : "Auto, once the USD → INR rate is entered"}
-                        </span>
-                      )}
-                      {challanLocked(f) && (
-                        <span className="mt-1 block text-[11px] text-muted">0 INR on a Challan order</span>
-                      )}
-                      {f.column === "so_no" && (soNoNote || soNoTaken) && (
-                        <span className="mt-1 block text-[11px] text-amber-700 dark:text-amber-400">
-                          {soNoTaken ? `Already on ${soNoTaken}.` : soNoNote}
-                        </span>
-                      )}
-                    </label>
-                  ))}
-                </div>
-              )}
-              {isSo && mode === "po" && (
-                <p className="mt-2 text-[11px] text-muted">
-                  Usually filled by the Order Making SO member it is assigned to.
-                </p>
-              )}
-            </section>
-          );
-        })}
-
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="inline-flex h-9 items-center rounded-lg border border-input-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-background"
-          >
-            {viewOnly ? "Close" : "Cancel"}
-          </button>
-          {!viewOnly && (
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60"
-          >
-            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            {mode === "so" ? "Save SO details" : row ? "Save" : "Create order"}
-          </button>
-          )}
+              {viewOnly ? "Close" : orderId && !row ? "Close" : "Cancel"}
+            </button>
+            {!viewOnly && !(mode === "so" && current !== 2) && (
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60"
+              >
+                {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {submitLabel}
+              </button>
+            )}
+          </div>
         </div>
       </form>
     </div>

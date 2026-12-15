@@ -86,6 +86,7 @@ import {
   ORDER_MAKING_FIELDS,
   ORDER_MAKING_SO_EDITABLE,
   firstOrderMakingMissing,
+  SO_DETAIL_COLUMNS,
   afterOperationRequired,
   firstAfterOperationMissing,
   ADD_ON_PUMP_FIELDS,
@@ -860,11 +861,22 @@ export async function updateOrderSectionAction(
       const now = (await getOrderDetail(id))?.order ?? {};
       const after = (c: string) => String((c in allowedValues ? allowedValues[c] : now[c]) ?? "");
       const soMemberHere = isOrderMakingSo(user.role);
-      // Order Making PO on an SO assigned to themself fills its Sales Order details too.
-      const selfAssigned = !soMemberHere && String(now.so_assignee_id ?? "") === user.id;
+      // The form saves in steps (Client & PO, Sales Order, Handover): Order
+      // Making PO changing the Sales Order details owes every one of them, as
+      // an SO member does; a save of its Client & PO or Handover alone does
+      // not. "Changing", not "sending": a form that resends every field as it
+      // stands touches nothing.
+      const same = (k: string) => {
+        const norm = (v: unknown) => {
+          const t = String(v ?? "").trim();
+          return k === "so_no" && /\/$/.test(t) ? "" : /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : Number.isFinite(Number(t)) && t !== "" ? String(Number(t)) : t;
+        };
+        return norm(allowedValues[k]) === norm(now[k]);
+      };
+      const touchesSo = Object.keys(allowedValues).some((k) => SO_DETAIL_COLUMNS.includes(k) && !same(k));
       const missing =
         firstOrderMakingMissing(soMemberHere ? "so" : "po", after, (c) => String(now[c] ?? "")) ??
-        (selfAssigned ? firstOrderMakingMissing("so", after) : null);
+        (!soMemberHere && touchesSo ? firstOrderMakingMissing("so", after) : null);
       if (missing) return { ok: false, error: `${missing.label} is required.` };
     }
   }
