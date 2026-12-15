@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Bell,
   Bug,
+  FlaskConical,
   Settings,
   KeyRound,
   LogOut,
@@ -269,6 +270,7 @@ export function BottomNav({
                     {ADMIN_NAV.map((item) => (
                       <SheetLink key={item.href} item={item} />
                     ))}
+                    <SheetLink item={{ label: "Test Orders", href: "/risansi/test-orders", icon: FlaskConical }} />
                   </div>
                 </div>
               )}

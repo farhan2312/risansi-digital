@@ -1,7 +1,7 @@
 import "server-only";
-import { query } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
 import { isView360 } from "@/lib/roles";
-import { seesTestOrders } from "@/lib/test-orders-shared";
+import { seesTestOrders, TEST_ORDER_HOURS } from "@/lib/test-orders-shared";
 
 /**
  * Test orders — the server part. The pure part (prefix, 12 hours, who sees
@@ -60,4 +60,54 @@ export async function asTesterOnItem<U extends { role: string }>(
  */
 export function hideTestOrders(role: string | null | undefined, alias = "o"): string {
   return role && seesTestOrders(role) ? "" : ` AND NOT ${alias}.is_test`;
+}
+
+/** A test order, as Admin's Test Orders page lists it. */
+export type TestOrderRow = {
+  id: string;
+  sl_no: number;
+  so_no: string | null;
+  client_name: string | null;
+  order_type: string | null;
+  created_at: string;
+  created_by: string | null;
+  ec_count: number;
+  /** SO Sent to PPC Date (YYYY-MM-DD), once given. */
+  ppc_date: string | null;
+};
+
+/** Every test order, oldest first — the first due for delete at the top. */
+export async function listTestOrders(): Promise<TestOrderRow[]> {
+  const r = await query<TestOrderRow>(
+    `SELECT o.id, o.sl_no::int AS sl_no, o.so_no, o.client_name, o.order_type,
+            o.created_at::text AS created_at,
+            COALESCE(NULLIF(btrim(u.full_name), ''), u.email) AS created_by,
+            (SELECT count(*)::int FROM order_items i WHERE i.order_id = o.id) AS ec_count,
+            to_char(o.so_handover_date, 'YYYY-MM-DD') AS ppc_date
+       FROM orders o
+       LEFT JOIN users u ON u.id = o.test_created_by
+      WHERE o.is_test
+      ORDER BY o.created_at, o.sl_no`
+  );
+  return r.rows;
+}
+
+/**
+ * Delete every test order made more than TEST_ORDER_HOURS ago, with its ECs
+ * and everything on them (the same cascade as an SO's own delete). Real SOs'
+ * Sl. Nos. do not move: test orders are numbered apart. Returns what went.
+ */
+export async function deleteDueTestOrders(): Promise<{ id: string; sl_no: number; so_no: string | null; created_by: string | null }[]> {
+  return withTransaction(async (client) => {
+    // The same lock an SO's create and delete take on the Sl. Nos.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('orders.sl_no'))");
+    const r = await client.query<{ id: string; sl_no: number; so_no: string | null; created_by: string | null }>(
+      `DELETE FROM orders o
+        WHERE o.is_test AND o.created_at <= now() - make_interval(hours => $1)
+        RETURNING o.id, o.sl_no::int AS sl_no, o.so_no,
+                  (SELECT COALESCE(NULLIF(btrim(u.full_name), ''), u.email) FROM users u WHERE u.id = o.test_created_by) AS created_by`,
+      [TEST_ORDER_HOURS]
+    );
+    return r.rows;
+  });
 }

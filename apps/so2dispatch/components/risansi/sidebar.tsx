@@ -8,6 +8,7 @@ import logo from "@/assets/logo.png";
 import {
   Bell,
   Bug,
+  FlaskConical,
   Settings,
   ChevronsUpDown,
   PanelLeftClose,
@@ -44,6 +45,9 @@ import { ThemeToggle } from "./theme-toggle";
 import { ViewModeToggle } from "./view-mode-toggle";
 import { RoleSwitcher } from "./role-switcher";
 import { SIDEBAR_COOKIE } from "@/lib/view-mode";
+
+/** Admin's Test Orders page (lib/test-orders): listed under Admin, after the rest. */
+const TEST_ORDERS_NAV = { label: "Test Orders", href: "/risansi/test-orders", icon: FlaskConical };
 
 type SidebarUser = { name: string; email: string; role: string; roles?: string[] };
 
@@ -273,6 +277,8 @@ export function Sidebar({
               {ADMIN_NAV.map((item) => (
                 <NavLink key={item.href} item={item} />
               ))}
+              {/* 360° View's test orders, and which are due for delete (lib/test-orders). */}
+              <NavLink item={TEST_ORDERS_NAV} />
             </div>
           </div>
         )}
