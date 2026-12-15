@@ -230,7 +230,7 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
     <div className="min-h-full bg-background">
     <div className="w-full px-4 pt-4 pb-10 sm:px-6 min-[1101px]:px-0">
       {/* The heading goes to the top bar (PageHeader with nothing else renders nothing). */}
-      <PageHeader icon={<DocsIcon />} title={title} subtitle="The enquiries reviewed and sent to operation, with their saved documents" />
+      <PageHeader icon={<DocsIcon />} title={title} subtitle="The enquiries reviewed and sent for mail, with their saved documents" />
 
       <Card>
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
@@ -309,7 +309,7 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
         {!failed && rows === null && <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">Loading…</p>}
         {data && rows !== null && rows.length === 0 && (
           <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">
-            {data.all > 0 ? "No enquiry matches these filters." : mine ? "Nothing you created has been sent to operation yet." : "Nothing has been sent to operation yet."}
+            {data.all > 0 ? "No enquiry matches these filters." : mine ? "Nothing you created has been sent for mail yet." : "Nothing has been sent for mail yet."}
           </p>
         )}
         {rows !== null && rows.length > 0 && (
@@ -323,7 +323,7 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
                 <th className={th}>Reps / Zone</th>
                 <th className={th}>Assigned to</th>
                 <th className={th}>Reviewed by</th>
-                <th className={th}>Sent to Operation / Date</th>
+                <th className={th}>Sent for Mail / Date</th>
                 {docColumns.map((c) => (
                   <th key={c.label} className={th}>
                     {c.label}

@@ -250,7 +250,7 @@ export default function EnquiryFilterBar({
       {multi("market", "Market", opts?.markets)}
       {multi("industry", "Industry", opts?.industries)}
       {multi("assignee", "Assigned to", opts?.assignees)}
-      {multi("operation", "Sent to operation", OPERATION_STATES)}
+      {multi("operation", "Sent for mail", OPERATION_STATES)}
       {multi("tat", "TAT", TAT_STATES)}
       {/* Pumps and spares filter by status independently. */}
       {!onlySpares && multi("status", "Technical status", ENQUIRY_STATUSES)}

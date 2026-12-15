@@ -994,7 +994,7 @@ const ProjectsPage = () => {
                       )}
                       {project.released_to_operation_at ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
-                          <Send className="size-3" /> Sent to operation {shortDay(project.released_to_operation_at)}
+                          <Send className="size-3" /> Sent for mail {shortDay(project.released_to_operation_at)}
                         </span>
                       ) : null}
                     </span>
@@ -1141,8 +1141,8 @@ const ProjectsPage = () => {
                           <DropdownMenuContent align="end">
                             <DropdownMenuLabel>{project.project_code}</DropdownMenuLabel>
                             {showReview && (
-                              <DropdownMenuItem disabled={!canWork} onSelect={() => setReviewFor(project)} title={!canWork ? notYours(project, "send it to operation") : undefined}>
-                                <Send /> Send to operation
+                              <DropdownMenuItem disabled={!canWork} onSelect={() => setReviewFor(project)} title={!canWork ? notYours(project, "send it for mail") : undefined}>
+                                <Send /> Send for mail
                               </DropdownMenuItem>
                             )}
                             {showCopy && isSpare && (

@@ -28,7 +28,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     .from(projects)
     .where(and(eq(projects.id, id), isNotNull(projects.releasedToOperationAt)))
     .limit(1);
-  if (!sent) return error("This version isn't sent to operation.", 404);
+  if (!sent) return error("This version isn't sent for mail.", 404);
   const docs = await loadSavedDocs(id);
   if (!docs) return error("Enquiry not found", 404);
   return json(docs);

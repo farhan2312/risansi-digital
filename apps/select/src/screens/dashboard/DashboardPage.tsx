@@ -58,6 +58,9 @@ const TONE_CHIP: Record<Tone, string> = {
   primary: "bg-primary/8 text-primary",
 };
 
+/** Approval cards and figures are hidden on the Dashboard (user, 2026-12-15); true brings them back. */
+const SHOW_APPROVALS = false;
+
 const greetingFor = (d: Date) => (d.getHours() < 12 ? "Good morning" : d.getHours() < 17 ? "Good afternoon" : "Good evening");
 
 /** A dashboard section: a card with a title row (and an action on its right). */
@@ -177,8 +180,8 @@ const TAT_TILES: { state: TatState; key: keyof DashboardTatCounts; tone: Tone; h
   { state: "On track", key: "onTrack", tone: "primary", hint: "Not sent yet, due later" },
   { state: "Due today", key: "dueToday", tone: "warning", hint: "Not sent yet, due today" },
   { state: "Overdue", key: "overdue", tone: "danger", hint: "Not sent yet, past its due day" },
-  { state: "Sent on time", key: "onTime", tone: "success", hint: "Sent to operation by its due day" },
-  { state: "Sent late", key: "late", tone: "danger", hint: "Sent to operation after its due day" },
+  { state: "Sent on time", key: "onTime", tone: "success", hint: "Sent for mail by its due day" },
+  { state: "Sent late", key: "late", tone: "danger", hint: "Sent for mail after its due day" },
 ];
 
 /** On time of all sent, as a % with a small bar: green from 90, amber from 70, else red. */
@@ -223,7 +226,7 @@ function TatSection({ tat, windowLabel, onOpen }: { tat: DashboardTat | undefine
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-            <div className="rounded-md bg-muted/60 px-3 py-2.5" title="Sent on time, of all sent to operation">
+            <div className="rounded-md bg-muted/60 px-3 py-2.5" title="Sent on time, of all sent for mail">
               <div className="text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">On-time rate</div>
               <div className="mt-1.5 text-[13px]">
                 <RateBar rate={tat.onTimeRate} />
@@ -232,7 +235,7 @@ function TatSection({ tat, windowLabel, onOpen }: { tat: DashboardTat | undefine
                 {fmtNum(tat.onTime)} of {fmtNum(tat.onTime + tat.late)} sent
               </div>
             </div>
-            <div className="rounded-md bg-muted/60 px-3 py-2.5" title="Working days from the Enquiry Date to Send to operation, Sundays not counted">
+            <div className="rounded-md bg-muted/60 px-3 py-2.5" title="Working days from the Enquiry Date to Send for mail, Sundays not counted">
               <div className="text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">Avg. to send</div>
               <div className="mt-1 font-mono text-[20px] leading-tight font-semibold text-foreground tabular-nums">{daysFmt(tat.avgDays)}</div>
               <div className="mt-1 text-[11px] text-muted-foreground">0 = sent on the Enquiry Date</div>
@@ -339,8 +342,8 @@ function TagRow({ tag, onOpen }: { tag: DashboardTag; onOpen: () => void }) {
               <CircleCheck /> Report
             </Badge>
           )}
-          {tag.approvals.awaiting > 0 && <Badge tone="warning">{tag.approvals.awaiting} awaiting approval</Badge>}
-          {tag.approvals.rejected > 0 && <Badge tone="danger">{tag.approvals.rejected} rejected</Badge>}
+          {SHOW_APPROVALS && tag.approvals.awaiting > 0 && <Badge tone="warning">{tag.approvals.awaiting} awaiting approval</Badge>}
+          {SHOW_APPROVALS && tag.approvals.rejected > 0 && <Badge tone="danger">{tag.approvals.rejected} rejected</Badge>}
         </div>
         {details.length > 0 && <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground">{details.join(" · ")}</div>}
       </div>
@@ -520,7 +523,7 @@ const DashboardPage = () => {
   // The greeting and the date are the top bar's heading (user, 2026-11-13).
   usePageTitle(
     `${greetingFor(now)}, ${firstName}`,
-    `${now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${isSpare ? "spare enquiries" : "enquiries, tags and approvals"} at a glance`,
+    `${now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${isSpare ? "spare enquiries" : SHOW_APPROVALS ? "enquiries, tags and approvals" : "enquiries and tags"} at a glance`,
   );
   const windowLabel = dates.label;
 
@@ -580,8 +583,8 @@ const DashboardPage = () => {
       <div className={`transition-opacity ${isLoading && data ? "pointer-events-none opacity-60" : ""}`} aria-busy={isLoading || undefined}>
       {/* KPIs */}
       {isLoading && !data ? (
-        <div className={`mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 ${isSpare ? "lg:grid-cols-3 2xl:grid-cols-7" : "lg:grid-cols-4"}`}>
-          {Array.from({ length: isSpare ? 7 : 4 }, (_, i) => (
+        <div className={`mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 ${isSpare ? "lg:grid-cols-3 2xl:grid-cols-7" : SHOW_APPROVALS ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+          {Array.from({ length: isSpare ? 7 : SHOW_APPROVALS ? 4 : 3 }, (_, i) => (
             <div key={i} className="h-[124px] animate-pulse rounded-lg border border-border bg-card" />
           ))}
         </div>
@@ -620,14 +623,14 @@ const DashboardPage = () => {
               />
             ))}
             <KpiSplit
-              label="Sent to operation"
+              label="Sent for mail"
               cells={[
                 {
                   label: "Enquiries",
                   value: fmtNum(k.sentToOperation),
                   sub: `${enqPct(k.sentToOperation)}% of all`,
-                  onClick: openList("enquiries", "operation", "Spare enquiries sent to operation"),
-                  hint: "Show the enquiries sent to operation",
+                  onClick: openList("enquiries", "operation", "Spare enquiries sent for mail"),
+                  hint: "Show the enquiries sent for mail",
                 },
               ]}
               icon={<FileText />}
@@ -660,7 +663,7 @@ const DashboardPage = () => {
           // A pump: totals, Sent to operation, Not quoted / Regret and approvals on
           // the first row; then each status by Technical, Commercial and tags.
           <>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className={`mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 ${SHOW_APPROVALS ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
               <KpiSplit
                 label="Enquiries & Tags"
                 cells={[
@@ -671,14 +674,14 @@ const DashboardPage = () => {
                 tone="primary"
               />
               <KpiSplit
-                label="Sent to operation"
+                label="Sent for mail"
                 cells={[
                   {
                     label: "Enquiries",
                     value: fmtNum(k.sentToOperation),
                     sub: `${enqPct(k.sentToOperation)}% of enquiries`,
-                    onClick: openList("enquiries", "operation", "Enquiries sent to operation"),
-                    hint: "Show the enquiries sent to operation",
+                    onClick: openList("enquiries", "operation", "Enquiries sent for mail"),
+                    hint: "Show the enquiries sent for mail",
                   },
                 ]}
                 icon={<FileText />}
@@ -701,6 +704,7 @@ const DashboardPage = () => {
                 icon={<CircleAlert />}
                 tone="danger"
               />
+              {SHOW_APPROVALS && (
               <KpiSplit
                 label="Awaiting approval"
                 cells={[
@@ -722,6 +726,7 @@ const DashboardPage = () => {
                 icon={<ShieldCheck />}
                 tone="warning"
               />
+              )}
             </div>
             <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
               {(
@@ -886,7 +891,7 @@ const DashboardPage = () => {
             </Section>
 
             <div className="space-y-4">
-              {!isSpare && (
+              {!isSpare && SHOW_APPROVALS && (
                 <Section icon={<ShieldCheck />} title="Approvals" subtitle="Steps sent to selection heads">
                   <div className="grid grid-cols-3 gap-2 text-center">
                     {(

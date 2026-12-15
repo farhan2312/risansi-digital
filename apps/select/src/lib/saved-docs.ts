@@ -167,4 +167,4 @@ export type OperationDocsQuery = {
 
 /** Save Version is blocked once the version is sent to operation, until it is reopened
  *  (user, 2026-12-11): a save would quietly take it back from operation. */
-export const SENT_TO_OPERATION_BLOCK = "It has been sent to operation. Reopen it first (Enquiries list > Review > Reopen).";
+export const SENT_TO_OPERATION_BLOCK = "It has been sent for mail. Reopen it first (Enquiries list > Review > Reopen).";

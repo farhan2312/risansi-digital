@@ -165,7 +165,7 @@ export default function DocLinksForm({
                 {busy ? "Saving…" : "Save links"}
               </Button>
               {!err && !problems[0] && dirty && wasReviewed && (
-                <span className="text-[12px] text-warning">Saving a change means this version is reviewed and sent to operation again.</span>
+                <span className="text-[12px] text-warning">Saving a change means this version is reviewed and sent for mail again.</span>
               )}
             </div>
           )}

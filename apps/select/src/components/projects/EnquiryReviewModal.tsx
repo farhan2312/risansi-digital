@@ -174,7 +174,7 @@ export default function EnquiryReviewModal({
       >
         <header className="grid shrink-0 gap-1 border-b border-border px-5 py-4 pr-12">
           <h3 id="enquiry-review-title" className="text-[15px] leading-snug font-semibold text-foreground">
-            Send to operation
+            Send for mail
             <span className="ml-2 font-mono text-[12.5px] font-normal text-muted-foreground">{project.project_code}</span>
           </h3>
           <p className="text-[12.5px] text-muted-foreground">{project.name || "—"} · the saved versions, exactly as saved. Nothing can be edited here.</p>
@@ -277,9 +277,9 @@ export default function EnquiryReviewModal({
         <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border bg-muted/40 px-5 py-3">
           {docs && isPump && (
             <fieldset className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1.5" disabled={sent || busy}>
-              <legend className="sr-only">Documents to send to operation</legend>
+              <legend className="sr-only">Documents to send for mail</legend>
               <span className="text-[12.5px] font-medium text-foreground">
-                {sent ? "Sent:" : "Send to operation:"}
+                {sent ? "Sent:" : "Send for mail:"}
                 {docs.links && <span className="ml-1 font-normal text-muted-foreground">(as SharePoint links)</span>}
               </span>
               {available.map((k) => (
@@ -300,7 +300,7 @@ export default function EnquiryReviewModal({
           {project.released_to_operation_at ? (
             <>
               <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-success">
-                <Send className="size-3.5" /> Sent to operation on {fmtDay(project.released_to_operation_at)}
+                <Send className="size-3.5" /> Sent for mail on {fmtDay(project.released_to_operation_at)}
               </span>
               {/* Reopen: back from operation, to be sent again. The latest version only. */}
               {project.is_latest !== false &&
@@ -330,7 +330,7 @@ export default function EnquiryReviewModal({
                 title={lateMissing ? "Past the TAT: pick the reason it is late and write the remarks" : undefined}
                 onClick={() => void act("send")}
               >
-                <Send /> {busy ? "Sending…" : "Send to operation"}
+                <Send /> {busy ? "Sending…" : "Send for mail"}
               </Button>
             </>
           )}

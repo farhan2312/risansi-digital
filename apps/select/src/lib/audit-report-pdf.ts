@@ -62,7 +62,7 @@ const MASTER_ACTIONS: Record<string, string> = {
   "quotation.internal_version": "Quotation internal version",
   "quotation.send": "Quotation version saved",
   "enquiry.reviewed": "Enquiry reviewed",
-  "enquiry.sent_to_operation": "Enquiry sent to operation",
+  "enquiry.sent_to_operation": "Enquiry sent for mail",
   "enquiry.review_reopened": "Enquiry review reopened",
   "enquiry.mailed": "Enquiry mailed to client",
   "master.create": "Master added",

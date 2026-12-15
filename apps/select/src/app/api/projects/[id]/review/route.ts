@@ -143,7 +143,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return error("'docs' must list technical, commercial or techno", 400);
     }
     docs = SAVED_DOC_KINDS.filter((k) => (body.docs as unknown[]).includes(k));
-    if (docs.length === 0) return error("Pick at least one document to send to operation.", 400);
+    if (docs.length === 0) return error("Pick at least one document to send for mail.", 400);
   }
 
   const [p] = await db
@@ -165,7 +165,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!p) return error("Project not found", 404);
 
   if (action === "reopen") {
-    if (!p.releasedAt) return error("This version isn't sent to operation.", 409);
+    if (!p.releasedAt) return error("This version isn't sent for mail.", 409);
     if (!p.isLatest) return error("Only the latest version can be reopened.", 409);
     await db.update(projects).set(REVIEW_CLEARED).where(eq(projects.id, id));
     await logAudit(req, { action: "enquiry.review_reopened", entity: "projects", entityId: id, detail: `${p.code}: review reopened, taken back from operation to be sent again` });
@@ -202,7 +202,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } else {
     // Sent straight away, no review first (user, 2026-11-25): the send counts as the
     // review too, so Operation's list still shows who sent it.
-    if (p.releasedAt) return error("This version is already sent to operation.", 409);
+    if (p.releasedAt) return error("This version is already sent for mail.", 409);
     // TAT: past the due day it needs the reason it is late.
     let late: TatLateSet = {
       tatLateReasonGroup: null,
@@ -232,7 +232,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     action: action === "reviewed" ? "enquiry.reviewed" : "enquiry.sent_to_operation",
     entity: "projects",
     entityId: id,
-    detail: `${p.code}: ${action === "reviewed" ? "saved versions reviewed" : "sent to operation"}${picked ? ` (${picked.join(", ")})` : ""}${lateText}`,
+    detail: `${p.code}: ${action === "reviewed" ? "saved versions reviewed" : "sent for mail"}${picked ? ` (${picked.join(", ")})` : ""}${lateText}`,
   });
   return json({
     reviewed_at: action === "reviewed" || !p.reviewedAt ? now : p.reviewedAt,
