@@ -33,7 +33,6 @@ import { ReportDialogButton } from "@/components/risansi/report-dialog";
 import { WeekPlanButton } from "@/components/risansi/week-plan-dialog";
 import { withoutClient } from "@/lib/client-visibility";
 import { canSeeClient } from "@/lib/roles";
-import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { alignmentRestrict, pickAlignment } from "@/lib/assembly";
 import { boiItemRestrict, parsePurchaseFilter } from "@/lib/purchase-filter";
 import { ecDrawingRestrict, parseDrawingFilter } from "@/lib/drawing-filter";
@@ -57,7 +56,6 @@ export default async function PlanningWorkspacePage({
   if (!user) redirect("/login");
   if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
   // 360° View: only the pages picked for them.
-  if (!mayOpenPage(user, "/risansi/departments/planning")) redirect(homeFor(user));
 
   const params = await searchParams;
   const { edit, thread, page, q } = params;

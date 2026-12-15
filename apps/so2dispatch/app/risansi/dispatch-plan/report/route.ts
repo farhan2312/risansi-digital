@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { canSeeDispatchPlan } from "@/lib/roles";
-import { mayOpenPage } from "@/lib/view-pages";
 import { buildReportPdf } from "@/lib/dept-report-pdf";
 import { buildPlanningReportXlsx } from "@/lib/planning-report-xlsx";
 import { sheetReport } from "@/lib/sheet-report";
@@ -20,7 +19,7 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new NextResponse("Not authorized", { status: 401 });
-  if (!canSeeDispatchPlan(user.role) || !mayOpenPage(user, "/risansi/dispatch-plan")) {
+  if (!canSeeDispatchPlan(user.role)) {
     return new NextResponse("Forbidden", { status: 403 });
   }
   const url = new URL(request.url);

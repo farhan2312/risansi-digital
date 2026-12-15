@@ -2,7 +2,6 @@
 
 import { getCurrentUser } from "@/lib/session";
 import { canSeeClient, canViewAll } from "@/lib/roles";
-import { mayOpenPage } from "@/lib/view-pages";
 import { boardFilterOf, loadDeptBoard, loadDeptPage } from "@/lib/dept-board";
 import { boardDept, ownBoards, type BoardData, type BoardDeptKey, type DeptSoRow } from "@/lib/dept-board-keys";
 import { describeOrderListFilter } from "@/lib/order-list-filter";
@@ -11,7 +10,7 @@ import type { KpiCard } from "@/lib/kpis";
 /** The department board for the Orders page's filter (its query string). Read only. */
 export async function loadDeptBoardAction(qs: string): Promise<{ ok: true; data: BoardData } | { ok: false; error: string }> {
   const user = await getCurrentUser();
-  if (!user || !canViewAll(user.role) || !mayOpenPage(user, "/risansi/orders")) return { ok: false, error: "Not allowed." };
+  if (!user || !canViewAll(user.role)) return { ok: false, error: "Not allowed." };
   try {
     const params = new URLSearchParams(qs);
     const filter = boardFilterOf(user, (k) => params.get(k) ?? undefined);
@@ -44,7 +43,7 @@ export async function loadDeptAnalysisAction(dept: string, qs: string): Promise<
   const user = await getCurrentUser();
   const d = boardDept(dept);
   if (!user || !d) return { ok: false, error: "Not allowed." };
-  const all = canViewAll(user.role) && mayOpenPage(user, "/risansi/orders");
+  const all = canViewAll(user.role);
   const own = ownBoards(user.role);
   if (!all && !own.includes(d.key)) return { ok: false, error: "Not allowed." };
   try {

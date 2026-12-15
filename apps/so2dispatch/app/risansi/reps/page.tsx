@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
+import { seesAdminPages } from "@/lib/roles";
 import { listReps } from "@/lib/reps";
 import { RepsView } from "@/components/risansi/reps-view";
 
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function RepsPage() {
   const user = await getCurrentUser();
-  if (!user || user.role !== "admin") redirect("/risansi/dashboard");
+  if (!user || !seesAdminPages(user.role)) redirect("/risansi/dashboard");
 
   const { accounts, unclaimed, teamsRead } = await listReps();
   return <RepsView accounts={accounts} unclaimed={unclaimed} teamsRead={teamsRead} />;

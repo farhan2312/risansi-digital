@@ -1,5 +1,4 @@
 import { canViewAll } from "@/lib/roles";
-import { mayOpenPage } from "@/lib/view-pages";
 import { boardQuery, ownBoards, type BoardDeptKey } from "@/lib/dept-board-keys";
 import { DeptAnalysisDialog } from "./dept-analysis-dialog";
 
@@ -15,12 +14,12 @@ export function DeptAnalysisButton({
   params,
   kind,
 }: {
-  user: Parameters<typeof mayOpenPage>[0];
+  user: { role: string };
   dept: BoardDeptKey;
   params: Record<string, string | string[] | undefined>;
   kind: "spare" | "pump";
 }) {
-  const allowed = (canViewAll(user.role) && mayOpenPage(user, "/risansi/orders")) || ownBoards(user.role).includes(dept);
+  const allowed = canViewAll(user.role) || ownBoards(user.role).includes(dept);
   if (!allowed) return null;
   return <DeptAnalysisDialog dept={dept} query={boardQuery(params, kind)} />;
 }

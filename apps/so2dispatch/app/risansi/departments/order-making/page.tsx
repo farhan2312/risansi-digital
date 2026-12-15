@@ -11,7 +11,6 @@ import { parseOrderMakingFilter } from "@/lib/order-making-filter";
 import { cardBaseGet } from "@/lib/kpis";
 import { unreadByOrder } from "@/lib/order-messages";
 import { OrderMakingWorkspace } from "@/components/risansi/order-making-workspace";
-import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { PageHeading } from "@/components/risansi/page-heading";
 import { VIEW_MODE_COOKIE, viewModeOf } from "@/lib/view-mode";
 
@@ -37,7 +36,6 @@ export default async function OrderMakingPage({
   if (!user) redirect("/login");
   if (!canViewOrderMaking(user.role)) redirect("/risansi/dashboard");
   // 360° View: only the pages picked for them.
-  if (!mayOpenPage(user, "/risansi/departments/order-making")) redirect(homeFor(user));
 
   const params = await searchParams;
   const filter = parseOrderMakingFilter((key) => params[key]);

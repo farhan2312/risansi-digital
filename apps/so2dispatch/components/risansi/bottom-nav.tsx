@@ -23,6 +23,7 @@ import {
   getsNotifications,
   canSeeDispatchPlan,
   isCentral,
+  seesAdminPages,
   reminderDeptForRole,
   reminderDeptForTable,
 } from "@/lib/roles";
@@ -36,11 +37,10 @@ import {
   type NavItem,
 } from "./nav-config";
 import { canSeeAmendmentReport } from "@/lib/amendments-shared";
-import { mayOpenPage } from "@/lib/view-pages";
 import { ThemeToggle } from "./theme-toggle";
 import { ViewModeToggle } from "./view-mode-toggle";
 
-type ShellUser = { name: string; email: string; role: string; view_pages?: string[] };
+type ShellUser = { name: string; email: string; role: string };
 
 /**
  * Mobile bottom navigation. Replaces the sidebar below `lg`: four primary
@@ -86,16 +86,14 @@ export function BottomNav({
   const notifBadge =
     notifUnread + (canSeeEscalations(user.role) ? alertCount : 0);
 
-  // 360° View: only the pages picked for them (mayOpenPage).
   const visibleDepartments = DEPARTMENT_NAV.filter(
     (item) =>
       // Order Making's page is over the orders table itself.
-      (item.table === "orders" ? canViewOrderMaking(user.role) : canViewDepartment(user.role, item.table)) &&
-      mayOpenPage(user, item.href)
+      (item.table === "orders" ? canViewOrderMaking(user.role) : canViewDepartment(user.role, item.table))
   );
   // A department account has no dashboard or whole-order list: its own page is home.
   const visiblePrimaryNav =
-    !canViewAll(user.role) && visibleDepartments.length > 0 ? [] : PRIMARY_NAV.filter((item) => mayOpenPage(user, item.href));
+    !canViewAll(user.role) && visibleDepartments.length > 0 ? [] : PRIMARY_NAV;
 
   // Four tabs at most: the primary destinations, then Notifications and
   // Messages. A department user (one primary item) gets their own workspace
@@ -233,7 +231,7 @@ export function BottomNav({
                 </div>
               )}
 
-              {canSeeDispatchPlan(user.role) && mayOpenPage(user, DISPATCH_PLAN_NAV.href) && (
+              {canSeeDispatchPlan(user.role) && (
                 <div className="mb-4 space-y-1">
                   <SheetLink item={DISPATCH_PLAN_NAV} />
                 </div>
@@ -245,7 +243,7 @@ export function BottomNav({
                 </div>
               )}
 
-              {user.role !== "admin" && (
+              {!seesAdminPages(user.role) && (
                 <div className="mb-4">
                   <div className="space-y-1">
                     <SheetLink
@@ -258,7 +256,8 @@ export function BottomNav({
                 </div>
               )}
 
-              {user.role === "admin" && (
+              {/* Admin's pages: Admin, and 360° View to read. */}
+              {seesAdminPages(user.role) && (
                 <div className="mb-4">
                   <div className="mb-2 space-y-1">
                     <SheetLink item={{ label: "USD to INR", href: "/risansi/settings", icon: Settings }} />

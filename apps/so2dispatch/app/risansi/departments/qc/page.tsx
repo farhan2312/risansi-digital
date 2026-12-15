@@ -43,7 +43,6 @@ import { qcCards } from "@/lib/dept-cards";
 import { qualityNoQueueSql } from "@/lib/dept-view";
 import { withoutClient } from "@/lib/client-visibility";
 import { canSeeClient } from "@/lib/roles";
-import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { PageHeading } from "@/components/risansi/page-heading";
 
 export const metadata: Metadata = {
@@ -63,7 +62,6 @@ export default async function QcWorkspacePage({
   if (!user) redirect("/login");
   if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
   // 360° View: only the pages picked for them.
-  if (!mayOpenPage(user, "/risansi/departments/qc")) redirect(homeFor(user));
 
   const params = await searchParams;
   const { edit, thread, page, q } = params;

@@ -21,7 +21,6 @@ import { getCurrentUser } from "@/lib/session";
 import { canSeeEscalations, canViewAll, departmentHrefForRole, canSeeClient, getsNotifications, isRep } from "@/lib/roles";
 import { ALERTS_PAGE_SIZE, alertCounts, listAlertsPage, type AlertRow } from "@/lib/alerts";
 import { ordersFocusHref } from "@/lib/order-links";
-import { mayOpenPage } from "@/lib/view-pages";
 import { EscalationControls, EscalationList, NotificationViewToggle } from "@/components/risansi/escalation-list";
 import {
   listNotificationsPage,
@@ -347,7 +346,7 @@ export default async function NotificationsPage({
     view === "notifications" ? notificationKinds(recipientRolesForUser(user.role), user.id, repScope, sinceDays) : Promise.resolve([] as string[]),
   ]);
   // Who reads the Orders list opens an SO there, picked out, not on its summary page.
-  const toOrders = canViewAll(user.role) && mayOpenPage(user, "/risansi/orders");
+  const toOrders = canViewAll(user.role);
 
   // Departments open straight into their own workspace, deep-linked to the EC
   // row (item_id) when the event is per-EC; central/admin open the EC detail

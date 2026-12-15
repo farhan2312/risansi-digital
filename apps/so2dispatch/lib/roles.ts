@@ -35,9 +35,8 @@ export const ROLE_LABELS = {
   // CRM: the Dashboard and the Orders list, read-only, for every SO — no
   // department pages, no chat.
   crm: "CRM",
-  // 360° View: every SO, read-only, on the pages Admin ticks for the account
-  // (Users & Access, lib/view-pages.ts) — the sidebar shows only those and the
-  // rest send them away. No chat, no notifications.
+  // 360° View: every SO and every page, Admin's included (seesAdminPages),
+  // read-only — what those pages do stays Admin's. No chat, no notifications.
   view_360: "360° View",
   // Operation: what Central Visibility sees, read-only, for every SO — the
   // Dashboard, the Orders list, every department, the Dispatch Plan and the
@@ -117,9 +116,14 @@ export function isOperationView(role: string): boolean {
   return role === "operation_view";
 }
 
-/** 360° View: every SO, read-only, on the pages picked for the account (User.view_pages). */
+/** 360° View: every SO and every page, Admin's included — read only. */
 export function isView360(role: string): boolean {
   return role === "view_360";
+}
+
+/** Admin's pages (Users & Access, Reps, Audit Log, Bug Tracker, ERP API, Reports): Admin, and 360° View to read — what they do stays Admin's. */
+export function seesAdminPages(role: string): boolean {
+  return role === "admin" || isView360(role);
 }
 
 /** Who records an SO's follow-ups on the Orders list: Central, a Rep (their own SOs), CRM. 360° View only reads them. */

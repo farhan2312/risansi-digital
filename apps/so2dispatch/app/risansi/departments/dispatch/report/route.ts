@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
-import { mayOpenPage } from "@/lib/view-pages";
 import { canViewDepartment } from "@/lib/roles";
 import { listOrdersForBillingPage, parseQueueSort } from "@/lib/orders";
 import { parseQuery } from "@/lib/pagination";
@@ -22,7 +21,7 @@ const TABLE = "order_dispatch" as const;
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new NextResponse("Not authorized", { status: 401 });
-  if (!canViewDepartment(user.role, TABLE) || !mayOpenPage(user, "/risansi/departments/dispatch")) {
+  if (!canViewDepartment(user.role, TABLE)) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 

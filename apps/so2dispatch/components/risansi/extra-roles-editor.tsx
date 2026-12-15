@@ -13,7 +13,8 @@ type Person = { id: string; full_name: string; email: string; role: string; extr
  * Risansi Digital's; here they get extra departments, ticked, and switch
  * between them in the sidebar.
  */
-export function ExtraRolesEditor({ people, choices }: { people: Person[]; choices: string[] }) {
+/** `readOnly`: 360° View — the list, no Edit. */
+export function ExtraRolesEditor({ people, choices, readOnly = false }: { people: Person[]; choices: string[]; readOnly?: boolean }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -129,7 +130,7 @@ export function ExtraRolesEditor({ people, choices }: { people: Person[]; choice
                   )}
                 </td>
                 <td className="px-3 py-2.5 text-right">
-                  {editing !== p.id && (
+                  {editing !== p.id && !readOnly && (
                     <button
                       type="button"
                       onClick={() => open(p)}

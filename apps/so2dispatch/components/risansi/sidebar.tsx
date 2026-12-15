@@ -25,6 +25,8 @@ import {
   canSeeEscalations,
   getsNotifications,
   isCentral,
+  isView360,
+  seesAdminPages,
   reminderDeptForRole,
   reminderDeptForTable,
 } from "@/lib/roles";
@@ -38,13 +40,12 @@ import {
   type NavItem,
 } from "./nav-config";
 import { canSeeAmendmentReport } from "@/lib/amendments-shared";
-import { mayOpenPage } from "@/lib/view-pages";
 import { ThemeToggle } from "./theme-toggle";
 import { ViewModeToggle } from "./view-mode-toggle";
 import { RoleSwitcher } from "./role-switcher";
 import { SIDEBAR_COOKIE } from "@/lib/view-mode";
 
-type SidebarUser = { name: string; email: string; role: string; roles?: string[]; view_pages?: string[] };
+type SidebarUser = { name: string; email: string; role: string; roles?: string[] };
 
 /**
  * Desktop navigation rail. Hidden below `lg`, where BottomNav takes over.
@@ -86,18 +87,16 @@ export function Sidebar({
     .join("")
     .toUpperCase();
 
-  // 360° View: only the pages picked for them (mayOpenPage).
   const visibleDepartments = DEPARTMENT_NAV.filter(
     (item) =>
       // Order Making's page is over the orders table itself.
-      (item.table === "orders" ? canViewOrderMaking(user.role) : canViewDepartment(user.role, item.table)) &&
-      mayOpenPage(user, item.href)
+      (item.table === "orders" ? canViewOrderMaking(user.role) : canViewDepartment(user.role, item.table))
   );
 
   // A department account: its own page, Notifications and its bug reports,
   // under one heading — no dashboard, no whole-order list.
   const deptAccount = !canViewAll(user.role) && visibleDepartments.length > 0;
-  const visiblePrimaryNav = deptAccount ? [] : PRIMARY_NAV.filter((item) => mayOpenPage(user, item.href));
+  const visiblePrimaryNav = deptAccount ? [] : PRIMARY_NAV;
   const deptLink = (item: (typeof visibleDepartments)[number]) => (
     <NavLink
       key={item.href}
@@ -200,7 +199,7 @@ export function Sidebar({
               <NavLink key={item.href} item={item} />
             ))}
             {/* After Orders: the pump SOs that can go out in the next two weeks. */}
-            {canSeeDispatchPlan(user.role) && mayOpenPage(user, DISPATCH_PLAN_NAV.href) && <NavLink item={DISPATCH_PLAN_NAV} />}
+            {canSeeDispatchPlan(user.role) && <NavLink item={DISPATCH_PLAN_NAV} />}
             {canSeeAmendmentReport(user.role) && <NavLink item={AMENDMENTS_NAV} />}
             {getsNotifications(user.role) && (
               <NavLink
@@ -235,13 +234,13 @@ export function Sidebar({
             )}
             {/* The admin reaches the whole tracker under Admin; everyone else
                 follows the reports they sent. */}
-            {user.role !== "admin" && (
+            {!seesAdminPages(user.role) && (
               <NavLink
                 item={{ label: "My Bug Reports", href: "/risansi/bug-reports", icon: Bug }}
               />
             )}
             {/* Values the whole tracker works from, e.g. the USD → INR rate. */}
-            {isCentral(user.role) && (
+            {(isCentral(user.role) || isView360(user.role)) && (
               <NavLink item={{ label: "USD to INR", href: "/risansi/settings", icon: Settings }} />
             )}
           </div>
@@ -260,7 +259,8 @@ export function Sidebar({
           </div>
         )}
 
-        {user.role === "admin" && (
+        {/* Admin's pages: Admin, and 360° View to read. */}
+        {seesAdminPages(user.role) && (
           <div className="mb-6">
             {collapsed ? (
               <div className="mx-2 mb-2 border-t border-sidebar-border" />

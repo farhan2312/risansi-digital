@@ -39,7 +39,6 @@ import { cardBaseGet, type KpiCardDef } from "@/lib/kpis";
 import { assemblyPumpCards as assemblyPumpCardDefs } from "@/lib/dept-cards";
 import { withoutClient } from "@/lib/client-visibility";
 import { canSeeClient } from "@/lib/roles";
-import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { PageHeading } from "@/components/risansi/page-heading";
 import { VIEW_MODE_COOKIE, viewModeOf } from "@/lib/view-mode";
 
@@ -64,7 +63,6 @@ export async function AssemblyPackingPage({
   if (!user) redirect("/login");
   if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
   // 360° View: only the pages picked for them.
-  if (!mayOpenPage(user, STAGE_HREF[stage])) redirect(homeFor(user));
 
   // The other page's filters dropped: one not shown here never narrows the list.
   const drop = otherStageKeys(stage, [DRAWING_FILTER_KEYS.gad, DRAWING_FILTER_KEYS.part]);

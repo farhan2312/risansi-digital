@@ -43,7 +43,6 @@ import { DrawingWorkspace } from "@/components/risansi/drawing-workspace";
 import { RemindersPanel } from "@/components/risansi/reminders-panel";
 import { cardBaseGet, type KpiCardDef } from "@/lib/kpis";
 import { drawingCards } from "@/lib/dept-cards";
-import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { PageHeading } from "@/components/risansi/page-heading";
 
 export const metadata: Metadata = {
@@ -63,7 +62,6 @@ export default async function DrawingWorkspacePage({
   if (!user) redirect("/login");
   if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
   // 360° View: only the pages picked for them.
-  if (!mayOpenPage(user, "/risansi/departments/drawing")) redirect(homeFor(user));
 
   const params = await searchParams;
   const { edit, thread, page, q } = params;

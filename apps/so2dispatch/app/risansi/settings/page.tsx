@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Settings } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
-import { isCentral } from "@/lib/roles";
+import { isCentral, isView360 } from "@/lib/roles";
 import { getSetting, USD_INR_RATE } from "@/lib/settings";
 import { query } from "@/lib/db";
 import { UsdRateForm } from "@/components/risansi/usd-rate-form";
@@ -18,7 +18,8 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (!isCentral(user.role)) redirect("/risansi/dashboard");
+  // 360° View reads the rate; Central and Admin set it.
+  if (!isCentral(user.role) && !isView360(user.role)) redirect("/risansi/dashboard");
 
   const [rate, pending] = await Promise.all([
     getSetting(USD_INR_RATE),
@@ -40,6 +41,7 @@ export default async function SettingsPage() {
       />
 
       <UsdRateForm
+        readOnly={!isCentral(user.role)}
         rate={rate.value}
         updatedAt={rate.updated_at}
         updatedBy={rate.updated_by_name}

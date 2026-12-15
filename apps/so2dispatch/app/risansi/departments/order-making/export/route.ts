@@ -1,6 +1,5 @@
 import type { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/session";
-import { mayOpenPage } from "@/lib/view-pages";
 import { canViewOrderMaking, isOrderMakingSo } from "@/lib/roles";
 import { buildOrderMakingWorkbook, loadOrderMakingReport, orderMakingReport } from "@/lib/order-making-export";
 import { buildOrderMakingReportPdf } from "@/lib/order-making-report-pdf";
@@ -16,7 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
-  if (!user || !canViewOrderMaking(user.role) || !mayOpenPage(user, "/risansi/departments/order-making")) {
+  if (!user || !canViewOrderMaking(user.role)) {
     return new Response("Forbidden", { status: 403 });
   }
 

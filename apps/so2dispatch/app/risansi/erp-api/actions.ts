@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/session";
+import { seesAdminPages } from "@/lib/roles";
 import { logAudit } from "@/lib/audit";
 import { createApiKey, revokeApiKey } from "@/lib/api-keys";
 import { getErpOrder, getErpOrdersCreatedOn } from "@/lib/erp-api";
@@ -56,12 +57,12 @@ export async function revokeApiKeyAction(id: string): Promise<{ ok: true } | { o
   }
 }
 
-/** What the API gives for an SO, an EC or a day — Admin's preview on the docs page (no key needed). */
+/** What the API gives for an SO, an EC or a day — the preview on the docs page (no key needed): Admin, and 360° View, who reads every SO anyway. */
 export async function previewErpOrderAction(
   by: { soNo?: string; ecNo?: string; createdOn?: string; page?: string }
 ): Promise<{ ok: true; json: string } | { ok: false; error: string }> {
   const user = await getCurrentUser();
-  if (!user || user.role !== "admin") return { ok: false, error: "Admin only." };
+  if (!user || !seesAdminPages(user.role)) return { ok: false, error: "Admin only." };
   try {
     const r = by.createdOn != null ? await getErpOrdersCreatedOn({ day: by.createdOn, page: by.page }) : await getErpOrder(by);
     return r.ok ? { ok: true, json: JSON.stringify(r.body, null, 2) } : { ok: false, error: `${r.status}: ${r.error}` };

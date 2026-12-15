@@ -23,7 +23,6 @@ import { unreadByOrder } from "@/lib/order-messages";
 import { BillingWorkspace } from "@/components/risansi/billing-workspace";
 import { ReportDialogButton } from "@/components/risansi/report-dialog";
 import { deptKpiCards } from "@/lib/orders";
-import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { PageHeading } from "@/components/risansi/page-heading";
 
 export const metadata: Metadata = {
@@ -43,7 +42,6 @@ export default async function DispatchWorkspacePage({
   if (!user) redirect("/login");
   if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
   // 360° View: only the pages picked for them.
-  if (!mayOpenPage(user, "/risansi/departments/dispatch")) redirect(homeFor(user));
 
   const params = await searchParams;
   const { edit, thread, page, q } = params;

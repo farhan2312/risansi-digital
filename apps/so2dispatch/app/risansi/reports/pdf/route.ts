@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
+import { seesAdminPages } from "@/lib/roles";
 import { loadSparesReport } from "@/lib/spares-report";
 import { parseSparesReportFilter } from "@/lib/spares-report-filter";
 import { buildSparesReportPdf } from "@/lib/spares-report-pdf";
@@ -14,7 +15,7 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new NextResponse("Not authorized", { status: 401 });
-  if (user.role !== "admin") return new NextResponse("Forbidden", { status: 403 });
+  if (!seesAdminPages(user.role)) return new NextResponse("Forbidden", { status: 403 });
 
   const url = new URL(request.url);
   const filter = parseSparesReportFilter((key) => url.searchParams.get(key));

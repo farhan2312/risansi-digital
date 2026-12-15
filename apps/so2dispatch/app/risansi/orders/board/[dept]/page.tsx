@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
 import { canSeeClient, canViewAll } from "@/lib/roles";
-import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { boardFilterOf, loadDeptPage } from "@/lib/dept-board";
 import { boardDept, ownBoards } from "@/lib/dept-board-keys";
 import { describeOrderListFilter } from "@/lib/order-list-filter";
@@ -29,9 +28,9 @@ export default async function DeptBoardPage({
   if (!user) redirect("/login");
   const dept = boardDept((await params).dept);
   if (!dept) notFound();
-  const all = canViewAll(user.role) && mayOpenPage(user, "/risansi/orders");
+  const all = canViewAll(user.role);
   const own = ownBoards(user.role);
-  if (!all && !own.includes(dept.key)) redirect(canViewAll(user.role) ? homeFor(user) : "/risansi/dashboard");
+  if (!all && !own.includes(dept.key)) redirect("/risansi/dashboard");
   const showClient = canSeeClient(user.role);
 
   const sp = await searchParams;

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
+import { seesAdminPages } from "@/lib/roles";
 import { loadSparesReport } from "@/lib/spares-report";
 import { parseSparesReportFilter } from "@/lib/spares-report-filter";
 import { SparesReportView } from "@/components/risansi/spares-report-view";
@@ -19,7 +20,7 @@ export default async function ReportsPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/risansi/dashboard");
+  if (!seesAdminPages(user.role)) redirect("/risansi/dashboard");
 
   const params = await searchParams;
   const report = await loadSparesReport(parseSparesReportFilter((key) => params[key]));

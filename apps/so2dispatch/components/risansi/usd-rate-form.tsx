@@ -26,11 +26,14 @@ export function UsdRateForm({
   updatedAt,
   updatedBy,
   unconverted,
+  readOnly = false,
 }: {
   rate: string | null;
   updatedAt: string | null;
   updatedBy: string | null;
   unconverted: number;
+  /** 360° View: the rate shown, not set. */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [value, setValue] = useState(rate ?? "");
@@ -68,9 +71,11 @@ export function UsdRateForm({
             value={value}
             onChange={(e) => setValue(e.target.value)}
             placeholder="e.g. 88.25"
+            disabled={readOnly}
             className="h-10 w-40 rounded-lg border border-input-border bg-surface px-3 text-sm text-foreground"
           />
         </label>
+        {!readOnly && (
         <button
           type="submit"
           disabled={saving}
@@ -79,6 +84,7 @@ export function UsdRateForm({
           {saving && <Loader2 className="h-4 w-4 animate-spin" />}
           Save rate
         </button>
+        )}
         {message && (
           <span role="status" className={`text-sm ${message.ok ? "text-emerald-600" : "text-danger"}`}>
             {message.text}

@@ -6,7 +6,7 @@
 // marks each request Done or Rejected, with a remark. Central, Order Making
 // and Planning read the Amendments report.
 
-import { chatLabel, chatSide, isCentral, isOrderMakingAny, roleLabel } from "@/lib/roles";
+import { chatLabel, chatSide, isCentral, isOrderMakingAny, isView360, roleLabel } from "@/lib/roles";
 
 /** The chat sides an amendment goes to. */
 export const AMENDMENT_TO = ["order_making", "planning"] as const;
@@ -27,7 +27,7 @@ export function canDecideAmendment(role: string): boolean {
 
 /** Who opens the Amendments report: Central Visibility / Admin, Order Making and Planning. */
 export function canSeeAmendmentReport(role: string): boolean {
-  return isCentral(role) || isOrderMakingAny(role) || role === "planning";
+  return isCentral(role) || isOrderMakingAny(role) || role === "planning" || isView360(role);
 }
 
 /** An amendment as a chat copy carries it. */

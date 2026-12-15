@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Bug } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
+import { seesAdminPages } from "@/lib/roles";
 import { listBugReports } from "@/lib/bug-reports";
 import { BugReportsView } from "@/components/risansi/bug-reports-view";
 import { PageHeading } from "@/components/risansi/page-heading";
@@ -29,7 +30,9 @@ export default async function BugReportsPage({
   if (!user) redirect("/login");
 
   const isAdmin = user.role === "admin";
-  const rows = await listBugReports({ reporterId: isAdmin ? null : user.id });
+  // 360° View reads the whole tracker; only Admin moves a report.
+  const seesAll = seesAdminPages(user.role);
+  const rows = await listBugReports({ reporterId: seesAll ? null : user.id });
   // A notification links to its report; open it if it is one this user sees.
   const { report } = await searchParams;
   const openId = report && UUID_RE.test(report) && rows.some((r) => r.id === report) ? report : null;
@@ -41,8 +44,8 @@ export default async function BugReportsPage({
     <div className="px-4 py-6 sm:px-8 sm:py-8 xl:has-[[data-board-fit]]:flex xl:has-[[data-board-fit]]:h-[calc(100dvh-3.5rem)] xl:has-[[data-board-fit]]:flex-col xl:has-[[data-board-fit]]:overflow-hidden">
       <PageHeading
         icon={<Bug />}
-        title={isAdmin ? "Bug Tracker" : "My Bug Reports"}
-        description={isAdmin
+        title={seesAll ? "Bug Tracker" : "My Bug Reports"}
+        description={seesAll
               ? `User-submitted bugs and feature requests — ${rows.length} ${
                   rows.length === 1 ? "report" : "reports"
                 }.`

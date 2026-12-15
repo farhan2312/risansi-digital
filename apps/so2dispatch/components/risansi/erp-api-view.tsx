@@ -64,7 +64,7 @@ const input =
 const button =
   "inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50";
 
-function Keys({ keys }: { keys: ApiKeyRow[] }) {
+function Keys({ keys, readOnly }: { keys: ApiKeyRow[]; readOnly: boolean }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -91,6 +91,7 @@ function Keys({ keys }: { keys: ApiKeyRow[] }) {
 
   return (
     <Card title="API keys">
+      {!readOnly && (
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <input
           value={name}
@@ -106,6 +107,7 @@ function Keys({ keys }: { keys: ApiKeyRow[] }) {
         </button>
         {error && <span className="text-sm text-rose-600">{error}</span>}
       </div>
+      )}
 
       {fresh && (
         <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
@@ -162,7 +164,7 @@ function Keys({ keys }: { keys: ApiKeyRow[] }) {
                     )}
                   </td>
                   <td className="px-3 py-2 text-right">
-                    {!k.revoked_at && (
+                    {!k.revoked_at && !readOnly && (
                       <button
                         type="button"
                         onClick={() => revoke(k)}
@@ -285,7 +287,20 @@ function FieldTable({ title, fields }: { title: string; fields: ErpField[] }) {
   );
 }
 
-export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow[]; baseUrl: string; version: string; fields: Fields }) {
+export function ErpApiView({
+  keys,
+  baseUrl,
+  version,
+  fields,
+  readOnly = false,
+}: {
+  keys: ApiKeyRow[];
+  baseUrl: string;
+  version: string;
+  fields: Fields;
+  /** 360° View: the keys and docs to read; making and revoking keys stay Admin's. */
+  readOnly?: boolean;
+}) {
   const base = `${baseUrl || "https://<portal address>"}/api/erp/${version}`;
   const sample = `{
   "api_version": "${version}",
@@ -336,7 +351,7 @@ export function ErpApiView({ keys, baseUrl, version, fields }: { keys: ApiKeyRow
 }`;
   return (
     <div className="space-y-5">
-      <Keys keys={keys} />
+      <Keys keys={keys} readOnly={readOnly} />
 
       <Card title="How the ERP uses it">
         <div className="space-y-5 text-sm text-foreground">

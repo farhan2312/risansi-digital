@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
-import { mayOpenPage } from "@/lib/view-pages";
 import { canSeeClient, canViewDepartment } from "@/lib/roles";
 import { listItemsForSection, listItemsForSectionPage, parseQueueSort } from "@/lib/orders";
 import { parseQuery } from "@/lib/pagination";
@@ -33,7 +32,7 @@ export async function GET(request: Request) {
   const stage: "assembly" | "packing" = url.searchParams.get("stage") === "assembly" ? "assembly" : "packing";
   const drop = otherStageKeys(stage, [DRAWING_FILTER_KEYS.gad, DRAWING_FILTER_KEYS.part]);
   const get = (key: string) => (drop.includes(key) ? undefined : (url.searchParams.get(key) ?? undefined));
-  if (!canViewDepartment(user.role, TABLE) || !mayOpenPage(user, `/risansi/departments/${stage}`)) {
+  if (!canViewDepartment(user.role, TABLE)) {
     return new NextResponse("Forbidden", { status: 403 });
   }
   // Spare or Pump, as the page has it: each its own report, as Planning's.

@@ -50,7 +50,7 @@ export default async function RisansiLayout({
   return (
     <AppShell
       sidebarCollapsed={(await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed"}
-      user={{ name: user.full_name, email: user.email, role: user.role, roles: user.roles, view_pages: user.view_pages }}
+      user={{ name: user.full_name, email: user.email, role: user.role, roles: user.roles }}
       alertCount={alertCount}
       reminderCount={reminderCount}
       notifUnread={notifUnread}

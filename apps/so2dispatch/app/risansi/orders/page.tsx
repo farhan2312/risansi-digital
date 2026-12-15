@@ -21,7 +21,6 @@ import { OrdersTable } from "@/components/risansi/orders-table";
 import { OneClickButton } from "@/components/risansi/one-click-modal";
 import { ReportDialogButton } from "@/components/risansi/report-dialog";
 import { cardBaseGet } from "@/lib/kpis";
-import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { PageHeading } from "@/components/risansi/page-heading";
 import { DeptBoard } from "@/components/risansi/dept-board";
 
@@ -42,7 +41,6 @@ export default async function OrdersPage({
   // department roles use their own workspace instead.
   if (!canViewAll(user.role)) redirect("/risansi/dashboard");
   // 360° View: only the pages picked for them.
-  if (!mayOpenPage(user, "/risansi/orders")) redirect(homeFor(user));
 
   const params = await searchParams;
   // Filters this page no longer offers: an old link drops them rather than

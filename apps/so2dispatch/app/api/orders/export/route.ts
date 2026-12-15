@@ -1,6 +1,5 @@
 import type { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/session";
-import { mayOpenPage } from "@/lib/view-pages";
 import { canViewAll } from "@/lib/roles";
 import { listOrderExports, listOrderIdsMatching } from "@/lib/orders";
 import { buildOrdersWorkbook } from "@/lib/order-export";
@@ -17,7 +16,7 @@ export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
-  if (!user || !canViewAll(user.role) || !mayOpenPage(user, "/risansi/orders")) {
+  if (!user || !canViewAll(user.role)) {
     return new Response("Forbidden", { status: 403 });
   }
 

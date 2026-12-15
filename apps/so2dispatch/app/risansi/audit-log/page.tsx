@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
+import { seesAdminPages } from "@/lib/roles";
 import {
   getAuditStats,
   listAuditEventsPage,
@@ -41,7 +42,7 @@ export default async function AuditLogPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/risansi/dashboard");
+  if (!seesAdminPages(user.role)) redirect("/risansi/dashboard");
 
   const { page, q, tab, range, from, to, dept, age } = await searchParams;
   const activeTab = AUDIT_TABS.some((t) => t.key === tab) ? tab! : DEFAULT_AUDIT_TAB;

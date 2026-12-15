@@ -27,7 +27,6 @@ import { parsePendencyFilter } from "@/lib/pendency";
 import { listPendency, pendencyFilterSql } from "@/lib/pendency-db";
 import { deptKpiCards } from "@/lib/orders";
 import { DEPT_VIEWS } from "@/lib/dept-view";
-import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { PageHeading } from "@/components/risansi/page-heading";
 import { PaymentReminderButton } from "@/components/risansi/payment-reminder-dialog";
 import { listPaymentReminders } from "@/lib/payment-reminders";
@@ -49,7 +48,6 @@ export default async function BillingWorkspacePage({
   if (!user) redirect("/login");
   if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
   // 360° View: only the pages picked for them.
-  if (!mayOpenPage(user, "/risansi/departments/billing")) redirect(homeFor(user));
 
   const params = await searchParams;
   const { edit, thread, page, q } = params;

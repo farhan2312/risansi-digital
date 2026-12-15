@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/session";
+import { seesAdminPages } from "@/lib/roles";
 import { getAuditReport } from "@/lib/audit";
 import { getAuditOverview } from "@/lib/audit-overview";
 import { buildAuditReportPdf } from "@/lib/audit-report-pdf";
@@ -53,7 +54,7 @@ function describePeriod(range: string, from: string | null, to: string | null): 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return new NextResponse("Not signed in", { status: 401 });
-  if (user.role !== "admin") return new NextResponse("Not authorized", { status: 403 });
+  if (!seesAdminPages(user.role)) return new NextResponse("Not authorized", { status: 403 });
 
   const p = req.nextUrl.searchParams;
   const stamp = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });

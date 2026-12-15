@@ -145,7 +145,6 @@ function PaymentTerms({ r }: { r: DispatchPlanRow }) {
     </div>
   );
 }
-import { homeFor, mayOpenPage } from "@/lib/view-pages";
 import { PageHeading } from "@/components/risansi/page-heading";
 
 export const metadata: Metadata = {
@@ -256,7 +255,6 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
   if (!user) redirect("/login");
   if (!canSeeDispatchPlan(user.role)) redirect("/risansi/dashboard");
   // 360° View: only the pages picked for them.
-  if (!mayOpenPage(user, "/risansi/dispatch-plan")) redirect(homeFor(user));
 
   const params = await searchParams;
   // Pump SOs or Spare SOs (the toggle; Pump unless asked), the search, then
