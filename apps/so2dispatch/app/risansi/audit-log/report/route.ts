@@ -3,6 +3,14 @@ import { getCurrentUser } from "@/lib/session";
 import { getAuditReport } from "@/lib/audit";
 import { buildAuditReportPdf } from "@/lib/audit-report-pdf";
 import { parseQuery } from "@/lib/pagination";
+import { roleLabel } from "@/lib/roles";
+import { getUnreadAnalytics } from "@/lib/unread-analytics";
+import { buildUnreadReportPdf } from "@/lib/unread-report-pdf";
+import {
+  UNREAD_AGE_FILTERS,
+  filterUnread,
+  parseUnreadFilters,
+} from "@/lib/unread-analytics-shared";
 import {
   AUDIT_CATEGORY_BY_TAB,
   AUDIT_RANGES,
@@ -47,6 +55,29 @@ export async function GET(req: NextRequest) {
   if (user.role !== "admin") return new NextResponse("Not authorized", { status: 403 });
 
   const p = req.nextUrl.searchParams;
+  const stamp = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+  // Unread messages: everyone's backlog as it stands, filtered as on screen.
+  if (p.get("tab") === "unread") {
+    const f = parseUnreadFilters({ dept: p.get("dept"), age: p.get("age"), q: p.get("q") });
+    const data = await getUnreadAnalytics();
+    const rows = filterUnread(data.rows, f, new Date(data.generatedAt).getTime());
+    const bytes = await buildUnreadReportPdf(rows, {
+      department: f.dept ? roleLabel(f.dept) : "All departments",
+      age: UNREAD_AGE_FILTERS.find((a) => a.key === f.age)?.label ?? "Everyone",
+      search: p.get("q")?.trim() || null,
+      generatedBy: `${user.full_name} (${user.email})`,
+      generatedAt: data.generatedAt,
+    });
+    return new NextResponse(bytes as unknown as ArrayBuffer, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="unread-messages-report-${stamp}.pdf"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
   // Overview, like Usage by User, summarises every event in the period.
   const requested = p.get("tab") ?? DEFAULT_AUDIT_TAB;
   const tab = requested === "overview" ? "by_user" : requested;
@@ -78,7 +109,6 @@ export async function GET(req: NextRequest) {
     showSubject: tab === "activity" || tab === "by_user",
   });
 
-  const stamp = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   return new NextResponse(bytes as unknown as ArrayBuffer, {
     headers: {
       "Content-Type": "application/pdf",

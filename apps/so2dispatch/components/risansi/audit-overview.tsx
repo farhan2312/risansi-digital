@@ -123,7 +123,7 @@ function Tooltip({ tip }: { tip: Tip }) {
   );
 }
 
-function Card({
+export function Card({
   title,
   subtitle,
   children,
@@ -152,7 +152,7 @@ function Card({
   );
 }
 
-function Empty({ children }: { children: ReactNode }) {
+export function Empty({ children }: { children: ReactNode }) {
   return <p className="py-8 text-center text-sm text-muted">{children}</p>;
 }
 
@@ -435,7 +435,7 @@ function rampStep(v: number, max: number): number {
   return Math.max(1, Math.ceil((v / max) * 5));
 }
 
-function rampColor(step: number): string {
+export function rampColor(step: number): string {
   if (step === 0) return "var(--viz-seq-lo)";
   const pct = [0, 22, 40, 58, 78, 100][step];
   return `color-mix(in oklab, var(--viz-seq-hi) ${pct}%, var(--viz-seq-lo))`;
@@ -817,7 +817,7 @@ function RoleBars({ rows }: { rows: AuditOverview["roles"] }) {
  * reliably on every change, where the dev server has twice kept serving a
  * stale global stylesheet — leaving these charts without colour.
  */
-const VIZ_TOKENS = `
+export const VIZ_TOKENS = `
 .audit-viz {
   --viz-1: #2a78d6;
   --viz-2: #eb6834;

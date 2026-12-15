@@ -638,20 +638,21 @@ export async function markAllChatsRead(viewer: { id: string; role: string }, sco
 }
 
 /** How many unread discussion entries the viewer has, in total: for a Rep, on their own SOs only. */
-export async function countDiscussionUnread(viewer: {
-  id: string;
-  role: string;
-  rep_names?: string[];
-}): Promise<number> {
-  if (peersFor(viewer.role).length === 0) return 0;
+type UnreadViewer = { id: string; role: string; rep_names?: string[] };
+
+/**
+ * The FROM … WHERE of every SO-chat message this user has not read yet,
+ * across all their SOs: their side's chats and the chats they were tagged
+ * into, others' messages only, scoped as their badge is (an Order Making SO
+ * user to their assigned SOs, a Rep to their reps' SOs).
+ */
+function unreadFrom(viewer: UnreadViewer): { sql: string; params: unknown[] } {
   const { param, params } = withRole(viewer, [viewer.id]);
   const repScope = isRep(viewer.role)
     ? `AND (${guestSql("$1")} OR EXISTS (SELECT 1 FROM orders so WHERE so.id = m.order_id
          AND lower(btrim(COALESCE(so.reps, ''))) = ANY($${params.push((viewer.rep_names ?? []).map((n) => n.trim().toLowerCase()))}::text[])))`
     : "";
-  const result = await query<{ n: string }>(
-    `SELECT COUNT(*)::text AS n
-       FROM order_messages m
+  const sql = `FROM order_messages m
        LEFT JOIN order_message_reads r
               ON r.user_id = $1
              AND r.order_id = m.order_id
@@ -660,10 +661,57 @@ export async function countDiscussionUnread(viewer: {
         AND m.author_id <> $1
         AND (r.last_read_at IS NULL OR m.created_at > r.last_read_at)
         ${viewer.role === "order_making_so" ? `AND (${guestSql("$1")} OR EXISTS (SELECT 1 FROM orders so WHERE so.id = m.order_id AND so.so_assignee_id = $1))` : ""}
-        ${repScope}`,
+        ${repScope}`;
+  return { sql, params };
+}
+
+export async function countDiscussionUnread(viewer: UnreadViewer): Promise<number> {
+  if (peersFor(viewer.role).length === 0) return 0;
+  const { sql, params } = unreadFrom(viewer);
+  const result = await query<{ n: string }>(`SELECT COUNT(*)::text AS n ${sql}`, params);
+  return Number(result.rows[0]?.n ?? 0);
+}
+
+/** Age bands of an unread message, in days: under 1, 1–3, 3–7, 7–30, 30 and over. */
+export const UNREAD_AGE_DAYS = [1, 3, 7, 30] as const;
+
+/** One user's unread SO-chat messages, for the admin's unread analysis. */
+export type UnreadChatStats = {
+  messages: number;
+  /** SOs with at least one unread message. */
+  orders: number;
+  /** When the oldest unread message was posted (ISO), or null. */
+  oldest: string | null;
+  /** Unread messages per age band (UNREAD_AGE_DAYS), five counts. */
+  ages: number[];
+  /** Unread messages by the side that wrote them (its chat lane). */
+  bySource: Record<string, number>;
+};
+
+/** Counts only — never a message's text. Same scope as countDiscussionUnread. */
+export async function unreadChatStats(viewer: UnreadViewer): Promise<UnreadChatStats> {
+  const empty: UnreadChatStats = { messages: 0, orders: 0, oldest: null, ages: [0, 0, 0, 0, 0], bySource: {} };
+  if (peersFor(viewer.role).length === 0) return empty;
+  const { sql, params } = unreadFrom(viewer);
+  const band = `CASE ${UNREAD_AGE_DAYS.map((d, i) => `WHEN m.created_at > now() - interval '${d} days' THEN ${i}`).join(" ")} ELSE ${UNREAD_AGE_DAYS.length} END`;
+  const result = await query<{ order_id: string; src: string; band: number; n: number; oldest: string }>(
+    `SELECT m.order_id, m.dept_role AS src, ${band} AS band, COUNT(*)::int AS n,
+            to_char(MIN(m.created_at) AT TIME ZONE 'UTC', ${ISO}) AS oldest
+     ${sql}
+      GROUP BY 1, 2, 3`,
     params
   );
-  return Number(result.rows[0]?.n ?? 0);
+  const orders = new Set<string>();
+  for (const r of result.rows) {
+    empty.messages += r.n;
+    empty.ages[r.band] += r.n;
+    orders.add(r.order_id);
+    const src = chatLane(r.src);
+    empty.bySource[src] = (empty.bySource[src] ?? 0) + r.n;
+    if (!empty.oldest || r.oldest < empty.oldest) empty.oldest = r.oldest;
+  }
+  empty.orders = orders.size;
+  return empty;
 }
 
 /** One logged delay, for the delay-log table. */

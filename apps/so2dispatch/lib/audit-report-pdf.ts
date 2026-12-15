@@ -20,20 +20,21 @@ import { REPORT_EVENT_CAP, type AuditReport } from "@/lib/audit";
 // glance, who was in the system and for how long, what kind of work was done,
 // which orders it touched, and then every event in full.
 
-// A4 landscape, in points.
-const PAGE = { w: 842, h: 595 };
-const MARGIN = 36;
-const CONTENT = PAGE.w - MARGIN * 2; // 770
+// A4 landscape, in points. The layout pieces below are shared with the
+// unread-messages report (lib/unread-report-pdf).
+export const PAGE = { w: 842, h: 595 };
+export const MARGIN = 36;
+export const CONTENT = PAGE.w - MARGIN * 2; // 770
 const FOOTER = 26;
 
-const NAVY = rgb(0.12, 0.22, 0.39);
-const INK = rgb(0.09, 0.11, 0.15);
-const MUTED = rgb(0.42, 0.45, 0.5);
-const RULE = rgb(0.85, 0.87, 0.9);
+export const NAVY = rgb(0.12, 0.22, 0.39);
+export const INK = rgb(0.09, 0.11, 0.15);
+export const MUTED = rgb(0.42, 0.45, 0.5);
+export const RULE = rgb(0.85, 0.87, 0.9);
 const ZEBRA = rgb(0.965, 0.972, 0.98);
-const TILE = rgb(0.95, 0.96, 0.98);
+export const TILE = rgb(0.95, 0.96, 0.98);
 const BAR = rgb(0.29, 0.44, 0.7);
-const WHITE = rgb(1, 1, 1);
+export const WHITE = rgb(1, 1, 1);
 
 const IST = "Asia/Kolkata";
 
@@ -51,7 +52,7 @@ export type AuditReportMeta = {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "11 Sep 2026 13:19" in IST — fixed width, so it never wraps its column. */
-function istStamp(iso: string | null): string {
+export function istStamp(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -73,9 +74,9 @@ function istStamp(iso: string | null): string {
 
 type Bar = { bar: number; label: string };
 /** A cell: one string (wrapped), several lines, or a proportion bar. */
-type Cell = string | string[] | Bar;
+export type Cell = string | string[] | Bar;
 
-type Column = { label: string; width: number; align?: "right" };
+export type Column = { label: string; width: number; align?: "right" };
 
 const SIZE = 8.5;
 const LINE = 10.5;
@@ -85,7 +86,7 @@ const PAD_Y = 5;
 const HEADING_H = 33;
 
 /** A page cursor that starts a new page when the next block would not fit. */
-class Layout {
+export class Layout {
   page!: PDFPage;
   y = 0;
 
@@ -310,7 +311,7 @@ function detailLines(details: string | null): string[] {
   ];
 }
 
-function fmtInt(n: number): string {
+export function fmtInt(n: number): string {
   return n.toLocaleString("en-IN");
 }
 

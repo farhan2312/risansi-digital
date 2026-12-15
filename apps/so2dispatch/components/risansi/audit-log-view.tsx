@@ -11,6 +11,7 @@ import type { PageResult } from "@/lib/pagination";
 import { AUDIT_RANGES, AUDIT_TABS, DEFAULT_AUDIT_TAB } from "@/lib/audit-range";
 import type { AuditOverview } from "@/lib/audit-overview";
 import { AuditOverviewPanel } from "./audit-overview";
+import { AuditUnreadPanel, UnreadFiltersBar, type UnreadPanelData } from "./audit-unread";
 import {
   ACTION_META,
   ACTIVE_GAP_MINUTES,
@@ -168,6 +169,7 @@ export function AuditLogView({
   from,
   to,
   overview,
+  unread,
   users,
   events,
 }: {
@@ -179,6 +181,7 @@ export function AuditLogView({
   to: string | null;
   // Exactly one of these is populated — whichever tab is on screen.
   overview: AuditOverview | null;
+  unread: UnreadPanelData | null;
   users: PageResult<AuditUserRow> | null;
   events: PageResult<AuditEvent> | null;
 }) {
@@ -197,6 +200,7 @@ export function AuditLogView({
 
   const isOverview = tab === "overview";
   const isByUser = tab === "by_user";
+  const isUnread = tab === "unread";
   // Sign-ins and ownership changes are about people, not orders.
   const showSubject = tab === "activity";
   const result = (isByUser ? users : events) ?? {
@@ -252,7 +256,7 @@ export function AuditLogView({
             onClick={() => {
               setWantTab(t.key);
               // Search and paging belong to the tab being left.
-              setParams({ tab: t.key === DEFAULT_AUDIT_TAB ? null : t.key, q: null, page: null });
+              setParams({ tab: t.key === DEFAULT_AUDIT_TAB ? null : t.key, q: null, page: null, dept: null, age: null });
             }}
             className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
               shownTab === t.key
@@ -270,6 +274,9 @@ export function AuditLogView({
 
       {/* period + search */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        {isUnread ? (
+          <UnreadFiltersBar departments={unread?.departments ?? []} />
+        ) : (
         <div className="flex flex-wrap items-center gap-2">
           {AUDIT_RANGES.map((r) => (
             <button
@@ -329,13 +336,16 @@ export function AuditLogView({
             </button>
           )}
         </div>
+        )}
         {/* The 'By user' tab has no event columns — its rows are just user
             identity + role, so the placeholder shifts to match. The overview
             summarises the whole period, so it has nothing to search. */}
         {!isOverview && (
         <UrlSearchInput
           placeholder={
-            isByUser
+            isUnread
+              ? "Search name or email…"
+              : isByUser
               ? "Search name, email, role, IP…"
               : showSubject
                 ? "Search SO, EC, user, details…"
@@ -345,7 +355,11 @@ export function AuditLogView({
         )}
       </div>
 
-      {isOverview && overview ? (
+      {isUnread && unread ? (
+        <div className={pending ? "opacity-60 transition-opacity" : ""}>
+          <AuditUnreadPanel data={unread} />
+        </div>
+      ) : isOverview && overview ? (
         <div className={pending ? "opacity-60 transition-opacity" : ""}>
           <AuditOverviewPanel data={overview} />
         </div>
