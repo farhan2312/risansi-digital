@@ -131,7 +131,7 @@ export async function listOrderGaps(opts: {
               o.order_type,
               ${MISSING_SQL} AS missing
          FROM orders o
-        WHERE ${orderOpenSql("o")}
+        WHERE ${orderOpenSql("o")} AND NOT o.is_test
           -- Gone out in full: nothing is left to fill on it (lot dispatched still counts).
           AND lower(${orderStatusSql("o")}) <> 'fully dispatch'
           AND ($1::text IS NULL
@@ -204,7 +204,7 @@ export async function listOrderGapSheet(opts: {
               cardinality(${MISSING_SQL}) AS missing,
               ${cols}
          FROM orders o
-        WHERE ${
+        WHERE NOT o.is_test AND ${
           opts.everySo
             ? `NULLIF(btrim(o.so_no), '') IS NOT NULL`
             : // Gone out in full: nothing is left to fill on it (lot dispatched still counts).

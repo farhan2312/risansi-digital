@@ -145,6 +145,8 @@ export const DISPATCH_HOLD_REASON_FILTER_DEPTS: readonly string[] = ["dispatch",
 
 export type OrderListFilter = {
   search: string;
+  /** Test orders (lib/test-orders) on the list too: Admin and 360° View. Off unless a page sets it. */
+  showTest?: boolean;
   /** The Orders list's second search: PO No. or Quotation No. (Admin, Rep, Rep Manager). URL `pq`. */
   refSearch?: string;
   zones: string[];

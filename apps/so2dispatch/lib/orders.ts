@@ -4444,6 +4444,8 @@ export async function orderListColumnFacets(
 function orderListWhere(f: OrderListFilter): { where: string; params: unknown[] } {
   const { clauses, params } = orderListClauses(f);
   clauses.push(HAS_SO_NO);
+  // Test orders (lib/test-orders): on the list only for those who see them.
+  if (!f.showTest) clauses.push("NOT o.is_test");
   return {
     where: clauses.length ? `WHERE ${clauses.join("\n        AND ")}` : "",
     params,
@@ -5725,6 +5727,8 @@ export function orderMakingKpiCards(types: string[]): KpiCardDef[] {
 
 export async function listOrdersForOrderMaking(opts: {
   page: number;
+  /** Test orders (lib/test-orders) on the list too: Admin and 360° View. */
+  showTest?: boolean;
   search: string;
   filter: OrderMakingFilter;
   /** An Order Making SO member: only the SOs assigned to them, pending first. */
@@ -5757,7 +5761,7 @@ export async function listOrdersForOrderMaking(opts: {
   const buildClauses = (ff: OrderMakingFilter): string[] => {
     // A cancelled or diverted SO stays on the list (red), but has no work left:
     // the assignee / SO details / missing filters leave it out.
-    const clauses: string[] = ["TRUE"];
+    const clauses: string[] = [opts.showTest ? "TRUE" : "NOT o.is_test"];
     if (ff.assignees.length || ff.soState || ff.missingOnly) clauses.push(orderOpenSql("o"));
     // A member sees only their own; an id that is not one sees nothing.
     if (opts.assigneeScope !== undefined) {

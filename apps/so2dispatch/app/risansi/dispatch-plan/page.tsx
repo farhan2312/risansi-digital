@@ -254,7 +254,6 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!canSeeDispatchPlan(user.role)) redirect("/risansi/dashboard");
-  // 360° View: only the pages picked for them.
 
   const params = await searchParams;
   // Pump SOs or Spare SOs (the toggle; Pump unless asked), the search, then

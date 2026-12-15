@@ -35,7 +35,7 @@ export async function buildSoAssignmentPdf(w: AssignWindow): Promise<Uint8Array>
             (${SO_DETAILS_FILLED_SQL}) AS filled
        FROM orders o
        LEFT JOIN users u ON u.id = o.so_assignee_id
-      WHERE ${orderOpenSql("o")}
+      WHERE ${orderOpenSql("o")} AND NOT o.is_test
         ${
           daily
             ? `AND ((o.so_assignee_id IS NOT NULL ${inWindowSql("o.so_assigned_at", w)})

@@ -62,7 +62,6 @@ export async function AssemblyPackingPage({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
-  // 360° View: only the pages picked for them.
 
   // The other page's filters dropped: one not shown here never narrows the list.
   const drop = otherStageKeys(stage, [DRAWING_FILTER_KEYS.gad, DRAWING_FILTER_KEYS.part]);

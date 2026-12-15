@@ -272,7 +272,7 @@ export async function soMemberSummary(w: AssignWindow = parseAssignWindow(undefi
     ),
     query<{ total: number; pending: number }>(
       `SELECT count(*)::int AS total, count(*) FILTER (WHERE NOT ${SO_DETAILS_FILLED_SQL})::int AS pending
-         FROM orders o WHERE o.so_assignee_id IS NULL AND ${assignableSql("o")} ${madeToday}`
+         FROM orders o WHERE o.so_assignee_id IS NULL AND NOT o.is_test AND ${assignableSql("o")} ${madeToday}`
     ),
   ]);
   const by = new Map(counts.rows.map((c) => [c.id, c]));

@@ -14,6 +14,7 @@ import {
   scopeToRep,
 } from "@/lib/order-list-filter";
 import { getCurrentUser } from "@/lib/session";
+import { seesTestOrders } from "@/lib/test-orders-shared";
 import { canAddFollowup, canCreateOrders, canViewAll, seesOrderRefs } from "@/lib/roles";
 import { FollowupsDueButton } from "@/components/risansi/followups-due";
 import { countFollowupsDue } from "./followup-actions";
@@ -40,7 +41,6 @@ export default async function OrdersPage({
   // The whole-order list/summary is Central Visibility & Admin only;
   // department roles use their own workspace instead.
   if (!canViewAll(user.role)) redirect("/risansi/dashboard");
-  // 360° View: only the pages picked for them.
 
   const params = await searchParams;
   // Filters this page no longer offers: an old link drops them rather than
@@ -58,6 +58,8 @@ export default async function OrdersPage({
     withOrdersKind(parseOrderListFilter((key) => params[key], { noDispatchTarget: true }), params.type),
     user
   );
+  // Test orders (lib/test-orders) on the list: Admin and 360° View only. The cards never count them.
+  filter.showTest = seesTestOrders(user.role);
   // The cards count over the filter bar as set, less the card clicked.
   filter.kpiFilter = parseOrderListFilter(cardBaseGet((key) => params[key]), { noDispatchTarget: true });
   // The PO / Quotation search is Admin's, Rep's and Rep Manager's only.

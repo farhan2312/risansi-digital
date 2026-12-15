@@ -74,7 +74,7 @@ export async function listReps(): Promise<{
       `SELECT u.id, u.full_name, u.email, u.role,
               (u.identity_user_id IS NOT NULL) AS linked,
               (SELECT count(*)::int FROM orders o
-                WHERE lower(trim(o.reps)) = lower(trim(u.full_name))) AS orders,
+                WHERE lower(trim(o.reps)) = lower(trim(u.full_name)) AND NOT o.is_test) AS orders,
               (SELECT max(a.created_at) FROM audit_log a WHERE a.user_id = u.id) AS last_active
          FROM users u
         WHERE u.role IN ('rep', 'rep_manager')
@@ -83,7 +83,7 @@ export async function listReps(): Promise<{
     query<UnclaimedRep>(
       `SELECT trim(reps) AS rep_name, count(*)::int AS orders
          FROM orders
-        WHERE trim(coalesce(reps, '')) <> ''
+        WHERE trim(coalesce(reps, '')) <> '' AND NOT is_test
         GROUP BY trim(reps)`
     ),
     listTeams().then(

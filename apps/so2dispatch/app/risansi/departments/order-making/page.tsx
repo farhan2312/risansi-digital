@@ -13,7 +13,7 @@ import { unreadByOrder } from "@/lib/order-messages";
 import { OrderMakingWorkspace } from "@/components/risansi/order-making-workspace";
 import { PageHeading } from "@/components/risansi/page-heading";
 import { VIEW_MODE_COOKIE, viewModeOf } from "@/lib/view-mode";
-import { makesTestOrders } from "@/lib/test-orders-shared";
+import { makesTestOrders, seesTestOrders } from "@/lib/test-orders-shared";
 
 export const metadata: Metadata = {
   title: "Order Making | Risansi",
@@ -51,6 +51,8 @@ export default async function OrderMakingPage({
   const [queue, options, members, summary] = await Promise.all([
     listOrdersForOrderMaking({
       page: parsePage(params.page),
+      // Test orders (lib/test-orders): Admin and 360° View only.
+      showTest: seesTestOrders(user.role),
       withKpis: true,
       search: parseQuery(params.q),
       // An SO member sees every SO (and edits only those assigned to them).

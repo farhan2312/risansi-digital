@@ -154,7 +154,7 @@ export async function loadSparesReport(filter: SparesReportFilter): Promise<Spar
             (SELECT ${ymd(`min(${assemblyDueSql("it")})`)} FROM order_items it WHERE it.order_id = o.id) AS pack_due,
             (SELECT count(*) FROM order_billing_docs b WHERE b.order_id = o.id)::int AS pis
        FROM orders o
-      WHERE ${SPARE}
+      WHERE ${SPARE} AND NOT o.is_test
       ORDER BY o.sl_no DESC`
   );
 

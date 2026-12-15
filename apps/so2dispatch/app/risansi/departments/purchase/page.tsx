@@ -60,7 +60,6 @@ export default async function PurchaseWorkspacePage({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
-  // 360° View: only the pages picked for them.
 
   const params = await searchParams;
   const { edit, thread, page, q } = params;

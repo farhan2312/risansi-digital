@@ -36,7 +36,6 @@ export default async function DashboardPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  // 360° View: only the pages picked for them.
   // Order Making has no dashboard: its page is its work.
   if (user.role === "order_making" || user.role === "order_making_so") redirect("/risansi/departments/order-making");
   // Nor does any department account: it lands on its own page.

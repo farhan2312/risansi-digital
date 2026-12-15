@@ -55,9 +55,9 @@ export async function getErpOrder(by: { soNo?: string | null; ecNo?: string | nu
 
   const found = await query<{ id: string }>(
     soNo
-      ? `SELECT o.id FROM orders o WHERE upper(btrim(o.so_no)) = upper($1) ORDER BY o.sl_no`
+      ? `SELECT o.id FROM orders o WHERE upper(btrim(o.so_no)) = upper($1) AND NOT o.is_test ORDER BY o.sl_no`
       : `SELECT DISTINCT o.id, o.sl_no FROM orders o JOIN order_items it ON it.order_id = o.id
-          WHERE upper(btrim(it.ec_no)) = upper($1) ORDER BY o.sl_no`,
+          WHERE upper(btrim(it.ec_no)) = upper($1) AND NOT o.is_test ORDER BY o.sl_no`,
     [soNo || ecNo]
   );
   if (found.rows.length === 0) return { ok: false, status: 404, error: soNo ? `No SO ${soNo}.` : `No EC ${ecNo}.` };
@@ -99,7 +99,8 @@ export async function getErpOrdersCreatedOn(by: { day: string; page?: string | n
   // The day's start and end, India time.
   const inDay = (col: string) =>
     `(${col} >= ($1::date::timestamp AT TIME ZONE 'Asia/Kolkata') AND ${col} < (($1::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'))`;
-  const where = inDay("o.created_at");
+  // Never a test order (lib/test-orders).
+  const where = `${inDay("o.created_at")} AND NOT o.is_test`;
   const found = await query<{ id: string; total: string }>(
     `SELECT o.id, count(*) OVER () AS total FROM orders o WHERE ${where}
       ORDER BY o.sl_no, o.id LIMIT ${ERP_PAGE_SIZE} OFFSET ${(page - 1) * ERP_PAGE_SIZE}`,

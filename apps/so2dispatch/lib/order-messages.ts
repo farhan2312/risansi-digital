@@ -587,7 +587,8 @@ export async function searchSosForChat(viewer: { id: string; role: string }, ter
     : scope.assigneeId
       ? `o.so_assignee_id = ${add(scope.assigneeId)}`
       : isCentral(viewer.role) || viewer.role === "order_making"
-        ? "TRUE"
+        ? // A test order (lib/test-orders): Admin's to find, nobody else's.
+          viewer.role === "admin" ? "TRUE" : "NOT o.is_test"
         : view
           ? deptQueueSql(view.key, "o")
           : releasedSql("o");
