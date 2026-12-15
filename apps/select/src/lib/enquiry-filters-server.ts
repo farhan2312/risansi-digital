@@ -147,7 +147,7 @@ export function enquiryFilterSql(f: EnquiryFilters): SQL[] {
   if (who.length) out.push(sql`EXISTS (SELECT 1 FROM ${users} au WHERE au.id = projects.assigned_to AND ${keyOf(sql`au.name`)} IN (${list(who)}))`);
   // Sent to operation (user, 2026-11-19; no review step since 2026-11-25): sent / not sent.
   const OPERATION_SQL: Record<string, SQL> = {
-    "Sent to operation": sql`projects.released_to_operation_at IS NOT NULL`,
+    "Sent for mail": sql`projects.released_to_operation_at IS NOT NULL`,
     "Not sent": sql`projects.released_to_operation_at IS NULL`,
   };
   const ops = (f.operation ?? []).map((v) => OPERATION_SQL[v]).filter(Boolean);

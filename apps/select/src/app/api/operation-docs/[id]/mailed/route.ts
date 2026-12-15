@@ -32,7 +32,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     .set({ mailedAt: now, mailedBy: UUID.test(claims.sub) ? claims.sub : null })
     .where(and(eq(projects.id, id), isNotNull(projects.releasedToOperationAt), isNull(projects.mailedAt)))
     .returning({ code: projects.projectCode });
-  if (!done) return error("This version isn't sent to operation, or is already marked as mailed.", 409);
+  if (!done) return error("This version isn't sent for mail, or is already marked as mailed.", 409);
 
   await logAudit(req, {
     action: "enquiry.mailed",

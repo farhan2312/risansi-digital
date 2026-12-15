@@ -368,7 +368,7 @@ export default function QuotationPanel({
             )}
           </span>
           {dateDraft !== quotation.quoteDate && quotation.sentThisVersion && (
-            <span className="text-[11.5px] text-warning">If it was reviewed, it is reviewed and sent to operation again.</span>
+            <span className="text-[11.5px] text-warning">If it was reviewed, it is reviewed and sent for mail again.</span>
           )}
         </div>
         {/* Set by itself: the enquiry's Commercial version. The documents print the no. with

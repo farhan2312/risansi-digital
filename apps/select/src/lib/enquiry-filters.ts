@@ -36,7 +36,7 @@ export type EnquiryFilters = {
 };
 
 /** The Sent to operation filter's values: sent, or not sent yet (no review step since 2026-11-25). */
-export const OPERATION_STATES = ["Sent to operation", "Not sent"] as const;
+export const OPERATION_STATES = ["Sent for mail", "Not sent"] as const;
 
 /** The Enquiries page's KPI cards (user, 2026-12-03): enquiries only, no tags. Pumps by
  *  their Technical and Commercial status, spares by their one status, each as

@@ -192,7 +192,7 @@ export default function EnquiryKpiCards({
       <KpiCard {...card} label="Completed" icon={<CircleCheck />} tone="success" cells={statusCells("Completed", "Completed")} />
       <KpiCard
         {...card}
-        label="Sent to operation"
+        label="Sent for mail"
         icon={<FileText />}
         tone="primary"
         cells={[
@@ -200,8 +200,8 @@ export default function EnquiryKpiCards({
             label: "Enquiries",
             value: sentOp,
             sub: both ? `${fmt(kpis.sentToOperation.pump)} pumps · ${fmt(kpis.sentToOperation.spare)} spares` : `${pct(sentOp, total)}% of enquiries`,
-            filter: { operation: ["Sent to operation"] },
-            hint: "Show the enquiries sent to operation",
+            filter: { operation: ["Sent for mail"] },
+            hint: "Show the enquiries sent for mail",
           },
         ]}
       />
