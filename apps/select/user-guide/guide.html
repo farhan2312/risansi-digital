@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Risansi Select - User Guide</title>
+<!--
+  The portal's User Guide (user, 2026-12-15). Edit this file, then run build.ps1 in this
+  folder: Microsoft Edge prints it to ../public/help/Risansi_Select_User_Guide.pdf, which
+  the sidebar's Help > User Guide opens. Screenshots can be added later as
+  <figure class="shot"><img src="shots/xx.png"><figcaption>...</figcaption></figure>.
+-->
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 16mm 18mm 16mm;
+    @top-left { content: "Risansi Select - User Guide"; font: 600 8pt "Segoe UI", Arial, sans-serif; color: #0b4a9c; }
+    @top-right { content: "Release of 15 December 2026"; font: 8pt "Segoe UI", Arial, sans-serif; color: #6b7280; }
+    @bottom-left { content: "Risansi Industries Limited - internal"; font: 8pt "Segoe UI", Arial, sans-serif; color: #6b7280; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt "Segoe UI", Arial, sans-serif; color: #6b7280; }
+  }
+  @page cover { margin: 0; @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
+
+  :root { --blue: #0b4a9c; --blue-2: #e8f0fb; --ink: #1f2937; --muted: #6b7280; --line: #d6dde8; --amber: #b45309; --amber-bg: #fff7e6; --green: #047857; --green-bg: #ecfdf5; --red: #b91c1c; --red-bg: #fef2f2; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font: 10pt/1.5 "Segoe UI", Arial, sans-serif; color: var(--ink); }
+
+  /* Cover */
+  .cover { page: cover; height: 297mm; display: flex; flex-direction: column; justify-content: space-between; padding: 34mm 22mm 22mm; background: linear-gradient(160deg, #0b4a9c 0%, #0a3772 70%, #072a58 100%); color: #fff; break-after: page; }
+  .cover .brand { font-size: 11pt; letter-spacing: .18em; text-transform: uppercase; opacity: .85; }
+  .cover h1 { font-size: 34pt; line-height: 1.1; margin: 10mm 0 4mm; font-weight: 700; color: #fff; }
+  .cover .sub { font-size: 15pt; opacity: .92; }
+  .cover .card { background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.22); border-radius: 6px; padding: 7mm 8mm; font-size: 10.5pt; }
+  .cover .card table { width: 100%; border-collapse: collapse; }
+  .cover .card td { padding: 1.4mm 0; vertical-align: top; border: 0; color: #fff; }
+  .cover .card td:first-child { width: 42mm; opacity: .75; }
+
+  h1, h2, h3, h4 { color: var(--blue); line-height: 1.25; break-after: avoid; }
+  h1.part { font-size: 20pt; margin: 0 0 3mm; padding-bottom: 2mm; border-bottom: 2px solid var(--blue); break-before: page; }
+  .part-intro { color: var(--muted); margin: 0 0 6mm; }
+  h2 { font-size: 13.5pt; margin: 7mm 0 2mm; }
+  h2 .n { display: inline-block; min-width: 11mm; color: #fff; background: var(--blue); border-radius: 3px; text-align: center; font-size: 10pt; padding: .4mm 1.5mm; margin-right: 2.5mm; vertical-align: 1.5px; }
+  h3 { font-size: 11pt; margin: 4.5mm 0 1.5mm; }
+  p { margin: 1.5mm 0 2.5mm; }
+  ul, ol { margin: 1mm 0 3mm; padding-left: 6mm; }
+  li { margin: .8mm 0; }
+  b, strong { font-weight: 600; }
+  .ui { font-weight: 600; color: #0a3772; background: #eef3fb; border: 1px solid #d3def0; border-radius: 3px; padding: 0 1.2mm; white-space: nowrap; font-size: 9.3pt; }
+  .muted { color: var(--muted); }
+
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.3pt; break-inside: auto; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th { background: var(--blue); color: #fff; text-align: left; font-weight: 600; padding: 1.6mm 2.2mm; }
+  td { border-bottom: 1px solid var(--line); padding: 1.6mm 2.2mm; vertical-align: top; }
+  tbody tr:nth-child(even) td { background: #f7f9fc; }
+  td:first-child { font-weight: 600; }
+  table.plain td:first-child { font-weight: 400; }
+
+  .note, .tip, .warn { border-radius: 4px; padding: 2.4mm 3.2mm; margin: 2.5mm 0 4mm; break-inside: avoid; font-size: 9.5pt; }
+  .note { background: var(--blue-2); border-left: 3px solid var(--blue); }
+  .tip { background: var(--green-bg); border-left: 3px solid var(--green); }
+  .warn { background: var(--amber-bg); border-left: 3px solid var(--amber); }
+  .note b:first-child, .tip b:first-child, .warn b:first-child { margin-right: 1mm; }
+
+  /* Steps */
+  ol.steps { list-style: none; counter-reset: s; padding-left: 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 1.4mm 0 1.4mm 10mm; margin: 0; border-bottom: 1px dashed var(--line); break-inside: avoid; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 1.6mm; width: 6.5mm; height: 6.5mm; border-radius: 50%; background: var(--blue); color: #fff; font-weight: 700; font-size: 8.5pt; text-align: center; line-height: 6.5mm; }
+  ol.steps > li .who { float: right; font-size: 8.5pt; color: var(--muted); margin-left: 3mm; }
+
+  /* Flow diagram */
+  .flow { display: flex; flex-wrap: wrap; gap: 2mm; align-items: stretch; margin: 3mm 0 5mm; break-inside: avoid; }
+  .flow .box { flex: 1 1 27mm; min-width: 27mm; border: 1px solid #c9d6ea; background: #f5f8fd; border-radius: 5px; padding: 2mm 2.2mm; font-size: 8.6pt; position: relative; }
+  .flow .box b { display: block; color: var(--blue); font-size: 9pt; }
+  .flow .box span { color: var(--muted); font-size: 8pt; }
+  .flow .box.op { background: #fff7e6; border-color: #f1d49a; }
+  .flow .box.op b { color: var(--amber); }
+
+  /* Contents */
+  .toc { columns: 2; column-gap: 10mm; font-size: 9.6pt; }
+  .toc a { color: var(--ink); text-decoration: none; }
+  .toc .p { font-weight: 700; color: var(--blue); margin-top: 3mm; break-after: avoid; }
+  .toc .p:first-child { margin-top: 0; }
+  .toc div { margin: .6mm 0; break-inside: avoid; }
+  .toc .s { padding-left: 5mm; }
+
+  /* Role pages */
+  .role { border: 1px solid var(--line); border-radius: 6px; padding: 3mm 4mm 1mm; margin: 0 0 4mm; break-inside: avoid; }
+  .role h3 { margin-top: 0; display: flex; justify-content: space-between; align-items: baseline; }
+  .role h3 small { color: var(--muted); font-weight: 400; font-size: 8.6pt; }
+  .role .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .role h4 { font-size: 9.2pt; margin: 1mm 0 .5mm; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; }
+  .role ul { margin-top: 0; font-size: 9.3pt; }
+
+  .tag { display: inline-block; font-size: 8pt; font-weight: 600; border-radius: 10px; padding: 0 2.2mm; border: 1px solid; white-space: nowrap; }
+  .t-blue { color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; }
+  .t-amber { color: var(--amber); background: var(--amber-bg); border-color: #fcd9a3; }
+  .t-red { color: var(--red); background: var(--red-bg); border-color: #fecaca; }
+  .t-green { color: var(--green); background: var(--green-bg); border-color: #a7f3d0; }
+  .t-grey { color: #374151; background: #f3f4f6; border-color: #d1d5db; }
+
+  .keep { break-inside: avoid; }
+  a { color: var(--blue); }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<section class="cover">
+  <div>
+    <div class="brand">Risansi Industries Limited</div>
+    <h1>Risansi Select<br />User Guide</h1>
+    <div class="sub">The Pump Selection Portal, step by step and role by role:<br />from a new enquiry to the documents mailed to the client.</div>
+  </div>
+  <div class="card">
+    <table>
+      <tr><td>Portal</td><td>select.risansi.com (sign in at Risansi Digital)</td></tr>
+      <tr><td>Covers</td><td>Every role, every screen, the pump and spare workflows, statuses, Hold, TAT and the Dashboard</td></tr>
+      <tr><td>State described</td><td>Release of 15 December 2026</td></tr>
+      <tr><td>Where to find it</td><td>In the portal: sidebar &gt; Help &gt; User Guide</td></tr>
+      <tr><td>Questions or a problem?</td><td>Top bar &gt; Report a Bug (add a screenshot)</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ============================== CONTENTS ============================== -->
+<h1 class="part" style="break-before: auto;">Contents</h1>
+<p class="part-intro">New to the portal? Read Part A, then Part B (pumps) or Part C (spares), then your own role in Part E. Each heading below is a link.</p>
+<div class="toc">
+  <div class="p">A. Getting started</div>
+  <div class="s"><a href="#a1">A1 What the portal is</a></div>
+  <div class="s"><a href="#a2">A2 Signing in and finding your way</a></div>
+  <div class="s"><a href="#a3">A3 Roles at a glance</a></div>
+  <div class="s"><a href="#a4">A4 Key terms</a></div>
+  <div class="p">B. A pump enquiry, start to finish</div>
+  <div class="s"><a href="#b1">B1 The whole journey</a></div>
+  <div class="s"><a href="#b2">B2 Create the enquiry</a></div>
+  <div class="s"><a href="#b3">B3 Assign it</a></div>
+  <div class="s"><a href="#b4">B4 Add tags</a></div>
+  <div class="s"><a href="#b5">B5 Pump Selection wizard</a></div>
+  <div class="s"><a href="#b6">B6 Step approvals</a></div>
+  <div class="s"><a href="#b7">B7 Generate the quotation</a></div>
+  <div class="s"><a href="#b8">B8 Technical Data Sheet</a></div>
+  <div class="s"><a href="#b9">B9 Commercial Summary</a></div>
+  <div class="s"><a href="#b10">B10 Save Version</a></div>
+  <div class="s"><a href="#b11">B11 Review and Send for mail</a></div>
+  <div class="s"><a href="#b12">B12 Operation mails it</a></div>
+  <div class="s"><a href="#b13">B13 When the client asks for changes</a></div>
+  <div class="p">C. A spare enquiry</div>
+  <div class="s"><a href="#c1">C1 Spare workflow</a></div>
+  <div class="p">D. Following the work</div>
+  <div class="s"><a href="#d1">D1 The Enquiries page</a></div>
+  <div class="s"><a href="#d2">D2 Statuses</a></div>
+  <div class="s"><a href="#d3">D3 Clearance: Clear or Hold</a></div>
+  <div class="s"><a href="#d4">D4 TAT (turnaround time)</a></div>
+  <div class="s"><a href="#d5">D5 Dashboard</a></div>
+  <div class="s"><a href="#d6">D6 Enquiry Report</a></div>
+  <div class="p">E. Guide by role</div>
+  <div class="s"><a href="#e0">User-Master, User-Worker, Admin, Selection Head, Pulley Owner, Purchase, Operation, CRM, Rep / Rep Manager, 360° View, System Admin</a></div>
+  <div class="p">F. Other pages and masters</div>
+  <div class="s"><a href="#f1">F1 Master data</a></div>
+  <div class="s"><a href="#f2">F2 Tools and lists</a></div>
+  <div class="s"><a href="#f3">F3 System admin pages</a></div>
+  <div class="p">G. Common questions</div>
+  <div class="s"><a href="#g1">G1 Questions and fixes</a></div>
+</div>
+
+<!-- ============================== PART A ============================== -->
+<h1 class="part">A. Getting started</h1>
+<p class="part-intro">What the portal does, how to get in, and who can do what.</p>
+
+<h2 id="a1"><span class="n">A1</span>What the portal is</h2>
+<p><b>Risansi Select</b> (the Pump Selection Portal, <b>select.risansi.com</b>) is the sales-engineering tool for Progressive Cavity Pumps (PCP) and their spares. It takes a client's enquiry all the way to the quotation documents that are mailed to the client:</p>
+<ul>
+  <li><b>Selection</b> - from the duty (capacity, head) and the liquid, it screens the pump catalogue and walks the engineer through materials, sealing, motor and drive for the chosen model.</li>
+  <li><b>Pricing</b> - the Commercial Summary prices each pump (tag): Pump &amp; Accessories from the L1-L4 price lists, plus bought-out items (motor, gearbox, VFD, mechanical seal, DRP...).</li>
+  <li><b>Documents</b> - Technical Data Sheet, Commercial Offer and Techno-Commercial Offer (pumps) or the Spare Quotation (spares), as PDF and Excel.</li>
+  <li><b>Hand-off</b> - the saved documents are <b>sent for mail</b>; Operation mails them to the client and marks them Mailed.</li>
+  <li><b>Control</b> - assignment, statuses, Hold reasons, TAT, approvals, versions, audit trail, Dashboard and reports.</li>
+</ul>
+
+<h2 id="a2"><span class="n">A2</span>Signing in and finding your way</h2>
+<ul>
+  <li><b>Sign in</b> at <b>Risansi Digital</b> (the company sign-in). Opening the portal without a session takes you there. Password changes are also made at Risansi Digital.</li>
+  <li><b>Sidebar</b> (desktop) or the <b>bottom bar</b> with <span class="ui">More</span> (mobile): the pages your role may open. Groups: Main, Approvals, Admin / Masters, Help, System Admin.</li>
+  <li><b>Top bar</b>: page title, <span class="ui">Refresh</span>, <span class="ui">Report a Bug</span> (attach or paste a screenshot), and the <b>bell</b> - enquiries newly assigned to you and replies to your bug reports.</li>
+  <li><b>User menu</b> (bottom of the sidebar): your name and role, and <span class="ui">Sign out</span>.</li>
+  <li><b>Help &gt; User Guide</b> opens this guide. <b>Help &gt; My Bug Reports</b> shows the bugs you reported and their status.</li>
+  <li>Your session ends by itself if your account is switched off, your role changes or your password is reset - you are sent back to sign in.</li>
+</ul>
+
+<h2 id="a3"><span class="n">A3</span>Roles at a glance</h2>
+<p>Access and roles are granted at Risansi Digital. Your role decides your menu and what you can change. Part E has a page per role.</p>
+<table>
+  <thead><tr><th style="width:24%">Role</th><th style="width:22%">Typical person</th><th>In short</th></tr></thead>
+  <tbody>
+    <tr><td>User-Master</td><td>Enquiry manager</td><td>Creates, edits, deletes, assigns and reassigns enquiries; makes new versions; works on any enquiry.</td></tr>
+    <tr><td>User-Worker</td><td>Selection / quotation engineer</td><td>Works on the enquiries assigned to them: tags, wizard, quotation, prices, documents, Send for mail. On Edit, only the statuses.</td></tr>
+    <tr><td>Admin</td><td>Engineering admin</td><td>Works on any enquiry; keeps the master data (pump models, pulleys, gearboxes, motors, BOI, shaft dia).</td></tr>
+    <tr><td>Selection Head</td><td>Approver</td><td>Works on and reviews any enquiry; approves or rejects wizard steps on Approvals.</td></tr>
+    <tr><td>Pulley Owner</td><td>Pulley data owner</td><td>User-Worker access plus the Pulley Master.</td></tr>
+    <tr><td>Purchase</td><td>Purchase team</td><td>Only the BOI, Motor and Gearbox Masters - full access to their prices, price updates and history.</td></tr>
+    <tr><td>Operation</td><td>Order processing</td><td>Only Pump Docs and Spare Docs: view, print, download and mark Mailed.</td></tr>
+    <tr><td>CRM</td><td>Customer relations</td><td>View only, every enquiry: Dashboard, Enquiries, Pump Selection, Client Operation Docs.</td></tr>
+    <tr><td>Rep / Rep Manager</td><td>Sales reps</td><td>View only, only their own clients' enquiries (a manager: their team's too): Dashboard, Enquiries, Pump Selection, Reports.</td></tr>
+    <tr><td>360° View</td><td>Management</td><td>Sees every page and every enquiry (not the System Admin pages), view only.</td></tr>
+    <tr><td>System Admin</td><td>Portal owner / IT</td><td>Everything, including Approvals, all masters, Users &amp; Access, Audit Log and Bug Tracker.</td></tr>
+  </tbody>
+</table>
+<div class="note"><b>Note:</b> Everyone who can open Enquiries sees every enquiry (reps: only their clients'). Only some can change it. Older versions of an enquiry are view only for everyone.</div>
+
+<h2 id="a4"><span class="n">A4</span>Key terms</h2>
+<table>
+  <thead><tr><th style="width:26%">Term</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>Enquiry</td><td>One client request, e.g. <b>RIL/EN/26-27/2130</b>. Order type <b>Pump</b> (PCP, MMP, Barrel, Online blind) or <b>Spare</b> (Spare, Retrofit spare).</td></tr>
+    <tr><td>Tag</td><td>One pump duty inside a pump enquiry. Each tag has its own wizard, prices and quantity. Spares have no tags.</td></tr>
+    <tr><td>Drive system</td><td>Set by a tag's drive: GM Geared Motor, GB Gear Box + Motor, VB V-Belt, DD Direct. Each drive system gets its own quotation and documents.</td></tr>
+    <tr><td>Quotation no.</td><td>RIL/QT/&lt;TSM initials&gt;/&lt;FY&gt;/PCP/&lt;serial&gt; (spares SPR). All drive systems of one enquiry share the serial (/GM, /VB... added when it mixes drives). The ERP quotation no. is typed by hand.</td></tr>
+    <tr><td>TSM</td><td>The client's primary rep in the sales system (Market Intell). The quotation's TSM follows it.</td></tr>
+    <tr><td>Technical Data Sheet (TDS)</td><td>The technical document per drive system, one column per confirmed tag.</td></tr>
+    <tr><td>Commercial / Techno-Commercial Offer</td><td>The price document per drive system / the TDS and the Commercial Offer in one document.</td></tr>
+    <tr><td>Save Version Vn</td><td>Freezes a document as it is now. What is saved is what gets reviewed and sent.</td></tr>
+    <tr><td>Send for mail</td><td>Hands the saved documents to Operation (Pump Docs / Spare Docs) to mail to the client.</td></tr>
+    <tr><td>Version (of an enquiry)</td><td>A new round when the client asks for changes. Technical and Commercial each have their own number.</td></tr>
+    <tr><td>Status</td><td>A pump enquiry has a Technical and a Commercial status; a spare has one. See D2.</td></tr>
+    <tr><td>Clearance</td><td>Clear (default) or Hold with a reason. See D3.</td></tr>
+    <tr><td>TAT</td><td>Turnaround time from the Enquiry Date to Send for mail. See D4.</td></tr>
+    <tr><td>Market Intell (MI)</td><td>The sales system: clients, reps, zones. The portal only reads it.</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================== PART B ============================== -->
+<h1 class="part">B. A pump enquiry, start to finish</h1>
+<p class="part-intro">Each step says who does it, where to click and what to check before moving on.</p>
+
+<h2 id="b1"><span class="n">B1</span>The whole journey</h2>
+<div class="flow">
+  <div class="box"><b>1 Create</b><span>User-Master</span></div>
+  <div class="box"><b>2 Assign</b><span>User-Master</span></div>
+  <div class="box"><b>3 Tags</b><span>Assignee</span></div>
+  <div class="box"><b>4 Wizard</b><span>10 steps per tag</span></div>
+  <div class="box"><b>5 Quotation</b><span>per drive system</span></div>
+  <div class="box"><b>6 Technical</b><span>TDS + Save Version</span></div>
+  <div class="box"><b>7 Commercial</b><span>prices + Save Version</span></div>
+  <div class="box"><b>8 Send for mail</b><span>Review, tick, send</span></div>
+  <div class="box op"><b>9 Operation</b><span>mail + Mailed</span></div>
+</div>
+<p>The clock for <b>TAT</b> runs from the Enquiry Date until step 8 (48 hours for a pump, Sundays not counted). Keep an eye on the TAT column on the Enquiries page.</p>
+
+<h2 id="b2"><span class="n">B2</span>Create the enquiry <span class="muted" style="font-size:9pt;font-weight:400">(User-Master, System Admin)</span></h2>
+<ol class="steps">
+  <li>Open <b>Enquiries</b> and click <span class="ui">New Enquiry</span>.</li>
+  <li><b>Order type</b>: Pump or Spare, then the kind (PCP, MMP, Barrel, Online blind / Spare, Retrofit spare).</li>
+  <li><b>Enquiry no.</b> and <b>Enquiry date</b> (the date the client's enquiry was received - TAT counts from it).</li>
+  <li><b>Client</b>: search by name or code. Picking a client fills <b>Primary rep</b>, <b>Secondary reps</b>, <b>Zone</b>, <b>Market type</b> and <b>Industry</b> from Market Intell.</li>
+  <li><b>Enquiry category</b>: Regular or Project. A Project needs its <b>Project details</b>.</li>
+  <li><b>Assign to</b>: a worker, or yourself. Save. The assignee gets a bell notification.</li>
+</ol>
+<div class="tip"><b>Tip:</b> Never add a version to the enquiry no. - versions are kept separately (B13).</div>
+
+<h2 id="b3"><span class="n">B3</span>Assign it</h2>
+<ul>
+  <li>The <b>Assigned To</b> column shows who works it and since when. Managers see <span class="ui">Reassign</span>; everyone sees <span class="ui">History</span>.</li>
+  <li>Moving it from one person to another <b>needs a reason</b>. History lists who it went to, who moved it, when and why.</li>
+  <li>A worker works only on enquiries assigned to them. Their list opens on <b>Assigned to me</b> (switch to <b>All enquiries</b> to see the rest, view only).</li>
+</ul>
+
+<h2 id="b4"><span class="n">B4</span>Add tags <span class="muted" style="font-size:9pt;font-weight:400">(the assignee)</span></h2>
+<ul>
+  <li>Expand the enquiry's row and <span class="ui">Add tag</span> - one tag per pump duty. Rename or delete tags from the same place.</li>
+  <li><span class="ui">Copy</span> copies a tag (with all its wizard data) from any enquiry into one of your own - handy for repeat duties.</li>
+  <li><span class="ui">Open</span> starts the tag's wizard; <span class="ui">View</span> opens it read only.</li>
+</ul>
+
+<h2 id="b5"><span class="n">B5</span>Pump Selection wizard</h2>
+<p>One wizard per tag. Every step saves when you leave it (Next, Previous or a click on the step bar) and the wizard reopens where you left off. Under steps 1-7 the live <b>recommendation panel</b> lists every pump model that meets the duty. A model must be <b>picked and confirmed</b> before going past step 2 (<span class="ui">Change model</span> reopens the list).</p>
+<table>
+  <thead><tr><th style="width:22%">Step</th><th>What you enter / what happens</th></tr></thead>
+  <tbody>
+    <tr><td>1 General Information</td><td>Capacity + unit (m3/hr, TPH, MT/Hr...), head + unit, media (from the MOC reference list), SG, RPM range. The <b>Head Calculator</b> opens from here: Suction (NPSH) and Discharge tabs, each with its own <span class="ui">Save</span> that stores the result with the tag; optional rows for the Technical Data Sheet; a PDF report with Print / Save PDF.</td></tr>
+    <tr><td>2 Fluid Properties</td><td>Viscosity + unit and range, solids % and size (models must pass it), solid type, pH, temperature; suction / discharge size, with a remark when they differ from the model's.</td></tr>
+    <tr><td>3 Operating Conditions</td><td>Type of pump (Horizontal Standard / Vertical / Bucket with Auger / Auger only), which sets AG/BK and suction housing; flanges and connections.</td></tr>
+    <tr><td>4 MOC &amp; Elastomer</td><td>Client requirements (text or file). <b>AI Recommendation</b> suggests materials and a seal type - advice only, never applied by itself. Pick each component's material (Cast Iron, SS304, SS316, SS316L...) with remarks.</td></tr>
+    <tr><td>5 Sealing Details</td><td>Gland Packing or Mechanical Seal (MSA / SCG / DCG / MSK, make, MOC, face), with a hint from the media's usual seal.</td></tr>
+    <tr><td>6 Motor Rating (kW)</td><td>BKW = Capacity x Head / 367 / (ME/100); Motor kW = BKW x 1.2; recommended = the next standard rating. Any other choice needs a remark.</td></tr>
+    <tr><td>7 Drive Details</td><td>Direct, V-Belt or Geared (Gear Box + Motor or Geared Motor). Pick V-belt / gearbox / motor cards (or enter them by hand), then <b>Confirm</b>. Motor plate details, starter, power supply, VFD (Hz range). <span class="ui">Recheck</span> re-runs the pump at the final speed.</td></tr>
+    <tr><td>8 Pump &amp; Qty</td><td>The ERP product code, built from its parts (prefilled from the selection) or picked from the list, and the quantity.</td></tr>
+    <tr><td>9 Approval</td><td>Tick the steps that need a Selection Head's approval and send (B6). Optional.</td></tr>
+    <tr><td>10 Selection Summary</td><td>Read-only summary. <span class="ui">Confirm Pump Selection</span> saves the Selection Summary PDF and the tag becomes <b>Completed</b>. Later changes: <span class="ui">Update Pump Selection</span>.</td></tr>
+  </tbody>
+</table>
+<div class="note"><b>View only:</b> the wizard opens read only on older versions, for view-only roles, on enquiries not assigned to you, and on a Commercial-only version.</div>
+
+<h2 id="b6"><span class="n">B6</span>Step approvals</h2>
+<ul>
+  <li>Steps 1-7 of a tag can be put up for approval on step 9. A step awaiting a decision or approved shows a badge.</li>
+  <li>Selection Heads (and System Admin) decide on <b>Approvals</b>: <span class="ui">Approve</span>, or <span class="ui">Reject</span> with a remark. E-mails go both ways.</li>
+  <li>Changing a sent or decided step puts it back to Pending, so it is approved again.</li>
+</ul>
+
+<h2 id="b7"><span class="n">B7</span>Generate the quotation</h2>
+<p>Row button <span class="ui">Quotation</span>: one line per drive system.</p>
+<ul>
+  <li><b>TSM</b> = the client's primary rep (locked); only a client without a rep gets a picked TSM.</li>
+  <li><b>Number</b> RIL/QT/&lt;TSM&gt;/&lt;FY&gt;/PCP/&lt;serial&gt;, shared by all drive systems. <b>Quotation No. (ERP)</b> is typed by hand - it is what the documents print, including any _V1 suffix.</li>
+  <li><b>Scope of supply / Out of scope</b>: two lists over one set of items, with defaults per drive system; items can be added by hand.</li>
+  <li>Changes wait for the pop-up's <span class="ui">Save</span>.</li>
+</ul>
+
+<h2 id="b8"><span class="n">B8</span>Technical Data Sheet</h2>
+<p>Row button <span class="ui">Technical</span>. One sheet per drive system (tabs), one column per confirmed tag, in the Risansi format: client, enquiry and quotation no. &amp; date, Liquid Parameters, Material of Construction, Sealing, Pump Details, Drive.</p>
+<ul>
+  <li><span class="ui">Preview</span> / <span class="ui">Edit rows</span>: hide, rename or edit rows for the document only, <span class="ui">Add parameters</span>, add your own rows. The wizard data is never changed. <span class="ui">Reset edits</span> undoes them.</li>
+  <li><b>Bold / Highlight</b> selected words (also **text** and ==text==) - printed in the PDF and Excel. The same works on every document.</li>
+  <li><span class="ui">Print / PDF</span> and <span class="ui">Excel</span>.</li>
+  <li><span class="ui">Save Version Vn</span> freezes the sheet - see B10.</li>
+</ul>
+
+<h2 id="b9"><span class="n">B9</span>Commercial Summary</h2>
+<p>Row button <span class="ui">Commercial</span>: a tab per drive system. Prices are per unit; sub-total = unit x quantity.</p>
+<table>
+  <thead><tr><th style="width:24%">Line</th><th>How it is priced</th></tr></thead>
+  <tbody>
+    <tr><td>Pump &amp; Accessories</td><td>Typed, or <span class="ui">Use</span> a suggestion from the L1-L4 price lists (model row x MOC column) with the adjustments ticked from the data (bucket &amp; auger, EPDM, food grade, base plate, size, vertical...). The basis is kept with the price.</td></tr>
+    <tr><td>Motor / Gear Box</td><td>From the wizard's pick (<span class="ui">Use</span>) or typed.</td></tr>
+    <tr><td>VFD</td><td>From the BOI Master drives that cover the motor kW (nominal / light / heavy duty).</td></tr>
+    <tr><td>Mechanical Seal, DRP</td><td>From the BOI lists by seal type, MOC and the model's shaft diameter; DRP = RTD probe + RTD panel.</td></tr>
+    <tr><td>Strainer, PRV, Others</td><td>Typed; up to 10 named Other items.</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>Each bought-out line has Base price, Disc % and Markup % (25% by default).</li>
+  <li><b>Disc. %</b> under the P&amp;A and BOI headings applies to the whole drive system; documents show before and after discount.</li>
+  <li><b>Price flags</b>: if the selection changed what a price was for (new motor, changed seal...), answer <span class="ui">Use new price</span> or <span class="ui">Keep old price</span> before saving.</li>
+  <li><b>Prices reviewed</b> tick: needed from Commercial V1 on, before Save Version.</li>
+  <li><b>Remarks</b> (one per enquiry), <b>Quote in USD</b> (at the rate fixed on the enquiry), <b>Client Price Ref</b> (the client's past price files on SharePoint).</li>
+  <li>Documents: <b>Commercial Offer</b> and <b>Techno-Commercial</b>, with Edit rows like the TDS.</li>
+</ul>
+
+<h2 id="b10"><span class="n">B10</span>Save Version</h2>
+<ul>
+  <li><b>Technical</b>: on the Technical Data Sheet, <span class="ui">Save Version Vn</span> per drive system. <b>Commercial</b>: on the quotation panel at the top of the Commercial page, <span class="ui">Save Version Vn</span> (later <span class="ui">Save again</span>).</li>
+  <li>The saved copy is what <b>Review</b> shows and what Operation receives - <b>not</b> the live page. After any change, save again; the sheet shows <span class="tag t-amber">Edited since then</span> as a reminder.</li>
+  <li><b>Locked once sent for mail.</b> After Send for mail, Save Version is greyed out with "It has been sent for mail. Reopen it first". Use <span class="ui">Reopen</span> (B11), change, save, and send again.</li>
+</ul>
+<div class="warn"><b>Watch out:</b> editing a tag after saving does not change the saved documents. If Review shows an old model or code, the Technical or Commercial page was not saved again.</div>
+
+<h2 id="b11"><span class="n">B11</span>Review and Send for mail</h2>
+<ol class="steps">
+  <li>Row menu &gt; <span class="ui">Send for mail</span> opens the <b>Review</b> window with the saved documents exactly as saved.</li>
+  <li>Tick what goes: <b>Technical</b>, <b>Commercial</b>, <b>Techno-Commercial</b> (a spare: its quotation). Only the ticked documents need their Save Version; Techno-Commercial needs both.</li>
+  <li><b>Past the TAT?</b> The window asks for the <b>reason it is late</b> (the Hold reasons list) and <b>remarks</b> before it lets you send.</li>
+  <li><span class="ui">Send for mail</span>. The row now shows <span class="tag t-green">Sent for mail &lt;date&gt;</span> and the TAT stops.</li>
+  <li>Need to change something? <span class="ui">Reopen</span> takes it back from Operation's list; change, Save Version, send again.</li>
+</ol>
+<div class="note"><b>Client's own format:</b> instead of the generated documents you can add SharePoint links per document (up to 10 each); then only the links are shared.</div>
+
+<h2 id="b12"><span class="n">B12</span>Operation mails it</h2>
+<ul>
+  <li>Operation opens <b>Pump Docs</b> (or Spare Docs): one row per sent version, newest first, 50 per page, with search and filters (type, rep, zone, market, sent by, mailed, dates).</li>
+  <li>They view / print / download the documents, e-mail the client, and press <span class="ui">Mailed</span> (records it - the portal sends no e-mail).</li>
+  <li><b>Client Operation Docs</b> is the same list, read only, for the enquiry team, with the assignee and the day assigned.</li>
+</ul>
+
+<h2 id="b13"><span class="n">B13</span>When the client asks for changes - new versions</h2>
+<p>The User-Master (or System Admin) makes a new version from <span class="ui">Edit</span> &gt; <b>New version</b>: revised enquiry date, assignee and what changed. Only the latest version can be revised; the older one becomes view only.</p>
+<table>
+  <thead><tr><th style="width:20%">Kind</th><th style="width:24%">Numbers</th><th>What happens</th></tr></thead>
+  <tbody>
+    <tr><td>Both</td><td>Technical +1, Commercial +1</td><td>Everything copied; tags start again (confirm each again); statuses restart; prices copied and need Prices reviewed.</td></tr>
+    <tr><td>Technical only</td><td>Technical +1</td><td>Tags start again; Commercial carries on; affected prices are flagged.</td></tr>
+    <tr><td>Commercial only</td><td>Commercial +1</td><td>Technical kept as it was (selection view only); prices reviewed and saved again.</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>Which kinds are offered follows the statuses: a side must be Completed (or Sent to client) to move on.</li>
+  <li>Each version has its <b>own TAT</b> from its revised Enquiry Date.</li>
+  <li><span class="ui">Versions</span> (row menu) lists every version with its tags, dates and documents.</li>
+</ul>
+
+<!-- ============================== PART C ============================== -->
+<h1 class="part">C. A spare enquiry</h1>
+<p class="part-intro">Spares have no tags and no technical step - one quotation page.</p>
+
+<h2 id="c1"><span class="n">C1</span>Spare workflow</h2>
+<ol class="steps">
+  <li><span class="who">User-Master</span>Create the enquiry with order type <b>Spare</b> or <b>Retrofit spare</b> and assign it (B2, B3). The row button reads <span class="ui">Quotation</span>.</li>
+  <li><span class="who">Assignee</span>Before generating: TSM, ERP serial and, if needed, the <b>Reference PO</b> tick (each part gets its PO no. and date).</li>
+  <li><span class="who">Assignee</span><b>Models</b>: product code picked or typed (typed codes join the list). <b>Parts</b> from the PCP (Screw) list, MMP (Rota) list, or typed; description, qty and unit price.</li>
+  <li><span class="who">Assignee</span>Prices in INR or USD (USD typed in dollars prints as is). <b>NA</b> as a price prints NA and stays out of totals.</li>
+  <li><span class="who">Assignee</span><b>Discount %</b> on the total, then the <b>Exportworthy Packing Charges @5%</b> tick (added after the discount). A note, and <b>Terms and conditions</b> (Domestic / Export): tick, edit, <span class="ui">Add term</span>, drag terms into place.</li>
+  <li><span class="who">Assignee</span>Document: Preview / Edit rows (every row editable, rows after the Grand Total for Freight, GST...), Print / Excel.</li>
+  <li><span class="who">Assignee</span><span class="ui">Save Version</span>, then <span class="ui">Send for mail</span> (B11). Operation mails it from <b>Spare Docs</b>.</li>
+</ol>
+<ul>
+  <li><b>Spare TAT</b>: 24 hours, or 48 hours when the quotation has 25 parts or more (all quantities added up). Sundays not counted.</li>
+  <li><b>Client Spare Ref</b>: the client's spare price files on SharePoint. <span class="ui">Copy</span> copies models and parts to another spare.</li>
+  <li>Leaving with unsaved changes asks: Save and leave / Leave without saving / Stay.</li>
+</ul>
+
+<!-- ============================== PART D ============================== -->
+<h1 class="part">D. Following the work</h1>
+<p class="part-intro">Finding enquiries, what each status, Hold and TAT means, and the Dashboard.</p>
+
+<h2 id="d1"><span class="n">D1</span>The Enquiries page</h2>
+<h3>Finding enquiries</h3>
+<ul>
+  <li><b>All enquiries / Assigned to me</b> (reps get a rep picker instead), <b>Client name</b> and <b>Enquiry no.</b> search.</li>
+  <li><b>Date filter</b>: pick the date first - <b>Enquiry date</b>, <b>Assigned date</b> or <b>TAT due date</b> - then a quick range or From / To. Example: TAT due date = today shows everything due today.</li>
+  <li><b>Filters</b> row: Pump / Spare, pump type, spare type, primary rep, secondary rep, zone, market, industry, assigned to, <b>Sent for mail</b> (Sent for mail / Not sent), <b>TAT</b> (On track, Due today, Overdue, Sent on time, Sent late), Technical status, Commercial status, Spare status. With both statuses picked, <b>Match Both / Either</b>.</li>
+  <li><b>KPI cards</b> at the top count enquiries across every page the filters match; click a figure to filter the list by it.</li>
+  <li><b>Sorting</b>: click Enquiry No./Date, Client/Code, Reps/Zone or Assigned To (several at once, in click order).</li>
+</ul>
+<h3>What a row shows</h3>
+<table>
+  <thead><tr><th style="width:22%">Column</th><th>Content</th></tr></thead>
+  <tbody>
+    <tr><td>Enquiry No. / Date</td><td>The number (never with a version) and the enquiry date.</td></tr>
+    <tr><td>Type</td><td>Pump or Spare and its kind.</td></tr>
+    <tr><td>Client / Code</td><td>Client name and Market Intell code.</td></tr>
+    <tr><td>Reps / Zone</td><td>Primary and secondary reps, zone; industry and market.</td></tr>
+    <tr><td>Status</td><td>Technical Vn and Commercial Vn (a spare: one line), tags done, and <b>Sent for mail &lt;date&gt;</b> once sent.</td></tr>
+    <tr><td>Clearance</td><td>Clear or Hold (reason). Click to change (D3).</td></tr>
+    <tr><td>TAT</td><td>Where it stands, e.g. <span class="tag t-blue">On track</span>, with "Due 14 Dec · 48 h"; the late reason when sent late (D4).</td></tr>
+    <tr><td>Assigned To</td><td>Name and assigned date; Reassign and History underneath.</td></tr>
+    <tr><td>Actions</td><td>Quotation, Technical, Commercial (a spare: Quotation), and the menu: Send for mail, Copy, Edit, Delete, Versions.</td></tr>
+  </tbody>
+</table>
+<h3>Everyday actions</h3>
+<ul>
+  <li><b>Edit</b> (managers): client details, enquiry no., date, category, remarks, statuses with completed dates, New version. Workers: only the statuses.</li>
+  <li><b>Delete</b> (managers): only the latest version; the one before becomes the latest again.</li>
+</ul>
+
+<h2 id="d2"><span class="n">D2</span>Statuses</h2>
+<table>
+  <thead><tr><th style="width:24%">Status</th><th>Automatic rule</th></tr></thead>
+  <tbody>
+    <tr><td>Technical: Completed</td><td>Every tag Completed + a quotation exists + every drive system's TDS saved.</td></tr>
+    <tr><td>Technical: Pending / In Progress</td><td>Pending when every tag is Pending (or no tags); otherwise In Progress.</td></tr>
+    <tr><td>Commercial: Completed</td><td>Technical Completed + every tag has a P&amp;A price + every drive system's quotation saved in this version.</td></tr>
+    <tr><td>Commercial: Pending / In Progress</td><td>In Progress once any tag has saved prices; otherwise Pending.</td></tr>
+    <tr><td>Spare status</td><td>Completed when its quotation is saved; In Progress once generated; else Pending.</td></tr>
+    <tr><td>Hand-picked</td><td><b>Not Quoted</b>, <b>Regret</b> and <b>Sent to client</b> are only picked on the Edit form. Picking the automatic value again returns to automatic.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="d3"><span class="n">D3</span>Clearance: Clear or Hold</h2>
+<p>Every enquiry is <span class="tag t-green">Clear</span> until someone puts it on <span class="tag t-amber">Hold</span>. Click the Clearance badge on the row to change it. <b>Hold needs a reason</b>; remarks are optional; every change is kept as history.</p>
+<table class="plain">
+  <thead><tr><th style="width:38%">Reason group</th><th>Choices</th></tr></thead>
+  <tbody>
+    <tr><td>Client Side delay</td><td>Technical Awaited, Part confirmation, Model not Clear</td></tr>
+    <tr><td>Agent Side Delay</td><td>-</td></tr>
+    <tr><td>Delay from Assign person</td><td>Overloaded with quotations, Overloaded with Order making</td></tr>
+    <tr><td>Approval Awaited by Ma'am</td><td>-</td></tr>
+    <tr><td>Purchase Awaited</td><td>-</td></tr>
+    <tr><td>Holiday &amp; Sunday</td><td>-</td></tr>
+    <tr><td>Not Quoted &amp; Regret</td><td>-</td></tr>
+    <tr><td>Other</td><td>Reasons added by hand in the pop-up</td></tr>
+  </tbody>
+</table>
+<p>The same list is used for the <b>late reason</b> when an enquiry is sent for mail after its TAT.</p>
+
+<h2 id="d4"><span class="n">D4</span>TAT (turnaround time)</h2>
+<table>
+  <thead><tr><th style="width:26%">Rule</th><th>Detail</th></tr></thead>
+  <tbody>
+    <tr><td>Starts</td><td>On the <b>Enquiry Date</b>.</td></tr>
+    <tr><td>Stops</td><td>At <b>Send for mail</b>.</td></tr>
+    <tr><td>Pump</td><td><b>48 hours</b> = the end of the 2nd working day after the Enquiry Date.</td></tr>
+    <tr><td>Spare</td><td><b>24 hours</b> (the next working day), or <b>48 hours</b> from 25 parts in all.</td></tr>
+    <tr><td>Sundays</td><td>Not counted (Saturday's 24-hour spare is due Monday).</td></tr>
+    <tr><td>Hold</td><td>Does <b>not</b> stop the clock - the late reason explains it.</td></tr>
+    <tr><td>New version</td><td>Gets its own TAT from its revised Enquiry Date.</td></tr>
+    <tr><td>No TAT</td><td>Not Quoted / Regret, no Enquiry Date, or entered before 11 Dec 2026 (shown as -).</td></tr>
+  </tbody>
+</table>
+<p>States: <span class="tag t-blue">On track</span> <span class="tag t-amber">Due today</span> <span class="tag t-red">Overdue n days</span> <span class="tag t-green">Sent on time</span> <span class="tag t-red">Late n days</span>. Sending late asks for the reason and remarks (B11). Use the <b>TAT</b> filter and the <b>TAT due date</b> date filter to plan the day.</p>
+
+<h2 id="d5"><span class="n">D5</span>Dashboard</h2>
+<ul>
+  <li><b>Pump dashboard / Spare dashboard</b> switch, <b>All enquiries / Assigned to me</b>, a date range, and the same filters as the Enquiries page.</li>
+  <li><b>KPI cards</b>: enquiries and tags, Sent for mail, Not quoted / Regret, and each status (a pump by Technical, Commercial and tags; a spare by its one status). Click a figure for its list.</li>
+  <li><b>TAT</b> section: on-time rate, average working days to send, the five TAT states (click for the list), a table <b>by assigned person</b> (open, overdue, on time, late, on-time rate, average days - click a number for those enquiries) and <b>why they were late</b>.</li>
+  <li>Enquiries and tags over time, tag status, client mix (market, zone, primary reps, reps x zone), recent enquiries and enquiries by industry.</li>
+</ul>
+
+<h2 id="d6"><span class="n">D6</span>Enquiry Report</h2>
+<p>On the Enquiries page (managers and workers): the filtered list as an A3 landscape PDF view or Excel, with zoom. Test enquiries (the word "test" in client or number) are left out.</p>
+
+<!-- ============================== PART E ============================== -->
+<h1 class="part" id="e0">E. Guide by role</h1>
+<p class="part-intro">Find your role: what you see, your usual day, and what is not yours to do.</p>
+
+<div class="role">
+  <h3>User-Master <small>Enquiry manager</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>Dashboard, Enquiries, Pump Selection, Client Operation Docs, Head Calculator, Client Quoted Prices, USD to INR</li><li>Help: User Guide, My Bug Reports</li></ul></div>
+    <div><h4>Your day</h4><ul><li>Create enquiries (B2) and assign them (B3); reassign with a reason</li><li>Edit details, statuses, Hold (D3)</li><li>Make new versions (B13); delete the latest version if needed</li><li>Watch TAT and workload (D4, D5)</li><li>You can also work any enquiry yourself (B4-B11)</li></ul></div>
+  </div>
+</div>
+
+<div class="role">
+  <h3>User-Worker <small>Selection / quotation engineer</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>Same pages as the User-Master</li><li>Your list opens on <b>Assigned to me</b></li></ul><h4>Not yours</h4><ul><li>Creating, deleting or assigning enquiries; editing details (only statuses on Edit)</li><li>Working enquiries assigned to others (view only; you can still copy their tags)</li></ul></div>
+    <div><h4>Your day</h4><ul><li>Check the bell and <b>TAT</b> (Due today / Overdue first)</li><li>Tags, wizard, Confirm Pump Selection (B4-B5)</li><li>Quotation, Technical, Commercial, Save Version (B7-B10)</li><li>Send for mail before the due day; give the late reason if past it (B11)</li><li>Put it on Hold with a reason when you are waiting on someone (D3)</li></ul></div>
+  </div>
+</div>
+
+<div class="role">
+  <h3>Admin <small>Engineering admin</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>The main pages, plus <b>Admin</b>: Pump Model, Pulley, Gearbox, Motor, BOI and Shaft Dia Masters</li></ul></div>
+    <div><h4>Your day</h4><ul><li>Keep the master data right (F1) - it drives the selection and prices</li><li>Work on any enquiry when needed</li></ul></div>
+  </div>
+</div>
+
+<div class="role">
+  <h3>Selection Head <small>Approver</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>Main pages, Reports, and <b>Approvals</b></li></ul></div>
+    <div><h4>Your day</h4><ul><li>Open Approvals: Approve, or Reject with a remark (B6)</li><li>Review and work on any enquiry</li></ul></div>
+  </div>
+</div>
+
+<div class="role">
+  <h3>Pulley Owner <small>Pulley data owner</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>User-Worker pages, Reports, and <b>Pulley Master</b></li></ul></div>
+    <div><h4>Your day</h4><ul><li>Work your assigned enquiries like a User-Worker</li><li>Keep the Pulley Master up to date</li></ul></div>
+  </div>
+</div>
+
+<div class="role">
+  <h3>Purchase <small>Purchase team</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>Only <b>Masters</b>: BOI Master, Motor Master, Gearbox Master - you land on the Motor Master</li><li>Help: User Guide</li></ul><h4>Not yours</h4><ul><li>Enquiries, Dashboard and every other page</li></ul></div>
+    <div><h4>Your day</h4><ul><li>Update prices when a supplier's list changes: <span class="ui">Upload Excel</span>, edit rows, or <b>Change all by %</b>, with the new list's <b>effective date</b></li><li>Check <span class="ui">History</span> on a row for its price trend</li><li><span class="ui">Download Excel</span> for a copy (F1)</li></ul></div>
+  </div>
+</div>
+
+<div class="role">
+  <h3>Operation <small>Order processing</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>Only <b>Pump Docs</b> and <b>Spare Docs</b></li><li>Help: User Guide</li></ul></div>
+    <div><h4>Your day</h4><ul><li>Pick the <span class="ui">Not mailed</span> tab to see what is waiting</li><li>Open, print / download the documents (or the client's SharePoint links), mail the client</li><li>Press <span class="ui">Mailed</span> (B12)</li></ul></div>
+  </div>
+</div>
+
+<div class="role">
+  <h3>CRM <small>Customer relations</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>Dashboard, Enquiries, Pump Selection, Client Operation Docs - every enquiry, view only</li></ul></div>
+    <div><h4>Your day</h4><ul><li>Answer client questions: where an enquiry stands (status, Hold, TAT, Sent for mail)</li><li>Open what was sent in Client Operation Docs</li></ul></div>
+  </div>
+</div>
+
+<div class="role">
+  <h3>Rep / Rep Manager <small>Sales</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>Dashboard, Enquiries, Pump Selection, Reports - only your clients' enquiries (a manager: the team's, with a rep picker)</li><li>View only</li></ul></div>
+    <div><h4>Your day</h4><ul><li>Follow your clients' enquiries and their TAT</li><li>Open confirmed tag reports in Reports</li></ul></div>
+  </div>
+</div>
+
+<div class="role">
+  <h3>360° View <small>Management</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>Every page and every enquiry, including Pump / Spare Docs, Approvals and the masters - not Users &amp; Access, Audit Log or Bug Tracker</li></ul></div>
+    <div><h4>Note</h4><ul><li>View only everywhere: buttons that would save are hidden or refused</li><li>The Dashboard's TAT section shows performance by person</li></ul></div>
+  </div>
+</div>
+
+<div class="role">
+  <h3>System Admin <small>Portal owner</small></h3>
+  <div class="cols">
+    <div><h4>You see</h4><ul><li>Everything: Approvals, all masters, and <b>System Admin</b>: Users &amp; Access, Audit Log, Bug Tracker</li></ul></div>
+    <div><h4>Your day</h4><ul><li>Grant access and roles at Risansi Digital</li><li>Triage reported bugs; check the Audit Log</li><li>Can do anything a User-Master does</li></ul></div>
+  </div>
+</div>
+
+<!-- ============================== PART F ============================== -->
+<h1 class="part">F. Other pages and masters</h1>
+<p class="part-intro">The data behind the selection and prices, and the helper pages.</p>
+
+<h2 id="f1"><span class="n">F1</span>Master data</h2>
+<table>
+  <thead><tr><th style="width:24%">Master</th><th style="width:22%">Who edits</th><th>What it holds</th></tr></thead>
+  <tbody>
+    <tr><td>Pump Model Master</td><td>Admin, System Admin</td><td>The pump catalogue the wizard screens: model, head, stages, efficiency, capacity.</td></tr>
+    <tr><td>Pulley Master</td><td>Admin, System Admin, Pulley Owner</td><td>Pulleys for V-belt drives.</td></tr>
+    <tr><td>Motor Master</td><td>Admin, System Admin, Purchase</td><td>Motors and their prices with an effective date.</td></tr>
+    <tr><td>Gearbox Master</td><td>Admin, System Admin, Purchase</td><td>Gearboxes and their rates.</td></tr>
+    <tr><td>BOI Master</td><td>Admin, System Admin, Purchase</td><td>Bought-out item price lists used by the Commercial Summary: VFD, mechanical seals, RTD probes and panels...</td></tr>
+    <tr><td>Shaft Dia Master</td><td>Admin, System Admin</td><td>Shaft diameter per model, used to pick seals and RTD probes.</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><b>Price updates</b> (Motor, Gearbox, BOI): upload the supplier's list with <span class="ui">Upload Excel</span>, or <b>Change all by %</b> for the rows the filters pick (<span class="ui">Apply to n</span>); set the new list's <b>effective date</b> and save. The old prices are kept.</li>
+  <li><span class="ui">History</span> on a row shows every price list with its date and the change in %.</li>
+  <li>Every add, edit and delete is audited.</li>
+</ul>
+
+<h2 id="f2"><span class="n">F2</span>Tools and lists</h2>
+<table>
+  <thead><tr><th style="width:24%">Page</th><th style="width:24%">Who</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td>Head Calculator</td><td>Internal users*</td><td>Total head from pipe data (Suction / NPSH and Discharge); also opens from wizard step 1; PDF report.</td></tr>
+    <tr><td>Client Quoted Prices</td><td>Internal users*</td><td>A client's quotation history (every version, per tag) and SharePoint price files; Pump / Spare switch.</td></tr>
+    <tr><td>USD to INR</td><td>Internal users*</td><td>The current USD rate used when an enquiry is quoted in USD.</td></tr>
+    <tr><td>Reports</td><td>Reps, Selection Heads, Pulley Owners</td><td>Confirmed tag reports (Selection Summary PDFs).</td></tr>
+    <tr><td>Client Operation Docs</td><td>Masters, workers, admins, CRM, 360° View</td><td>Read-only list of everything sent for mail, with the assignee.</td></tr>
+    <tr><td>My Bug Reports</td><td>Everyone but System Admin</td><td>Your reported bugs and their status.</td></tr>
+  </tbody>
+</table>
+<p class="muted">* Internal users = System Admin, Admin, User-Master, User-Worker, Selection Head, Pulley Owner, 360° View.</p>
+
+<h2 id="f3"><span class="n">F3</span>System admin pages</h2>
+<ul>
+  <li><b>Users &amp; Access</b>: points to Risansi Digital, where access and roles are granted.</li>
+  <li><b>Audit Log</b>: overview, usage by user, activity, logins and sessions, access changes; PDF report.</li>
+  <li><b>Bug Tracker</b>: every reported bug, with status and replies.</li>
+</ul>
+
+<!-- ============================== PART G ============================== -->
+<h1 class="part">G. Common questions</h1>
+<p class="part-intro">Quick answers to what users ask most.</p>
+
+<h2 id="g1"><span class="n">G1</span>Questions and fixes</h2>
+<table>
+  <thead><tr><th style="width:36%">Question</th><th>Answer</th></tr></thead>
+  <tbody>
+    <tr><td>I can't edit an enquiry.</td><td>It is assigned to someone else, it is an older version, your role is view only, or (wizard only) it is a Commercial-only version.</td></tr>
+    <tr><td>Save Version is greyed out.</td><td>It was sent for mail - Reopen it first (B10). On the Commercial page also: answer the price flags, tick Prices reviewed (V1+), save unsaved prices.</td></tr>
+    <tr><td>Review shows an old model / code / price.</td><td>Review shows the saved copies. Save Version again on the Technical and / or Commercial page after the change.</td></tr>
+    <tr><td>Send for mail asks why it is late.</td><td>The TAT due day has passed. Pick the reason and write the remarks (D4).</td></tr>
+    <tr><td>Send for mail says documents are not saved.</td><td>Untick the documents not saved, or Save Version on them (Techno-Commercial needs both).</td></tr>
+    <tr><td>The TAT column shows -.</td><td>No TAT: Not Quoted / Regret, no Enquiry Date, or entered before 11 Dec 2026.</td></tr>
+    <tr><td>The model list is empty.</td><td>Check the capacity / head units and solids; the stage is fixed by the head (&lt;=60 m 1-stage, &lt;=120 2, &lt;=240 4, else 8).</td></tr>
+    <tr><td>A new version is not offered.</td><td>Technical or Commercial must be Completed (or Sent to client) on the latest version.</td></tr>
+    <tr><td>Reassign asks why.</td><td>Moving an enquiry from one person to another needs a reason; it is kept in History.</td></tr>
+    <tr><td>Where are old saved documents?</td><td>Versions (row menu), the Quotation panel's version list, and Pump / Spare Docs (every sent version).</td></tr>
+    <tr><td>Something looks wrong.</td><td>Top bar &gt; Report a Bug with a screenshot; follow it in My Bug Reports.</td></tr>
+  </tbody>
+</table>
+
+</body>
+</html>

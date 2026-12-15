@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import "./BottomNav.css";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
 import SidebarUserMenu from "./SidebarUserMenu";
-import { MY_BUG_LINKS, adminLinksFor, mainLinksFor, navIcons } from "./navLinks";
+import { MY_BUG_LINKS, USER_GUIDE_HREF, adminLinksFor, mainLinksFor, navIcons } from "./navLinks";
 
 const MoreIcon = () => (
   <svg
@@ -102,10 +102,15 @@ const BottomNav = () => {
               </>
             )}
 
-            {helpLinks.length > 0 && (
+            {user && (
               <>
                 <p className="bottom-sheet-label">Help</p>
                 <div className="bottom-sheet-links">
+                  {/* The User Guide PDF, for every role — a new tab. */}
+                  <a href={USER_GUIDE_HREF} target="_blank" rel="noopener" className="bottom-sheet-link">
+                    {navIcons.guide}
+                    <span>User Guide</span>
+                  </a>
                   {helpLinks.map((l) => (
                     <Link
                       key={l.href}

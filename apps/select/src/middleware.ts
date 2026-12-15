@@ -72,6 +72,7 @@ const PROTECTED_PREFIXES = [
   "/pump-docs",
   "/spare-docs",
   "/client-operation-docs",
+  "/help",
   "/admin",
 ];
 
@@ -236,6 +237,10 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(CHANGE_PASSWORD_PATH);
   }
 
+  // Help (the User Guide PDF in public/help): any signed-in user, every role -
+  // before the per-role page gates below (user, 2026-12-15).
+  if (pathname === "/help" || pathname.startsWith("/help/")) return NextResponse.next();
+
   // Users & Access (formerly "access requests") and Bug Tracker are
   // system_admin only; the other /admin/* pages (the master-data tables)
   // are open to admin and system_admin alike.
@@ -330,6 +335,7 @@ export const config = {
     "/spare-docs/:path*",
     "/client-operation-docs/:path*",
     "/approvals/:path*",
+    "/help/:path*",
     "/admin/:path*",
   ],
 };

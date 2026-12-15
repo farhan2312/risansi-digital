@@ -73,6 +73,13 @@ export const navIcons: Record<string, ReactNode> = {
       <path d="m9.2 12 2 2 3.6-3.8" />
     </>,
   ),
+  guide: icon(
+    <>
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" />
+      <path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />
+      <path d="M9 7h7M9 11h5" />
+    </>,
+  ),
   currency: icon(
     <>
       <path d="M3 8h8M3 12h8M7 8c2.2 0 3.5 1.2 3.5 3S9.2 15 7 15H5l5 5" />
@@ -152,6 +159,11 @@ export const PULLEY_OWNER_LINKS: NavLink[] = ADMIN_LINKS.filter(
 
 /** purchase: the BOI, Motor and Gearbox Masters only (lib/roles PURCHASE_PAGES). */
 export const PURCHASE_LINKS: NavLink[] = ADMIN_LINKS.filter((l) => (PURCHASE_PAGES as readonly string[]).includes(l.href));
+
+/** The User Guide PDF (user, 2026-12-15): every role, opened in a new tab. Built from
+ *  apps/select/user-guide/guide.html by build.ps1 into public/help; middleware.ts lets
+ *  any signed-in user open /help. */
+export const USER_GUIDE_HREF = "/help/Risansi_Select_User_Guide.pdf";
 
 /** Selection heads and system admins — whoever decides approvals
  * (APPROVER_ROLES in lib/approval.ts). */
