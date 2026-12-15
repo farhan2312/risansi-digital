@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Info, MessageSquareText } from "lucide-react";
+import { ArrowDown, ArrowUp, FileDown, Info, MessageSquareText } from "lucide-react";
 import { chatLabel, roleLabel } from "@/lib/roles";
 import {
   AGE_BANDS,
@@ -450,7 +450,7 @@ function PeopleTable({ rows, now }: { rows: UnreadUserRow[]; now: number }) {
 // The tab
 // ---------------------------------------------------------------------------
 
-export function AuditUnreadPanel({ data }: { data: UnreadPanelData }) {
+export function AuditUnreadPanel({ data, reportHref }: { data: UnreadPanelData; reportHref: string }) {
   const now = new Date(data.generatedAt).getTime();
   const s = summarizeUnread(data.rows);
   const oldestTone = ageSeverity(s.oldest, now);
@@ -459,7 +459,8 @@ export function AuditUnreadPanel({ data }: { data: UnreadPanelData }) {
     <div className="audit-viz space-y-4">
       <style>{VIZ_TOKENS}</style>
 
-      <p className="flex items-start gap-2 rounded-lg border border-card-border bg-surface px-4 py-2.5 text-xs text-muted">
+      <div className="flex flex-wrap items-start gap-3">
+      <p className="flex min-w-0 flex-1 items-start gap-2 rounded-lg border border-card-border bg-surface px-4 py-2.5 text-xs text-muted">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
         <span>
           Every SO, as of {stamp(data.generatedAt)} IST. Read state is each person&apos;s own: a message stays unread
@@ -467,6 +468,16 @@ export function AuditUnreadPanel({ data }: { data: UnreadPanelData }) {
           role count under their main role; admins, and accounts withdrawn at Risansi Digital, are left out. Counts only — no message text, and direct messages by number alone.
         </span>
       </p>
+        {/* A plain link: the route answers with the file. It prints exactly
+            the department, age and search on screen. */}
+        <a
+          href={reportHref}
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover"
+        >
+          <FileDown className="h-4 w-4" />
+          Export unread report (PDF)
+        </a>
+      </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Tile

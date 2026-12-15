@@ -103,9 +103,10 @@ export async function buildUnreadReportPdf(rows: UnreadUserRow[], meta: UnreadRe
   L.y -= 64;
 
   // --- by department --------------------------------------------------------
-  L.section(
-    "By department",
-    "Each person under their main role",
+  // Straight under the tiles, spilling onto the next page if it must, rather
+  // than leaving the first page all but empty.
+  L.heading("By department", "Each person under their main role");
+  L.table(
     [
       { label: "Department", width: 150 },
       { label: "People", width: 55, align: "right" },
@@ -130,9 +131,8 @@ export async function buildUnreadReportPdf(rows: UnreadUserRow[], meta: UnreadRe
   );
 
   // --- age and source -------------------------------------------------------
-  L.section(
-    "Age of unread SO messages",
-    "How long they have been waiting",
+  L.heading("Age of unread SO messages", "How long they have been waiting");
+  L.table(
     [
       { label: "Waiting", width: 200 },
       { label: "Messages", width: 110, align: "right" },
@@ -142,9 +142,8 @@ export async function buildUnreadReportPdf(rows: UnreadUserRow[], meta: UnreadRe
     { empty: "Nothing unread." }
   );
 
-  L.section(
-    "Who the unread messages are from",
-    "By the side that wrote them",
+  L.heading("Who the unread messages are from", "By the side that wrote them");
+  L.table(
     [
       { label: "From", width: 200 },
       { label: "Messages", width: 110, align: "right" },
@@ -155,7 +154,6 @@ export async function buildUnreadReportPdf(rows: UnreadUserRow[], meta: UnreadRe
   );
 
   // --- every person -----------------------------------------------------------
-  L.newPage();
   L.heading("By person", `${fmtInt(rows.length)} people, most behind first`);
   L.table(
     [

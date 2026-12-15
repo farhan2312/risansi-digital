@@ -227,6 +227,8 @@ export function AuditLogView({
   return (
     <div className="px-4 py-6 sm:px-8 sm:py-8">
       <PageHeading title="Audit Log" description="Full activity trail · who signed in, when, and everything they did" />
+      {/* The Unread Messages tab has its own export, with its own report. */}
+      {!isUnread && (
       <div className="mb-3 flex flex-wrap items-end justify-end gap-4">
         {/* A plain link: the route answers with the file, and the browser
             downloads it without leaving the page. */}
@@ -238,6 +240,7 @@ export function AuditLogView({
           Download report (PDF)
         </a>
       </div>
+      )}
 
       {/* stat cards */}
       <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -357,7 +360,7 @@ export function AuditLogView({
 
       {isUnread && unread ? (
         <div className={pending ? "opacity-60 transition-opacity" : ""}>
-          <AuditUnreadPanel data={unread} />
+          <AuditUnreadPanel data={unread} reportHref={reportHref} />
         </div>
       ) : isOverview && overview ? (
         <div className={pending ? "opacity-60 transition-opacity" : ""}>

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { getAuditReport } from "@/lib/audit";
+import { getAuditOverview } from "@/lib/audit-overview";
 import { buildAuditReportPdf } from "@/lib/audit-report-pdf";
 import { parseQuery } from "@/lib/pagination";
 import { roleLabel } from "@/lib/roles";
@@ -94,11 +95,13 @@ export async function GET(req: NextRequest) {
       ? "All events"
       : (AUDIT_TABS.find((t) => t.key === tab)?.label ?? "All events");
 
-  const report = await getAuditReport({
-    category,
-    window: auditWindow(range, from, to),
-    search,
-  });
+  const period = auditWindow(range, from, to);
+  // The all-events report (from Overview or Usage by User) carries the
+  // Overview's analysis too; it covers the whole period, search or not.
+  const [report, overview] = await Promise.all([
+    getAuditReport({ category, window: period, search }),
+    tab === "by_user" ? getAuditOverview(period) : null,
+  ]);
   const bytes = await buildAuditReportPdf(report, {
     period: describePeriod(range, from, to),
     scope,
@@ -107,6 +110,10 @@ export async function GET(req: NextRequest) {
     // Order columns only where orders are the subject: the activity tab, and
     // the all-events report taken from Usage by User.
     showSubject: tab === "activity" || tab === "by_user",
+    overview: overview && {
+      data: overview,
+      note: search ? "The whole period, every event — the search is not applied here" : "The whole period, every event",
+    },
   });
 
   return new NextResponse(bytes as unknown as ArrayBuffer, {

@@ -15,6 +15,8 @@ import {
   formatActiveMinutes,
 } from "@/lib/audit-labels";
 import { REPORT_EVENT_CAP, type AuditReport } from "@/lib/audit";
+import type { AuditOverview } from "@/lib/audit-overview";
+import { drawOverviewAnalysis } from "@/lib/audit-overview-pdf";
 
 // The audit log as a printable report: what the period looked like at a
 // glance, who was in the system and for how long, what kind of work was done,
@@ -47,6 +49,8 @@ export type AuditReportMeta = {
   generatedBy: string;
   /** Sign-ins and ownership changes are about people; they carry no SO/EC. */
   showSubject: boolean;
+  /** The Overview's analysis for the period, drawn after the headline numbers. */
+  overview?: { data: AuditOverview; note: string } | null;
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -379,6 +383,11 @@ export async function buildAuditReportPdf(
     L.text(label.toUpperCase(), x + 10, L.y - 40, { size: 6.5, font: bold, color: MUTED });
   });
   L.y -= 64;
+
+  // --- the Overview tab's analysis -------------------------------------------
+  if (meta.overview) {
+    drawOverviewAnalysis(L, meta.overview.data, { font, bold }, meta.overview.note);
+  }
 
   // --- who was in the system -------------------------------------------------
   // An email can reach the log without its owner ever getting in — a failed
