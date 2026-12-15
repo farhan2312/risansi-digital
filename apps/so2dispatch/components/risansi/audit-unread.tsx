@@ -464,7 +464,7 @@ export function AuditUnreadPanel({ data }: { data: UnreadPanelData }) {
         <span>
           Every SO, as of {stamp(data.generatedAt)} IST. Read state is each person&apos;s own: a message stays unread
           for everyone on that side who has not opened the chat since, whoever else has. People with more than one
-          role count under their main role. Counts only — no message text, and direct messages by number alone.
+          role count under their main role; admins, and accounts withdrawn at Risansi Digital, are left out. Counts only — no message text, and direct messages by number alone.
         </span>
       </p>
 

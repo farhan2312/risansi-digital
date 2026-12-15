@@ -881,7 +881,7 @@ export async function addMentions(input: {
  * when the hub does not answer (the portal's own status then stands). Refused
  * (Rejected), withdrawn (Revoked) or pending: not in it.
  */
-async function hubApproved(): Promise<Set<string> | null> {
+export async function hubApproved(): Promise<Set<string> | null> {
   try {
     const g = await identityDb.query<{ user_id: string }>(
       `SELECT user_id::text AS user_id FROM identity.app_grants WHERE app_slug = 'so2dispatch' AND status = 'Approved'`
@@ -894,7 +894,7 @@ async function hubApproved(): Promise<Set<string> | null> {
 }
 
 /** A portal account still in at the hub: not linked to it, or linked with an Approved grant. */
-const inAtHub = (granted: Set<string> | null) => (u: { identity_user_id: string | null }) =>
+export const inAtHub = (granted: Set<string> | null) => (u: { identity_user_id: string | null }) =>
   !granted || !u.identity_user_id || granted.has(u.identity_user_id);
 
 export async function listChatPeople(): Promise<{ id: string; name: string; side: string }[]> {

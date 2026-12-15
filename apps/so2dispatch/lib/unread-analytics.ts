@@ -1,7 +1,7 @@
 import "server-only";
 import { query } from "@/lib/db";
 import { hasNoChat } from "@/lib/roles";
-import { unreadChatStats } from "@/lib/order-messages";
+import { hubApproved, inAtHub, unreadChatStats } from "@/lib/order-messages";
 import { getTeamRepNames } from "@/lib/market-intell";
 import type { UnreadAnalytics, UnreadUserRow } from "@/lib/unread-analytics-shared";
 
@@ -39,12 +39,18 @@ async function mapLimited<T, R>(items: T[], limit: number, fn: (t: T) => Promise
  * Every active user's unread backlog: SO-chat messages across all SOs, as
  * their own badge counts them (per person — one teammate reading does not
  * clear another's), and direct messages by count only. Admin analysis.
+ *
+ * Admins are left out (they oversee rather than work the chats), and so is
+ * anyone refused, withdrawn or pending at Risansi Digital — the same rule as
+ * who can be tagged.
  */
 export async function getUnreadAnalytics(): Promise<UnreadAnalytics> {
-  const [users, dms, logins] = await Promise.all([
-    query<{ id: string; full_name: string; email: string; role: string }>(
-      `SELECT id, full_name, email, role FROM users WHERE status = 'approved' ORDER BY full_name`
+  const [users, granted, dms, logins] = await Promise.all([
+    query<{ id: string; full_name: string; email: string; role: string; identity_user_id: string | null }>(
+      `SELECT id, full_name, email, role, identity_user_id::text AS identity_user_id
+         FROM users WHERE status = 'approved' AND role <> 'admin' ORDER BY full_name`
     ),
+    hubApproved(),
     query<{ recipient_id: string; n: number; oldest: string }>(
       `SELECT recipient_id, COUNT(*)::int AS n, to_char(MIN(created_at) AT TIME ZONE 'UTC', ${ISO}) AS oldest
          FROM chat_messages WHERE read_at IS NULL GROUP BY 1`
@@ -57,7 +63,9 @@ export async function getUnreadAnalytics(): Promise<UnreadAnalytics> {
   const dmBy = new Map(dms.rows.map((r) => [r.recipient_id, r]));
   const loginBy = new Map(logins.rows.map((r) => [r.user_id, r.at]));
 
-  const rows = await mapLimited(users.rows, 6, async (u): Promise<UnreadUserRow> => {
+  const people = users.rows.filter(inAtHub(granted));
+
+  const rows = await mapLimited(people, 6, async (u): Promise<UnreadUserRow> => {
     const rep_names = u.role === "rep" || u.role === "rep_manager" ? await repNames(u) : undefined;
     const chat = await unreadChatStats({ id: u.id, role: u.role, rep_names });
     const dm = dmBy.get(u.id);
