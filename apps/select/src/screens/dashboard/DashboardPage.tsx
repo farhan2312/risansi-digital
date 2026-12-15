@@ -486,6 +486,14 @@ const DashboardPage = () => {
     };
   }, [query, scope, filters, scopeReady, rep]);
 
+  // A Dashboard list row: the Enquiries page, searched to that enquiry no., its row
+  // opened and marked (and the tag, for a tag row) - ProjectsPage reads these.
+  const focusEnquiry = (enquiry: { id: string; code: string }, tagId?: string) => {
+    const q = new URLSearchParams({ enquiry: enquiry.code, focus: enquiry.id });
+    if (tagId) q.set("tag", tagId);
+    router.push(`/projects?${q.toString()}`);
+  };
+
   const openTag = (
     enquiry: Pick<DashboardEnquiry, "id" | "code" | "client" | "customer" | "status">,
     tag?: Pick<DashboardTag, "id" | "name">,
@@ -942,8 +950,9 @@ const DashboardPage = () => {
           scopeLabel={`${scopeText} · ${windowLabel}`}
           onClose={() => setListTarget(null)}
           hideTagCount={isSpare}
-          onOpenEnquiry={(r) => (isSpare ? router.push(`/commercial?projectId=${r.id}`) : openTag(r))}
-          onOpenTag={(r) => openTag({ ...r.enquiry, status: r.enquiry.status ?? "" }, r)}
+          // To the enquiry on the Enquiries page, not the wizard (user, 2026-12-15).
+          onOpenEnquiry={(r) => focusEnquiry(r)}
+          onOpenTag={(r) => focusEnquiry(r.enquiry, r.id)}
         />
       )}
     </div>
