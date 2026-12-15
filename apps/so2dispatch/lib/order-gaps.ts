@@ -46,6 +46,8 @@ const NOT_A_GAP = new Set([
   // Only Billing is a switch, not a detail to fill.
   "only_billing",
   "only_billing_remarks",
+  // TPI: said when the client asks for one; blank on the SOs before it moved to the terms.
+  "qc_tpi",
 ]);
 
 /** The fields the check covers: everything the Order details form asks for. */

@@ -649,6 +649,15 @@ export const ORDER_SECTIONS: OrderSection[] = [
         dependsOn: [{ column: "order_type", value: "Spare", not: true }],
         group: "Terms & Conditions",
       },
+      // Third-party inspection on the SO: set with the terms; Quality sees it (read only).
+      {
+        column: "qc_tpi",
+        label: "TPI",
+        type: "select",
+        options: YES_NO,
+        dependsOn: [{ column: "order_type", value: "Spare", not: true }],
+        group: "Terms & Conditions",
+      },
       {
         column: "freight_terms",
         label: "Freight Terms",
@@ -2045,7 +2054,8 @@ export const DRAWING_CONTEXT_FIELDS: OrderField[] = [
   // The EC itself, beside its drawings.
   { column: "ec_date", label: "EC Date", type: "date", from: "order_items" },
   { column: "pump_type", label: "Pump Type", type: "text", from: "order_items" },
-  { column: "model_no", label: "Model No.", type: "text", from: "order_items" },
+  // The pump as the works knows it: its Internal Model (not the client's Model No.).
+  { column: "internal_model", label: "Internal Model", type: "text", from: "order_items" },
 ];
 
 // What the QC workspace reads of the SO and the EC. (Quality's target is each
@@ -2056,7 +2066,8 @@ export const QC_CONTEXT_FIELDS: OrderField[] = [
   ...QC_DOC_FIELDS,
   { column: "ec_date", label: "EC Date", type: "date", from: "order_items" },
   { column: "pump_type", label: "Pump Type", type: "text", from: "order_items" },
-  { column: "model_no", label: "Model No.", type: "text", from: "order_items" },
+  // The pump as the works knows it: its Internal Model (not the client's Model No.).
+  { column: "internal_model", label: "Internal Model", type: "text", from: "order_items" },
 ];
 
 // BOI, Purchase target, and LD / LD Date (all SO-level, on orders) shown
