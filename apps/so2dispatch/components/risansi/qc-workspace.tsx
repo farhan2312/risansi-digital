@@ -12,7 +12,7 @@ import type { OrderListOptions } from "@/lib/orders";
 import type { PageResult } from "@/lib/pagination";
 import type { DeptCompletion } from "@/lib/dept-completion";
 import type { KpiCard } from "@/lib/kpis";
-import { saveQcLinksAction, saveQcTpiAction } from "@/app/risansi/orders/qc-actions";
+import { saveQcLinksAction } from "@/app/risansi/orders/qc-actions";
 import { HoldBadge } from "./hold-badge";
 import { QapTag } from "./qap-tag";
 import { isQapSo } from "@/lib/qap";
@@ -243,12 +243,12 @@ export function QcWorkspace({
       },
     },
     {
-      // Third-party inspection on the SO: Quality marks Yes / No.
+      // Third-party inspection on the SO: set in its Terms & Conditions; Quality reads it.
       key: "tpi",
       label: "TPI",
       thClass: "whitespace-nowrap",
       tdClass: "whitespace-nowrap",
-      cell: (g) => <TpiCell key={`${g.key}:${str(g.head.qc_tpi)}`} orderId={g.key} value={str(g.head.qc_tpi)} canEdit={canEdit} />,
+      cell: (g) => <TpiValue value={str(g.head.qc_tpi)} />,
       list: true,
     },
     {
@@ -321,7 +321,7 @@ export function QcWorkspace({
     },
     { key: "ecdate", label: "EC Date", head: <SortHeader label="EC Date" sortKey="ec_date" />, tdClass: "whitespace-nowrap text-muted", cell: (row) => formatDate(row.ec_date) },
     { key: "pump", label: "Pump Type", tdClass: "whitespace-nowrap", cell: (row) => str(row.pump_type) || "—" },
-    { key: "model", label: "Model No.", tdClass: "whitespace-nowrap", cell: (row) => str(row.model_no) || "—" },
+    { key: "model", label: "Internal Model", tdClass: "whitespace-nowrap", cell: (row) => str(row.internal_model) || "—" },
     // Drawing's work on the EC, to read: a Spare has none.
     {
       key: "gad",
@@ -959,7 +959,7 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
           <div>
             <h2 className="font-display text-lg font-semibold text-foreground">QC documents · EC {str(ec.ec_no) || "—"}</h2>
             <p className="text-xs text-muted">
-              {[ec.so_no, ec.pump_type, ec.model_no].map(str).filter(Boolean).join(" · ")}
+              {[ec.so_no, ec.pump_type, ec.internal_model].map(str).filter(Boolean).join(" · ")}
               {byLot && ` · lot by lot (${lots.length} lot${lots.length > 1 ? "s" : ""})`}
             </p>
           </div>
@@ -1031,43 +1031,8 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
   );
 }
 
-/** The SO's TPI (third-party inspection): Quality picks Yes / No; others read it. */
-function TpiCell({ orderId, value, canEdit }: { orderId: string; value: string; canEdit: boolean }) {
-  const router = useRouter();
-  const [current, setCurrent] = useState(value);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const tone = current === "Yes" ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : current === "No" ? "bg-slate-100 text-slate-700 ring-slate-200" : "bg-surface text-muted ring-card-border";
-  if (!canEdit) {
-    return current ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${tone}`}>{current}</span> : <span className="text-muted">—</span>;
-  }
-  return (
-    <span className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-      <select
-        aria-label="TPI"
-        value={current}
-        disabled={busy}
-        onChange={async (e) => {
-          const next = e.target.value;
-          const prev = current;
-          setCurrent(next);
-          setBusy(true);
-          setError("");
-          const r = await saveQcTpiAction(orderId, next);
-          setBusy(false);
-          if (!r.ok) {
-            setCurrent(prev);
-            setError(r.error);
-          } else router.refresh();
-        }}
-        className={`h-7 rounded-md px-1.5 text-xs font-semibold ring-1 ring-inset ${tone}`}
-      >
-        <option value="">—</option>
-        <option value="Yes">Yes</option>
-        <option value="No">No</option>
-      </select>
-      {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" />}
-      {error && <span className="text-[11px] text-rose-600">{error}</span>}
-    </span>
-  );
+/** The SO's TPI (third-party inspection), as its Terms & Conditions say: read only. */
+function TpiValue({ value }: { value: string }) {
+  const tone = value === "Yes" ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-slate-100 text-slate-700 ring-slate-200";
+  return value ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${tone}`}>{value}</span> : <span className="text-muted">—</span>;
 }

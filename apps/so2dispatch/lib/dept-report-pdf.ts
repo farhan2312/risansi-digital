@@ -561,7 +561,7 @@ export function piReport(rows: Row[], pendency: Record<string, PiPendency>, filt
       { text: ready, lines: ready ? [{ text: ready }, ...(str(o.readiness_status) ? [{ text: str(o.readiness_status), small: true }] : [])] : [] },
       { text: str(o.order_type) },
       { text: str(o.client_name) },
-      { text: billModeLabel(null, o.bill_type as string | null) || "" },
+      { text: billModeLabel(o.bill_mode as string | null, o.bill_type as string | null) || "" },
       { text: terms.length ? "terms" : "", lines: terms },
       { text: "details", lines: details },
       {

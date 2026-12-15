@@ -428,7 +428,7 @@ export function DrawingWorkspace({
       cell: (row) => formatDate(row.ec_date),
     },
     { key: "pump", label: "Pump Type", tdClass: "whitespace-nowrap", cell: (row) => str(row.pump_type) || "—" },
-    { key: "model", label: "Model No.", tdClass: "whitespace-nowrap", cell: (row) => str(row.model_no) || "—" },
+    { key: "model", label: "Internal Model", tdClass: "whitespace-nowrap", cell: (row) => str(row.internal_model) || "—" },
     {
       key: "std",
       label: "STD / Non STD",
@@ -758,7 +758,7 @@ export function DrawingWorkspace({
                 <div>
                   <h2 className="font-display text-lg font-semibold text-foreground">Drawings · EC {str(ec.ec_no) || "—"}</h2>
                   <p className="text-xs text-muted">
-                    {[ec.so_no, ec.client_name, ec.pump_type, ec.model_no].map(str).filter(Boolean).join(" · ")}
+                    {[ec.so_no, ec.client_name, ec.pump_type, ec.internal_model].map(str).filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <button
