@@ -16,6 +16,8 @@ import {
 } from "@/lib/audit-range";
 import { getAuditOverview } from "@/lib/audit-overview";
 import { AuditLogView } from "@/components/risansi/audit-log-view";
+import { getUnreadAnalytics } from "@/lib/unread-analytics";
+import { filterUnread, parseUnreadFilters } from "@/lib/unread-analytics-shared";
 
 export const metadata: Metadata = {
   title: "Audit Log | Risansi",
@@ -33,13 +35,15 @@ export default async function AuditLogPage({
     range?: string;
     from?: string;
     to?: string;
+    dept?: string;
+    age?: string;
   }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (user.role !== "admin") redirect("/risansi/dashboard");
 
-  const { page, q, tab, range, from, to } = await searchParams;
+  const { page, q, tab, range, from, to, dept, age } = await searchParams;
   const activeTab = AUDIT_TABS.some((t) => t.key === tab) ? tab! : DEFAULT_AUDIT_TAB;
   const activeRange = range ?? "7d";
   // A custom From/To replaces the preset; either end may be left open.
@@ -51,10 +55,11 @@ export default async function AuditLogPage({
 
   // Overview and by-user are aggregates; the others are event lists. Only the
   // one on screen is queried.
-  const isEventTab = activeTab !== "by_user" && activeTab !== "overview";
-  const [stats, overview, users, events] = await Promise.all([
+  const isEventTab = activeTab !== "by_user" && activeTab !== "overview" && activeTab !== "unread";
+  const [stats, overview, unread, users, events] = await Promise.all([
     getAuditStats(),
     activeTab === "overview" ? getAuditOverview(period) : null,
+    activeTab === "unread" ? getUnreadAnalytics() : null,
     activeTab === "by_user"
       ? listAuditUsersPage({ page: current, window: period, search })
       : null,
@@ -76,6 +81,18 @@ export default async function AuditLogPage({
       from={fromDate}
       to={toDate}
       overview={overview}
+      unread={
+        unread && {
+          generatedAt: unread.generatedAt,
+          // Every main role with people in it, for the department filter.
+          departments: [...new Set(unread.rows.map((r) => r.role))],
+          rows: filterUnread(
+            unread.rows,
+            parseUnreadFilters({ dept, age, q }),
+            new Date(unread.generatedAt).getTime()
+          ),
+        }
+      }
       users={users}
       events={events}
     />
