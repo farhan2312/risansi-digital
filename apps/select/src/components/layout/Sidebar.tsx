@@ -16,6 +16,7 @@ import {
   MY_BUG_LINKS,
   OPERATION_LINKS,
   SYSTEM_ADMIN_LINKS,
+  USER_GUIDE_HREF,
   navIcons,
 } from "./navLinks";
 import { canApprove } from "../../lib/approval";
@@ -112,11 +113,17 @@ const Sidebar = () => {
           </>
         )}
 
-        {/* Their own bug reports, read-only — system admins use the Bug Tracker. */}
-        {user && user.role !== "system_admin" && user.role !== "operation" && !isPurchaseRole(user.role) && (
+        {/* Help: the User Guide for everyone (a PDF, in a new tab); their own bug reports,
+            read-only — system admins use the Bug Tracker. */}
+        {user && (
           <>
             <p className="sidebar-group-label">Help</p>
-            {MY_BUG_LINKS.map((l) => navLink(l.href, l.label, navIcons[l.icon]))}
+            <a href={USER_GUIDE_HREF} target="_blank" rel="noopener" title={collapsed ? "User Guide" : "How to use the portal (PDF)"} aria-label={collapsed ? "User Guide" : undefined}>
+              {navIcons.guide}
+              <span>User Guide</span>
+            </a>
+            {user.role !== "system_admin" && user.role !== "operation" && !isPurchaseRole(user.role) &&
+              MY_BUG_LINKS.map((l) => navLink(l.href, l.label, navIcons[l.icon]))}
           </>
         )}
 
