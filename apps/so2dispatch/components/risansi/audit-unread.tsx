@@ -334,7 +334,7 @@ function SourceBars({ rows, total }: { rows: { lane: string; count: number }[]; 
 // People — ranked, sortable
 // ---------------------------------------------------------------------------
 
-type SortKey = "rank" | "name" | "role" | "messages" | "orders" | "stale" | "oldest" | "dms";
+type SortKey = "rank" | "name" | "role" | "messages" | "orders" | "stale" | "oldest";
 
 const SORTERS: Record<Exclude<SortKey, "rank">, (a: UnreadUserRow, b: UnreadUserRow) => number> = {
   name: (a, b) => a.name.localeCompare(b.name),
@@ -344,7 +344,6 @@ const SORTERS: Record<Exclude<SortKey, "rank">, (a: UnreadUserRow, b: UnreadUser
   stale: (a, b) => a.ages[3] + a.ages[4] - (b.ages[3] + b.ages[4]),
   // Older first reads as "bigger": an earlier time sorts higher.
   oldest: (a, b) => (oldestUnread(b) ?? "9").localeCompare(oldestUnread(a) ?? "9"),
-  dms: (a, b) => a.dms - b.dms,
 };
 
 function PeopleTable({ rows, now }: { rows: UnreadUserRow[]; now: number }) {
@@ -378,7 +377,7 @@ function PeopleTable({ rows, now }: { rows: UnreadUserRow[]; now: number }) {
   if (!rows.length) return <Empty>No one matches these filters.</Empty>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[920px] text-sm">
+      <table className="w-full min-w-[840px] text-sm">
         <thead>
           <tr className="border-b border-card-border text-xs text-muted">
             {head("rank", "#", true, false)}
@@ -389,7 +388,6 @@ function PeopleTable({ rows, now }: { rows: UnreadUserRow[]; now: number }) {
             <th className="px-3 py-2.5 text-left font-medium">Age mix</th>
             {head("stale", "Over 7 days", true)}
             {head("oldest", "Oldest unread", true)}
-            {head("dms", "Direct msgs", true)}
           </tr>
         </thead>
         <tbody className="divide-y divide-card-border">
@@ -426,9 +424,6 @@ function PeopleTable({ rows, now }: { rows: UnreadUserRow[]; now: number }) {
                 <td className="px-3 py-2.5 text-right">
                   <AgeBadge iso={oldestUnread(r)} now={now} />
                 </td>
-                <td className={`px-3 py-2.5 text-right tabular-nums ${r.dms ? "font-semibold text-foreground" : "text-muted"}`}>
-                  {num(r.dms)}
-                </td>
               </tr>
             );
           })}
@@ -457,7 +452,7 @@ export function AuditUnreadPanel({ data, reportHref }: { data: UnreadPanelData; 
         <span>
           Every SO, as of {stamp(data.generatedAt)} IST. Read state is each person&apos;s own: a message stays unread
           for everyone on that side who has not opened the chat since, whoever else has. People with more than one
-          role count under their main role; admins, departments with no SO chat, and accounts withdrawn at Risansi Digital are left out. Counts only — no message text, and direct messages by number alone.
+          role count under their main role; admins, departments with no SO chat, and accounts withdrawn at Risansi Digital are left out. Counts only — no message text.
         </span>
       </p>
         {/* A plain link: the route answers with the file. It prints exactly
@@ -501,9 +496,9 @@ export function AuditUnreadPanel({ data, reportHref }: { data: UnreadPanelData; 
           tone={oldestTone === "none" ? "fresh" : oldestTone}
         />
         <Tile
-          label="Unread direct messages"
-          value={num(s.dms)}
-          note={`${data.rows.filter((r) => r.dms > 0).length} people · count only`}
+          label="New in the last day"
+          value={num(s.ages[0])}
+          note="unread, under 1 day old"
         />
       </div>
 

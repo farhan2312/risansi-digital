@@ -4,7 +4,7 @@
  * so the page, the view and the report agree on every number.
  */
 
-/** One person's backlog. Counts only: no message text ever leaves the server. */
+/** One person's SO-chat backlog. Counts only: no message text ever leaves the server. */
 export type UnreadUserRow = {
   id: string;
   name: string;
@@ -21,9 +21,6 @@ export type UnreadUserRow = {
   ages: number[];
   /** Unread SO-chat messages by the side that wrote them. */
   bySource: Record<string, number>;
-  /** Unread direct messages — a count, never who or what. */
-  dms: number;
-  dmOldest: string | null;
 };
 
 export type UnreadAnalytics = {
@@ -53,15 +50,13 @@ export function parseUnreadFilters(p: { dept?: string | null; age?: string | nul
 
 const DAY = 86_400_000;
 
-/** The oldest thing unread, chat or direct message. */
+/** When the oldest unread SO-chat message was posted. */
 export function oldestUnread(r: UnreadUserRow): string | null {
-  if (!r.oldest) return r.dmOldest;
-  if (!r.dmOldest) return r.oldest;
-  return r.oldest < r.dmOldest ? r.oldest : r.dmOldest;
+  return r.oldest;
 }
 
 export function totalUnread(r: UnreadUserRow): number {
-  return r.messages + r.dms;
+  return r.messages;
 }
 
 /** Whole days since `iso`, measured at `now`. */
@@ -102,12 +97,11 @@ export function filterUnread(rows: UnreadUserRow[], f: UnreadFilters, now: numbe
   });
 }
 
-/** Most behind first: unread SO messages, then direct messages, then the oldest. */
+/** Most behind first: unread SO messages, then the oldest. */
 export function rankUnread(rows: UnreadUserRow[]): UnreadUserRow[] {
   return [...rows].sort(
     (a, b) =>
       b.messages - a.messages ||
-      b.dms - a.dms ||
       (oldestUnread(a) ?? "9").localeCompare(oldestUnread(b) ?? "9") ||
       a.name.localeCompare(b.name)
   );
@@ -118,7 +112,6 @@ export type DeptSummary = {
   people: number;
   behind: number;
   messages: number;
-  dms: number;
   ages: number[];
   oldest: string | null;
 };
@@ -128,7 +121,6 @@ export type UnreadSummary = {
   behind: number;
   messages: number;
   orders: number;
-  dms: number;
   /** Unread SO messages older than 7 days. */
   stale: number;
   oldest: string | null;
@@ -145,12 +137,10 @@ export function summarizeUnread(rows: UnreadUserRow[]): UnreadSummary {
   let oldest: string | null = null;
   let messages = 0;
   let orders = 0;
-  let dms = 0;
   let behind = 0;
   for (const r of rows) {
     messages += r.messages;
     orders += r.orders;
-    dms += r.dms;
     if (totalUnread(r) > 0) behind += 1;
     r.ages.forEach((n, i) => (ages[i] += n));
     for (const [lane, n] of Object.entries(r.bySource)) source.set(lane, (source.get(lane) ?? 0) + n);
@@ -159,11 +149,10 @@ export function summarizeUnread(rows: UnreadUserRow[]): UnreadSummary {
 
     const d =
       depts.get(r.role) ??
-      { role: r.role, people: 0, behind: 0, messages: 0, dms: 0, ages: AGE_BANDS.map(() => 0), oldest: null };
+      { role: r.role, people: 0, behind: 0, messages: 0, ages: AGE_BANDS.map(() => 0), oldest: null };
     d.people += 1;
     if (totalUnread(r) > 0) d.behind += 1;
     d.messages += r.messages;
-    d.dms += r.dms;
     r.ages.forEach((n, i) => (d.ages[i] += n));
     if (o && (!d.oldest || o < d.oldest)) d.oldest = o;
     depts.set(r.role, d);
@@ -173,11 +162,10 @@ export function summarizeUnread(rows: UnreadUserRow[]): UnreadSummary {
     behind,
     messages,
     orders,
-    dms,
     stale: ages[3] + ages[4],
     oldest,
     ages,
     bySource: [...source].map(([lane, count]) => ({ lane, count })).sort((a, b) => b.count - a.count),
-    depts: [...depts.values()].sort((a, b) => b.messages - a.messages || b.dms - a.dms || a.role.localeCompare(b.role)),
+    depts: [...depts.values()].sort((a, b) => b.messages - a.messages || a.role.localeCompare(b.role)),
   };
 }

@@ -211,7 +211,7 @@ function drawUnreadAnalysis(L: Layout, P: Painter, s: UnreadSummary, rows: Unrea
 /**
  * Unread messages per person as a PDF: the backlog at a glance, where it sits
  * by department and age, who it is from, then every person ranked. Counts
- * only — no message text, and direct messages by number alone.
+ * only — no message text.
  */
 export async function buildUnreadReportPdf(rows: UnreadUserRow[], meta: UnreadReportMeta): Promise<Uint8Array> {
   const now = new Date(meta.generatedAt).getTime();
@@ -259,7 +259,7 @@ export async function buildUnreadReportPdf(rows: UnreadUserRow[], meta: UnreadRe
     ["Avg per person", s.people ? fmtInt(Math.round(s.messages / s.people)) : "0"],
     ["Older than 7 days", fmtInt(s.stale)],
     ["Oldest unread", formatAge(s.oldest, now)],
-    ["Unread direct msgs", fmtInt(s.dms)],
+    ["New in the last day", fmtInt(s.ages[0])],
   ];
   const gap = 6;
   const tileW = (CONTENT - gap * (tiles.length - 1)) / tiles.length;
@@ -283,9 +283,8 @@ export async function buildUnreadReportPdf(rows: UnreadUserRow[], meta: UnreadRe
       { label: "People", width: 55, align: "right" },
       { label: "Behind", width: 55, align: "right" },
       { label: "Unread SO msgs", width: 90, align: "right" },
-      { label: "Share of unread", width: 190 },
+      { label: "Share of unread", width: 260 },
       { label: "Avg / person", width: 75, align: "right" },
-      { label: "Direct msgs", width: 70, align: "right" },
       { label: "Oldest", width: 85, align: "right" },
     ],
     s.depts.map((d) => [
@@ -295,7 +294,6 @@ export async function buildUnreadReportPdf(rows: UnreadUserRow[], meta: UnreadRe
       fmtInt(d.messages),
       share(d.messages, s.messages),
       fmtInt(Math.round(d.messages / Math.max(1, d.people))),
-      fmtInt(d.dms),
       formatAge(d.oldest, now),
     ]),
     { empty: "No one matches these filters." }
@@ -306,13 +304,12 @@ export async function buildUnreadReportPdf(rows: UnreadUserRow[], meta: UnreadRe
   L.table(
     [
       { label: "#", width: 26, align: "right" },
-      { label: "Person", width: 230 },
-      { label: "Department", width: 130 },
+      { label: "Person", width: 264 },
+      { label: "Department", width: 160 },
       { label: "Unread SO msgs", width: 80, align: "right" },
       { label: "SOs", width: 60, align: "right" },
       { label: "Over 7 days", width: 70, align: "right" },
       { label: "Oldest unread", width: 110 },
-      { label: "Direct msgs", width: 64, align: "right" },
     ],
     rankUnread(rows).map((r, i) => {
       const oldest = oldestUnread(r);
@@ -324,7 +321,6 @@ export async function buildUnreadReportPdf(rows: UnreadUserRow[], meta: UnreadRe
         fmtInt(r.orders),
         fmtInt(r.ages[3] + r.ages[4]),
         oldest ? [formatAge(oldest, now), istStamp(oldest)] : "—",
-        fmtInt(r.dms),
       ];
     }),
     { empty: "No one matches these filters.", muted: [0] }
