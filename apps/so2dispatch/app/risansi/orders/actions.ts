@@ -123,6 +123,9 @@ import {
   isRep,
   isReadOnlyViewer,
 } from "@/lib/roles";
+import { isView360 } from "@/lib/roles";
+import { asTester, asTesterOnItem, isTestOrder, orderOfItem } from "@/lib/test-orders";
+import { testSoNoProblem } from "@/lib/test-orders-shared";
 import { parsePiWorkbook } from "@/lib/pi-import";
 import { previewEcImport, type EcImportPreview } from "@/lib/ec-import";
 import { withoutClient } from "@/lib/client-visibility";
@@ -211,8 +214,16 @@ export async function createOrderAction(
   /** From Order Making's own form: its Purchase Order details must all be in. */
   opts?: { orderMakingForm?: boolean }
 ): Promise<CreateOrderResult> {
-  const user = await getCurrentUser();
+  let user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
+  // 360° View: a test order (lib/test-orders), made as Order Making PO makes
+  // one, with a TEST/ SO No.
+  const testBy = isView360(user.role) ? user.id : null;
+  if (testBy) {
+    user = { ...user, role: "order_making" };
+    const soNoProblem = testSoNoProblem(withoutBarePrefix("so_no", input.so_no));
+    if (soNoProblem) return { ok: false, error: soNoProblem };
+  }
   if (!canCreateOrders(user.role)) {
     return { ok: false, error: "You don't have permission to create orders." };
   }
@@ -248,7 +259,7 @@ export async function createOrderAction(
   if (bounds) return { ok: false, error: bounds };
 
   try {
-    const { id, sl_no } = await createOrder(input);
+    const { id, sl_no } = await createOrder(input, { testBy });
     // An FR order is a replacement: its payment terms and remarks say so.
     await markReplacementTerms(id);
     const label = (input.so_no ?? `#${sl_no}`).trim();
@@ -674,7 +685,8 @@ export async function uploadItemOrderCopyAction(
 ): Promise<ChildActionResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
-  const denied = await ecDenied(user, orderId);
+  // 360° View: by the SO the EC is really on, not the one named.
+  const denied = await ecDenied(user, isView360(user.role) ? ((await orderOfItem(itemId)) ?? "") : orderId);
   if (denied) return { ok: false, error: denied };
   const file = formData.get("order_copy");
   if (!(file instanceof File) || file.size === 0) {
@@ -714,7 +726,7 @@ export type DeleteItemResult = { ok: true } | { ok: false; error: string };
 export async function deleteItemAction(itemId: string): Promise<DeleteItemResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
-  if (!canManageEcs(user.role)) {
+  if (!canManageEcs(user.role) && !isView360(user.role)) {
     return { ok: false, error: "You don't have permission to delete EC items." };
   }
   try {
@@ -755,6 +767,8 @@ export async function deleteItemAction(itemId: string): Promise<DeleteItemResult
  * Making SO member on the SOs assigned to them.
  */
 async function ecDenied(user: { id: string; role: string }, orderId: string): Promise<string | null> {
+  // 360° View: the ECs of a test order only (lib/test-orders).
+  if (isView360(user.role)) return (await isTestOrder(orderId)) ? null : "Only a test order's ECs can be changed from this account.";
   if (!canManageEcs(user.role)) return "You don't have permission to change EC items.";
   if (isOrderMakingSo(user.role) && !(await isAssignedTo(orderId, user.id))) {
     return "This SO is not assigned to you.";
@@ -817,8 +831,21 @@ export async function updateOrderSectionAction(
   table: string,
   values: Record<string, string>
 ): Promise<UpdateSectionResult> {
-  const user = await getCurrentUser();
+  let user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
+  // 360° View on a test order (lib/test-orders): Order Making's form and the
+  // EC form as Order Making PO; the Order details and SO Sent to PPC as
+  // Central Visibility. A department's section, or a real SO, stays read only.
+  if (isView360(user.role) && (table === "orders" || table === "order_items")) {
+    const omOwn = new Set(ORDER_MAKING_EDITABLE.map((f) => f.column));
+    const as = table === "order_items" || Object.keys(values).every((k) => omOwn.has(k)) ? "order_making" : "central_visibility";
+    const acting = table === "orders" ? await asTester(user, id, as) : await asTesterOnItem(user, id, as);
+    if (acting.role !== user.role && "so_no" in values) {
+      const soNoProblem = testSoNoProblem(withoutBarePrefix("so_no", values.so_no));
+      if (soNoProblem) return { ok: false, error: soNoProblem };
+    }
+    user = acting;
+  }
 
   const section = SECTION_BY_TABLE.get(table as OrderTable);
   if (!section) {
@@ -1467,12 +1494,18 @@ function isChildTable(table: string): table is ChildTable {
 type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
 async function guardChild(
-  table: string
+  table: string,
+  /** The SO a new row goes on, or the row changed — for 360° View on a test order's payment terms. */
+  at?: { orderId?: string; rowId?: string }
 ): Promise<{ ok: true; user: CurrentUser } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  let user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!isChildTable(table)) {
     return { ok: false, error: "Unknown list." };
+  }
+  // 360° View: a test order's payment terms (lib/test-orders), as Central Visibility.
+  if (isView360(user.role) && table === "order_payment_terms") {
+    user = await asTester(user, at?.rowId ? await getChildOrderId(table, at.rowId) : at?.orderId);
   }
   if (!canEditChild(user.role, table)) {
     return { ok: false, error: "You don't have permission to edit this list." };
@@ -1513,7 +1546,7 @@ export async function addOrderChildAction(
   // Packing slips only: 'tentative' (Planning) or 'actual' (Packing).
   kind?: string
 ): Promise<ChildActionResult> {
-  const guard = await guardChild(table);
+  const guard = await guardChild(table, { orderId });
   if (!guard.ok) return guard;
   // Drawing's GAD / Performance Curve: only once the SO has its Expected Readiness Date.
   if (table === "order_drawing_revisions") {
@@ -1572,7 +1605,7 @@ export async function updateOrderChildAction(
   values: Record<string, string>,
   orderId: string
 ): Promise<ChildActionResult> {
-  const guard = await guardChild(table);
+  const guard = await guardChild(table, { rowId: id });
   if (!guard.ok) return guard;
   // Drawing's GAD / Performance Curve: only once the SO has its Expected Readiness Date.
   if (table === "order_drawing_revisions") {
@@ -2397,7 +2430,7 @@ export async function deleteOrderChildAction(
   table: string,
   orderId: string
 ): Promise<ChildActionResult> {
-  const guard = await guardChild(table);
+  const guard = await guardChild(table, { rowId: id });
   if (!guard.ok) return guard;
   try {
     const tbl = table as ChildTable;
@@ -2810,8 +2843,10 @@ export async function addTargetRevisionAction(
   date: string,
   reason: string
 ): Promise<TargetRevisionResult> {
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "You are not signed in." };
+  const signedIn = await getCurrentUser();
+  if (!signedIn) return { ok: false, error: "You are not signed in." };
+  // 360° View: a test order's targets, as Central Visibility (lib/test-orders).
+  const user = await asTester(signedIn, orderId);
   if (!canEditSection(user.role, "orders")) {
     return { ok: false, error: "You don't have permission to set target dates." };
   }

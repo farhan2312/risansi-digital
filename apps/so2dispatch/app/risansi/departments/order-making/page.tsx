@@ -13,6 +13,7 @@ import { unreadByOrder } from "@/lib/order-messages";
 import { OrderMakingWorkspace } from "@/components/risansi/order-making-workspace";
 import { PageHeading } from "@/components/risansi/page-heading";
 import { VIEW_MODE_COOKIE, viewModeOf } from "@/lib/view-mode";
+import { makesTestOrders } from "@/lib/test-orders-shared";
 
 export const metadata: Metadata = {
   title: "Order Making | Risansi",
@@ -35,7 +36,8 @@ export default async function OrderMakingPage({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!canViewOrderMaking(user.role)) redirect("/risansi/dashboard");
-  // 360° View: only the pages picked for them.
+  // 360° View: every SO to read; the test orders they make, to fill (lib/test-orders).
+  const tester = makesTestOrders(user.role);
 
   const params = await searchParams;
   const filter = parseOrderMakingFilter((key) => params[key]);
@@ -71,7 +73,9 @@ export default async function OrderMakingPage({
             icon={<FilePlus2 />}
             title="Order Making"
             description={
-              soMember
+              tester
+                ? "Every SO, to view. An order you create here is a test order: its SO No. carries /TEST (e.g. SO26/1/TEST001), no one is told, and Admin deletes it 12 hours after it was made."
+                : soMember
                 ? "Every SO, to view; fill the SO details (SO No., date, value, currency and quantity) of those assigned to you. Central Visibility is told once they are in."
                 : "Create SOs with their client and purchase order details and assign each one's SO details to an Order Making SO member. Central Visibility is told once the SO details are in."
             }
@@ -81,8 +85,9 @@ export default async function OrderMakingPage({
         kpis={queue.kpis}
         filter={filter}
         options={options}
-        canEdit={canCreate || soMember}
-        canCreate={canCreate}
+        canEdit={canCreate || soMember || tester}
+        canCreate={canCreate || tester}
+        tester={tester}
         mode={soMember ? "so" : "po"}
         canAssign={canAssign}
         canImportEcs={canImportEcs(user.role)}

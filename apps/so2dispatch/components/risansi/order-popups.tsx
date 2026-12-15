@@ -207,6 +207,18 @@ export function ClearanceBadge({ order, readOnly = false }: { order: Row; readOn
   );
 }
 
+/** A 360° View account's test order (lib/test-orders): due for Admin to delete 12 hours after it was made. */
+export function TestBadge() {
+  return (
+    <span
+      title="Test order, made by a 360° View account: no one is told, and Admin deletes it 12 hours after it was made"
+      className="mt-1 inline-flex w-fit rounded-md bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold leading-tight tracking-wide text-white"
+    >
+      TEST
+    </span>
+  );
+}
+
 /** An Only Billing SO's badge, with its SO Reference and remarks. */
 /** A Stock SO: made for stock, handled as a Challan / FR order. */
 export function StockBadge() {

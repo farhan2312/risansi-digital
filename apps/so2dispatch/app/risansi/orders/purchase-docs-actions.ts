@@ -8,6 +8,7 @@ import { canEditChild, canViewAll, isCentral } from "@/lib/roles";
 import { PUMP_LIKE } from "@/lib/order-schema";
 import { isPurchaseDoc, purchaseDocsOf } from "@/lib/purchase-docs";
 import { purchaseDocOptions } from "@/lib/purchase-docs-db";
+import { asTesterOnItem } from "@/lib/test-orders";
 
 /**
  * What an EC's purchase documents may be: its BOI items' Datasheet and
@@ -39,8 +40,10 @@ export async function setEcPurchaseDocsAction(
   required: string,
   docs: string[]
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "You are not signed in." };
+  const signedIn = await getCurrentUser();
+  if (!signedIn) return { ok: false, error: "You are not signed in." };
+  // 360° View: a test order's ECs, as Central Visibility (lib/test-orders).
+  const user = await asTesterOnItem(signedIn, itemId);
   if (!isCentral(user.role) && !canEditChild(user.role, "order_drawing_revisions")) {
     return { ok: false, error: "Only Central Visibility and Drawing set an EC's purchase documents." };
   }

@@ -9,6 +9,7 @@ import {
 import { SECTION_BY_TABLE, type OrderTable } from "@/lib/order-schema";
 import { versionLabel } from "@/lib/dept-view";
 import { canSeeClient } from "@/lib/roles";
+import { isTestOrder } from "@/lib/test-orders";
 
 type Row = Record<string, unknown> | null;
 
@@ -271,6 +272,8 @@ export async function emitToUser(input: {
   orderId?: string | null;
 }): Promise<void> {
   try {
+    // A test order (lib/test-orders.ts) tells no one.
+    if (input.orderId && (await isTestOrder(input.orderId))) return;
     await query(
       `INSERT INTO notifications (recipient_user_id, type, message, bug_report_id, order_id)
        VALUES ($1, $2, $3, $4, $5)`,
@@ -299,15 +302,18 @@ async function emit(
   if (unique.length === 0) return;
   // An SO Central Visibility has not yet cleared or held is no department's
   // business: only Central, Admin and Order Making hear about it.
-  const cleared = await query<{ clear: boolean }>(
+  const cleared = await query<{ clear: boolean; is_test: boolean }>(
     // Held by Order Making, it is forwarded to no one; a Central hold departments see.
     // No SO No. yet: Order Making's alone.
     `SELECT COALESCE(NULLIF(clearance_status, ''), 'Clear') IN ('Clear', 'Hold')
             AND COALESCE(NULLIF(om_status, ''), 'Clear') <> 'Hold'
-            AND NULLIF(btrim(so_no), '') IS NOT NULL AS clear
+            AND NULLIF(btrim(so_no), '') IS NOT NULL AS clear,
+            is_test
        FROM orders WHERE id = $1`,
     [input.orderId]
   );
+  // A test order (lib/test-orders.ts) tells no one.
+  if (cleared.rows[0]?.is_test) return;
   if (cleared.rows[0] && !cleared.rows[0].clear) {
     unique = unique.filter((r) => r === "central_visibility" || r === "admin" || r === "order_making");
     if (unique.length === 0) return;

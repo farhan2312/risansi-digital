@@ -12,7 +12,7 @@ import { VersionsModal } from "./versions-modal";
 import { OrderThreadModal } from "./order-thread-modal";
 import { OmHoldBadge } from "./om-hold";
 import { HoldBadge } from "./hold-badge";
-import { OnlyBillingBadge, StockBadge } from "./order-popups";
+import { OnlyBillingBadge, StockBadge, TestBadge } from "./order-popups";
 import { canMakeVersions, canManageEcs } from "@/lib/roles";
 import { AddOnForm } from "./add-on-form";
 import { OmEcsModal } from "./om-ecs-modal";
@@ -154,7 +154,10 @@ export function OrderMakingWorkspace({
   kpis = [],
   heading,
   split = false,
+  tester = false,
 }: {
+  /** 360° View: every SO to view; the test orders (lib/test-orders) to create, fill and give ECs. */
+  tester?: boolean;
   /** Split view: the SO list on the left, the SO picked on the right. */
   split?: boolean;
   /** The summary cards under the filter bar. */
@@ -250,7 +253,8 @@ export function OrderMakingWorkspace({
   const [unversioning, setUnversioning] = useState<OrderMakingRow | null>(null);
   const makesVersions = canMakeVersions(role);
   // An SO member edits only the SOs assigned to them; the rest are view only.
-  const mine = (row: OrderMakingRow) => mode !== "so" || (!!viewerId && row.so_assignee_id === viewerId);
+  // 360° View: only test orders are theirs.
+  const mine = (row: OrderMakingRow) => (tester ? !!row.is_test : mode !== "so" || (!!viewerId && row.so_assignee_id === viewerId));
   const [viewing, setViewing] = useState<OrderMakingRow | null>(null);
   // The SO whose versions are open in the pop-up.
   const [versionsFor, setVersionsFor] = useState<OrderMakingRow | null>(null);
@@ -344,6 +348,7 @@ export function OrderMakingWorkspace({
                     <History className="h-3 w-3" />v{Number(row.version_no)}
                   </button>
                 )}
+                {row.is_test && <TestBadge />}
                 <HoldBadge order={row} />
                 {isOnlyBilling(row) && <OnlyBillingBadge order={row} />}
                 {isStock(row) && <StockBadge />}
@@ -592,6 +597,7 @@ export function OrderMakingWorkspace({
                 {/* Order Making PO cancels an SO; it stays on the list, red. */}
                 {mode === "po" &&
                   canCreate &&
+                  !tester &&
                   (isClosedStatus(row.status_override) ? (
                     <span className="ml-1.5 inline-flex h-8 items-center rounded-lg bg-rose-100 px-2.5 text-xs font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
                       {String(row.status_override)}
@@ -1083,7 +1089,7 @@ export function OrderMakingWorkspace({
           <OmEcsModal
             order={ecsRow}
             items={ecsRow.items}
-            canManage={manageEcs && mine(ecsRow)}
+            canManage={(manageEcs || tester) && mine(ecsRow)}
             deletingId={deletingEc}
             onAdd={() => setAddFor(ecsRow)}
             onEdit={(item) => setEditEc({ row: ecsRow, item })}
@@ -1158,6 +1164,7 @@ export function OrderMakingWorkspace({
           mode={mode}
           members={canAssign ? members : null}
           viewerId={viewerId}
+          tester={tester}
           onClose={() => setEditing(null)}
         />
       )}
@@ -1214,8 +1221,11 @@ function OrderMakingEdit({
   mode,
   members,
   viewOnly = false,
+  tester = false,
   onClose,
 }: {
+  /** 360° View on a test order: its SO No. carries /TEST (lib/test-orders). */
+  tester?: boolean;
   viewerId?: string;
   /** An SO not assigned to the SO member looking: every part read only, nothing to save. */
   viewOnly?: boolean;
@@ -1242,7 +1252,8 @@ function OrderMakingEdit({
         [...ORDER_MAKING_EDITABLE, ...USD_GROSS_FIELDS].map((f) => [f.column, str(row?.[f.column]).slice(0, f.type === "date" ? 10 : undefined)])
       )
     );
-    if (!str(start.so_no).trim()) start.so_no = soNoPrefix(start.so_date);
+    // A test order's SO No. carries /TEST: started for them (SO26/1/TEST).
+    if (!str(start.so_no).trim()) start.so_no = soNoPrefix(start.so_date) + (tester ? "TEST" : "");
     if (start.bill_mode === ONLY_BILLING && !str(start.so_reference).trim()) start.so_reference = soNoPrefix(start.so_date);
     return start;
   });
@@ -1490,6 +1501,9 @@ function OrderMakingEdit({
                   </span>
                 )}
                 {challanLocked(f) && <span className="mt-1 block text-[11px] text-muted">0 INR on a Challan order</span>}
+                {f.column === "so_no" && tester && !viewOnly && (
+                  <span className="mt-1 block text-[11px] font-medium text-rose-700 dark:text-rose-300">Test order: keep /TEST in the SO No., e.g. SO26/1/TEST001.</span>
+                )}
                 {f.column === "so_no" && (soNoNote || soNoTaken) && (
                   <span className="mt-1 block text-[11px] text-amber-700 dark:text-amber-400">
                     {soNoTaken ? `Already on ${soNoTaken}.` : soNoNote}

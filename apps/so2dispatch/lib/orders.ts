@@ -24,6 +24,7 @@ import {
   assemblyDueSql,
 } from "@/lib/dept-view";
 import { autoTargets, spareDeliveryDate } from "@/lib/target-rules";
+import { TEST_SL_NO_BASE } from "@/lib/test-orders-shared";
 import { DEFAULT_GST_RATE } from "@/lib/order-validation";
 import { PLANNING_DATE_MET_SQL } from "@/lib/reminders";
 import type { LockFacts } from "@/lib/order-lock";
@@ -158,6 +159,8 @@ export type OrderListRow = {
   version_no?: number | null;
   /** SO Sent to PPC Date (YYYY-MM-DD). */
   so_handover_date?: string | null;
+  /** A 360° View account's test order (lib/test-orders). */
+  is_test?: boolean;
   /** The SO's latest follow-up, and how many it has. */
   last_followup?: { followup_date: string; remarks: string; next_followup_date: string | null; count: number } | null;
   id: string;
@@ -369,9 +372,12 @@ const SL_NO_LOCK = "SELECT pg_advisory_xact_lock(hashtext('orders.sl_no'))";
  */
 async function resequenceSerialNumbers(client: PoolClient): Promise<void> {
   await client.query(
+    // Test orders keep their own numbers (#900001, …): they come and go
+    // without moving a real SO's.
     `WITH ranked AS (
         SELECT id, row_number() OVER (ORDER BY sl_no, created_at, id) AS n
           FROM orders
+         WHERE NOT is_test
      )
      UPDATE orders o SET sl_no = ranked.n
        FROM ranked
@@ -380,15 +386,21 @@ async function resequenceSerialNumbers(client: PoolClient): Promise<void> {
   await client.query(
     `SELECT setval(
         pg_get_serial_sequence('orders', 'sl_no'),
-        GREATEST((SELECT COALESCE(max(sl_no), 0) FROM orders), 1)
+        GREATEST((SELECT COALESCE(max(sl_no), 0) FROM orders WHERE NOT is_test), 1)
      )`
   );
 }
 
-/** Insert a new SO. Its EC items and department detail are added afterwards. */
+/**
+ * Insert a new SO. Its EC items and department detail are added afterwards.
+ * `testBy`: a 360° View account's test order (lib/test-orders.ts) — numbered
+ * from #900001, apart from the real ones.
+ */
 export async function createOrder(
-  input: NewOrderInput
+  input: NewOrderInput,
+  opts?: { testBy?: string | null }
 ): Promise<{ id: string; sl_no: number }> {
+  const test = !!opts?.testBy;
   return withTransaction(async (client) => {
     await client.query(SL_NO_LOCK);
     const result = await client.query<{ id: string; sl_no: number }>(
@@ -410,8 +422,8 @@ export async function createOrder(
           performance_curve_required, qc_documents, so_category, project_details,
           purchase_docs_required, purchase_docs
        ) VALUES (
-          -- The next free number, under the lock above.
-          (SELECT COALESCE(max(sl_no), 0) + 1 FROM orders),
+          -- The next free number, under the lock above (a test order's, from 900001).
+          ${test ? `(SELECT COALESCE(max(sl_no), ${TEST_SL_NO_BASE}) + 1 FROM orders WHERE is_test)` : "(SELECT COALESCE(max(sl_no), 0) + 1 FROM orders WHERE NOT is_test)"},
           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,
           $22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,
           $37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55
@@ -504,6 +516,9 @@ export async function createOrder(
     );
     // Only Billing carries no figures, whatever the form or import sent.
     if (onlyBilling) await client.query(`UPDATE orders SET ${ONLY_BILLING_CLEAR_FIGURES_SQL} WHERE id = $1`, [result.rows[0].id]);
+    if (test) {
+      await client.query(`UPDATE orders SET is_test = true, test_created_by = $2 WHERE id = $1`, [result.rows[0].id, opts!.testBy]);
+    }
     return result.rows[0];
   });
 }
@@ -4007,8 +4022,11 @@ function signOffPredicate(dept: DeptFilterKey, signOff: SignOff): string {
  * from `startAt` — so a queue that already has parameters of its own can AND
  * this in rather than growing a second dialect of the same filter.
  */
-/** A test SO, kept out of every count: its SO No. names TEST (SO26/1/TEST, SO26/1/TEST-SPARE). */
-export const TEST_SO_SQL = (o: string) => `(upper(COALESCE(${o}.so_no, '')) LIKE '%/TEST%')`;
+/**
+ * A test SO, kept out of every count: its SO No. names TEST (SO26/1/TEST,
+ * SO26/1/TEST-SPARE), or a 360° View account made it (lib/test-orders).
+ */
+export const TEST_SO_SQL = (o: string) => `(${o}.is_test OR upper(COALESCE(${o}.so_no, '')) LIKE '%/TEST%')`;
 /** The same, for a row already read. */
 export const isTestSo = (soNo: unknown) => String(soNo ?? "").toUpperCase().includes("/TEST");
 
@@ -4606,6 +4624,8 @@ export async function listOrdersPage(opts: {
             o.version_no,
             -- When the SO went to PPC (Central fills it).
             to_char(o.so_handover_date, 'YYYY-MM-DD') AS so_handover_date,
+            -- A 360° View account's test order (lib/test-orders).
+            o.is_test,
             o.order_value::text AS order_value,
             o.order_currency,
             o.order_value_inr::text AS order_value_inr,
@@ -4775,6 +4795,8 @@ export async function listOrders(): Promise<OrderListRow[]> {
             o.version_no,
             -- When the SO went to PPC (Central fills it).
             to_char(o.so_handover_date, 'YYYY-MM-DD') AS so_handover_date,
+            -- A 360° View account's test order (lib/test-orders).
+            o.is_test,
             o.order_value::text AS order_value,
             o.order_currency,
             o.order_value_inr::text AS order_value_inr,
@@ -5623,6 +5645,8 @@ export type OrderMakingRow = Record<string, unknown> & {
   so_missing: string[];
   so_assignee_id: string | null;
   so_assignee_name: string | null;
+  /** A 360° View account's test order (lib/test-orders). */
+  is_test?: boolean;
   /** How many steps its assignment history has. */
   so_assign_changes?: number;
   /** Carried in by the migration from Excel: assigned to no one. */
@@ -5867,6 +5891,8 @@ export async function listOrdersForOrderMaking(opts: {
             -- The Operation column's line.
             to_char(o.so_handover_date, 'YYYY-MM-DD') AS so_handover_date,
             o.so_assignee_id, au.full_name AS so_assignee_name, o.so_migrated,
+            -- A 360° View account's test order (lib/test-orders).
+            o.is_test,
             -- How many times it was assigned, reassigned or unassigned.
             (SELECT count(*)::int FROM order_so_assignment_history ah WHERE ah.order_id = o.id) AS so_assign_changes,
             -- Every Clear / Hold, oldest first: its reason and remarks (the report lists them all).

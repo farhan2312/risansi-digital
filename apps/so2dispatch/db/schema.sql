@@ -4100,3 +4100,10 @@ ALTER TABLE order_versions ADD COLUMN IF NOT EXISTS requested_by TEXT[] NOT NULL
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS lots_changed_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS lots_changed_by TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS lots_changed_note TEXT;
+
+-- Test orders: an SO a 360° View account creates is for trying the portal
+-- out (lib/test-orders.ts). Kept away from real work, numbered from 900001,
+-- and due for Admin to delete 12 hours after it was made.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS test_created_by UUID REFERENCES users(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS orders_is_test_idx ON orders (created_at) WHERE is_test;

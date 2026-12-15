@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, ClipboardList, History, Layers, Loader2, MessageSquare, Package, PanelRightClose, PanelRightOpen, PenTool, Receipt, Trash2, Truck } from "lucide-react";
 import { setSplitPanelPrefs, useSplitPanelPrefs } from "./split-panel-prefs";
 import { ColumnPicker, useApplyHiddenColumns, useHiddenColumns } from "./column-picker";
-import { ClearanceBadge, OrderPopupHost, type PopupKind } from "./order-popups";
+import { ClearanceBadge, OrderPopupHost, TestBadge, type PopupKind } from "./order-popups";
+import { makesTestOrders } from "@/lib/test-orders-shared";
 import { OmHoldChip } from "./om-hold";
 import { TermPis } from "./term-pis";
 import { OrderThreadModal } from "./order-thread-modal";
@@ -548,6 +549,10 @@ export function OrdersTable({
   // A Rep or Rep Manager views the list; nothing on it changes anything.
   // A Rep or CRM reads the list; they change nothing on it.
   const readOnly = isReadOnlyViewer(role);
+  // 360° View on a test order of theirs (lib/test-orders): its Order details,
+  // SO Sent to PPC and ECs, as Central Visibility fills them. Nothing else.
+  const tester = makesTestOrders(role);
+  const testerOn = (o: OrderListRow) => tester && !!o.is_test;
   // The filter lives in the URL, so it narrows the whole table rather than
   // only the page already loaded.
   const { get: getParam } = useUrlTable();
@@ -1279,6 +1284,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                       {/* The SO and its holds; Clear / Hold is changed from the badge. */}
                       <td className="sticky-so px-4 py-3 whitespace-nowrap align-top">
                         <div className="font-medium">{cell(order.so_no)}</div>
+                        {order.is_test && <TestBadge />}
                         {split && <div className="text-[11px] text-muted">{formatDate(order.so_date)}</div>}
                         {/* A Pump SO's version: its versions in a pop-up, New version in it. */}
                         {PUMP_LIKE.includes(String(order.order_type ?? "")) && Number(order.version_no ?? 0) > 0 && !canOpenVersions(role) && (
@@ -1321,7 +1327,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                       {!split && <td className="whitespace-nowrap px-4 py-3 align-top">{formatDate(order.so_date)}</td>}
                       {!split && (
                         <td className="whitespace-nowrap px-4 py-3 align-top" onClick={(e) => e.stopPropagation()}>
-                          <SoPpcCell orderId={order.id} soLabel={soLabel} date={order.so_handover_date ?? null} canEdit={!readOnly && isCentral(role)} />
+                          <SoPpcCell orderId={order.id} soLabel={soLabel} date={order.so_handover_date ?? null} canEdit={(!readOnly && isCentral(role)) || testerOn(order)} />
                         </td>
                       )}
                       {!split && (
@@ -1558,7 +1564,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
         ))}
       </div>
 
-      {ecsFor && <EcsPopup order={ecsFor} canManage={!readOnly && canManageEcs(role)} onClose={() => setEcsFor(null)} />}
+      {ecsFor && <EcsPopup order={ecsFor} canManage={(!readOnly && canManageEcs(role)) || testerOn(ecsFor)} onClose={() => setEcsFor(null)} />}
       {versionsFor && (
         <VersionsModal
           orderId={versionsFor.id}
@@ -1571,7 +1577,8 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
         <OrderPopupHost
           orderId={popup.order.id}
           soLabel={popup.order.so_no ?? `#${popup.order.sl_no}`}
-          role={role}
+          // A test order's Order details: 360° View fills them as Central Visibility does.
+          role={popup.what.kind === "so" && popup.what.section === "orders" && testerOn(popup.order) ? "central_visibility" : role}
           what={popup.what}
           version={result}
           onClose={() => setPopup(null)}
@@ -1582,13 +1589,13 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
           orderId={detailsFor.id}
           onClose={() => setDetailsFor(null)}
           canSetStatus={isCentral(role)}
-          addOnLabel={canDelete ? `${detailsFor.order_type ?? "Pump"} Add-On` : undefined}
+          addOnLabel={canDelete || testerOn(detailsFor) ? `${detailsFor.order_type ?? "Pump"} Add-On` : undefined}
           onAddOn={() => {
             const order = detailsFor;
             setDetailsFor(null);
             setAddFor(order);
           }}
-          onEdit={readOnly ? undefined : () => {
+          onEdit={readOnly && !testerOn(detailsFor) ? undefined : () => {
             const order = detailsFor;
             setDetailsFor(null);
             // Edit here: only the terms, documents required and target dates.
