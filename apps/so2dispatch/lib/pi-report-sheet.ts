@@ -71,7 +71,7 @@ export function piSheet(rows: Row[], pendency: Record<string, PiPendency>, filte
         [[ready, str(o.readiness_status)].filter(Boolean).join("\n") || null, null],
         [str(o.order_type) || null, null],
         [str(o.client_name) || null, null],
-        [billModeLabel(null, o.bill_type as string | null) || null, null],
+        [billModeLabel(o.bill_mode as string | null, o.bill_type as string | null) || null, null],
         // Each term line, its PI on the next line.
         [terms.map((l) => (l.small ? `   ${l.text}` : l.text)).join("\n") || null, null],
         [amount(o.order_value), null],

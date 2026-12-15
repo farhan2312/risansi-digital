@@ -219,7 +219,7 @@ export function BillingWorkspace({
       ),
     },
     { key: "client", label: "Client Name", cell: (row) => row.client_name ?? "—", list: true },
-    { key: "bill", label: "Bill Mode", cell: (row) => billModeLabel(null, row.bill_type) || "—" },
+    { key: "bill", label: "Bill Mode", cell: (row) => billModeLabel(row.bill_mode, row.bill_type) || "—" },
     // Dispatch sees, read-only, each term line with its PI and payment. A
     // Challan / FR SO is a replacement: no terms to pay against.
     ...only(dispatch, {
