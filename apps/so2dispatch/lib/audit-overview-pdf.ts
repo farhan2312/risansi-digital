@@ -27,9 +27,9 @@ function hex(h: string): RGB {
 }
 
 /** The screen's categorical slots, in order, and its gray Other. */
-const SLOT = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"].map(hex);
+export const SLOT = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4"].map(hex);
 const OTHER = hex("#b8bec8");
-const GRID = hex("#eceff3");
+export const GRID = hex("#eceff3");
 const AXIS = hex("#d4dce6");
 const SEQ_LO = [0xee, 0xf3, 0xfa];
 const SEQ_HI = [0x10, 0x42, 0x81];
@@ -40,7 +40,7 @@ function rampStep(v: number, max: number): number {
   return Math.max(1, Math.ceil((v / max) * 5));
 }
 
-function ramp(step: number): RGB {
+export function ramp(step: number): RGB {
   const t = [0, 0.22, 0.4, 0.58, 0.78, 1][step];
   const c = SEQ_LO.map((lo, i) => (lo + (SEQ_HI[i] - lo) * t) / 255);
   return rgb(c[0], c[1], c[2]);
@@ -65,7 +65,8 @@ function compact(n: number): string {
   return String(n);
 }
 
-class Painter {
+/** Drawing helpers over a report Layout; shared with the unread-messages report. */
+export class Painter {
   constructor(
     private L: Layout,
     private font: PDFFont,

@@ -11,8 +11,6 @@ export type UnreadUserRow = {
   email: string;
   /** Their main role; a person with more roles is counted here only. */
   role: string;
-  /** Whether their role has SO chats at all (CRM and 360° View only read). */
-  hasChat: boolean;
   /** Unread SO-chat messages, across every SO. */
   messages: number;
   /** SOs with at least one of them. */
@@ -26,7 +24,6 @@ export type UnreadUserRow = {
   /** Unread direct messages — a count, never who or what. */
   dms: number;
   dmOldest: string | null;
-  lastLogin: string | null;
 };
 
 export type UnreadAnalytics = {

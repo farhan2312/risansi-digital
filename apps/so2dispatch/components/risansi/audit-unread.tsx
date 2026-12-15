@@ -334,7 +334,7 @@ function SourceBars({ rows, total }: { rows: { lane: string; count: number }[]; 
 // People — ranked, sortable
 // ---------------------------------------------------------------------------
 
-type SortKey = "rank" | "name" | "role" | "messages" | "orders" | "stale" | "oldest" | "dms" | "login";
+type SortKey = "rank" | "name" | "role" | "messages" | "orders" | "stale" | "oldest" | "dms";
 
 const SORTERS: Record<Exclude<SortKey, "rank">, (a: UnreadUserRow, b: UnreadUserRow) => number> = {
   name: (a, b) => a.name.localeCompare(b.name),
@@ -345,7 +345,6 @@ const SORTERS: Record<Exclude<SortKey, "rank">, (a: UnreadUserRow, b: UnreadUser
   // Older first reads as "bigger": an earlier time sorts higher.
   oldest: (a, b) => (oldestUnread(b) ?? "9").localeCompare(oldestUnread(a) ?? "9"),
   dms: (a, b) => a.dms - b.dms,
-  login: (a, b) => (a.lastLogin ?? "").localeCompare(b.lastLogin ?? ""),
 };
 
 function PeopleTable({ rows, now }: { rows: UnreadUserRow[]; now: number }) {
@@ -379,7 +378,7 @@ function PeopleTable({ rows, now }: { rows: UnreadUserRow[]; now: number }) {
   if (!rows.length) return <Empty>No one matches these filters.</Empty>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1040px] text-sm">
+      <table className="w-full min-w-[920px] text-sm">
         <thead>
           <tr className="border-b border-card-border text-xs text-muted">
             {head("rank", "#", true, false)}
@@ -391,7 +390,6 @@ function PeopleTable({ rows, now }: { rows: UnreadUserRow[]; now: number }) {
             {head("stale", "Over 7 days", true)}
             {head("oldest", "Oldest unread", true)}
             {head("dms", "Direct msgs", true)}
-            {head("login", "Last sign-in", false)}
           </tr>
         </thead>
         <tbody className="divide-y divide-card-border">
@@ -404,10 +402,7 @@ function PeopleTable({ rows, now }: { rows: UnreadUserRow[]; now: number }) {
                   <div className="truncate font-medium text-foreground">{r.name}</div>
                   <div className="truncate text-xs text-muted">{r.email}</div>
                 </td>
-                <td className="px-3 py-2.5 text-foreground">
-                  {roleLabel(r.role)}
-                  {!r.hasChat && <div className="text-[11px] text-muted">no SO chat</div>}
-                </td>
+                <td className="px-3 py-2.5 text-foreground">{roleLabel(r.role)}</td>
                 <td className="px-3 py-2.5">
                   <div className="flex items-center gap-2">
                     <span className="w-12 text-right font-semibold tabular-nums text-foreground">{num(r.messages)}</span>
@@ -433,9 +428,6 @@ function PeopleTable({ rows, now }: { rows: UnreadUserRow[]; now: number }) {
                 </td>
                 <td className={`px-3 py-2.5 text-right tabular-nums ${r.dms ? "font-semibold text-foreground" : "text-muted"}`}>
                   {num(r.dms)}
-                </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">
-                  {r.lastLogin ? stamp(r.lastLogin) : "never recorded"}
                 </td>
               </tr>
             );
@@ -465,7 +457,7 @@ export function AuditUnreadPanel({ data, reportHref }: { data: UnreadPanelData; 
         <span>
           Every SO, as of {stamp(data.generatedAt)} IST. Read state is each person&apos;s own: a message stays unread
           for everyone on that side who has not opened the chat since, whoever else has. People with more than one
-          role count under their main role; admins, and accounts withdrawn at Risansi Digital, are left out. Counts only — no message text, and direct messages by number alone.
+          role count under their main role; admins, departments with no SO chat, and accounts withdrawn at Risansi Digital are left out. Counts only — no message text, and direct messages by number alone.
         </span>
       </p>
         {/* A plain link: the route answers with the file. It prints exactly

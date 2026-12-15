@@ -40,12 +40,12 @@ async function mapLimited<T, R>(items: T[], limit: number, fn: (t: T) => Promise
  * their own badge counts them (per person — one teammate reading does not
  * clear another's), and direct messages by count only. Admin analysis.
  *
- * Admins are left out (they oversee rather than work the chats), and so is
- * anyone refused, withdrawn or pending at Risansi Digital — the same rule as
+ * Admins are left out (they oversee rather than work the chats), as are
+ * departments with no SO chat (CRM, 360° View), and anyone refused, withdrawn or pending at Risansi Digital — the same rule as
  * who can be tagged.
  */
 export async function getUnreadAnalytics(): Promise<UnreadAnalytics> {
-  const [users, granted, dms, logins] = await Promise.all([
+  const [users, granted, dms] = await Promise.all([
     query<{ id: string; full_name: string; email: string; role: string; identity_user_id: string | null }>(
       `SELECT id, full_name, email, role, identity_user_id::text AS identity_user_id
          FROM users WHERE status = 'approved' AND role <> 'admin' ORDER BY full_name`
@@ -55,15 +55,11 @@ export async function getUnreadAnalytics(): Promise<UnreadAnalytics> {
       `SELECT recipient_id, COUNT(*)::int AS n, to_char(MIN(created_at) AT TIME ZONE 'UTC', ${ISO}) AS oldest
          FROM chat_messages WHERE read_at IS NULL GROUP BY 1`
     ),
-    query<{ user_id: string; at: string }>(
-      `SELECT user_id, to_char(MAX(created_at) AT TIME ZONE 'UTC', ${ISO}) AS at
-         FROM audit_log WHERE action = 'login' AND user_id IS NOT NULL GROUP BY 1`
-    ),
   ]);
   const dmBy = new Map(dms.rows.map((r) => [r.recipient_id, r]));
-  const loginBy = new Map(logins.rows.map((r) => [r.user_id, r.at]));
 
-  const people = users.rows.filter(inAtHub(granted));
+  // A department with no SO chat (CRM, 360° View) has nothing to read.
+  const people = users.rows.filter((u) => !hasNoChat(u.role)).filter(inAtHub(granted));
 
   const rows = await mapLimited(people, 6, async (u): Promise<UnreadUserRow> => {
     const rep_names = u.role === "rep" || u.role === "rep_manager" ? await repNames(u) : undefined;
@@ -74,11 +70,9 @@ export async function getUnreadAnalytics(): Promise<UnreadAnalytics> {
       name: u.full_name,
       email: u.email,
       role: u.role,
-      hasChat: !hasNoChat(u.role),
       ...chat,
       dms: dm?.n ?? 0,
       dmOldest: dm?.oldest ?? null,
-      lastLogin: loginBy.get(u.id) ?? null,
     };
   });
 
