@@ -157,7 +157,7 @@ export function OrderDetail({
       ) : (
         (() => {
           // Columns follow the SO's order type: a Spare has no Pump Type /
-          // Series Version (matching the Spare Add-On form), while a Pump
+          // Series (matching the Spare Add-On form), while a Pump
           // shows both, plus Model.
           const isSpareSo = str(order.order_type).trim().toLowerCase() === "spare";
           return (

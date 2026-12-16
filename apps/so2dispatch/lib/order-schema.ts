@@ -836,12 +836,11 @@ export const ORDER_SECTIONS: OrderSection[] = [
       { column: "model_no", label: "Model No.", type: "text" },
       // Captured on both Pump and Spare Add-On forms, so not gated.
       { column: "internal_model", label: "Internal Model", type: "text" },
-      // A pump's build, right after its Internal Model: series, stator model, joint, then flange standard (Flange STD was Planning's).
-      { column: "series", label: "Series", type: "text", dependsOn: [{ column: "item_type", value: PUMP_LIKE }] },
+      // A pump's build, right after its Internal Model: stator model, joint, then flange standard (Flange STD was Planning's).
       { column: "stator_model", label: "Stator Model", type: "text", dependsOn: [{ column: "item_type", value: PUMP_LIKE }] },
       { column: "joint", label: "Joint", type: "text", dependsOn: [{ column: "item_type", value: PUMP_LIKE }] },
       { column: "flange_std", label: "Flange STD", type: "text", dependsOn: [{ column: "item_type", value: PUMP_LIKE }] },
-      { column: "version", label: "Series Version", type: "text" },
+      { column: "version", label: "Series", type: "text" },
       { column: "quantity", label: "Quantity", type: "int" },
       { column: "suction", label: "Suction", type: "text", dependsOn: [{ column: "item_type", value: PUMP_LIKE }] },
       { column: "delivery", label: "Delivery", type: "text", dependsOn: [{ column: "item_type", value: PUMP_LIKE }] },
@@ -1474,7 +1473,6 @@ export const ADD_ON_PUMP_FIELDS: OrderField[] = [
   { column: "model_no", label: "Model No.", type: "text" },
   { column: "internal_model", label: "Internal Model", type: "text" },
   // The pump's build, right after its Internal Model (optional: not every pump has a stator or joint).
-  { column: "series", label: "Series", type: "text" },
   { column: "stator_model", label: "Stator Model", type: "text" },
   { column: "joint", label: "Joint", type: "text" },
   { column: "flange_std", label: "Flange STD", type: "text" },
@@ -1483,7 +1481,7 @@ export const ADD_ON_PUMP_FIELDS: OrderField[] = [
   { column: "delivery", label: "Delivery", type: "text" },
   { column: "pump_sno", label: "Pump Serial No.", type: "text" },
   { column: "application", label: "Application", type: "text" },
-  { column: "version", label: "Series Version", type: "text" },
+  { column: "version", label: "Series", type: "text" },
   ...NAME_PLATE_FIELDS,
   // Yes has Assembly & Packing track the base plate (No unless said).
   { column: "base_plate", label: "Base Plate", type: "select", options: YES_NO, defaultValue: "No", group: "Base Plate" },
@@ -1497,7 +1495,7 @@ export const ADD_ON_SPARE_FIELDS: OrderField[] = [
   { column: "ec_date", label: "EC Date", type: "date" },
   { column: "model_no", label: "Model No.", type: "text" },
   { column: "internal_model", label: "Internal Model", type: "text" },
-  { column: "version", label: "Series Version", type: "text" },
+  { column: "version", label: "Series", type: "text" },
   { column: "quantity", label: "Quantity", type: "int" },
 ];
 
@@ -1703,7 +1701,7 @@ export function addOnFieldsFor(orderType?: string | null): OrderField[] {
 }
 
 /** Add-On fields that may be left blank; every other one is mandatory — the name plate included. */
-export const ADD_ON_OPTIONAL = new Set<string>(["version", "ec_link", "series", "stator_model", "joint", "flange_std"]);
+export const ADD_ON_OPTIONAL = new Set<string>(["version", "ec_link", "stator_model", "joint", "flange_std"]);
 
 /** A Spare EC needs only its EC No. and EC Date; the rest may be filled later. */
 const SPARE_ADD_ON_REQUIRED = new Set<string>(["ec_no", "ec_date"]);

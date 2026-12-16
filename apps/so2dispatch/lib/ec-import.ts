@@ -170,7 +170,7 @@ const PUMP_LATER: [keyof NewItemInput, string][] = [
   ["suction", "Suction"],
   ["delivery", "Delivery"],
   ["pump_sno", "Pump Serial No."],
-  ["version", "Series Version"],
+  ["version", "Series"],
   ["liquid", "Liquid"],
   ["capacity", "Capacity"],
   ["head", "Head"],
