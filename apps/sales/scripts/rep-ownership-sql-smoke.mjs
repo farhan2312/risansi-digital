@@ -117,7 +117,7 @@ await run('notify · weekly manager digest', `WITH mc AS (
  SELECT
    (SELECT count(*) FROM tasks t JOIN mc ON mc.id = t.client_id WHERE t.status <> 'completed')::int AS open_actions,
    (SELECT count(*) FROM tasks t JOIN mc ON mc.id = t.client_id WHERE t.status <> 'completed' AND t.due_date < CURRENT_DATE)::int AS overdue_actions,
-   (SELECT count(*) FROM complaints co JOIN mc ON mc.id = co.client_id WHERE co.status NOT IN ('Resolved','Closed'))::int AS open_complaints,
+   (SELECT count(*) FROM complaints co JOIN mc ON mc.id = co.client_id WHERE co.status NOT IN ('Resolved','Feedback','Closed'))::int AS open_complaints,
    (SELECT count(*) FROM mc WHERE mc.last_visit_date IS NULL OR mc.last_visit_date < CURRENT_DATE - 90)::int AS visits_overdue`,
   [UID]);
 

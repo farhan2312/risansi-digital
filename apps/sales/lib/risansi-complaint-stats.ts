@@ -136,7 +136,11 @@ export interface ComplaintSummary {
   open: number; closed: number;
   /** The ones that actually reached Closed, as against `closed` which also counts Resolved and Feedback. */
   trulyClosed: number;
-  resolvedAwaitingClose: number; awaitingFeedback: number;
+  // `resolvedAwaitingClose` was here, counting rows at Resolved. It could only
+  // ever be 0 after 16 Dec 2026 - the status left the workflow and its last
+  // five rows moved to Customer Feedback - so the tile stopped printing
+  // "0 awaiting closure" at the same time.
+  awaitingFeedback: number;
   /** Late by the severity-graded age rule, and the two halves of it. */
   overdue: number; overdueNoAction: number; overdueActed: number;
   /**
@@ -505,7 +509,6 @@ export function summariseComplaints(rows: ComplaintListRow[], dwells: HolderDwel
     total: rows.length, workflow: wf.length, legacy: rows.length - wf.length,
     open: openRows.length, closed: closedRows.length,
     trulyClosed: rows.filter(r => r.status === 'Closed').length,
-    resolvedAwaitingClose: rows.filter(r => r.status === 'Resolved').length,
     awaitingFeedback: rows.filter(r => r.status === 'Feedback').length,
     overdue: openRows.filter(r => r.overdue).length,
     overdueNoAction: rows.filter(r => r.overdue_kind === 'no-action').length,

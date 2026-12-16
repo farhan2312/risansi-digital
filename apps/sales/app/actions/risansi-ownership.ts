@@ -346,7 +346,7 @@ export async function clientArchivePreview(clientId: number): Promise<ArchivePre
                 WHERE o.client_id = c.id AND o.stage NOT IN ('Won','Lost','Dropped'))::text AS open_value_inr,
               (SELECT count(*) FROM visits v WHERE v.client_id = c.id AND v.status = 'planned')::text AS planned_visits,
               (SELECT count(*) FROM complaints cm
-                WHERE cm.client_id = c.id AND cm.status NOT IN ('Resolved','Closed'))::text AS open_complaints,
+                WHERE cm.client_id = c.id AND cm.status NOT IN ('Resolved','Feedback','Closed'))::text AS open_complaints,
               (SELECT count(*) FROM visits v WHERE v.client_id = c.id)::text AS visits,
               (EXISTS (SELECT 1 FROM client_revenue_monthly m WHERE m.client_id = c.id))::text AS has_revenue
          FROM clients c WHERE c.id = $1 AND c.deleted_at IS NULL`, [clientId]);

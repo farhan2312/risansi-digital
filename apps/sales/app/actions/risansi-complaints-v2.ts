@@ -9,7 +9,7 @@ import { recordAudit } from '@/lib/audit';
 import { pushInApp } from '@/lib/risansi-inapp';
 import { sendNotification } from '@/lib/risansi-email';
 import {
-  pageById, PAGES, STATUSES, NEXT, canEditPage, canAttachCapa, isCapaCategory, canMove, gateFor, severityOf, holderFor, isFieldShown,
+  pageById, PAGES, STATUSES, NEXT, statusLabel, canEditPage, canAttachCapa, isCapaCategory, canMove, gateFor, severityOf, holderFor, isFieldShown,
   cascadeParent, costImpactForced, isImmediateResponse, statusAfterSavingPage,
   ADD_ON_LOOKUP_KINDS, CASCADING_LOOKUP_KINDS,
   responsibleDepartmentFor, routingOwner, IMMEDIATE_RISK_FIELDS, asList,
@@ -593,8 +593,15 @@ export async function moveComplaint(id: number, to: ComplaintStatus, note?: stri
     return fail(row.schema_version < 2 ? 'Legacy complaints do not move; they are shown as they were recorded.'
       : 'Only the Complaint Team, QC, or the person a stage is assigned to can move a complaint.');
   }
-  const from = row.status as ComplaintStatus;
-  if (!(NEXT[from] ?? []).includes(to)) return fail(`A complaint at ${from} cannot go straight to ${to}.`);
+  // A plain string: the row may carry a status that has left the sequence
+  // (Resolved, or a legacy v1 word), and those still need their way out.
+  const from = String(row.status);
+  if (!(NEXT[from] ?? []).includes(to)) {
+    return fail(`A complaint at ${statusLabel(from)} cannot go straight to ${statusLabel(to)}.`);
+  }
+  // Reopening is going back to work, which only Under Investigation is. Closed
+  // -> Customer Feedback is not a reopening: both are finished, and the
+  // complaint is closed either way.
   const reopening = (from === 'Resolved' || from === 'Closed') && to === 'Under Investigation';
   if (reopening && !note?.trim()) return fail('Say why it is being reopened.');
 
@@ -603,13 +610,15 @@ export async function moveComplaint(id: number, to: ComplaintStatus, note?: stri
   // not a gate any more — a CAPA lands after closure as often as before it —
   // so there is nothing to count.
   const need = gateFor(from, to, { values: cur, severity: (cur.severity as never) ?? null });
-  if (need.length && !reopening) return fail(`Before ${to}: ${need.join(' · ')}.`);
+  if (need.length && !reopening) return fail(`Before ${statusLabel(to)}: ${need.join(' · ')}.`);
 
   const holder = holderFor(to, cur);
   const sets: string[] = ['status = $2', 'updated_at = now()'];
   const vals: unknown[] = [id, to];
-  if (to === 'Resolved') { sets.push(`resolved_at = now()`, `resolved_by = $${vals.push(user.email)}`); }
-  if (to === 'Closed')   { sets.push(`closed_at = now()`,   `closed_by = $${vals.push(user.email)}`); }
+  // closed_at is stamped on the way into Closed and left alone on the way into
+  // Customer Feedback: feedback comes after closure, so the complaint is still
+  // closed and the date it closed has not changed.
+  if (to === 'Closed') { sets.push(`closed_at = now()`, `closed_by = $${vals.push(user.email)}`); }
   if (reopening) {
     sets.push('resolved_at = NULL', 'resolved_by = NULL', 'closed_at = NULL', 'closed_by = NULL',
       'reopen_count = reopen_count + 1', `reopen_reason = $${vals.push(note!.trim())}`, 'customer_confirmed = NULL');
@@ -627,10 +636,10 @@ export async function moveComplaint(id: number, to: ComplaintStatus, note?: stri
   finally { c.release(); }
 
   await recordAudit({ action: reopening ? 'reopen' : 'status', entityType: 'complaint', entityId: id, entityLabel: row.complaint_no,
-    summary: `${from} → ${to}${note ? ` — ${note.trim().slice(0, 120)}` : ''}`, actorEmail: user.email });
+    summary: `${statusLabel(from)} → ${statusLabel(to)}${note ? ` — ${note.trim().slice(0, 120)}` : ''}`, actorEmail: user.email });
 
-  // Whoever holds it next is told; the raiser hears about resolution and closure.
-  const label = `${row.complaint_no} is now ${to}`;
+  // Whoever holds it next is told; the raiser hears about closure.
+  const label = `${row.complaint_no} is now ${statusLabel(to)}`;
   if (holder.userId) {
     await pushInApp([holder.userId], { kind: 'complaint_moved', section: 'Complaints', actor: user.email, title: label,
       body: note?.trim() || null, link: `/risansi/complaints/${id}`, entityType: 'complaint', entityId: String(id) });
@@ -638,7 +647,7 @@ export async function moveComplaint(id: number, to: ComplaintStatus, note?: stri
     await notifyDepartment(holder.department, user.email ?? '', { kind: 'complaint_moved', title: label, body: note?.trim() || null,
       link: `/risansi/complaints/${id}`, subject: label });
   }
-  if ((to === 'Resolved' || to === 'Closed' || reopening) && row.reported_by_user && row.reported_by_user !== user.id) {
+  if ((to === 'Closed' || reopening) && row.reported_by_user && row.reported_by_user !== user.id) {
     await pushInApp([row.reported_by_user], { kind: 'complaint_moved', section: 'Complaints', actor: user.email, title: label,
       body: note?.trim() || null, link: `/risansi/complaints/${id}`, entityType: 'complaint', entityId: String(id) });
   }

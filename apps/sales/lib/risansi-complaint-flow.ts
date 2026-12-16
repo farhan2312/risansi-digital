@@ -24,25 +24,84 @@ const isAdminRole = (role: string) => role === 'admin' || role === 'sysadmin';
 
 // ── Status ─────────────────────────────────────────────────────────────────
 
+/**
+ * The workflow, in the order it actually happens.
+ *
+ * Two things changed on 16 Dec 2026, both because the strip on a complaint
+ * page was telling a story the team does not recognise.
+ *
+ * **Customer Confirmation comes before Replacement.** You ask the customer
+ * what they found, and what they say decides whether anything is replaced.
+ * The old order had the replacement first, which read as though every
+ * complaint ends in one.
+ *
+ * **Closed comes before Customer Feedback.** The complaint is finished and
+ * then the client is asked how it went; feedback is not a thing that must
+ * happen before a complaint can be called done.
+ *
+ * **Resolved is no longer in the list at all.** It stopped being reachable on
+ * 5 Dec and stayed in this array, so every complaint page drew a Resolved
+ * step between Customer Confirmation and Closed that nothing could ever
+ * reach — the "continuity issue". It lives on in LEGACY_STATUSES, statusStep
+ * maps it onto Closed, and the five rows that still carried it were moved to
+ * Customer Feedback the same day.
+ *
+ * The index of a status in this array IS its step number (see statusStep), so
+ * reordering here reorders the strip, the table's status sort and the funnel.
+ */
 export const STATUSES = [
-  'Open', 'Under Investigation', 'Action Pending', 'Replacement Pending',
-  'Customer Confirmation Pending', 'Resolved', 'Feedback', 'Closed',
+  'Open', 'Under Investigation', 'Action Pending',
+  'Customer Confirmation Pending', 'Replacement Pending', 'Closed', 'Feedback',
 ] as const;
 export type ComplaintStatus = typeof STATUSES[number];
+
+/**
+ * What a status is called on screen, where that differs from what is stored.
+ *
+ * Only Feedback differs: the business calls it Customer Feedback, and so does
+ * every surface now. The stored value stays `Feedback` — renaming it would
+ * mean altering complaints_status_chk and rewriting rows and the stage log,
+ * for a word. Filters and exports keep working on the stored value; readers
+ * see the business's word. Legacy statuses are listed too, so a v1 row never
+ * falls through to a raw column name.
+ */
+export const STATUS_LABEL: Record<string, string> = {
+  'Feedback': 'Customer Feedback',
+};
+
+/** The on-screen name of a status. Unknown statuses read as themselves. */
+export const statusLabel = (s: string): string => STATUS_LABEL[s] ?? s;
+
+/**
+ * Stages a complaint may skip entirely.
+ *
+ * Replacement Pending depends on what the customer confirmation turns out to
+ * be — most complaints never go near it. Customer Feedback is asked for after
+ * closure, when it is asked for at all. Neither is a gap in the record when it
+ * is missing, which is why the strip draws a skipped optional step differently
+ * from one still ahead and differently again from one that happened.
+ */
+export const OPTIONAL_STATUSES: readonly string[] = ['Replacement Pending', 'Feedback'];
 
 /** The legacy five, still legal on schema_version 1 rows. */
 export const LEGACY_STATUSES = ['Open', 'In Progress', 'Awaiting Client', 'Resolved', 'Closed'] as const;
 
 /**
- * Finished or not. Feedback sits with Resolved and Closed, not against them:
- * the fix has landed and all that remains is asking the client how it went, so
- * counting those rows as open would put them back into the open-age and
- * overdue figures the dashboard review was complaining about.
+ * Finished or not. Customer Feedback sits with Closed, not against it — it
+ * comes AFTER closure now, so a complaint out for feedback is a complaint
+ * that is done. Counting those rows as open would put them back into the
+ * open-age and overdue figures the dashboard review was complaining about.
  *
- * `lib/risansi-complaint-rows.ts` repeats this predicate in SQL. The two have
- * to agree — change one and change the other.
+ * Several modules repeat this predicate in SQL as
+ * `status NOT IN ('Resolved','Feedback','Closed')`. They have to agree with
+ * this function — change one and change them all. The two-value version
+ * `NOT IN ('Resolved','Closed')` is a BUG: it chases a complaint that is
+ * closed and waiting on feedback as though nobody had started on it.
  */
 export const isOpenStatus = (s: string) => s !== 'Resolved' && s !== 'Feedback' && s !== 'Closed';
+
+/** The SQL spelling of isOpenStatus, so the predicate is written once. */
+export const OPEN_STATUS_SQL = `NOT IN ('Resolved', 'Feedback', 'Closed')`;
 
 /**
  * The words the business uses for where a complaint is: Open, Action Taken,
@@ -61,7 +120,7 @@ export const isOpenStatus = (s: string) => s !== 'Resolved' && s !== 'Feedback' 
  * dashboard tile and a complaint page can disagree about granularity without
  * disagreeing about fact.
  */
-export const HEADLINE_STATUSES = ['Open', 'Action Taken', 'Feedback', 'Closed'] as const;
+export const HEADLINE_STATUSES = ['Open', 'Action Taken', 'Closed', 'Feedback'] as const;
 export type HeadlineStatus = typeof HEADLINE_STATUSES[number];
 
 /**
@@ -73,8 +132,8 @@ export const HEADLINE_OF: Record<string, HeadlineStatus> = {
   'Open': 'Open',
   'Under Investigation': 'Open',
   'Action Pending': 'Action Taken',
-  'Replacement Pending': 'Action Taken',
   'Customer Confirmation Pending': 'Action Taken',
+  'Replacement Pending': 'Action Taken',
   // Not a headline of its own any more: resolved IS closed. Rows stored as
   // Resolved keep reading correctly through this map.
   'Resolved': 'Closed',
@@ -138,11 +197,25 @@ export const STATUS_TONE: Record<string, string> = {
 /** The five departments of the module, plus the customer, as holders a complaint can sit with. */
 export const DEPARTMENTS_LIST = ['Complaint Team', 'QC', 'Quotation Team', 'Billing Team', 'Purchase', 'Customer'] as const;
 
-/** Where the timeline puts a status, 0..7. Legacy statuses map to the nearest step. */
+/**
+ * Where the timeline puts a status, 0..6. Statuses that are no longer in the
+ * sequence map onto the step that means the same thing, so a row carrying one
+ * still sorts and draws in the right place instead of falling to step 0:
+ *
+ *   Resolved         → Closed                         (resolved IS closed)
+ *   In Progress      → Under Investigation            (legacy v1)
+ *   Awaiting Client  → Customer Confirmation Pending  (legacy v1)
+ */
 export function statusStep(s: string): number {
   const i = (STATUSES as readonly string[]).indexOf(s);
   if (i >= 0) return i;
-  return s === 'In Progress' ? 1 : s === 'Awaiting Client' ? 4 : 0;
+  const equivalent: Record<string, ComplaintStatus> = {
+    'Resolved': 'Closed',
+    'In Progress': 'Under Investigation',
+    'Awaiting Client': 'Customer Confirmation Pending',
+  };
+  const eq = equivalent[s];
+  return eq ? (STATUSES as readonly string[]).indexOf(eq) : 0;
 }
 
 // ── Routing — which complaint belongs to whom ──────────────────────────────
@@ -918,21 +991,40 @@ export function canMove(user: Editor, c: ComplaintForAccess): boolean {
 
 // ── Transitions and gates ──────────────────────────────────────────────────
 
-// Resolved is exit-only as of 5 Dec 2026. No transition leads INTO it, so no
-// complaint can become Resolved again; the rows already sitting there keep
-// their way out, which is why the key stays. Everywhere it used to be offered
-// now offers Closed, because that is what the step always meant.
-export const NEXT: Record<ComplaintStatus, ComplaintStatus[]> = {
+/**
+ * Where a complaint may go from where it is.
+ *
+ * The shape of it, after 16 Dec 2026:
+ *
+ *   Action Pending → Customer Confirmation Pending → Closed → Customer Feedback
+ *                                                 ↘ Replacement Pending ↗
+ *
+ * **Customer Confirmation is the fork.** What the customer says decides what
+ * happens next: a replacement if something has to be replaced, straight to
+ * Closed if nothing does. Replacement Pending is not a step every complaint
+ * passes through and nothing requires it — that is the whole reason it moved
+ * behind the confirmation.
+ *
+ * **Closed is not the end of the list.** Customer Feedback comes after it, and
+ * is optional: a complaint may close and stay closed, or close and go out for
+ * feedback. Moving into Feedback is not a reopening and does not reopen
+ * anything — both statuses are finished as far as isOpenStatus is concerned.
+ *
+ * Keyed by string, not ComplaintStatus, because the statuses that left the
+ * sequence still need a way out for any row that carries one. Resolved has
+ * been exit-only since 5 Dec; nothing leads into it.
+ */
+export const NEXT: Record<string, ComplaintStatus[]> = {
   'Open':                          ['Under Investigation', 'Action Pending', 'Closed'],
   'Under Investigation':           ['Action Pending', 'Customer Confirmation Pending', 'Closed'],
-  'Action Pending':                ['Replacement Pending', 'Customer Confirmation Pending', 'Closed'],
-  'Replacement Pending':           ['Customer Confirmation Pending', 'Closed'],
-  'Customer Confirmation Pending': ['Closed', 'Action Pending'],
-  // Feedback is optional on the way out: a complaint may close straight, or
-  // sit in Feedback while the client is asked how it went.
-  'Resolved':                      ['Feedback', 'Closed', 'Under Investigation'],
+  'Action Pending':                ['Customer Confirmation Pending', 'Closed'],
+  'Customer Confirmation Pending': ['Replacement Pending', 'Closed', 'Action Pending'],
+  'Replacement Pending':           ['Closed', 'Customer Confirmation Pending'],
+  'Closed':                        ['Feedback', 'Under Investigation'],
   'Feedback':                      ['Closed', 'Under Investigation'],
-  'Closed':                        ['Under Investigation'],
+
+  // Out of the sequence, kept so a row carrying one is not stranded.
+  'Resolved':                      ['Feedback', 'Closed', 'Under Investigation'],
 };
 
 /**
@@ -1001,20 +1093,14 @@ export function gateFor(from: string, to: ComplaintStatus, ctx: GateContext): st
   if (to === 'Customer Confirmation Pending') {
     if (!v.action_against) need.push('Corrective Action: action against complaint');
   }
-  if (to === 'Resolved') {
-    // The customer-confirmation gate is gone with the field (decision 7): the
-    // Complaint Team decides when a complaint is resolved. What is still asked
-    // for is evidence proportionate to the severity.
-    if (sev === 'High') {
-      if (!v.root_cause) need.push('Investigation: root cause');
-      if (!v.root_cause_category) need.push('Investigation: root cause category');
-    }
-    // Low still owes an account of what was done — either the corrective
-    // action or remarks. Two levels is not the same as one of them being free.
-    if (sev === 'Low' && !v.action_against && !v.status_remarks) {
-      need.push('Corrective Action: action against complaint, or remarks for complaint status');
-    }
-  }
+  // There was a `to === 'Resolved'` gate here, asking for evidence in
+  // proportion to the severity: a root cause and its category from a High, and
+  // from a Low either the corrective action or remarks accounting for what was
+  // done. It has been unreachable since Resolved stopped being a destination on
+  // 5 Dec 2026, and it is deleted rather than moved onto Closed — attaching an
+  // old gate to a new transition would start refusing closures nobody was
+  // warned about. SEVERITY_REQUIRES still tells a High it owes an
+  // investigation and a root cause; nothing enforces it at the move.
   if (to === 'Closed') {
     need.push(...missing(7));
     // A High complaint used to need a CAPA document attached before it could

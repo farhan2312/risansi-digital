@@ -3,7 +3,7 @@
 import { useState, useTransition, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { moveComplaint } from '@/app/actions/risansi-complaints-v2';
-import { NEXT, type ComplaintStatus } from '@/lib/risansi-complaint-flow';
+import { NEXT, statusLabel, type ComplaintStatus } from '@/lib/risansi-complaint-flow';
 
 // The moves a complaint can make from where it is, as buttons; the refusal, in
 // words, when a gate holds it back. Reopening asks why. Closure Decision from
@@ -11,8 +11,9 @@ import { NEXT, type ComplaintStatus } from '@/lib/risansi-complaint-flow';
 // second status field that could disagree with the first.
 
 const TONE: Partial<Record<ComplaintStatus, CSSProperties>> = {
-  Resolved: { background: 'var(--pos)', borderColor: 'var(--pos)', color: '#fff' },
-  Closed:   { background: 'var(--fg-2)', borderColor: 'var(--fg-2)', color: '#fff' },
+  Closed:     { background: 'var(--fg-2)', borderColor: 'var(--fg-2)', color: '#fff' },
+  // Asking the client how it went is the good outcome, not a second closure.
+  'Feedback': { background: 'var(--pos)', borderColor: 'var(--pos)', color: '#fff' },
 };
 
 export function ComplaintMoveBar({ complaintId, status, canMove, gate }: {
@@ -54,10 +55,10 @@ export function ComplaintMoveBar({ complaintId, status, canMove, gate }: {
           return (
             <button key={to} type="button" disabled={!canMove || pending}
               title={!canMove ? 'Only the Complaint Team, QC, or the person a stage is assigned to can move a complaint'
-                : held ? `Not yet: ${need.join(' · ')}` : isReopen ? 'Reopen — a reason is asked for' : `Move to ${to}`}
+                : held ? `Not yet: ${need.join(' · ')}` : isReopen ? 'Reopen — a reason is asked for' : `Move to ${statusLabel(to)}`}
               onClick={() => { if (held) { setBlocked({ to, need }); return; } if (isReopen) { setAsking(to); setErr(''); return; } go(to); }}
               style={{ ...BTN, ...(held || !canMove ? { opacity: 0.55 } : TONE[to] ?? {}), ...(isReopen ? { color: 'var(--warn)', borderColor: 'var(--warn)', background: 'var(--bg-paper)' } : {}) }}>
-              {isReopen ? '↩ Reopen' : to}{held && <span aria-hidden style={{ marginLeft: 6, fontSize: 10 }}>🔒</span>}
+              {isReopen ? '↩ Reopen' : statusLabel(to)}{held && <span aria-hidden style={{ marginLeft: 6, fontSize: 10 }}>🔒</span>}
             </button>
           );
         })}
@@ -65,7 +66,7 @@ export function ComplaintMoveBar({ complaintId, status, canMove, gate }: {
 
       {blocked && (
         <div style={{ ...MSG, background: 'var(--warn-soft)', border: '1px solid var(--warn)', color: 'var(--warn-strong, var(--warn))' }}>
-          <b>Before {blocked.to}:</b>
+          <b>Before {statusLabel(blocked.to)}:</b>
           <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{blocked.need.map(n => <li key={n}>{n}</li>)}</ul>
         </div>
       )}

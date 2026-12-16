@@ -96,7 +96,7 @@ const OPEN_OPP = `o.stage NOT IN ('Won','Lost','Dropped')`;
 // of 2,381 rows and value_cr covers 2,310, so either alone loses real money.
 const OPP_VALUE = `coalesce(o.offer_value_inr, o.value_cr * 10000000)`;
 const OPP_WON_VALUE = `coalesce(o.final_value_cr * 10000000, o.offer_value_inr, o.value_cr * 10000000)`;
-const COMPLAINT_OPEN = `cm.status NOT IN ('Resolved','Closed')`;
+const COMPLAINT_OPEN = `cm.status NOT IN ('Resolved','Feedback','Closed')`;
 
 export const DATASET_SQL: Record<string, DatasetSql> = {
   revenue: {

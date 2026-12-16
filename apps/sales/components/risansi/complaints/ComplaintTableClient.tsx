@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   SEVERITY_TONE, SEVERITIES, STATUS_TONE, STATUSES, LEGACY_STATUSES,
-  statusStep, isOpenStatus,
+  statusStep, statusLabel, isOpenStatus,
   type Severity,
 } from '@/lib/risansi-complaint-flow';
 import type { ComplaintListRow } from '@/lib/risansi-complaint-rows';
@@ -493,8 +493,8 @@ function renderCell(col: Col, r: ComplaintListRow, clientFrozen: boolean): React
       // can be read against each other without translating.
       return (
         <td key={col.id} style={TD}>
-          <span style={{ ...PILL, background: STATUS_TONE[r.status] ?? 'var(--fg-3)' }}>{r.status}</span>
-          {r.headline !== r.status && <div style={{ fontSize: 10, color: 'var(--fg-3)', marginTop: 2 }}>{r.headline}</div>}
+          <span style={{ ...PILL, background: STATUS_TONE[r.status] ?? 'var(--fg-3)' }}>{statusLabel(r.status)}</span>
+          {r.headline !== r.status && <div style={{ fontSize: 10, color: 'var(--fg-3)', marginTop: 2 }}>{statusLabel(r.headline)}</div>}
         </td>
       );
     case 'sev':
@@ -618,7 +618,7 @@ function renderCell(col: Col, r: ComplaintListRow, clientFrozen: boolean): React
       );
     case 'since':
       return (
-        <td key={col.id} style={{ ...TD, textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 600, color: open && r.days_in_status > 7 ? 'var(--neg)' : 'var(--fg)' }} title={r.since ? `In ${r.status} since ${day(r.since)}` : ''}>
+        <td key={col.id} style={{ ...TD, textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 600, color: open && r.days_in_status > 7 ? 'var(--neg)' : 'var(--fg)' }} title={r.since ? `In ${statusLabel(r.status)} since ${day(r.since)}` : ''}>
           {open && !legacy ? fmtDays(r.days_in_status) : '—'}
         </td>
       );

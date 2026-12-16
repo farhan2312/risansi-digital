@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  DEPARTMENTS_LIST, SEVERITY_LABEL, SEVERITIES, HEADLINE_STATUSES, statusesFor, statusesUnderHeadline,
+  DEPARTMENTS_LIST, SEVERITY_LABEL, SEVERITIES, HEADLINE_STATUSES, statusLabel, statusesFor, statusesUnderHeadline,
   STATE_LABEL, capaFilter, CAPA_PROGRESS, CAPA_PROGRESS_LABEL, VENDOR_CAPA_LABEL, type HeadlineStatus,
 } from '@/lib/risansi-complaint-flow';
 import { MultiSelectFilter } from '@/components/risansi/MultiSelectFilter';
@@ -101,7 +101,10 @@ export function ComplaintFilterBar({ value, options, basePath }: {
             onChange={v => set({ headline: v, status: fits(value.status, v) ? value.status : undefined, state: undefined })}
             opts={[
               [undefined, 'All'],
-              ...HEADLINE_STATUSES.map(h => [h, h] as [string, string]),
+              // Value is the stored status, label is the business's word for
+              // it — the filter has to keep matching rows while the toggle
+              // reads "Customer Feedback".
+              ...HEADLINE_STATUSES.map(h => [h, statusLabel(h)] as [string, string]),
               // Not a choice — what an old ?state= / ?status=open link meant.
               // Shown only while one is in force, so the filter in play is
               // never invisible.
@@ -110,7 +113,7 @@ export function ComplaintFilterBar({ value, options, basePath }: {
             legacy={value.state}
           />
           <Sel label="Sub-stage" v={value.status} onChange={v => set({ status: v })}
-            opts={stagesUnder(value.headline).map(s => [s, s] as [string, string])}
+            opts={stagesUnder(value.headline).map(s => [s, statusLabel(s)] as [string, string])}
             joined />
         </div>
         <Sel label="Severity" v={value.sev} onChange={v => set({ sev: v })}

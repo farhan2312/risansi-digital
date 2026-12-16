@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { ChartPanel, StageKpi, NoData } from '@/components/risansi/StageCharts';
 import { StatusChart } from './StatusChart';
-import { SEVERITY_TONE, capaFilter, CAPA_PROGRESS_LABEL, type Severity, type CapaProgress } from '@/lib/risansi-complaint-flow';
+import { SEVERITY_TONE, capaFilter, CAPA_PROGRESS_LABEL, statusLabel, isOpenStatus, type Severity, type CapaProgress } from '@/lib/risansi-complaint-flow';
 import { fmtInr, fmtInrFull } from '@/lib/risansi-exhibition-fields';
 import type { ComplaintSummary, Bar, CategoryBar, DrillNode, ClientBar } from '@/lib/risansi-complaint-stats';
 
@@ -38,7 +38,7 @@ export function ComplaintStats({ s, href, hrefPatch, sel }: {
       {/* r-grid-4: two tiles per row on a phone rather than eight in a column. */}
       <div className="r-grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 12 }}>
         <Tile label="Open" value={String(s.open)}
-          sub={`of ${s.total} · ${s.trulyClosed} closed · ${s.resolvedAwaitingClose} awaiting closure${s.awaitingFeedback ? ` · ${s.awaitingFeedback} out for feedback` : ''}`} />
+          sub={`of ${s.total} · ${s.trulyClosed} closed${s.awaitingFeedback ? ` · ${s.awaitingFeedback} out for customer feedback` : ''}`} />
         {/* Two tiles, not one, because they are chased by different people: the
             first is nobody's work yet, the second is late despite somebody's.
             Both use the SAME rule — days since the complaint was raised against
@@ -103,14 +103,17 @@ export function ComplaintStats({ s, href, hrefPatch, sel }: {
           noteSummary="The four names the business uses, over the sub-stages beneath them. Red part is overdue. Click to filter."
           noteStages="Count in each sub-stage now, and the average days a complaint spends there. Click a stage to filter."
           summary={s.byHeadline.map(h => ({
-            key: h.key, label: h.label, count: h.count, overdue: h.overdue,
-            done: h.key === 'Closed' || h.key === 'Feedback',
+            key: h.key, label: statusLabel(h.label), count: h.count, overdue: h.overdue,
+            done: !isOpenStatus(h.key),
             href: href('headline', h.key), on: sel.headline === h.key,
-            note: h.stages.length > 1 ? `${h.stages.length} stages` : (h.stages[0] ?? undefined),
+            note: h.stages.length > 1 ? `${h.stages.length} stages` : (h.stages[0] ? statusLabel(h.stages[0]) : undefined),
           }))}
           stages={s.funnel.map(x => ({
-            key: x.status, label: x.status, count: x.count,
-            done: x.status === 'Resolved' || x.status === 'Closed' || x.status === 'Feedback',
+            key: x.status, label: statusLabel(x.status), count: x.count,
+            // Green is "finished", and isOpenStatus is the one place that
+            // decides what finished means — Resolved, Customer Feedback and
+            // Closed, which is now the back half of the strip.
+            done: !isOpenStatus(x.status),
             href: href('status', x.status), on: sel.status === x.status,
             note: x.stretches ? fmtDays(x.avgDays) : undefined,
           }))}

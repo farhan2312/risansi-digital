@@ -69,10 +69,18 @@ check('Open → Under Investigation with risk unanswered: asks for the risk page
   ['Risk & Criticality: answer the risk questions so the severity is known']);
 check('High criticality may not skip the investigation',
   F.gateFor('Open', 'Action Pending', { values: full, severity: 'High' }).some(m => /investigated before anything else/.test(m)), true);
-check('Low may go Open → Resolved with remarks',
-  F.gateFor('Open', 'Resolved', { values: { ...full, status_remarks: 'sorted on the phone' }, severity: 'Low' }), []);
-check('Low Open → Resolved with neither action nor remarks: asks for one',
-  F.gateFor('Open', 'Resolved', { values: full, severity: 'Low' }), ['Corrective Action: action against complaint, or remarks for complaint status']);
+// The evidence gate that used to guard Resolved - a root cause from a High, an
+// action or remarks from a Low - went with the status on 16 Dec 2026. It had
+// been unreachable since Resolved stopped being a destination on 5 Dec, and it
+// was NOT moved onto Closed: attaching an old gate to a new transition would
+// start refusing closures nobody was warned about. Pinned as an absence so
+// that reinstating it is a decision rather than an accident.
+check('Low may close straight from Open with only remarks',
+  F.gateFor('Open', 'Closed', { values: { ...full, status_remarks: 'sorted on the phone', closure_summary: 's', customer_satisfied: true }, severity: 'Low' }), []);
+check('Resolved is not a destination any more',
+  Object.values(F.NEXT).some(outs => outs.includes('Resolved')), false);
+check('and it is off the strip entirely',
+  F.STATUSES.includes('Resolved'), false);
 const resolved = { ...full, root_cause: 'r', root_cause_category: 'Material', action_against: 'a', customer_confirmed: true,
   closure_summary: 's', customer_satisfied: true };
 // The CAPA document stopped being a closure gate on 5 Dec 2026. A CAPA often
@@ -80,10 +88,10 @@ const resolved = { ...full, root_cause: 'r', root_cause_category: 'Material', ac
 // arrives when the vendor sends it, so the gate held the record open rather
 // than the work. Inverted rather than deleted, so anyone reinstating it is
 // told it went on purpose: both slots stay attachable after closure instead.
-check('High Resolved → Closed no longer waits on a CAPA document',
-  F.gateFor('Resolved', 'Closed', { values: resolved, severity: 'High' }), []);
-check('Low Resolved → Closed needs no CAPA document',
-  F.gateFor('Resolved', 'Closed', { values: resolved, severity: 'Low' }), []);
+check('High Customer Confirmation → Closed no longer waits on a CAPA document',
+  F.gateFor('Customer Confirmation Pending', 'Closed', { values: resolved, severity: 'High' }), []);
+check('Low Customer Confirmation → Closed needs no CAPA document',
+  F.gateFor('Customer Confirmation Pending', 'Closed', { values: resolved, severity: 'Low' }), []);
 const capaStaff = { id: 9, role: 'staff', departments: ['Purchase'] };
 check('A CAPA may be filed on a closed complaint',
   F.canAttachCapa(capaStaff, { status: 'Closed', schema_version: 2, complaint_type: 'Technical' }), true);
@@ -92,19 +100,58 @@ check('A closed legacy complaint stays shut to CAPA files',
 check('Closure still locks page 5 itself for ordinary edits',
   F.canEditPage(capaStaff, { status: 'Closed', schema_version: 2, complaint_type: 'Technical' }, F.pageById(5)), false);
 check('Closed blocked while a returnable is In Transit',
-  F.gateFor('Resolved', 'Closed', { values: { ...resolved, material_returnable: true, returnable_status: 'In Transit' }, severity: 'Low' }),
+  F.gateFor('Customer Confirmation Pending', 'Closed', { values: { ...resolved, material_returnable: true, returnable_status: 'In Transit' }, severity: 'Low' }),
   ['Returnable material is still In Transit']);
 // The customer's yes is no longer a gate - the Complaint Team closes manually.
 // Inverted rather than deleted, so anyone reinstating the gate is told it went
 // on purpose and not by accident.
-check('Customer Confirmation Pending to Resolved no longer waits on the customer',
-  F.gateFor('Customer Confirmation Pending', 'Resolved', { values: { ...resolved, customer_confirmed: null }, severity: 'Low' }),
+check('Customer Confirmation Pending to Closed no longer waits on the customer',
+  F.gateFor('Customer Confirmation Pending', 'Closed', { values: { ...resolved, customer_confirmed: null }, severity: 'Low' }),
   []);
 check('Replacement Pending needs a replacement action category',
-  F.gateFor('Action Pending', 'Replacement Pending', { values: { ...resolved, action_categories: ['Repair'], action_category: 'Repair', action_assigned_to: 5, target_completion_date: '2026-10-01' }, severity: 'Low' }),
+  F.gateFor('Customer Confirmation Pending', 'Replacement Pending', { values: { ...resolved, action_categories: ['Repair'], action_category: 'Repair', action_assigned_to: 5, target_completion_date: '2026-10-01' }, severity: 'Low' }),
   ['Corrective Action: the action category must be a replacement']);
 check('Reopen: Closed → Under Investigation is a legal move', F.NEXT.Closed.includes('Under Investigation'), true);
 check('every status has somewhere to go', F.STATUSES.every(s => F.NEXT[s].length > 0), true);
+
+
+// ── The order of the workflow, 16 Dec 2026 ────────────────────────────────
+// Asked for in these words: Action pending, Customer confirmation, Replacement
+// pending, Closed, Customer feedback. The index in STATUSES IS the step on the
+// strip, so this is the strip.
+console.log('\nOrder:');
+check('the workflow in order',
+  [...F.STATUSES],
+  ['Open', 'Under Investigation', 'Action Pending', 'Customer Confirmation Pending', 'Replacement Pending', 'Closed', 'Feedback']);
+check('customer confirmation comes before any replacement',
+  F.statusStep('Customer Confirmation Pending') < F.statusStep('Replacement Pending'), true);
+check('closed comes before customer feedback',
+  F.statusStep('Closed') < F.statusStep('Feedback'), true);
+check('Resolved draws on the Closed step rather than falling to the start',
+  F.statusStep('Resolved'), F.statusStep('Closed'));
+check('the legacy two still land on their equivalents',
+  [F.statusStep('In Progress'), F.statusStep('Awaiting Client')],
+  [F.statusStep('Under Investigation'), F.statusStep('Customer Confirmation Pending')]);
+
+// What the customer says decides whether anything is replaced, so the
+// confirmation is the fork and the replacement is one of its two ways out.
+check('a complaint may close straight from the customer confirmation',
+  F.NEXT['Customer Confirmation Pending'].includes('Closed'), true);
+check('or go to a replacement from it',
+  F.NEXT['Customer Confirmation Pending'].includes('Replacement Pending'), true);
+check('no status leaves a replacement as the only way forward',
+  Object.values(F.NEXT).every(outs => !(outs.length === 1 && outs[0] === 'Replacement Pending')), true);
+check('Action Pending no longer offers a replacement before the customer is asked',
+  F.NEXT['Action Pending'].includes('Replacement Pending'), false);
+check('feedback is asked for after closure',
+  F.NEXT.Closed.includes('Feedback'), true);
+check('both replacement and feedback are optional',
+  [...F.OPTIONAL_STATUSES].sort(), ['Feedback', 'Replacement Pending']);
+
+console.log('\nWhat it is called:');
+check('Feedback reads as Customer Feedback', F.statusLabel('Feedback'), 'Customer Feedback');
+check('the stored value is untouched', F.STATUSES.includes('Feedback'), true);
+check('a status with no special name reads as itself', F.statusLabel('Action Pending'), 'Action Pending');
 
 console.log('\nHolders:');
 check('Under Investigation, technical → QC', F.holderFor('Under Investigation', { complaint_type: 'Technical', investigation_assigned_to: 7 }), { department: 'QC', userId: 7 });
@@ -147,14 +194,14 @@ const log = [
   { to_status: 'Open', holder_department: 'Complaint Team', holder_user_id: null, created_at: '2026-09-01T00:00:00Z' },
   { to_status: 'Under Investigation', holder_department: 'QC', holder_user_id: 2, holder_name: 'RK', created_at: '2026-09-03T00:00:00Z' },
   { to_status: 'Customer Confirmation Pending', holder_department: 'Customer', holder_user_id: null, created_at: '2026-09-10T00:00:00Z' },
-  { to_status: 'Resolved', holder_department: 'Complaint Team', holder_user_id: null, created_at: '2026-09-12T00:00:00Z' },
+  { to_status: 'Closed', holder_department: 'Complaint Team', holder_user_id: null, created_at: '2026-09-12T00:00:00Z' },
 ];
 const d = F.dwells(log, '2026-09-13T00:00:00Z');
 check('four stretches', d.length, 4);
 check('days per stretch', d.map(x => Math.round(x.days)), [2, 7, 2, 1]);
 check('only an open final stretch is "current"', d.map(x => x.current), [false, false, false, false]);
 const by = F.dwellByHolder(d);
-check('QC · RK held it longest, and time after Resolved counts for nobody', by.map(x => `${x.key}:${Math.round(x.days)}`), ['QC · RK:7', 'Complaint Team:2', 'Customer:2']);
+check('QC · RK held it longest, and time after closure counts for nobody', by.map(x => `${x.key}:${Math.round(x.days)}`), ['QC · RK:7', 'Complaint Team:2', 'Customer:2']);
 const open = F.dwells(log.slice(0, 2), '2026-09-13T00:00:00Z');
 check('an open complaint\'s last stretch is current, 10 days and counting', [open[1].current, Math.round(open[1].days)], [true, 10]);
 
@@ -163,10 +210,12 @@ check('an open complaint\'s last stretch is current, 10 days and counting', [ope
 // Each replaced something the dashboard review found wrong, so they are pinned
 // here rather than left to be rediscovered the same way.
 
-console.log('\nHeadline status (five names over the eight sub-stages):');
+console.log('\nHeadline status (four names over the seven sub-stages):');
 check('Under Investigation reads as Open',         F.headlineStatus('Under Investigation'), 'Open');
 check('Replacement Pending reads as Action Taken', F.headlineStatus('Replacement Pending'), 'Action Taken');
 check('Feedback is its own headline',              F.headlineStatus('Feedback'), 'Feedback');
+check('and Resolved rolls up to Closed',            F.headlineStatus('Resolved'), 'Closed');
+check('the headlines end Closed, then Feedback',    [...F.HEADLINE_STATUSES], ['Open', 'Action Taken', 'Closed', 'Feedback']);
 check('a legacy status still lands somewhere',     F.headlineStatus('Awaiting Client'), 'Action Taken');
 check('an unknown status is not dropped',          F.headlineStatus('Nonsense'), 'Open');
 // Four, not three: the legacy 'Awaiting Client' lands here too, which is what

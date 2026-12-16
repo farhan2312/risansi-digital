@@ -171,7 +171,7 @@ export async function auditDrilldown(
                      || COALESCE(' · ' || NULLIF(left(cm.details, 60), ''), '') AS meta,
                    cm.status AS value, c.id::text AS id
               FROM complaints cm LEFT JOIN clients c ON c.id = cm.client_id
-             WHERE cm.status NOT IN ('Resolved','Closed')
+             WHERE cm.status NOT IN ('Resolved','Feedback','Closed')
              ORDER BY cm.created_at DESC LIMIT ${LIMIT + 1}`,
     },
     unvisited: {

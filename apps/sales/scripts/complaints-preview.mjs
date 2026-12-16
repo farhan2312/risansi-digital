@@ -32,10 +32,13 @@ const write = (name, code) => fs.writeFileSync(path.join(tmp, `${name}.mjs`), co
 
 // Stubs for what a server render outside Next cannot have.
 write('next-link', `import React from 'react'; export default function Link({ href, children, ...rest }) { return React.createElement('a', { href: typeof href === 'string' ? href : '#', ...rest }, children); }`);
-write('next-navigation', `export const useRouter = () => ({ push() {}, refresh() {} }); export const notFound = () => { throw new Error('notFound'); };`);
+write('next-navigation', `export const useRouter = () => ({ push() {}, refresh() {} });
+export const usePathname = () => '/risansi/complaints';
+export const useSearchParams = () => new URLSearchParams();
+export const notFound = () => { throw new Error('notFound'); };`);
 write('actions', `const ok = async () => ({ ok: true });
 export const saveComplaintPage = ok, moveComplaint = ok, deleteComplaintAttachment = ok, addComplaintNote = ok,
-  deleteComplaint = ok, saveComplaintParts = ok,
+  deleteComplaint = ok, saveComplaintParts = ok, saveComplaintReplacements = ok, unlockClosedComplaint = ok,
   createComplaintV2 = async () => ({ ok: true, data: { id: 0, complaint_no: '' } }),
   lookupPump = async () => ({ ok: true, data: null }),
   listClientPumps = async () => ({ ok: true, data: [] }),
@@ -61,14 +64,21 @@ const rewrite = (src) => src
 for (const rel of [
   'lib/risansi-complaint-flow.ts', 'lib/risansi-complaint-admin.ts',
   'lib/risansi-complaint-stats.ts', 'lib/risansi-stage-dashboard.ts', 'lib/risansi-table-sort.ts',
+  // ComplaintStats reads the money formatters from here (the Red money and
+  // Returnable tiles), and ComplaintTrail the pure trail builder.
+  'lib/risansi-exhibition-fields.ts', 'lib/risansi-complaint-trail.ts', 'lib/shrink-image.ts',
   'components/risansi/StageCharts.tsx', 'components/risansi/SortTH.tsx',
+  // The filter bar's model-series picker.
+  'components/risansi/MultiSelectFilter.tsx',
   'components/risansi/complaints/ComplaintStats.tsx', 'components/risansi/complaints/StatusChart.tsx',
   'components/risansi/complaints/ComplaintFilterBar.tsx',
   'components/risansi/complaints/ComplaintTable.tsx', 'components/risansi/complaints/ComplaintTableClient.tsx',
   'components/risansi/complaints/ComplaintTimeline.tsx',
   'components/risansi/complaints/ComplaintMoveBar.tsx', 'components/risansi/complaints/ComplaintPageForm.tsx',
   'components/risansi/complaints/ComplaintPartsEditor.tsx', 'components/risansi/complaints/ComplaintLinkPicker.tsx',
-  'components/risansi/complaints/ComplaintAttachments.tsx', 'components/risansi/complaints/ComplaintNotes.tsx',
+  'components/risansi/complaints/ComplaintReplacementsEditor.tsx',
+  'components/risansi/complaints/ComplaintTrail.tsx',
+  'components/risansi/complaints/ComplaintAttachments.tsx', 'components/risansi/complaints/ComplaintTrail.tsx',
   'components/risansi/complaints/NewComplaintForm.tsx', 'components/risansi/ClientComplaints.tsx',
 ]) {
   const name = path.basename(rel).replace(/\.tsx?$/, '');
@@ -107,7 +117,8 @@ const { ComplaintTimeline, ComplaintLifecycle } = await imp('ComplaintTimeline')
 const { ComplaintMoveBar } = await imp('ComplaintMoveBar');
 const { ComplaintPageForm } = await imp('ComplaintPageForm');
 const { ComplaintAttachments } = await imp('ComplaintAttachments');
-const { ComplaintNotes } = await imp('ComplaintNotes');
+const { ComplaintTrail } = await imp('ComplaintTrail');
+const { buildTrail } = await imp('risansi-complaint-trail');
 const { NewComplaintForm } = await imp('NewComplaintForm');
 const { ClientComplaints } = await imp('ClientComplaints');
 
@@ -251,6 +262,11 @@ console.log('\nOverdue thresholds:');
 // ── The list page ──
 const value = {};
 const href = (k, v) => `?${k}=${encodeURIComponent(v)}`;
+// The Red money and Returnable tiles set two keys at once, so the dashboard
+// hands ComplaintStats a patch builder as well as the single-key href.
+const hrefPatch = (patch) => '?' + Object.entries(patch)
+  .filter(([, v]) => v !== undefined)
+  .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const uniq = (xs) => [...new Set(xs.filter(Boolean))].sort();
 // Built from the rows and not from the lookups, so a filter only offers a value
 // some complaint actually carries — a dropdown of five categories where four
@@ -273,7 +289,7 @@ const options = {
   reps: [], holders: [], clients: [],
 };
 const listHtml = renderToStaticMarkup(React.createElement(React.Fragment, null,
-  React.createElement(ComplaintStats, { s, href, sel: value }),
+  React.createElement(ComplaintStats, { s, href, hrefPatch, sel: value }),
   React.createElement(ComplaintFilterBar, { value, options, basePath: '/risansi/complaints' }),
   React.createElement(ComplaintTable, { rows }),
 ));
@@ -299,7 +315,7 @@ const { rows: log } = await pool.query(`
   SELECT l.to_status, l.from_status, l.holder_department, l.holder_user_id, u.name AS holder_name, l.created_at::text AS created_at, l.note
     FROM complaint_stage_log l LEFT JOIN users u ON u.id = l.holder_user_id WHERE l.complaint_id = $1 ORDER BY l.created_at, l.id`, [wanted]);
 const { rows: files } = await pool.query(`SELECT id, category, file_name, mime_type, byte_size, caption, uploaded_by, uploaded_at::text AS uploaded_at FROM complaint_attachments WHERE complaint_id = $1`, [wanted]);
-const { rows: notes } = await pool.query(`SELECT body, created_by, created_at::text AS created_at FROM complaint_updates WHERE complaint_id = $1 AND body NOT LIKE 'Status changed to %' ORDER BY created_at DESC LIMIT 20`, [wanted]);
+const { rows: notes } = await pool.query(`SELECT id, body, kind, created_by, created_at::text AS created_at FROM complaint_updates WHERE complaint_id = $1 AND body NOT LIKE 'Status changed to %' ORDER BY created_at DESC LIMIT 20`, [wanted]);
 // The parts the complaint is about. numeric and date both cast to text, same reason.
 const { rows: parts } = await pool.query(`
   SELECT id, sort_order, part_type, part_name, quantity::text AS quantity, moc, vendor_name,
@@ -324,7 +340,9 @@ const detailHtml = renderToStaticMarkup(React.createElement(React.Fragment, null
     React.createElement(ComplaintPageForm, { complaintId: c.id, clientId: c.client_id, page: p, initial: c, lookups, cascades, users, oems, parts, canEdit: !legacy && p.id !== 8, whyNot: p.id === 8 ? 'Closure is the Complaint Team\'s.' : null }),
     p.id === 6 && React.createElement('div', { style: { marginTop: 14 } }, React.createElement(ComplaintAttachments, { complaintId: c.id, files, canEdit: true, canEditCapa: true }))))),
   h('Lifecycle', React.createElement(ComplaintLifecycle, { dwells: life, byHolder: holders })),
-  h('Notes', React.createElement(ComplaintNotes, { complaintId: c.id, notes, isAdmin: true })),
+  h('Trail', React.createElement(ComplaintTrail, {
+    complaintId: c.id, entries: buildTrail(notes, log), isAdmin: true, canWrite: !legacy,
+  })),
 ));
 
 // ── Raise, and the Client 360 panel ──

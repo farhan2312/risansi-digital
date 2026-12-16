@@ -93,7 +93,7 @@ const { rows: rem } = await c.query(`
     (SELECT count(*)::int FROM tasks t
       WHERE t.status <> 'completed' AND t.due_date < CURRENT_DATE
         AND t.assigned_to_rep IS NULL AND (t.assigned_to_external IS NULL OR t.assigned_to_external = '')) AS overdue_actions_unreachable,
-    (SELECT count(*)::int FROM complaints WHERE status NOT IN ('Resolved','Closed')) AS open_complaints`);
+    (SELECT count(*)::int FROM complaints WHERE status NOT IN ('Resolved','Feedback','Closed')) AS open_complaints`);
 
 console.log('\nREMINDER SWEEPS (daily cron)');
 console.log(`  overdue actions with somebody to remind : ${rem[0].overdue_actions_reachable}`);

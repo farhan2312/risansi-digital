@@ -124,7 +124,7 @@ export async function runOverdueComplaintReminders(): Promise<number> {
          FROM complaints co
          LEFT JOIN users u    ON u.id = co.assigned_to_user
          LEFT JOIN clients cl ON cl.id = co.client_id
-        WHERE co.status NOT IN ('Resolved','Closed') AND co.due_date IS NOT NULL AND co.due_date < CURRENT_DATE
+        WHERE co.status NOT IN ('Resolved','Feedback','Closed') AND co.due_date IS NOT NULL AND co.due_date < CURRENT_DATE
           AND (co.last_reminded_at IS NULL OR co.last_reminded_at::date < CURRENT_DATE)
         ORDER BY days DESC LIMIT 300`);
     for (const co of rows) {
@@ -162,7 +162,7 @@ export async function runAdminOverdueEscalation(): Promise<number> {
       `SELECT co.complaint_no, (CURRENT_DATE - co.due_date) AS days,
               COALESCE(u.name, co.assigned_to_external, 'Unassigned') AS who, cl.legal_name AS client_name
          FROM complaints co LEFT JOIN users u ON u.id = co.assigned_to_user LEFT JOIN clients cl ON cl.id = co.client_id
-        WHERE co.status NOT IN ('Resolved','Closed') AND co.due_date IS NOT NULL AND co.due_date < CURRENT_DATE - 5
+        WHERE co.status NOT IN ('Resolved','Feedback','Closed') AND co.due_date IS NOT NULL AND co.due_date < CURRENT_DATE - 5
         ORDER BY days DESC`)).rows;
 
     if (!acts.length && !comps.length) return 0;
@@ -207,7 +207,7 @@ export async function runWeeklyManagerDigest(): Promise<number> {
          SELECT
            (SELECT count(*) FROM tasks t JOIN mc ON mc.id = t.client_id WHERE t.status <> 'completed')::int AS open_actions,
            (SELECT count(*) FROM tasks t JOIN mc ON mc.id = t.client_id WHERE t.status <> 'completed' AND t.due_date < CURRENT_DATE)::int AS overdue_actions,
-           (SELECT count(*) FROM complaints co JOIN mc ON mc.id = co.client_id WHERE co.status NOT IN ('Resolved','Closed'))::int AS open_complaints,
+           (SELECT count(*) FROM complaints co JOIN mc ON mc.id = co.client_id WHERE co.status NOT IN ('Resolved','Feedback','Closed'))::int AS open_complaints,
            -- Clients somebody has given a reason for are not chased in the
            -- digest: a weekly email naming a plant that shut is noise, and
            -- noise is what gets digests filtered away.

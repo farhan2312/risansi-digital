@@ -8,7 +8,7 @@ import { getCurrentUser, canAccessComplaint, canViewClient, hasRole } from '@/li
 import {
   PAGES, pageStep, pageBySlug, NEXT, canEditPage, canAttachCapa, canMove, gateFor, dwells, isOpenStatus,
   IMMEDIATE_RISK_FIELDS,
-  SEVERITY_LABEL, SEVERITY_TONE, SEVERITY_REQUIRES, STATUS_TONE, missingOnPage,
+  SEVERITY_LABEL, SEVERITY_TONE, SEVERITY_REQUIRES, STATUS_TONE, statusLabel, missingOnPage,
   type ComplaintStatus, type ComplaintValues, type Severity,
 } from '@/lib/risansi-complaint-flow';
 import { ComplaintPageForm, type UserOpt, type OemOpt } from '@/components/risansi/complaints/ComplaintPageForm';
@@ -220,7 +220,7 @@ export default async function ComplaintPage({ params, searchParams }: {
                   was {c.legacy_ref}
                 </span>
               )}
-              <span style={{ ...PILL, background: STATUS_TONE[c.status] ?? 'var(--fg-3)' }}>{c.status}</span>
+              <span style={{ ...PILL, background: STATUS_TONE[c.status] ?? 'var(--fg-3)' }}>{statusLabel(c.status)}</span>
               {sev && <span style={{ ...PILL, background: SEVERITY_TONE[sev] }} title={severeWhy ? `${severeWhy} — ${SEVERITY_REQUIRES[sev]}` : SEVERITY_REQUIRES[sev]}>{SEVERITY_LABEL[sev]}</span>}
               {legacy && <span style={{ ...PILL, background: 'var(--fg-4)' }}>Legacy</span>}
               {c.repeat_complaint === true && <span style={{ ...PILL, background: 'var(--warn)' }}>Repeat</span>}

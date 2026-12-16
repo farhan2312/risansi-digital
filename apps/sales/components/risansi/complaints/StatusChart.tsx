@@ -5,10 +5,12 @@ import { ChartPanel, NoData } from '@/components/risansi/StageCharts';
 
 // Where the complaints are, at two zoom levels.
 //
-// Summary is the five headline names the business uses — Open, Action Taken,
-// Resolved, Feedback, Closed — and answers the question most people open the
-// page with. Every stage answers the follow-up, in the eight sub-stages the
-// Complaint Team actually works with. They are the same two questions the
+// Summary is the four headline names the business uses — Open, Action Taken,
+// Closed, Customer Feedback — and answers the question most people open the
+// page with. Every stage answers the follow-up, in the seven sub-stages the
+// Complaint Team actually works with (plus any legacy stage still holding
+// rows). Labels arrive ready to print; this component does not know the
+// difference between a stored status and the word for it. They are the same two questions the
 // filter above the list asks, so a bar in either view sets the matching
 // filter: a summary bar sets the headline, a stage bar sets the sub-stage.
 //

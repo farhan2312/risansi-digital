@@ -288,7 +288,7 @@ export async function loadOverall(pool: Pool, f: OverallFilters): Promise<Overal
              (SELECT count(*) FROM tasks t WHERE t.status <> 'completed' AND t.due_date < CURRENT_DATE)::text,
              'past their due date', 'warn'
       UNION ALL SELECT 'Open complaints',
-             (SELECT count(*) FROM complaints WHERE status NOT IN ('Resolved','Closed'))::text,
+             (SELECT count(*) FROM complaints WHERE status NOT IN ('Resolved','Feedback','Closed'))::text,
              'unresolved', 'warn'
       UNION ALL SELECT 'Active clients never visited',
              (SELECT count(*) FROM clients c WHERE c.status='ACTIVE' AND c.deleted_at IS NULL
