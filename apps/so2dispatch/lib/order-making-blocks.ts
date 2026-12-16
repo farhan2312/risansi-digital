@@ -13,6 +13,8 @@ export type SoBlock = {
   soNo: string;
   soDate: string;
   sentToOps: string;
+  /** The 48h TAT in words: its verdict, then why or when (a line each); blank without a PO date. */
+  tat: string;
   assigned: string;
   /** When it was assigned, as the report shows dates; blank when not. */
   assignedOn: string;
@@ -83,6 +85,7 @@ export function blocksOf(report: ReportShape): SoBlock[] {
     ec: at("EC No."),
     ecDate: at("EC Date"),
     ops: at("SO Sent to Operation"),
+    tat: at("48h TAT"),
     who: at("Assigned Person"),
     whoAt: at("Assigned Date"),
     whoHist: at("Assignment History"),
@@ -112,6 +115,7 @@ export function blocksOf(report: ReportShape): SoBlock[] {
       soDate: reportDay(raw(l, ix.soDate)),
       // Blank when the report leaves the column out (an SO member's).
       sentToOps: ix.ops < 0 ? "" : ops === "HOLD" || ops === "N/A" ? ops : reportDay(ops),
+      tat: s(l, ix.tat),
       assigned: s(l, ix.who),
       assignedOn: reportDay(raw(l, ix.whoAt)),
       assignHistory: s(l, ix.whoHist),

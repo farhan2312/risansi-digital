@@ -35,12 +35,13 @@ export async function buildOrderMakingReportPdf(report: ReportShape & { scope: s
 
   const cols: { label: string; w: number }[] = [
     { label: "PO RECEIVED", w: 58 },
-    { label: "CLIENT", w: 140 },
+    { label: "CLIENT", w: 120 },
     { label: "TYPE", w: 58 },
     { label: "SALES ORDER", w: 78 },
-    { label: "ECS", w: 112 },
+    { label: "ECS", w: 100 },
     ...(withOps ? [{ label: "SENT TO OPERATION", w: 80 }] : []),
-    { label: "ASSIGNED TO", w: 110 },
+    { label: "48H TAT", w: 70 },
+    { label: "ASSIGNED TO", w: 100 },
     { label: "REASON FOR DELAY", w: 0 },
     { label: "REMARKS", w: 0 },
   ];
@@ -107,6 +108,12 @@ export async function buildOrderMakingReportPdf(report: ReportShape & { scope: s
           : [["No EC yet", font, FAINT]];
       case "SENT TO OPERATION":
         return b.sentToOps === "HOLD" ? [["HOLD", bold, ROSE]] : b.sentToOps === "N/A" ? [["N/A", font, FAINT]] : b.sentToOps ? [[b.sentToOps, font, GREEN]] : [["Not yet", font, FAINT]];
+      case "48H TAT": {
+        if (!b.tat) return [["—", font, FAINT]];
+        const [head, ...rest] = b.tat.split("\n");
+        const tone = head === "N/A" ? FAINT : head === "Within TAT" ? GREEN : /^(Late|Past)/.test(head) ? ROSE : AMBER;
+        return [...fit(head, bold, tone), ...rest.flatMap((r) => fit(r, r === "Reason pending" ? bold : font, r === "Reason pending" ? AMBER : MUTED))];
+      }
       case "ASSIGNED TO":
         return b.assigned
           ? [...fit(b.assigned, font, b.assigned === "Migrated" ? FAINT : INK), ...(b.assignedOn ? ([[b.assignedOn, font, MUTED]] as Ln[]) : []), ...(b.assignHistory ? ([["History", bold, FAINT]] as Ln[]).concat(b.assignHistory.split("\n").flatMap((p) => fit(p, font, MUTED))) : [])]
