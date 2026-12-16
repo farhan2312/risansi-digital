@@ -327,7 +327,7 @@ export function DrawingWorkspace({
       thClass: "whitespace-nowrap",
       cell: (g) => {
         const links = splitLinks(str(g.head.client_drawing_link));
-        if (links.length === 0) return <span className="text-muted">—</span>;
+        if (links.length === 0) return <span className="text-muted">{str(g.head.client_scope_boi) === "No" ? "No" : "—"}</span>;
         return (
           <span className="flex flex-col items-start gap-0.5">
             {links.map((l, i) =>

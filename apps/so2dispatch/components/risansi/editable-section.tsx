@@ -10,6 +10,7 @@ import { Loader2, Paperclip, Pencil } from "lucide-react";
 import { updateOrderSectionAction, updateSectionForSoAction } from "@/app/risansi/orders/actions";
 import {
   afterOperationRequired,
+  clientScopeLinkError,
   canonicalSelectValue,
   firstAfterOperationMissing,
   closedForOperation,
@@ -241,6 +242,14 @@ export function EditableSection({
     if (section.table === "orders") {
       // Not the SO Sent to PPC Date when this form leaves it out (the Orders list Edit: it has its own column).
       const missing = firstAfterOperationMissing(readNow, true, section.fields.some((f) => f.column === "so_handover_date") ? [] : ["so_handover_date"]);
+      const badLink = dependsOnSatisfied({ column: "client_drawing_link", label: "", type: "text", dependsOn: [{ column: "client_scope_boi", value: "Yes" }] }, readNow)
+        ? clientScopeLinkError(readNow("client_drawing_link"))
+        : null;
+      if (!missing && badLink) {
+        setError(badLink);
+        document.querySelector(`[data-field="client_drawing_link"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
       if (missing) {
         setError(
           TARGET_DATES.some((t) => t.column === missing.column)

@@ -88,6 +88,7 @@ import {
   firstOrderMakingMissing,
   SO_DETAIL_COLUMNS,
   afterOperationRequired,
+  clientScopeLinkError,
   firstAfterOperationMissing,
   ADD_ON_PUMP_FIELDS,
   ADD_ON_SPARE_FIELDS,
@@ -949,6 +950,13 @@ export async function updateOrderSectionAction(
     // SO Sent to PPC Date is owed only by a save that carries it (the Orders list fills it from its own column).
     const missing = firstAfterOperationMissing(after, (detail?.order_payment_terms ?? []).length > 0, "so_handover_date" in allowedValues ? [] : ["so_handover_date"]);
     if (missing) return { ok: false, error: `Sent to Operation: ${missing.label} is required.` };
+  }
+
+  // Client Scope BOI: its links are web links; a No takes them away.
+  if (table === "orders" && allowedValues.client_scope_boi === "No") allowedValues = { ...allowedValues, client_drawing_link: "" };
+  if (table === "orders" && "client_drawing_link" in allowedValues) {
+    const bad = clientScopeLinkError(allowedValues.client_drawing_link);
+    if (bad) return { ok: false, error: bad };
   }
 
   const tbl = table as OrderTable;

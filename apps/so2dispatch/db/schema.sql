@@ -4107,3 +4107,8 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS lots_changed_note TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS test_created_by UUID REFERENCES users(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS orders_is_test_idx ON orders (created_at) WHERE is_test;
+
+-- Client Scope BOI: Yes / No first; on Yes, its SharePoint link(s) in
+-- client_drawing_link are owed once the SO has gone to Operation.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_scope_boi TEXT;
+UPDATE orders SET client_scope_boi = 'Yes' WHERE client_scope_boi IS NULL AND NULLIF(btrim(client_drawing_link), '') IS NOT NULL;

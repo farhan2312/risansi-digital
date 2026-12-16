@@ -2,6 +2,8 @@
 // detail/edit UI (client) and the update logic (server), so column names and
 // types stay in one place. Plain module — safe to import anywhere.
 
+import { isWebLink, splitLinks } from "@/lib/doc-links";
+
 export type OrderTable =
   | "orders"
   | "order_items"
@@ -707,12 +709,22 @@ export const ORDER_SECTIONS: OrderSection[] = [
         dependsOn: [{ column: "ld", value: "Yes" }],
         group: "Terms & Conditions",
       },
-      // The client's own drawing documents: SharePoint link(s), one per line.
-      // Not required; Drawing sees them on the SO.
+      // Client Scope BOI: Yes / No first (owed once the SO has gone to
+      // Operation); on Yes, the client's documents as SharePoint link(s), one
+      // per line — owed too. Drawing sees them on the SO.
+      {
+        column: "client_scope_boi",
+        label: "Client Scope BOI",
+        type: "select",
+        options: YES_NO,
+        group: "Terms & Conditions",
+      },
       {
         column: "client_drawing_link",
-        label: "Client Scope BOI (SharePoint links, one per line)",
+        label: "Client Scope BOI SharePoint Links (one per line)",
         type: "text",
+        multiline: true,
+        dependsOn: [{ column: "client_scope_boi", value: "Yes" }],
         group: "Terms & Conditions",
       },
 
@@ -1185,7 +1197,12 @@ export function firstOrderMakingMissing(
  */
 const AFTER_OPERATION_GROUPS = ["Terms & Conditions", "Document Required", "Target Dates"];
 /** In those groups, but never required. */
-const AFTER_OPERATION_OPTIONAL = ["client_drawing_link"];
+const AFTER_OPERATION_OPTIONAL: string[] = [];
+
+/** Client Scope BOI's links, when given: each a web link (http/https) — else what is wrong, or null. */
+export function clientScopeLinkError(value: unknown): string | null {
+  return splitLinks(value).every(isWebLink) ? null : "Client Scope BOI: each SharePoint link must be a full link starting with https://, one per line.";
+}
 export function afterOperationRequired(): OrderField[] {
   return (ORDER_SECTIONS.find((s) => s.table === "orders")?.fields ?? []).filter(
     (f) =>
@@ -2049,8 +2066,9 @@ export const DRAWING_CONTEXT_FIELDS: OrderField[] = [
   // The purchase documents Drawing sends the client: the EC's own.
   { column: "purchase_docs_required", label: "Purchase Docs Required", type: "select", options: YES_NO, from: "order_items" },
   { column: "purchase_docs", label: "Purchase Docs", type: "multiselect", options: PURCHASE_DOC_OPTIONS, from: "order_items" },
-  // The client's own drawing documents (Terms & Conditions), read only.
-  { column: "client_drawing_link", label: "Client Scope BOI", type: "text" },
+  // Client Scope BOI and the client's documents (Terms & Conditions), read only.
+  { column: "client_scope_boi", label: "Client Scope BOI", type: "select", options: YES_NO },
+  { column: "client_drawing_link", label: "Client Scope BOI Links", type: "text" },
   // The EC itself, beside its drawings.
   { column: "ec_date", label: "EC Date", type: "date", from: "order_items" },
   { column: "pump_type", label: "Pump Type", type: "text", from: "order_items" },
