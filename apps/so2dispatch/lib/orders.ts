@@ -1220,7 +1220,9 @@ export async function saveReadyLots(
         if (upd.rows[0]?.flagged) flagged++;
       } else {
         await c.query(
-          `INSERT INTO order_ready_lots (item_id, status, ready_date, qty) VALUES ($1, $2, $3, $4)`,
+          // A pump lot is always aligned (Assembly says what it covers).
+          `INSERT INTO order_ready_lots (item_id, status, ready_date, qty, final_alignment)
+           SELECT $1, $2, $3, $4, CASE WHEN it.item_type IN ('Pump', 'ROLB') THEN 'Yes' END FROM order_items it WHERE it.id = $1`,
           [itemId, lot.status, lot.ready_date, lot.qty ?? null]
         );
       }

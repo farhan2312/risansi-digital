@@ -83,7 +83,7 @@ const LOT_ASSEMBLY_COLS = [
   "pump_packing_status",
   "packing_remarks",
   "assembly_remarks",
-  "final_alignment",
+  "alignment_items",
   "recheck_at",
   "recheck_note",
 ];
@@ -164,6 +164,12 @@ async function flushDept(c: PoolClient, dept: string, itemIds: string[]): Promis
     // Its assembly entries, what it recorded on Planning's lots, and its packed date.
     await c.query(`DELETE FROM order_lot_assembly WHERE item_id = ANY($1::uuid[])`, ids);
     await c.query(`UPDATE order_ready_lots SET ${nulls(LOT_ASSEMBLY_COLS)} WHERE item_id = ANY($1::uuid[])`, ids);
+    // A pump lot is always aligned: Yes stays (a Spare's has none).
+    await c.query(
+      `UPDATE order_ready_lots rl SET final_alignment = CASE WHEN it.item_type IN ('Pump', 'ROLB') THEN 'Yes' END
+         FROM order_items it WHERE it.id = rl.item_id AND rl.item_id = ANY($1::uuid[])`,
+      ids
+    );
     await c.query(`DELETE FROM order_assembly_dispatch WHERE item_id = ANY($1::uuid[])`, ids);
   }
 }

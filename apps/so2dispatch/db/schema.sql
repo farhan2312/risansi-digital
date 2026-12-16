@@ -4122,3 +4122,11 @@ ALTER TABLE order_items ADD COLUMN IF NOT EXISTS joint TEXT;
 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS series TEXT;
 UPDATE order_items it SET flange_std = pl.flange_std FROM order_planning pl
  WHERE pl.item_id = it.id AND NULLIF(btrim(pl.flange_std), '') IS NOT NULL AND it.flange_std IS NULL;
+
+-- Alignment is always needed on a pump lot: no Yes / No asked. Assembly
+-- picks what the alignment covers (Base Plate, Augur, Bucket, Painting,
+-- Finishing; comma-separated). Lots not yet packed were set Yes; a packed
+-- lot keeps what it had (No, or never said).
+ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS alignment_items TEXT;
+UPDATE order_ready_lots rl SET final_alignment = 'Yes' FROM order_items it
+ WHERE it.id = rl.item_id AND it.item_type IN ('Pump','ROLB') AND rl.final_alignment IS NULL AND rl.packed_date IS NULL;

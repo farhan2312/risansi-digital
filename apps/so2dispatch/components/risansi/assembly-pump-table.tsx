@@ -6,9 +6,12 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Layers, Loader2, MessageSquare, Moon, Package, Pencil, Plus, RotateCcw, Sun, Wrench, X } from "lucide-react";
 import { ADD_ON_PUMP_FIELDS, PUMP_LIKE, READY_LOT_LIMIT, lotNotReady } from "@/lib/order-schema";
 import {
+  ALIGNMENT_ITEMS,
   ASSEMBLY_SHIFTS,
   PDI_CHOICES,
+  alignmentItemsOf,
   alignmentLotText,
+  alignmentNeeded,
   ecAlignment,
   ecDone,
   ecReadyLots,
@@ -914,6 +917,7 @@ function LotStagesModal({
       packing_shift: l.packing_shift,
       pdi: l.pdi,
       final_alignment: l.final_alignment,
+      alignment_items: l.alignment_items,
       alignment_plan_date: l.alignment_plan_date,
       alignment_date: l.alignment_date,
       packed_date: l.packed_date,
@@ -1008,7 +1012,7 @@ function LotStagesModal({
                 <div className="mt-2 rounded-lg border border-amber-300 bg-white/70 px-3 py-2 text-xs dark:bg-transparent">
                   <p>
                     Start fresh clears all assembly recorded on this SO, and each lot&apos;s alignment done and packing. Planning&apos;s lots,
-                    Alignment needed and the plans stay. Continue?
+                    what each lot&apos;s alignment covers and the plans stay. Continue?
                   </p>
                   <div className="mt-2 flex gap-2">
                     <button type="button" onClick={() => setFreshAsk(false)} className="h-7 rounded-md border border-amber-300 bg-white px-2.5 font-medium text-amber-950 hover:bg-amber-100">
@@ -1240,24 +1244,38 @@ function LotStagesModal({
                     {stage !== "packing" && (
                     <div className={`rounded-lg border border-card-border p-3 ${named ? "" : "opacity-60"}`}>
                       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Alignment</p>
-                      <div className="grid grid-cols-3 gap-2">
-                        <Field label="Alignment needed">
-                          <select
-                            value={l.final_alignment}
-                            disabled={ro || !named}
-                            onChange={(e) =>
-                              set(i, e.target.value === "Yes" ? { final_alignment: "Yes" } : { final_alignment: e.target.value, alignment_plan_date: "", alignment_date: "" })
-                            }
-                            className={input}
-                          >
-                            <option value="">—</option>
-                            {PDI_CHOICES.map((s) => (
-                              <option key={s}>{s}</option>
-                            ))}
-                          </select>
-                        </Field>
-                        {l.final_alignment === "Yes" && (
-                          <>
+                      {/* Always aligned; a lot from before (No, or packed with nothing said) keeps what it had. */}
+                      {!alignmentNeeded(initialLots.find((x) => x.n === l.n) ?? l) ? (
+                        <p className="text-xs text-muted">{l.final_alignment === "No" ? "Not needed (marked before alignment was always done)." : "Not recorded (packed before alignment was always done)."}</p>
+                      ) : (
+                      <>
+                      {/* A group of checkboxes: not inside Field's <label>. */}
+                      <div>
+                        <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Alignment covers</span>
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {ALIGNMENT_ITEMS.map((item) => {
+                            const picked = alignmentItemsOf(l.alignment_items);
+                            const on = picked.includes(item);
+                            return (
+                              <label
+                                key={item}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${on ? "border-primary bg-primary/10 text-primary" : "border-card-border text-foreground"} ${ro || !named ? "opacity-60" : "cursor-pointer"}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={on}
+                                  disabled={ro || !named}
+                                  onChange={(e) =>
+                                    set(i, { alignment_items: alignmentItemsOf([...picked.filter((p) => p !== item), ...(e.target.checked ? [item] : [])].join(",")).join(", ") })
+                                  }
+                                />
+                                {item}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-2">
                             <Field label="Planned date">
                               <input type="date" value={l.alignment_plan_date} disabled={ro} onChange={(e) => set(i, { alignment_plan_date: e.target.value })} className={input} />
                             </Field>
@@ -1272,11 +1290,9 @@ function LotStagesModal({
                                 className={input}
                               />
                             </Field>
-                          </>
-                        )}
                       </div>
-                      {l.final_alignment === "Yes" && !assembled && (
-                        <p className="mt-2 text-xs text-muted">Aligned on opens once all of the lot is assembled.</p>
+                      {!assembled && <p className="mt-2 text-xs text-muted">Aligned on opens once all of the lot is assembled.</p>}
+                      </>
                       )}
                     </div>
                     )}

@@ -72,6 +72,23 @@ export const woodenBoxSql = (o: string) => `COALESCE(${o}.wooden_box_override, $
 export const ASSEMBLY_SHIFTS = ["Day", "Night"];
 export const PDI_CHOICES = ["Yes", "No"];
 
+/** What a pump lot's alignment covers: Assembly picks any of these. */
+export const ALIGNMENT_ITEMS = ["Base Plate", "Augur", "Bucket", "Painting", "Finishing"];
+
+/** The alignment items in a stored or sent value (comma-separated), in ALIGNMENT_ITEMS' order. */
+export function alignmentItemsOf(value: unknown): string[] {
+  const picked = new Set(String(value ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
+  return ALIGNMENT_ITEMS.filter((i) => picked.has(i.toLowerCase()));
+}
+
+/**
+ * Whether a pump lot is aligned: always, now. Only a lot from before —
+ * marked No, or packed with nothing said — keeps what it had.
+ */
+export function alignmentNeeded(l: Pick<PumpLot, "final_alignment" | "packed_date">): boolean {
+  return l.final_alignment === "Yes" || (l.final_alignment === "" && !l.packed_date);
+}
+
 export const EC_ASSEMBLY_STATUSES = ["Pending", "Partially assembled", "Assembled"];
 export const SO_ASSEMBLY_STATUSES = ["Assembly pending", "Partial assembled", "Fully assembled"];
 export const EC_PACKING_STATUSES = ["Pending", "Partially packed", "Packed"];
@@ -124,8 +141,10 @@ export type PumpLot = {
   packing_plan_date: string;
   packing_shift: string;
   pdi: string;
-  /** Alignment needed, Yes or No (Assembly's, lot by lot); blank until said. */
+  /** Alignment needed: Yes on every pump lot now (No, or blank, only on a lot packed before). */
   final_alignment: string;
+  /** What its alignment covers (ALIGNMENT_ITEMS, comma-separated). */
+  alignment_items: string;
   /** When it is planned, and the day it was done — only once the lot is assembled. */
   alignment_plan_date: string;
   alignment_date: string;
@@ -183,6 +202,7 @@ export function pumpLotsFromEcs(ecRows: Row[]): PumpLot[] {
       packing_shift: pick("packing_shift"),
       pdi: pick("pdi"),
       final_alignment: pick("final_alignment"),
+      alignment_items: alignmentItemsOf(pick("alignment_items")).join(", "),
       alignment_plan_date: day(pick("alignment_plan_date")),
       alignment_date: day(pick("alignment_date")),
       packed_date: day(pick("packed_date")),
@@ -316,12 +336,15 @@ export function pendingRemarks(lots: PumpLot[], stage: Stage): { n: number; text
 }
 
 /** A lot's alignment as its cell reads: No; Aligned on a day; or Pending, with its plan (awaiting assembly until it is). */
-export function alignmentLotText(l: Pick<PumpLot, "final_alignment" | "alignment_plan_date" | "alignment_date" | "assembled_date">): string {
+export function alignmentLotText(
+  l: Pick<PumpLot, "final_alignment" | "alignment_plan_date" | "alignment_date" | "assembled_date"> & { alignment_items?: string }
+): string {
   if (l.final_alignment === "No") return "Not needed";
   if (l.final_alignment !== "Yes") return "";
-  if (l.alignment_date) return `Aligned ${shortDay(l.alignment_date)}`;
+  const items = l.alignment_items ? ` · ${l.alignment_items}` : "";
+  if (l.alignment_date) return `Aligned ${shortDay(l.alignment_date)}${items}`;
   const plan = l.alignment_plan_date ? ` · plan ${shortDay(l.alignment_plan_date)}` : "";
-  return `${l.assembled_date ? "Pending" : "Awaiting assembly"}${plan}`;
+  return `${l.assembled_date ? "Pending" : "Awaiting assembly"}${plan}${items}`;
 }
 /**
  * An EC's alignment, one status for the EC from the lots it has a share in:
@@ -362,7 +385,7 @@ const shortDay = (v: string) => {
 };
 
 /** What Assembly & Packing edits on a lot as a whole: its assembly pending remarks and its packing. */
-export type LotStages = Pick<PumpLot, "n" | "asm_remarks" | "packing_plan_date" | "packing_shift" | "pdi" | "final_alignment" | "alignment_plan_date" | "alignment_date" | "packed_date" | "pack_status" | "pack_remarks" | "recheck_ok">;
+export type LotStages = Pick<PumpLot, "n" | "asm_remarks" | "packing_plan_date" | "packing_shift" | "pdi" | "final_alignment" | "alignment_items" | "alignment_plan_date" | "alignment_date" | "packed_date" | "pack_status" | "pack_remarks" | "recheck_ok">;
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -404,7 +427,10 @@ export function lotStagesError(
     }
     if (s.packing_shift && !ASSEMBLY_SHIFTS.includes(s.packing_shift)) return `${n}: choose the packing shift.`;
     if (s.pdi && !PDI_CHOICES.includes(s.pdi)) return `${n}: choose PDI Yes or No.`;
-    if (s.final_alignment && !PDI_CHOICES.includes(s.final_alignment)) return `${n}: choose Alignment Yes or No.`;
+    if (s.final_alignment && !PDI_CHOICES.includes(s.final_alignment)) return `${n}: alignment is not Yes or No.`;
+    if (s.alignment_items && alignmentItemsOf(s.alignment_items).length !== s.alignment_items.split(",").filter((x) => x.trim()).length) {
+      return `${n}: choose what the alignment covers from ${ALIGNMENT_ITEMS.join(", ")}.`;
+    }
     const assembled = lotAssembly(l.ecs, mine).assembled_date;
     // Alignment: planned and done only when needed; done only once all of the lot is assembled.
     if (s.final_alignment === "Yes") {

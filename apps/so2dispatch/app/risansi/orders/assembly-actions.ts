@@ -16,7 +16,9 @@ import {
   STAGE_WORDS,
   WOODEN_BOX_SOURCES,
   WOODEN_BOX_STATUSES,
+  alignmentItemsOf,
   alignmentLotsOf,
+  alignmentNeeded,
   alignmentLotsSql,
   basePlateFromEcsSql,
   lotAssembly,
@@ -79,10 +81,11 @@ export async function saveLotStagesAction(orderId: string, lots: LotStages[], en
     packing_plan_date: t(l.packing_plan_date),
     packing_shift: t(l.packing_shift),
     pdi: t(l.pdi),
-    final_alignment: t(l.final_alignment),
-    // Planned and done only when alignment is needed.
-    alignment_plan_date: t(l.final_alignment) === "Yes" ? t(l.alignment_plan_date) : "",
-    alignment_date: t(l.final_alignment) === "Yes" ? t(l.alignment_date) : "",
+    // Whether it is aligned the server says (writeLotStages): always, but on a lot from before.
+    final_alignment: "Yes",
+    alignment_items: alignmentItemsOf(l.alignment_items).join(", "),
+    alignment_plan_date: t(l.alignment_plan_date),
+    alignment_date: t(l.alignment_date),
     // Actual Packing Pending is not packed, and a packed day is Packed.
     packed_date: t(l.pack_status) === LOT_PACKING_PENDING ? "" : t(l.packed_date),
     pack_status: t(l.pack_status) || (t(l.packed_date) ? LOT_PACKED : ""),
@@ -108,6 +111,13 @@ async function writeLotStages(user: Actor, orderId: string, clean: LotStages[], 
   try {
     const ecs = await soEcLots(orderId);
     const before = pumpLotsFromEcs(ecs as unknown as Record<string, unknown>[]);
+    // Every pump lot is aligned: Yes, with what it covers and its days. A lot
+    // from before (No, or packed with nothing said) keeps what it had.
+    clean = clean.map((l) => {
+      const b = before.find((x) => x.n === l.n);
+      if (!b || alignmentNeeded(b)) return { ...l, final_alignment: "Yes" };
+      return { ...l, final_alignment: b.final_alignment, alignment_items: "", alignment_plan_date: "", alignment_date: "" };
+    });
     const problem = lotStagesError(before, clean, sent);
     if (problem) return { ok: false, error: problem };
     const blocked = await unpackBlockedBySlip(
@@ -183,8 +193,8 @@ async function writeLotStages(user: Actor, orderId: string, clean: LotStages[], 
         });
         await query(
           `UPDATE order_ready_lots SET pump_packing_status = NULLIF($2, ''), packing_remarks = NULLIF($3, ''), assembly_remarks = NULLIF($4, ''), final_alignment = NULLIF($5, ''),
-                  alignment_plan_date = NULLIF($6, '')::date, alignment_date = NULLIF($7, '')::date WHERE id = $1`,
-          [row.id, l.pack_status, l.pack_remarks, l.asm_remarks, l.final_alignment, l.alignment_plan_date, l.alignment_date]
+                  alignment_plan_date = NULLIF($6, '')::date, alignment_date = NULLIF($7, '')::date, alignment_items = NULLIF($8, '') WHERE id = $1`,
+          [row.id, l.pack_status, l.pack_remarks, l.asm_remarks, l.final_alignment, l.alignment_plan_date, l.alignment_date, l.alignment_items]
         );
       }
       // The packing columns go through the Spare's own path, so a moved
@@ -252,7 +262,7 @@ const shortDay = (s: string) =>
  * Planning changed lots Assembly had recorded on (or some assembly no longer
  * fits them): the SO's assembly starts afresh. Every assembly entry goes, and
  * each lot's alignment done and packing with it (they stand on its assembly);
- * Planning's lots, Alignment needed and the plans stay. Refused while a lot is
+ * Planning's lots, what each lot's alignment covers and the plans stay. Refused while a lot is
  * on a packing slip.
  */
 export async function startAssemblyFreshAction(orderId: string): Promise<AssemblyResult> {
@@ -274,6 +284,7 @@ export async function startAssemblyFreshAction(orderId: string): Promise<Assembl
       packing_shift: l.packing_shift,
       pdi: l.pdi,
       final_alignment: l.final_alignment,
+      alignment_items: l.alignment_items,
       alignment_plan_date: l.final_alignment === "Yes" ? l.alignment_plan_date : "",
       alignment_date: "",
       packed_date: "",

@@ -218,7 +218,7 @@ function LotsTable({ lots, assembly }: { lots: Row[]; assembly: Row[] }) {
     { key: "pdi", label: "PDI" },
     { key: "packed", label: "Packed" },
     { key: "packStatus", label: "Packing Status" },
-    { key: "alignment", label: "Final Alignment" },
+    { key: "alignment", label: "Alignment" },
     { key: "remarks", label: "Remarks" },
   ];
   const d = (v: unknown) => (str(v) ? day(str(v).slice(0, 10)) : "");
@@ -240,7 +240,8 @@ function LotsTable({ lots, assembly }: { lots: Row[]; assembly: Row[] }) {
       pdi: str(l.pdi),
       packed: d(l.packed_date),
       packStatus: str(l.pump_packing_status) || str(l.packing_status),
-      alignment: str(l.final_alignment),
+      // What it covered, and the day it was aligned (a lot from before: Yes / No).
+      alignment: [str(l.alignment_items), d(l.alignment_date) && `aligned ${d(l.alignment_date)}`].filter(Boolean).join(" · ") || (str(l.final_alignment) === "No" ? "Not needed" : ""),
       remarks: [str(l.assembly_remarks) && `Assembly: ${str(l.assembly_remarks)}`, str(l.packing_remarks) && `Packing: ${str(l.packing_remarks)}`]
         .filter(Boolean)
         .join("\n"),
