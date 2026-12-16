@@ -181,3 +181,27 @@ export async function markAlertsSeen(userId: string, keys: string[] | null): Pro
 export async function unmarkAlertSeen(userId: string, key: string): Promise<void> {
   await query(`DELETE FROM escalation_seen WHERE user_id = $1 AND alert_key = $2`, [userId, key]);
 }
+
+/** An escalation for the Audit Log's Escalations & Overdue tab: every active one, whoever has opened it. */
+export type EscalationRow = {
+  id: string;
+  sl_no: number;
+  so_no: string | null;
+  client_name: string | null;
+  due_date: string | null;
+  days_overdue: number;
+  status: string | null;
+};
+
+/** Every active escalation, the most overdue first (the same rule as the Escalations list). */
+export async function listAllEscalations(): Promise<EscalationRow[]> {
+  const r = await query<EscalationRow>(
+    `SELECT a.id::text AS id, a.sl_no, a.so_no, a.client_name, a.due_date, a.days_overdue,
+            ${orderStatusSql("oo")} AS status
+       FROM (${ALERTS_SQL}) a
+       JOIN orders oo ON oo.id = a.id
+      WHERE ${OPEN_ONLY}
+      ORDER BY a.days_overdue DESC NULLS LAST, a.sl_no ASC`
+  );
+  return r.rows.map((x) => ({ ...x, sl_no: Number(x.sl_no), days_overdue: Number(x.days_overdue ?? 0) }));
+}

@@ -12,6 +12,8 @@ import { AUDIT_RANGES, AUDIT_TABS, DEFAULT_AUDIT_TAB } from "@/lib/audit-range";
 import type { AuditOverview } from "@/lib/audit-overview";
 import { AuditOverviewPanel } from "./audit-overview";
 import { AuditUnreadPanel, UnreadFiltersBar, type UnreadPanelData } from "./audit-unread";
+import { AuditOverduePanel } from "./audit-overdue";
+import type { OverdueAnalytics } from "@/lib/overdue-analytics-shared";
 import {
   ACTION_META,
   ACTIVE_GAP_MINUTES,
@@ -170,6 +172,7 @@ export function AuditLogView({
   to,
   overview,
   unread,
+  overdue,
   users,
   events,
 }: {
@@ -182,6 +185,7 @@ export function AuditLogView({
   // Exactly one of these is populated — whichever tab is on screen.
   overview: AuditOverview | null;
   unread: UnreadPanelData | null;
+  overdue: OverdueAnalytics | null;
   users: PageResult<AuditUserRow> | null;
   events: PageResult<AuditEvent> | null;
 }) {
@@ -201,6 +205,7 @@ export function AuditLogView({
   const isOverview = tab === "overview";
   const isByUser = tab === "by_user";
   const isUnread = tab === "unread";
+  const isOverdue = tab === "overdue";
   // Sign-ins and ownership changes are about people, not orders.
   const showSubject = tab === "activity";
   const result = (isByUser ? users : events) ?? {
@@ -227,8 +232,8 @@ export function AuditLogView({
   return (
     <div className="px-4 py-6 sm:px-8 sm:py-8">
       <PageHeading title="Audit Log" description="Full activity trail · who signed in, when, and everything they did" />
-      {/* The Unread Messages tab has its own export, with its own report. */}
-      {!isUnread && (
+      {/* The Unread Messages and Escalations & Overdue tabs have their own exports. */}
+      {!isUnread && !isOverdue && (
       <div className="mb-3 flex flex-wrap items-end justify-end gap-4">
         {/* A plain link: the route answers with the file, and the browser
             downloads it without leaving the page. */}
@@ -343,7 +348,7 @@ export function AuditLogView({
         {/* The 'By user' tab has no event columns — its rows are just user
             identity + role, so the placeholder shifts to match. The overview
             summarises the whole period, so it has nothing to search. */}
-        {!isOverview && (
+        {!isOverview && !isOverdue && (
         <UrlSearchInput
           placeholder={
             isUnread
@@ -361,6 +366,10 @@ export function AuditLogView({
       {isUnread && unread ? (
         <div className={pending ? "opacity-60 transition-opacity" : ""}>
           <AuditUnreadPanel data={unread} reportHref={reportHref} />
+        </div>
+      ) : isOverdue && overdue ? (
+        <div className={pending ? "opacity-60 transition-opacity" : ""}>
+          <AuditOverduePanel data={overdue} />
         </div>
       ) : isOverview && overview ? (
         <div className={pending ? "opacity-60 transition-opacity" : ""}>

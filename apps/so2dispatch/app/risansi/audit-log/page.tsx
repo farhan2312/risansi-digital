@@ -19,6 +19,7 @@ import { getAuditOverview } from "@/lib/audit-overview";
 import { AuditLogView } from "@/components/risansi/audit-log-view";
 import { getUnreadAnalytics } from "@/lib/unread-analytics";
 import { filterUnread, parseUnreadFilters } from "@/lib/unread-analytics-shared";
+import { getOverdueAnalytics } from "@/lib/overdue-analytics";
 
 export const metadata: Metadata = {
   title: "Audit Log | Risansi",
@@ -56,11 +57,12 @@ export default async function AuditLogPage({
 
   // Overview and by-user are aggregates; the others are event lists. Only the
   // one on screen is queried.
-  const isEventTab = activeTab !== "by_user" && activeTab !== "overview" && activeTab !== "unread";
-  const [stats, overview, unread, users, events] = await Promise.all([
+  const isEventTab = activeTab !== "by_user" && activeTab !== "overview" && activeTab !== "unread" && activeTab !== "overdue";
+  const [stats, overview, unread, overdue, users, events] = await Promise.all([
     getAuditStats(),
     activeTab === "overview" ? getAuditOverview(period) : null,
     activeTab === "unread" ? getUnreadAnalytics() : null,
+    activeTab === "overdue" ? getOverdueAnalytics(period) : null,
     activeTab === "by_user"
       ? listAuditUsersPage({ page: current, window: period, search })
       : null,
@@ -94,6 +96,7 @@ export default async function AuditLogPage({
           ),
         }
       }
+      overdue={overdue}
       users={users}
       events={events}
     />

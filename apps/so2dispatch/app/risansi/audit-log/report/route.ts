@@ -8,6 +8,9 @@ import { parseQuery } from "@/lib/pagination";
 import { roleLabel } from "@/lib/roles";
 import { getUnreadAnalytics } from "@/lib/unread-analytics";
 import { buildUnreadReportPdf } from "@/lib/unread-report-pdf";
+import { getOverdueAnalytics } from "@/lib/overdue-analytics";
+import { parseOverdueFilter } from "@/lib/overdue-analytics-shared";
+import { buildOverdueReportPdf, buildOverdueWorkbook } from "@/lib/overdue-report";
 import {
   UNREAD_AGE_FILTERS,
   filterUnread,
@@ -58,6 +61,35 @@ export async function GET(req: NextRequest) {
 
   const p = req.nextUrl.searchParams;
   const stamp = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+  // Escalations & Overdue: as it stands now, the list filtered as on screen;
+  // the changes and delays logged over the period picked.
+  if (p.get("tab") === "overdue") {
+    const range = p.get("range") ?? "7d";
+    const from = parseAuditDate(p.get("from") ?? undefined);
+    const to = parseAuditDate(p.get("to") ?? undefined);
+    const data = await getOverdueAnalytics(auditWindow(range, from, to));
+    const f = parseOverdueFilter((k) => p.get(k));
+    const meta = { period: describePeriod(range, from, to), generatedBy: `${user.full_name} (${user.email})` };
+    if (p.get("format") === "xlsx") {
+      const buffer = await buildOverdueWorkbook(data, f, meta).xlsx.writeBuffer();
+      return new NextResponse(buffer as ArrayBuffer, {
+        headers: {
+          "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="escalations-overdue-${stamp}.xlsx"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+    const bytes = await buildOverdueReportPdf(data, f, meta);
+    return new NextResponse(bytes as unknown as ArrayBuffer, {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="escalations-overdue-${stamp}.pdf"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
 
   // Unread messages: everyone's backlog as it stands, filtered as on screen.
   if (p.get("tab") === "unread") {

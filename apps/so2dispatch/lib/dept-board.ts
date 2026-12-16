@@ -19,6 +19,7 @@ import {
 import { DEPT_VIEWS, deptQueueSql, orderOpenSql } from "@/lib/dept-view";
 import { pumpViewRestrict } from "@/lib/assembly";
 import { assemblyPumpCards, drawingCards, purchaseCards, qcCards } from "@/lib/dept-cards";
+import { qcFilterSql } from "@/lib/qc-filter";
 import { orderTypeText, PUMP_TYPE_OPTIONS } from "@/lib/order-schema";
 import { ordersKind, parseOrderListFilter, scopeToRep, withOrdersKind, type OrderListFilter } from "@/lib/order-list-filter";
 import { seesOrderRefs } from "@/lib/roles";
@@ -90,6 +91,19 @@ function pumpTypeCards(): KpiCardDef[] {
 function boardSpec(dept: BoardDeptKey, kind: "spare" | "pump") {
   const spec = deptSpec(dept, kind);
   return dept === "planning" && kind === "pump" ? { ...spec, cards: [...spec.cards, ...pumpTypeCards()] } : spec;
+}
+
+/**
+ * A department's Overdue card, as its page has it: the SOs of its queue
+ * (restrict) that the card picks (sql). Quality's Overdue counts ECs; its
+ * SOs are those its Overdue card opens (an EC past the 24 hours). Null: the
+ * department's page has no Overdue card for this kind of SO.
+ */
+export function overdueCardSpec(dept: BoardDeptKey, kind: "spare" | "pump"): { restrict: string; sql: string } | null {
+  const spec = deptSpec(dept, kind);
+  if (dept === "quality") return { restrict: spec.restrict, sql: qcFilterSql({ so: [], ec: [], asm: [], late: true }) };
+  const card = spec.cards.find((c) => c.key === "overdue");
+  return card?.sql ? { restrict: spec.restrict, sql: card.sql } : null;
 }
 
 /** Every department's cards over the SOs the Orders filter selects. */

@@ -5,7 +5,7 @@
  */
 
 export type AuditRange = "today" | "7d" | "30d" | "all";
-export type AuditTab = "overview" | "by_user" | "activity" | "logins" | "ownership" | "unread";
+export type AuditTab = "overview" | "by_user" | "activity" | "logins" | "ownership" | "unread" | "overdue";
 
 /** The tab the page opens on, which the URL leaves out. */
 export const DEFAULT_AUDIT_TAB: AuditTab = "overview";
@@ -24,6 +24,7 @@ export const AUDIT_TABS: { key: AuditTab; label: string }[] = [
   { key: "logins", label: "Logins & Sessions" },
   { key: "ownership", label: "Ownership Changes" },
   { key: "unread", label: "Unread Messages" },
+  { key: "overdue", label: "Escalations & Overdue" },
 ];
 
 /** Which `audit_log.category` each event tab shows. */
@@ -34,6 +35,7 @@ export const AUDIT_CATEGORY_BY_TAB: Record<string, string | null> = {
   logins: "auth",
   ownership: "ownership",
   unread: null,
+  overdue: null,
 };
 
 const DAY = 86_400_000;
