@@ -983,7 +983,8 @@ export function OrderMakingWorkspace({
       </div>
       </div>
 
-      <KpiStrip cards={kpis} />
+      {/* A card leaves "Assigned to" as the bar set it. */}
+      <KpiStrip cards={kpis} keep={["asg"]} />
 
       <SplitShell
         split={split}

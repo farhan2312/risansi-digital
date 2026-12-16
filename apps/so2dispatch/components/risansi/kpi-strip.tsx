@@ -91,18 +91,26 @@ export function KpiStrip({
   panels = false,
   merged = false,
   stack = [],
+  keep = [],
 }: {
   cards: KpiCard[];
   panels?: boolean;
   merged?: boolean;
   /** Groups shown one above the other in one column (Purchase: SO over EC), not side by side. */
   stack?: string[];
+  /**
+   * Filters a card also sets but the filter bar owns (Order Making's Assigned
+   * to): clicking a card leaves them as the bar set them, clearing one only
+   * when the card clicked before had set it.
+   */
+  keep?: string[];
 }) {
   const { get, setParams } = useUrlTable();
   // The card just clicked shows on at once; the page follows when it loads.
   const [asked, setAsked] = useState<string | null>(null);
   // Clicking a card names it too (KPI_PICKED): the cards then count without its filter.
-  const keys = [...new Set([...cards.flatMap((c) => Object.keys(c.params)), KPI_PICKED])];
+  const fromCard = new Set([...new URLSearchParams(get(KPI_PICKED) ?? "")].map(([k]) => k));
+  const keys = [...new Set([...cards.flatMap((c) => Object.keys(c.params)), KPI_PICKED])].filter((k) => !keep.includes(k) || fromCard.has(k));
   const isOn = (c: KpiCard) => !readOnly(c) && Object.entries(c.params).every(([k, v]) => (get(k) || null) === v);
   const onKey = cards.find(isOn)?.key ?? null;
   const [seen, setSeen] = useState(onKey);
