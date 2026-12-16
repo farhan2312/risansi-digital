@@ -16,7 +16,7 @@ import {
   weekday,
   type Part,
 } from "@/lib/audit-overview-shared";
-import { CONTENT, MARGIN, MUTED, NAVY, PAGE, TILE, INK, WHITE, type Layout, fmtInt, istStamp } from "@/lib/audit-report-pdf";
+import { CONTENT, MARGIN, MUTED, NAVY, PAGE, TILE, INK, WHITE, type Layout, fmtInt } from "@/lib/audit-report-pdf";
 
 // The Overview tab, drawn for print: the same figures, groupings and colours
 // as on screen (lib/audit-overview-shared), as static charts.
@@ -146,8 +146,7 @@ const KPI_TILES: { key: keyof OverviewKpis; label: string }[] = [
   { key: "events", label: "Total events" },
   { key: "actions", label: "Actions on orders & users" },
   { key: "activeUsers", label: "Active users" },
-  { key: "logins", label: "Sign-ins" },
-  { key: "failed", label: "Failed sign-ins" },
+  { key: "roleSwitches", label: "Role switches" },
   { key: "ordersTouched", label: "Orders touched" },
   { key: "uniqueIps", label: "Distinct IP addresses" },
 ];
@@ -255,7 +254,7 @@ function heatmap(P: Painter, data: AuditOverview) {
   const cell = 12;
   const h = 7 * (cell + 2) + 50;
   P.block(h, (top) => {
-    const y0 = P.title(MARGIN, top, "When people work", "Events by weekday and hour of day (IST), failed sign-ins excluded");
+    const y0 = P.title(MARGIN, top, "When people work", "Events by weekday and hour of day (IST)");
     const labelW = 26;
     const totalW = 40;
     const cw = (CONTENT - labelW - totalW) / 24;
@@ -384,7 +383,8 @@ function userGrid(P: Painter, data: AuditOverview) {
  * The Overview's analysis for the report's period: the change on the period
  * before, highlights, daily trends, the weekday-by-hour heatmap, roles, what
  * the events were and where from, the busiest people day by day, and the
- * sign-in security tables.
+ * addresses and devices per user. (Sign-ins are at Risansi Digital since
+ * 14 Oct 2026, so the failed sign-in table is gone.)
  */
 export function drawOverviewAnalysis(
   L: Layout,
@@ -414,18 +414,6 @@ export function drawOverviewAnalysis(
     );
   }
 
-  L.section(
-    "Failed sign-ins by IP address",
-    "Several emails tried from one address is worth a look",
-    [
-      { label: "IP address", width: 250 },
-      { label: "Attempts", width: 140, align: "right" },
-      { label: "Emails tried", width: 140, align: "right" },
-      { label: "Last attempt (IST)", width: 240 },
-    ],
-    data.failedByIp.map((r) => [r.ip, fmtInt(r.attempts), fmtInt(r.emails), istStamp(r.lastAt)]),
-    { empty: "No failed sign-in with a recorded address in this period.", muted: [3] }
-  );
   L.section(
     "Addresses and devices per user",
     "People seen from the most places",

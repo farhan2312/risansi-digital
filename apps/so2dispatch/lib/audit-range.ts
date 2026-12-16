@@ -21,7 +21,8 @@ export const AUDIT_TABS: { key: AuditTab; label: string }[] = [
   { key: "overview", label: "Overview" },
   { key: "by_user", label: "Usage by User" },
   { key: "activity", label: "Activity" },
-  { key: "logins", label: "Logins & Sessions" },
+  // Sign-ins are at Risansi Digital now; the key stays for old links.
+  { key: "logins", label: "Sessions & Role switches" },
   { key: "ownership", label: "Ownership Changes" },
   { key: "unread", label: "Unread Messages" },
   { key: "overdue", label: "Escalations & Overdue" },

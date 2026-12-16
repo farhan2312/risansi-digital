@@ -20,6 +20,7 @@ import { AuditLogView } from "@/components/risansi/audit-log-view";
 import { getUnreadAnalytics } from "@/lib/unread-analytics";
 import { filterUnread, parseUnreadFilters } from "@/lib/unread-analytics-shared";
 import { getOverdueAnalytics } from "@/lib/overdue-analytics";
+import { hubApproved } from "@/lib/order-messages";
 
 export const metadata: Metadata = {
   title: "Audit Log | Risansi",
@@ -59,7 +60,7 @@ export default async function AuditLogPage({
   // one on screen is queried.
   const isEventTab = activeTab !== "by_user" && activeTab !== "overview" && activeTab !== "unread" && activeTab !== "overdue";
   const [stats, overview, unread, overdue, users, events] = await Promise.all([
-    getAuditStats(),
+    hubApproved().then(getAuditStats),
     activeTab === "overview" ? getAuditOverview(period) : null,
     activeTab === "unread" ? getUnreadAnalytics() : null,
     activeTab === "overdue" ? getOverdueAnalytics(period) : null,

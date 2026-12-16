@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FileDown, Loader2, X } from "lucide-react";
+import { FileDown, Info, Loader2, X } from "lucide-react";
 import { UrlPagination, UrlSearchInput, useUrlTable } from "./url-table";
 import { roleLabel } from "@/lib/roles";
 import type { AuditEvent, AuditStats, AuditUserRow } from "@/lib/audit";
@@ -249,10 +249,12 @@ export function AuditLogView({
 
       {/* stat cards */}
       <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Logins · 24h" value={stats.logins} />
-        <StatCard label="Failed · 24h" value={stats.failed} />
+        {/* Sign-ins happen at Risansi Digital now: the cards count activity here. */}
         <StatCard label="Active Users · 24h" value={stats.activeUsers} />
         <StatCard label="Actions · 24h" value={stats.actions} />
+        <StatCard label="Role Switches · 24h" value={stats.roleSwitches} />
+        {/* Only actions are logged (edits, role switches, sign-outs), not reading: someone who only reads counts here. */}
+        <StatCard label="No Actions · 7 days" value={stats.inactive7d} />
       </div>
 
       {/* tabs */}
@@ -377,6 +379,12 @@ export function AuditLogView({
         </div>
       ) : (
       <>
+      {tab === "logins" && (
+        <p className="mb-3 flex items-start gap-2 rounded-lg border border-card-border bg-surface px-4 py-2.5 text-xs text-muted">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          Sign-ins are recorded at Risansi Digital since 14 Oct 2026; this portal logs sign-outs and role switches. Sign-ins before then stay listed here.
+        </p>
+      )}
       <p className="mb-3 text-sm text-muted">{summary}</p>
 
       <div className="rounded-xl border border-card-border bg-surface shadow-sm">

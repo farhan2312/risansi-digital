@@ -23,8 +23,8 @@ const MAX_TREND_DAYS = 366;
 export type OverviewKpis = {
   events: number;
   actions: number;
-  logins: number;
-  failed: number;
+  /** Sign-ins happen at Risansi Digital now (none here since 14 Oct 2026); role switches still do. */
+  roleSwitches: number;
   activeUsers: number;
   ordersTouched: number;
   uniqueIps: number;
@@ -40,8 +40,6 @@ export type AuditOverview = {
     day: string;
     events: number;
     actions: number;
-    logins: number;
-    failed: number;
     activeUsers: number;
   }[];
   devices: { label: string; count: number }[];
@@ -60,12 +58,6 @@ export type AuditOverview = {
       perDay: number[];
     }[];
   };
-  failedByIp: {
-    ip: string;
-    attempts: number;
-    emails: number;
-    lastAt: string;
-  }[];
   ipsByUser: {
     email: string;
     ips: number;
@@ -75,8 +67,6 @@ export type AuditOverview = {
   /** Events logged before addresses were recorded, so the reader knows the gaps. */
   withoutOrigin: number;
 };
-
-const ISO_FMT = `'YYYY-MM-DD"T"HH24:MI:SS"Z"'`;
 
 /** The window with open ends closed, and the equal span before it. */
 function bounds(w: AuditWindow): { since: string | null; until: string; prevSince: string | null } {
@@ -96,8 +86,7 @@ const IN_WINDOW = `($1::timestamptz IS NULL OR created_at >= $1) AND created_at 
 const KPI_SELECT = (range: string) => `
   count(*) FILTER (WHERE ${range})::int AS events,
   count(*) FILTER (WHERE ${range} AND category = 'activity')::int AS actions,
-  count(*) FILTER (WHERE ${range} AND action = 'login')::int AS logins,
-  count(*) FILTER (WHERE ${range} AND action = 'login_failed')::int AS failed,
+  count(*) FILTER (WHERE ${range} AND action = 'role.switch')::int AS role_switches,
   count(DISTINCT lower(user_email)) FILTER (WHERE ${range} AND ${REAL}
                                               AND user_email IS NOT NULL)::int AS active_users,
   count(DISTINCT so_no) FILTER (WHERE ${range})::int AS orders_touched,
@@ -107,8 +96,7 @@ const KPI_SELECT = (range: string) => `
 type KpiRow = {
   events: number;
   actions: number;
-  logins: number;
-  failed: number;
+  role_switches: number;
   active_users: number;
   orders_touched: number;
   unique_ips: number;
@@ -119,8 +107,7 @@ function kpis(r: KpiRow | undefined): OverviewKpis {
   return {
     events: r?.events ?? 0,
     actions: r?.actions ?? 0,
-    logins: r?.logins ?? 0,
-    failed: r?.failed ?? 0,
+    roleSwitches: r?.role_switches ?? 0,
     activeUsers: r?.active_users ?? 0,
     ordersTouched: r?.orders_touched ?? 0,
     uniqueIps: r?.unique_ips ?? 0,
@@ -139,7 +126,6 @@ export async function getAuditOverview(window: AuditWindow): Promise<AuditOvervi
     actionRes,
     roleRes,
     gridRes,
-    failedRes,
     ipUserRes,
   ] = await Promise.all([
     // Both periods in one scan: the previous one is only read when it exists.
@@ -167,8 +153,6 @@ export async function getAuditOverview(window: AuditWindow): Promise<AuditOvervi
       day: string;
       events: number;
       actions: number;
-      logins: number;
-      failed: number;
       active_users: number;
     }>(
       `WITH span AS (
@@ -187,8 +171,6 @@ export async function getAuditOverview(window: AuditWindow): Promise<AuditOvervi
          SELECT (created_at AT TIME ZONE '${TZ}')::date AS day,
                 count(*)::int AS events,
                 count(*) FILTER (WHERE category = 'activity')::int AS actions,
-                count(*) FILTER (WHERE action = 'login')::int AS logins,
-                count(*) FILTER (WHERE action = 'login_failed')::int AS failed,
                 count(DISTINCT lower(user_email)) FILTER (WHERE ${REAL})::int AS active_users
            FROM audit_log
           WHERE ${IN_WINDOW}
@@ -197,8 +179,6 @@ export async function getAuditOverview(window: AuditWindow): Promise<AuditOvervi
        SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
               COALESCE(ev.events, 0) AS events,
               COALESCE(ev.actions, 0) AS actions,
-              COALESCE(ev.logins, 0) AS logins,
-              COALESCE(ev.failed, 0) AS failed,
               COALESCE(ev.active_users, 0) AS active_users
          FROM days d LEFT JOIN ev ON ev.day = d.day
         ORDER BY d.day`,
@@ -291,20 +271,6 @@ export async function getAuditOverview(window: AuditWindow): Promise<AuditOvervi
       p
     ),
 
-    // Failed sign-ins grouped by where they came from: several emails tried
-    // from one address is the pattern worth noticing.
-    query<{ ip: string; attempts: number; emails: number; last_at: string }>(
-      `SELECT ip_address AS ip, count(*)::int AS attempts,
-              count(DISTINCT lower(user_email))::int AS emails,
-              to_char(max(created_at) AT TIME ZONE 'UTC', ${ISO_FMT}) AS last_at
-         FROM audit_log
-        WHERE ${IN_WINDOW} AND action = 'login_failed' AND ip_address IS NOT NULL
-        GROUP BY ip_address
-        ORDER BY attempts DESC, max(created_at) DESC
-        LIMIT 8`,
-      p
-    ),
-
     query<{ email: string; ips: number; last_ip: string | null; devices: number }>(
       `SELECT max(user_email) AS email,
               count(DISTINCT ip_address)::int AS ips,
@@ -328,8 +294,7 @@ export async function getAuditOverview(window: AuditWindow): Promise<AuditOvervi
       ? kpis({
           events: k.prev_events,
           actions: k.prev_actions,
-          logins: k.prev_logins,
-          failed: k.prev_failed,
+          role_switches: k.prev_role_switches,
           active_users: k.prev_active_users,
           orders_touched: k.prev_orders_touched,
           unique_ips: k.prev_unique_ips,
@@ -354,8 +319,6 @@ export async function getAuditOverview(window: AuditWindow): Promise<AuditOvervi
       day: r.day,
       events: r.events,
       actions: r.actions,
-      logins: r.logins,
-      failed: r.failed,
       activeUsers: r.active_users,
     })),
     devices: byKind("device"),
@@ -372,12 +335,6 @@ export async function getAuditOverview(window: AuditWindow): Promise<AuditOvervi
         perDay: gridDays.map((d) => r.per_day?.[d] ?? 0),
       })),
     },
-    failedByIp: failedRes.rows.map((r) => ({
-      ip: r.ip,
-      attempts: r.attempts,
-      emails: r.emails,
-      lastAt: r.last_at,
-    })),
     ipsByUser: ipUserRes.rows.map((r) => ({
       email: r.email,
       ips: r.ips,

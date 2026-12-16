@@ -367,8 +367,7 @@ export async function buildAuditReportPdf(
   const tiles: [string, string][] = [
     ["Events", fmtInt(t.events)],
     ["Order actions", fmtInt(t.actions)],
-    ["Sign-ins", fmtInt(t.logins)],
-    ["Failed sign-ins", fmtInt(t.failed)],
+    ["Role switches", fmtInt(t.roleSwitches)],
     ["Active users", fmtInt(t.activeUsers)],
     ["Total active time", formatActiveMinutes(t.activeMinutes)],
     ["Orders touched", fmtInt(t.ordersTouched)],

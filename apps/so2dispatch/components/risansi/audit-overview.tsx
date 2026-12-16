@@ -7,7 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { ArrowDownRight, ArrowUpRight, Info, ShieldAlert } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Info } from "lucide-react";
 import { roleLabel } from "@/lib/roles";
 import type { AuditOverview, OverviewKpis } from "@/lib/audit-overview";
 import {
@@ -35,17 +35,6 @@ function compact(n: number): string {
   if (n >= 10_000) return `${Math.round(n / 1000)}K`;
   if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K`;
   return String(n);
-}
-
-function stamp(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "Asia/Kolkata",
-  });
 }
 
 /**
@@ -182,9 +171,9 @@ const KPI_TILES: { key: keyof OverviewKpis; label: string }[] = [
   { key: "events", label: "Total events" },
   { key: "actions", label: "Actions on orders & users" },
   { key: "activeUsers", label: "Active users" },
-  { key: "logins", label: "Sign-ins" },
-  { key: "failed", label: "Failed sign-ins" },
+  { key: "roleSwitches", label: "Role switches" },
   { key: "ordersTouched", label: "Orders touched" },
+  { key: "uniqueIps", label: "Distinct IP addresses" },
 ];
 
 function KpiRow({ data }: { data: AuditOverview }) {
@@ -773,10 +762,6 @@ export function AuditOverviewPanel({ data }: { data: AuditOverview }) {
                     <dd className="text-right tabular-nums">{num(d.events)}</dd>
                     <dt className="text-muted">Actions</dt>
                     <dd className="text-right tabular-nums">{num(d.actions)}</dd>
-                    <dt className="text-muted">Sign-ins</dt>
-                    <dd className="text-right tabular-nums">{num(d.logins)}</dd>
-                    <dt className="text-muted">Failed sign-ins</dt>
-                    <dd className="text-right tabular-nums">{num(d.failed)}</dd>
                     <dt className="text-muted">Active users</dt>
                     <dd className="text-right tabular-nums">{num(d.activeUsers)}</dd>
                   </dl>
@@ -804,7 +789,7 @@ export function AuditOverviewPanel({ data }: { data: AuditOverview }) {
       <div className="grid gap-4 xl:grid-cols-3">
         <Card
           title="When people work"
-          subtitle="Events by weekday and hour of day (IST), failed sign-ins excluded"
+          subtitle="Events by weekday and hour of day (IST)"
           className="xl:col-span-2"
         >
           <Heatmap grid={data.heatmap} />
@@ -842,39 +827,7 @@ export function AuditOverviewPanel({ data }: { data: AuditOverview }) {
         <UserDailyGrid grid={data.userGrid} />
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card
-          title="Failed sign-ins by IP address"
-          subtitle="Several emails tried from one address is worth a look"
-          action={<ShieldAlert className="h-4 w-4 text-muted" aria-hidden />}
-        >
-          {data.failedByIp.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-card-border text-left text-muted">
-                    <th className="py-2 pr-3 font-medium">IP address</th>
-                    <th className="py-2 pr-3 text-right font-medium">Attempts</th>
-                    <th className="py-2 pr-3 text-right font-medium">Emails tried</th>
-                    <th className="py-2 text-right font-medium">Last attempt</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-card-border">
-                  {data.failedByIp.map((r) => (
-                    <tr key={r.ip}>
-                      <td className="py-2 pr-3 font-mono text-foreground">{r.ip}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-foreground">{num(r.attempts)}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-foreground">{num(r.emails)}</td>
-                      <td className="py-2 text-right text-muted">{stamp(r.lastAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <Empty>No failed sign-in with a recorded address in this period.</Empty>
-          )}
-        </Card>
+      <div>
         <Card
           title="Addresses and devices per user"
           subtitle="People seen from the most places"

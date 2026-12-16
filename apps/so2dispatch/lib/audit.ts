@@ -77,37 +77,42 @@ export async function logAudit(entry: {
 }
 
 export type AuditStats = {
-  logins: number;
-  failed: number;
   activeUsers: number;
   actions: number;
+  roleSwitches: number;
+  /** People who can use the portal (not admins) with no logged action in 7 days: reading alone is not logged. */
+  inactive7d: number;
 };
 
-/** 24-hour headline counts for the stat cards. */
-export async function getAuditStats(): Promise<AuditStats> {
-  const result = await query<{
-    logins: number;
-    failed: number;
-    active_users: number;
-    actions: number;
-  }>(
-    `SELECT
-        count(*) FILTER (WHERE action = 'login'
-                          AND created_at > now() - interval '24 hours')::int AS logins,
-        count(*) FILTER (WHERE action = 'login_failed'
-                          AND created_at > now() - interval '24 hours')::int AS failed,
-        count(DISTINCT user_id) FILTER (WHERE user_id IS NOT NULL
-                          AND created_at > now() - interval '24 hours')::int AS active_users,
-        count(*) FILTER (WHERE category = 'activity'
-                          AND created_at > now() - interval '24 hours')::int AS actions
-       FROM audit_log`
-  );
+/**
+ * 24-hour headline counts for the stat cards. Sign-ins happen at Risansi
+ * Digital now (none reach this log since 14 Oct 2026), so the cards count
+ * what this portal still sees: activity. `granted`: who Risansi Digital lets
+ * in (null: unknown, everyone counts) — a refused or withdrawn account is not
+ * someone who stopped working.
+ */
+export async function getAuditStats(granted: Set<string> | null): Promise<AuditStats> {
+  const [result, idle] = await Promise.all([
+    query<{ active_users: number; actions: number; role_switches: number }>(
+      `SELECT count(DISTINCT user_id) FILTER (WHERE user_id IS NOT NULL)::int AS active_users,
+              count(*) FILTER (WHERE category = 'activity')::int AS actions,
+              count(*) FILTER (WHERE action = 'role.switch')::int AS role_switches
+         FROM audit_log
+        WHERE created_at > now() - interval '24 hours'`
+    ),
+    query<{ identity_user_id: string | null }>(
+      `SELECT u.identity_user_id::text AS identity_user_id
+         FROM users u
+        WHERE u.status = 'approved' AND u.role <> 'admin'
+          AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.user_id = u.id AND a.created_at > now() - interval '7 days')`
+    ),
+  ]);
   const row = result.rows[0];
   return {
-    logins: row?.logins ?? 0,
-    failed: row?.failed ?? 0,
     activeUsers: row?.active_users ?? 0,
     actions: row?.actions ?? 0,
+    roleSwitches: row?.role_switches ?? 0,
+    inactive7d: idle.rows.filter((u) => !granted || !u.identity_user_id || granted.has(u.identity_user_id)).length,
   };
 }
 
@@ -318,8 +323,7 @@ export const REPORT_EVENT_CAP = 5000;
 export type AuditReport = {
   totals: {
     events: number;
-    logins: number;
-    failed: number;
+    roleSwitches: number;
     actions: number;
     activeUsers: number;
     activeMinutes: number;
@@ -349,14 +353,12 @@ export async function getAuditReport(opts: {
   const [totals, byAction, topOrders, users, events] = await Promise.all([
     query<{
       events: number;
-      logins: number;
-      failed: number;
+      role_switches: number;
       actions: number;
       orders_touched: number;
     }>(
       `SELECT count(*)::int AS events,
-              count(*) FILTER (WHERE action = 'login')::int AS logins,
-              count(*) FILTER (WHERE action = 'login_failed')::int AS failed,
+              count(*) FILTER (WHERE action = 'role.switch')::int AS role_switches,
               count(*) FILTER (WHERE category = 'activity')::int AS actions,
               count(DISTINCT so_no)::int AS orders_touched
          FROM audit_log ${EVENT_WHERE}`,
@@ -395,8 +397,7 @@ export async function getAuditReport(opts: {
   return {
     totals: {
       events: t?.events ?? 0,
-      logins: t?.logins ?? 0,
-      failed: t?.failed ?? 0,
+      roleSwitches: t?.role_switches ?? 0,
       actions: t?.actions ?? 0,
       // A failed sign-in names an email too; someone who never got in was not
       // an active user.

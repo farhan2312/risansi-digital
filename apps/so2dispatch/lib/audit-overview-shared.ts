@@ -57,7 +57,8 @@ export const ACTION_GROUPS: { label: string; match: (a: string) => boolean }[] =
   { label: "Order edits", match: (a) => a === "order.update" || a === "order.target_date" },
   { label: "Sign-offs", match: (a) => a === "order.dept_complete" },
   { label: "Orders added / removed", match: (a) => /^order\.(create|delete|import)$/.test(a) },
-  { label: "Sign-ins & outs", match: (a) => a === "login" || a === "logout" || a === "login_failed" },
+  // Sign-ins are at Risansi Digital since 14 Oct 2026; older ones stay in this group.
+  { label: "Sessions & role switches", match: (a) => a === "login" || a === "logout" || a === "login_failed" || a === "role.switch" },
   { label: "Users & access", match: (a) => /^(user|access|password)\./.test(a) },
 ];
 
@@ -124,8 +125,7 @@ export function overviewHighlights(data: AuditOverview): { label: string; value:
     (best, d) => (!best || d.events > best.events ? d : best),
     null
   );
-  const attempts = data.kpis.logins + data.kpis.failed;
-  const failRate = attempts ? Math.round((data.kpis.failed / attempts) * 100) : 0;
+  const topRole = data.roles.find((r) => r.role);
 
   return [
     {
@@ -137,7 +137,7 @@ export function overviewHighlights(data: AuditOverview): { label: string; value:
       label: "Busiest day",
       value: busiest && busiest.events ? `${dayLabel(busiest.day)} · ${nf.format(busiest.events)}` : "—",
     },
-    { label: "Sign-in failure rate", value: attempts ? `${failRate}%` : "—" },
+    { label: "Most active role", value: topRole?.role ? `${roleLabel(topRole.role)} · ${nf.format(topRole.count)}` : "—" },
     { label: "Distinct IP addresses", value: nf.format(data.kpis.uniqueIps) },
   ];
 }
