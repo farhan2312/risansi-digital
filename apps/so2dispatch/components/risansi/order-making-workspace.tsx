@@ -31,6 +31,7 @@ import {
   SO_CATEGORY_FILTER_OPTIONS,
   OM_DATE_FIELDS,
   OM_FILTER_KEYS,
+  OM_TAT_FILTERS,
   isOrderMakingFiltered,
   UNASSIGNED,
   type OrderMakingFilter,
@@ -898,6 +899,14 @@ export function OrderMakingWorkspace({
           options={["Hold", "Clear", NOT_SET]}
           selected={filter.accountsHold}
           onChange={(next) => setParams({ ahold: next, page: null })}
+        />
+        {/* The 48-hour TAT from the PO Receiving Date to the SO Sent to Operation Date. */}
+        <SingleSelectFilter
+          label="48h TAT"
+          allLabel="Any"
+          options={OM_TAT_FILTERS.map((t) => ({ value: t.value, label: t.label }))}
+          selected={filter.tat}
+          onChange={(next) => setParams({ omtat: next, page: null })}
         />
         {/* The SO checklist: either team's part still to fill, or all done. */}
         <SingleSelectFilter

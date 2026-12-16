@@ -5704,6 +5704,12 @@ const OM_TAT_PENDING_LATE = `o.po_received_date IS NOT NULL AND o.ec_sent_operat
   AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> 'Only Billing' AND ${orderOpenSql("o")}`;
 /** …and one sent to Operation past it. */
 const OM_TAT_SENT_LATE = `o.po_received_date IS NOT NULL AND o.ec_sent_operation_date > o.po_received_date + ${OM_TAT_DAYS}`;
+/** Sent to Operation within it. */
+const OM_TAT_MET = `o.po_received_date IS NOT NULL AND o.ec_sent_operation_date <= o.po_received_date + ${OM_TAT_DAYS}`;
+/** Not sent yet, and still within it (the same SOs as past it, otherwise). */
+const OM_TAT_RUNNING = `o.po_received_date IS NOT NULL AND o.ec_sent_operation_date IS NULL
+  AND (now() AT TIME ZONE 'Asia/Kolkata')::date <= o.po_received_date + ${OM_TAT_DAYS}
+  AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> 'Only Billing' AND ${orderOpenSql("o")}`;
 
 /** Order Making's summary cards, of the kind shown (Spare / Pump): shared with the Orders page's department board. */
 export function orderMakingKpiCards(types: string[]): KpiCardDef[] {
@@ -5831,6 +5837,9 @@ export async function listOrdersForOrderMaking(opts: {
     // The 48-hour TAT.
     if (ff.tat === "pending_late") clauses.push(OM_TAT_PENDING_LATE);
     if (ff.tat === "sent_late") clauses.push(OM_TAT_SENT_LATE);
+    if (ff.tat === "missed") clauses.push(`((${OM_TAT_PENDING_LATE}) OR (${OM_TAT_SENT_LATE}))`);
+    if (ff.tat === "met") clauses.push(OM_TAT_MET);
+    if (ff.tat === "running") clauses.push(OM_TAT_RUNNING);
     if (ff.hold === "om") clauses.push(`COALESCE(o.om_status, '') = 'Hold'`);
     if (ff.hold === "all") clauses.push(`${onHoldSql("order_making")} AND ${orderOpenSql("o")}`);
     if (ff.hold && (HOLD_BY as readonly string[]).includes(ff.hold)) clauses.push(`${holdBySql(ff.hold as HoldBy)} AND ${orderOpenSql("o")}`);

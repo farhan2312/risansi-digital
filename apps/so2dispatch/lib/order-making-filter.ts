@@ -31,6 +31,16 @@ export const OM_DATE_FIELDS = [
 ] as const;
 export type OmDateField = (typeof OM_DATE_FIELDS)[number]["value"];
 
+/** The 48-hour TAT filter (PO Receiving Date + 2 days to SO Sent to Operation). URL `omtat`. */
+export const OM_TAT_FILTERS = [
+  { value: "met", label: "Met (sent within 48h)" },
+  { value: "running", label: "Within 48h, not sent yet" },
+  { value: "missed", label: "Missed (late or past it)" },
+  { value: "pending_late", label: "Past 48h, not sent" },
+  { value: "sent_late", label: "Sent after 48h" },
+] as const;
+export type OmTatFilter = (typeof OM_TAT_FILTERS)[number]["value"];
+
 /** Sl. No., SO date, number of ECs or who it is assigned to (by name), either way ("-" = latest / most first). Default: newest Sl. No. first. */
 export type OmSort =
   | "sl" | "-sl" | "so_date" | "-so_date" | "ecs" | "-ecs"
@@ -78,8 +88,8 @@ export type OrderMakingFilter = {
   accountsHold: string[];
   /** The SO checklist: its SO or PO part still to fill, either, or all done. */
   checklist: ChecklistState | null;
-  /** The 48-hour TAT: past it and not sent to Operation yet, or sent past it. */
-  tat: "pending_late" | "sent_late" | null;
+  /** The 48-hour TAT: met, still running, missed — past it and not sent yet, or sent past it. */
+  tat: OmTatFilter | null;
   sort: OmSort | null;
 };
 
@@ -121,7 +131,7 @@ export function parseOrderMakingFilter(get: (key: string) => string | undefined)
     clearance: list(get("clear")).filter((v) => CLEARANCE_FILTER_OPTIONS.includes(v)),
     accountsHold: list(get("ahold")).filter((v) => v === "Hold" || v === "Clear" || v === NOT_SET),
     checklist: CHECKLIST_STATES.find((s) => s.value === get("ckl"))?.value ?? null,
-    tat: get("omtat") === "pending_late" || get("omtat") === "sent_late" ? (get("omtat") as "pending_late" | "sent_late") : null,
+    tat: OM_TAT_FILTERS.find((t) => t.value === get("omtat"))?.value ?? null,
     sort: SORTS.includes(sort as OmSort) ? (sort as OmSort) : null,
   };
 }
