@@ -62,7 +62,7 @@ export default async function AccountsWorkspacePage({
     listOrdersForSectionPage(
       TABLE,
       PAYMENT_TERMS_CONTEXT_FIELDS.map((f) => ({ column: f.column, type: f.type })),
-      { page: parsePage(page), search: parseQuery(q), focusOrderId, filter, sort: parseQueueSort(params.sort), kpis: deptKpiCards("accounts", [], DEPT_VIEWS.accounts.hasTarget) }
+      { page: parsePage(page), search: parseQuery(q), focusOrderId, filter, sort: parseQueueSort(params.sort), kpis: deptKpiCards("accounts", filter.types, DEPT_VIEWS.accounts.hasTarget) }
     ),
     listOrderListOptions(filter),
   ]);

@@ -5326,6 +5326,25 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
 /** Planning's group of Fully ready SOs still waiting on Assembly & Packing. */
 export const READY_WAITING = "Fully ready, waiting on Assembly & Packing";
 
+/**
+ * Dispatch, Proforma Invoice and Accounts: beside every card's SOs, the pumps
+ * they hold (Pump ECs' quantity; not in the Spare view) and their cumulative
+ * Gross Order Value.
+ */
+function withPumpsAndGross(cards: KpiCardDef[], types: string[]): KpiCardDef[] {
+  const spare = types.some((t) => t.toLowerCase() === "spare");
+  const pump = types.some((t) => ["pump", "rolb"].includes(t.toLowerCase()));
+  const pumps = `(SELECT COALESCE(sum(s.quantity), 0) FROM order_items s WHERE s.order_id = o.id AND NOT (${spareEcSql("s", "o")}))`;
+  const gross = "COALESCE(o.taxable_value, 0)";
+  return cards.map((c) =>
+    c.measure
+      ? c
+      : spare && !pump
+        ? { ...c, also: { label: "gross", measure: gross, money: true } }
+        : { ...c, also: { label: "pumps", measure: pumps }, also2: { label: "gross", measure: gross, money: true } }
+  );
+}
+
 export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOverdue = true): KpiCardDef[] {
   // Accounts: its SOs, and where its own Clear / Hold stands on them — nothing else.
   if (dept === "accounts") {
@@ -5340,14 +5359,17 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
       held: CV_HOLD_SQL,
       tone,
     });
-    return [
-      { key: "all", label: "SOs", sql: null, params: { ...clear }, tone: "neutral" },
-      by("Clear", "Clear", "done"),
-      by("Hold", "Hold", "danger"),
-      by(NOT_SET, "Not set", "pending"),
-      // The SO hold cards, as every department has them; Accounts hold is its own Hold card above.
-      ...totalHoldCard("accounts", clear).filter((k) => k.key !== "hold:accounts"),
-    ];
+    return withPumpsAndGross(
+      [
+        { key: "all", label: "SOs", sql: null, params: { ...clear }, tone: "neutral" },
+        by("Clear", "Clear", "done"),
+        by("Hold", "Hold", "danger"),
+        by(NOT_SET, "Not set", "pending"),
+        // The SO hold cards, as every department has them; Accounts hold is its own Hold card above.
+        ...totalHoldCard("accounts", clear).filter((k) => k.key !== "hold:accounts"),
+      ],
+      types
+    );
   }
   // Hold is no status card: the SO hold card counts it (Dispatch and Planning keep their own).
   // Not at Dispatch yet is the Orders list's filter, never a Dispatch card.
@@ -5541,18 +5563,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
   const withHeld = (planning && spare && !pump ? groupSpareCards(cards) : pumpPlanning ? groupPumpCards(cards) : cards).map((c) =>
     c.key.startsWith("s:") ? { ...c, held: CV_HOLD_SQL } : c
   );
-  if (dept === "dispatch") {
-    // Dispatch: beside every card's SOs, the pumps they hold (Pump ECs' quantity; not in the Spare view) and their cumulative Gross Order Value.
-    const pumps = `(SELECT COALESCE(sum(s.quantity), 0) FROM order_items s WHERE s.order_id = o.id AND NOT (${spareEcSql("s", "o")}))`;
-    const gross = "COALESCE(o.taxable_value, 0)";
-    return withHeld.map((c) =>
-      c.measure
-        ? c
-        : spare && !pump
-          ? { ...c, also: { label: "gross", measure: gross, money: true } }
-          : { ...c, also: { label: "pumps", measure: pumps }, also2: { label: "gross", measure: gross, money: true } }
-    );
-  }
+  if (dept === "dispatch" || dept === "billing") return withPumpsAndGross(withHeld, types);
   return pumpPlanning ? withHeld.map((c) => (c.measure ? c : { ...c, also: { label: "pumps", measure: pumpQty } })) : withHeld;
 }
 

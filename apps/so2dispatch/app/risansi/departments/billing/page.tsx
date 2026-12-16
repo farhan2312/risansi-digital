@@ -61,7 +61,7 @@ export default async function BillingWorkspacePage({
   const focusOrderId = await resolveFocusOrderId(thread ?? edit);
   const [queue, filterOptions, reminders] = await Promise.all([
     listOrdersForBillingPage({
-      kpis: deptKpiCards("billing", [], DEPT_VIEWS.billing.hasTarget),
+      kpis: deptKpiCards("billing", filter.types, DEPT_VIEWS.billing.hasTarget),
       page: parsePage(page),
       search: parseQuery(q),
       focusOrderId,
