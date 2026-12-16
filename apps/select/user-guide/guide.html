@@ -226,7 +226,7 @@
     <tr><td>Version (of an enquiry)</td><td>A new round when the client asks for changes. Technical and Commercial each have their own number.</td></tr>
     <tr><td>Status</td><td>A pump enquiry has a Technical and a Commercial status; a spare has one. See D2.</td></tr>
     <tr><td>Clearance</td><td>Clear (default) or Hold with a reason. See D3.</td></tr>
-    <tr><td>TAT</td><td>Turnaround time from the Enquiry Date to Send for mail. See D4.</td></tr>
+    <tr><td>TAT</td><td>Turnaround time from the day the enquiry is assigned to Send for mail. See D4.</td></tr>
     <tr><td>Market Intell (MI)</td><td>The sales system: clients, reps, zones. The portal only reads it.</td></tr>
   </tbody>
 </table>
@@ -247,13 +247,13 @@
   <div class="box"><b>8 Send for mail</b><span>Review, tick, send</span></div>
   <div class="box op"><b>9 Operation</b><span>mail + Mailed</span></div>
 </div>
-<p>The clock for <b>TAT</b> runs from the Enquiry Date until step 8 (48 hours for a pump, Sundays not counted). Keep an eye on the TAT column on the Enquiries page.</p>
+<p>The clock for <b>TAT</b> runs from the day it is assigned (step 2) until step 8 (48 hours for a pump, Sundays not counted). Keep an eye on the TAT column on the Enquiries page.</p>
 
 <h2 id="b2"><span class="n">B2</span>Create the enquiry <span class="muted" style="font-size:9pt;font-weight:400">(User-Master, System Admin)</span></h2>
 <ol class="steps">
   <li>Open <b>Enquiries</b> and click <span class="ui">New Enquiry</span>.</li>
   <li><b>Order type</b>: Pump or Spare, then the kind (PCP, MMP, Barrel, Online blind / Spare, Retrofit spare).</li>
-  <li><b>Enquiry no.</b> and <b>Enquiry date</b> (the date the client's enquiry was received - TAT counts from it).</li>
+  <li><b>Enquiry no.</b> and <b>Enquiry date</b> (the date the client's enquiry was received).</li>
   <li><b>Client</b>: search by name or code. Picking a client fills <b>Primary rep</b>, <b>Secondary reps</b>, <b>Zone</b>, <b>Market type</b> and <b>Industry</b> from Market Intell.</li>
   <li><b>Enquiry category</b>: Regular or Project. A Project needs its <b>Project details</b>.</li>
   <li><b>Assign to</b>: a worker, or yourself. Save. The assignee gets a bell notification.</li>
@@ -376,7 +376,7 @@
 </table>
 <ul>
   <li>Which kinds are offered follows the statuses: a side must be Completed (or Sent to client) to move on.</li>
-  <li>Each version has its <b>own TAT</b> from its revised Enquiry Date.</li>
+  <li>Each version has its <b>own TAT</b> from the day it is assigned.</li>
   <li><span class="ui">Versions</span> (row menu) lists every version with its tags, dates and documents.</li>
 </ul>
 
@@ -468,14 +468,14 @@
 <table>
   <thead><tr><th style="width:26%">Rule</th><th>Detail</th></tr></thead>
   <tbody>
-    <tr><td>Starts</td><td>On the <b>Enquiry Date</b>.</td></tr>
+    <tr><td>Starts</td><td>On the day the enquiry is <b>assigned</b> (the date under Assigned To). Reassigning it starts the clock again.</td></tr>
     <tr><td>Stops</td><td>At <b>Send for mail</b>.</td></tr>
-    <tr><td>Pump</td><td><b>48 hours</b> = the end of the 2nd working day after the Enquiry Date.</td></tr>
+    <tr><td>Pump</td><td><b>48 hours</b> = the end of the 2nd working day after the assigned day.</td></tr>
     <tr><td>Spare</td><td><b>24 hours</b> (the next working day), or <b>48 hours</b> from 25 parts in all.</td></tr>
     <tr><td>Sundays</td><td>Not counted (Saturday's 24-hour spare is due Monday).</td></tr>
     <tr><td>Hold</td><td>Does <b>not</b> stop the clock - the late reason explains it.</td></tr>
-    <tr><td>New version</td><td>Gets its own TAT from its revised Enquiry Date.</td></tr>
-    <tr><td>No TAT</td><td>Not Quoted / Regret, no Enquiry Date, or entered before 11 Dec 2026 (shown as -).</td></tr>
+    <tr><td>New version</td><td>Gets its own TAT from the day it is assigned.</td></tr>
+    <tr><td>No TAT</td><td>Not Quoted / Regret, not assigned, or entered before 11 Dec 2026 (shown as -).</td></tr>
   </tbody>
 </table>
 <p>States: <span class="tag t-blue">On track</span> <span class="tag t-amber">Due today</span> <span class="tag t-red">Overdue n days</span> <span class="tag t-green">Sent on time</span> <span class="tag t-red">Late n days</span>. Sending late asks for the reason and remarks (B11). Use the <b>TAT</b> filter and the <b>TAT due date</b> date filter to plan the day.</p>
@@ -489,7 +489,7 @@
 </ul>
 
 <h2 id="d6"><span class="n">D6</span>Enquiry Report</h2>
-<p>On the Enquiries page (managers and workers): the filtered list as an A3 landscape PDF view or Excel, with zoom. Test enquiries (the word "test" in client or number) are left out.</p>
+<p>On the Enquiries page (managers and workers): the filtered list as an A3 landscape PDF view or Excel, with zoom. Columns include the status, Assigned To (with its history) and <b>TAT</b> (where it stands, the due day and, if sent late, the reason). Test enquiries (the word "test" in client or number) are left out.</p>
 
 <!-- ============================== PART E ============================== -->
 <h1 class="part" id="e0">E. Guide by role</h1>
@@ -639,7 +639,7 @@
     <tr><td>Review shows an old model / code / price.</td><td>Review shows the saved copies. Save Version again on the Technical and / or Commercial page after the change.</td></tr>
     <tr><td>Send for mail asks why it is late.</td><td>The TAT due day has passed. Pick the reason and write the remarks (D4).</td></tr>
     <tr><td>Send for mail says documents are not saved.</td><td>Untick the documents not saved, or Save Version on them (Techno-Commercial needs both).</td></tr>
-    <tr><td>The TAT column shows -.</td><td>No TAT: Not Quoted / Regret, no Enquiry Date, or entered before 11 Dec 2026.</td></tr>
+    <tr><td>The TAT column shows -.</td><td>No TAT: Not Quoted / Regret, not assigned, or entered before 11 Dec 2026.</td></tr>
     <tr><td>The model list is empty.</td><td>Check the capacity / head units and solids; the stage is fixed by the head (&lt;=60 m 1-stage, &lt;=120 2, &lt;=240 4, else 8).</td></tr>
     <tr><td>A new version is not offered.</td><td>Technical or Commercial must be Completed (or Sent to client) on the latest version.</td></tr>
     <tr><td>Reassign asks why.</td><td>Moving an enquiry from one person to another needs a reason; it is kept in History.</td></tr>
