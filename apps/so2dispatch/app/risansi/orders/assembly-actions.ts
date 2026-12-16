@@ -112,11 +112,13 @@ async function writeLotStages(user: Actor, orderId: string, clean: LotStages[], 
     const ecs = await soEcLots(orderId);
     const before = pumpLotsFromEcs(ecs as unknown as Record<string, unknown>[]);
     // Every pump lot is aligned: Yes, with what it covers and its days. A lot
-    // from before (No, or packed with nothing said) keeps what it had.
+    // from before (No, or packed with nothing said) keeps what it had until
+    // its alignment is filled in — then it is Yes too.
     clean = clean.map((l) => {
       const b = before.find((x) => x.n === l.n);
-      if (!b || alignmentNeeded(b)) return { ...l, final_alignment: "Yes" };
-      return { ...l, final_alignment: b.final_alignment, alignment_items: "", alignment_plan_date: "", alignment_date: "" };
+      const filled = !!(l.alignment_items || l.alignment_plan_date || l.alignment_date);
+      if (!b || alignmentNeeded(b) || filled) return { ...l, final_alignment: "Yes" };
+      return { ...l, final_alignment: b.final_alignment };
     });
     const problem = lotStagesError(before, clean, sent);
     if (problem) return { ok: false, error: problem };

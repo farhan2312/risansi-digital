@@ -1244,10 +1244,12 @@ function LotStagesModal({
                     {stage !== "packing" && (
                     <div className={`rounded-lg border border-card-border p-3 ${named ? "" : "opacity-60"}`}>
                       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Alignment</p>
-                      {/* Always aligned; a lot from before (No, or packed with nothing said) keeps what it had. */}
-                      {!alignmentNeeded(initialLots.find((x) => x.n === l.n) ?? l) ? (
-                        <p className="text-xs text-muted">{l.final_alignment === "No" ? "Not needed (marked before alignment was always done)." : "Not recorded (packed before alignment was always done)."}</p>
-                      ) : (
+                      {/* Always aligned. A lot from before (No, or packed with nothing said) keeps what it had until its alignment is filled here. */}
+                      {!alignmentNeeded(initialLots.find((x) => x.n === l.n) ?? l) && (
+                        <p className="mb-2 text-xs text-muted">
+                          {l.final_alignment === "No" ? "Marked not needed" : "Not recorded"} before alignment was always done. Fill it in to record its alignment.
+                        </p>
+                      )}
                       <>
                       {/* A group of checkboxes: not inside Field's <label>. */}
                       <div>
@@ -1293,7 +1295,6 @@ function LotStagesModal({
                       </div>
                       {!assembled && <p className="mt-2 text-xs text-muted">Aligned on opens once all of the lot is assembled.</p>}
                       </>
-                      )}
                     </div>
                     )}
                     {stage !== "assembly" && (
