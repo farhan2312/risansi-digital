@@ -12,7 +12,7 @@ import AssignEnquiryModal from "../../components/projects/AssignEnquiryModal";
 import AssignmentHistoryModal from "../../components/projects/AssignmentHistory";
 import ClearanceModal from "../../components/projects/ClearanceModal";
 import { holdReasonText } from "../../lib/clearance";
-import { TAT_RULE, daysText, tatHours, tatState, type TatState } from "../../lib/tat";
+import { ASSIGN_DELAY_RULE, TAT_RULE, assignDelayDays, assignDelayText, daysText, tatHours, tatState, type TatState } from "../../lib/tat";
 import EnquiryVersionsModal from "../../components/projects/EnquiryVersionsModal";
 import EnquiryFilterBar from "../../components/projects/EnquiryFilterBar";
 import AssigneeKpis from "../../components/projects/AssigneeKpis";
@@ -1653,12 +1653,27 @@ const TAT_TONE: Record<TatState, "success" | "warning" | "danger" | "primary"> =
   "Sent late": "danger",
 };
 
-/** TAT (lib/tat.ts): where it stands, over its due day and hours; sent late, the reason. */
+/** Under TAT: how many working days it took from the Enquiry Date to assign it (user, 2026-12-16). */
+const AssignDelay = ({ project }: { project: ProjectRecord }) => {
+  const days = assignDelayDays(project.enquiry_date, project.assigned_at);
+  if (days === null) return null;
+  return (
+    <span className={`text-[11px] leading-tight ${days > 0 ? "text-warning" : "text-muted-foreground"}`} title={ASSIGN_DELAY_RULE}>
+      {assignDelayText(days)}
+    </span>
+  );
+};
+
+/** TAT (lib/tat.ts): where it stands, over its due day and hours; sent late, the reason;
+ *  then how long it took to assign. */
 const TatCell = ({ project }: { project: ProjectRecord }) => {
   if (!project.tat_due) {
     return (
-      <span className="text-[12px] text-muted-foreground" title="No TAT: entered before TAT began, not assigned, or Not Quoted / Regret">
-        —
+      <span className="flex min-w-0 flex-col items-start gap-1">
+        <span className="text-[12px] text-muted-foreground" title="No TAT: entered before TAT began, not assigned, or Not Quoted / Regret">
+          —
+        </span>
+        <AssignDelay project={project} />
       </span>
     );
   }
@@ -1679,6 +1694,7 @@ const TatCell = ({ project }: { project: ProjectRecord }) => {
         <span className="whitespace-nowrap">· {tatHours(project.tat_days ?? 2)}</span>
       </span>
       {reason && <span className="line-clamp-2 text-[11px] text-muted-foreground">{reason}</span>}
+      <AssignDelay project={project} />
     </span>
   );
 };

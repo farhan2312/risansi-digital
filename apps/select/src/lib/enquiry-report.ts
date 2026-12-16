@@ -1,7 +1,7 @@
 // The Enquiries page's report for the User Master (user, 2026-11-04): one row per
 // enquiry, in the user's column order, as a sheet to print or as an Excel. Client-safe.
 import { holdReasonText } from "./clearance";
-import { daysText, tatHours, tatState, type TatState } from "./tat";
+import { assignDelayDays, assignDelayText, daysText, tatHours, tatState, type TatState } from "./tat";
 import type { TsmOption } from "./commercial";
 import { orderSubtypeLabel, orderTypeLabel } from "./roles";
 import { dotDate, esc } from "./tech-doc";
@@ -34,6 +34,8 @@ export type EnquiryReportRow = {
   onHold: boolean;
   /** TAT (lib/tat.ts), as the Enquiries list's column has it; null = no TAT (user, 2026-12-16). */
   tat: { state: TatState; label: string; due: string; hours: string; reason: string } | null;
+  /** Under TAT: "Assigned in 2 days" from the Enquiry Date (lib/tat.ts); "" without both dates. */
+  assignDelay: string;
 };
 
 type TextKey = "rilRep" | "client" | "type" | "date" | "category" | "enqCategory" | "enquiryNo" | "assignee" | "remark";
@@ -130,6 +132,7 @@ export function enquiryReportRows(projects: ProjectRecord[], reps: TsmOption[], 
         .join("\n"),
       onHold,
       tat: reportTat(p),
+      assignDelay: ((d) => (d === null ? "" : assignDelayText(d)))(assignDelayDays(p.enquiry_date, p.assigned_at)),
     };
   });
 }
@@ -160,9 +163,7 @@ export function sortReportRows(rows: EnquiryReportRow[], sort: ReportSort): Enqu
 
 export const reportCell = (r: EnquiryReportRow, key: ColumnKey): string =>
   key === "tat"
-    ? r.tat
-      ? [r.tat.label, `Due ${r.tat.due} · ${r.tat.hours}`, r.tat.reason].filter(Boolean).join("\n")
-      : "-"
+    ? [...(r.tat ? [r.tat.label, `Due ${r.tat.due} · ${r.tat.hours}`, r.tat.reason] : ["-"]), r.assignDelay].filter(Boolean).join("\n")
     : key === "status"
     ? r.statuses.map((s) => (s.label ? `${s.label}: ${s.value}` : s.value)).join("\n")
     : key === "assignee"
@@ -190,11 +191,13 @@ export function buildEnquiryReportHtml(rows: EnquiryReportRow[], sort?: ReportSo
         .map((s) => `<div class="st">${s.label ? `<span class="st-l">${esc(s.label)}</span>` : ""}<span class="pill ${statusClass(s.value)}">${esc(s.value)}</span></div>`)
         .join("");
     if (key === "tat")
-      return r.tat
-        ? `<span class="pill ${TAT_CLASS[r.tat.state]}">${esc(r.tat.label)}</span><span class="on">Due ${esc(r.tat.due)} · ${esc(r.tat.hours)}</span>${
-            r.tat.reason ? `<span class="on">${esc(r.tat.reason)}</span>` : ""
-          }`
-        : "-";
+      return `${
+        r.tat
+          ? `<span class="pill ${TAT_CLASS[r.tat.state]}">${esc(r.tat.label)}</span><span class="on">Due ${esc(r.tat.due)} · ${esc(r.tat.hours)}</span>${
+              r.tat.reason ? `<span class="on">${esc(r.tat.reason)}</span>` : ""
+            }`
+          : "-"
+      }${r.assignDelay ? `<span class="on">${esc(r.assignDelay)}</span>` : ""}`;
     if (key === "client") return `<b>${esc(r.client)}</b>`;
     if (key === "enquiryNo") return `<span class="no">${esc(r.enquiryNo)}</span>`;
     if (key === "rilRep") return `<b class="rep">${esc(r.rilRep) || "-"}</b>`;
