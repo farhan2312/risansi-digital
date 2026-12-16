@@ -4112,3 +4112,13 @@ CREATE INDEX IF NOT EXISTS orders_is_test_idx ON orders (created_at) WHERE is_te
 -- client_drawing_link are owed once the SO has gone to Operation.
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS client_scope_boi TEXT;
 UPDATE orders SET client_scope_boi = 'Yes' WHERE client_scope_boi IS NULL AND NULLIF(btrim(client_drawing_link), '') IS NOT NULL;
+
+-- A pump EC's Flange STD, Stator Model, Joint and Series: on the EC form.
+-- Flange STD was Planning's (order_planning.flange_std, kept, no longer
+-- written); its values were copied onto the EC.
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS flange_std TEXT;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS stator_model TEXT;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS joint TEXT;
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS series TEXT;
+UPDATE order_items it SET flange_std = pl.flange_std FROM order_planning pl
+ WHERE pl.item_id = it.id AND NULLIF(btrim(pl.flange_std), '') IS NOT NULL AND it.flange_std IS NULL;

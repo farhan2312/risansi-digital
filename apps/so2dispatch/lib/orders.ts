@@ -323,6 +323,11 @@ export type NewItemInput = {
   pump_sno?: string;
   application?: string;
   version?: string;
+  // The pump's build.
+  series?: string;
+  stator_model?: string;
+  joint?: string;
+  flange_std?: string;
   // Name plate (Pump Add-On).
   capacity?: string;
   capacity_unit?: string;
@@ -587,10 +592,12 @@ export async function createItem(
         order_id, ec_no, ec_date, item_type, pump_type, model_no, internal_model,
         quantity, orientation, suction, delivery, pump_sno, application, version,
         capacity, capacity_unit, head, head_unit, drive_motor_rating, drive_motor_rating_unit,
-        drive_motor_speed, pump_speed, liquid, tag_no, boi, base_plate, ec_link
+        drive_motor_speed, pump_speed, liquid, tag_no, boi, base_plate, ec_link,
+        series, stator_model, joint, flange_std
      ) VALUES (
         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
-        $15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27
+        $15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,
+        $28,$29,$30,$31
      )
      RETURNING id, seq::int AS seq`,
     [
@@ -622,6 +629,11 @@ export async function createItem(
       // A pump's is No unless said Yes; a Spare has none.
       input.item_type === "Spare" ? null : input.base_plate === "Yes" ? "Yes" : "No",
       input.item_type === "Spare" ? null : nullify(input.ec_link),
+      // A pump's build; a Spare has none.
+      input.item_type === "Spare" ? null : nullify(input.series),
+      input.item_type === "Spare" ? null : nullify(input.stator_model),
+      input.item_type === "Spare" ? null : nullify(input.joint),
+      input.item_type === "Spare" ? null : nullify(input.flange_std),
     ]
   );
   return result.rows[0];

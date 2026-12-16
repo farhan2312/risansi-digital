@@ -49,6 +49,13 @@ const HEADERS: Record<string, Field> = {
   application: "application",
   seriesversion: "version",
   version: "version",
+  series: "series",
+  statormodel: "stator_model",
+  stator: "stator_model",
+  joint: "joint",
+  flangestd: "flange_std",
+  flangestandard: "flange_std",
+  flange: "flange_std",
   tagno: "tag_no",
   baseplate: "base_plate",
   boi: "boi",
@@ -153,7 +160,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 
 /** A Spare carries no pump details. */
 const PUMP_ONLY_FIELDS = ["pump_type", "suction", "delivery", "pump_sno", "application", "liquid", "capacity", "capacity_unit", "head", "head_unit",
-  "drive_motor_rating", "drive_motor_rating_unit", "drive_motor_speed", "pump_speed", "tag_no", "base_plate", "boi", "ec_link"] as const;
+  "drive_motor_rating", "drive_motor_rating_unit", "drive_motor_speed", "pump_speed", "tag_no", "base_plate", "boi", "ec_link", "series", "stator_model", "joint", "flange_std"] as const;
 
 export type EcImportPreview = {
   ecs: ImportEc[];
@@ -250,7 +257,7 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
     input.model_no = text("model_no") || undefined;
     if (!input.model_no) errors.push("Model No. is blank");
     input.internal_model = text("internal_model") || undefined;
-    for (const f of ["suction", "delivery", "liquid", "pump_sno", "version", "tag_no", "ec_link"] as const) input[f] = text(f) || undefined;
+    for (const f of ["suction", "delivery", "liquid", "pump_sno", "version", "tag_no", "ec_link", "series", "stator_model", "joint", "flange_std"] as const) input[f] = text(f) || undefined;
     // Application is the liquid, unless the sheet has its own.
     input.application = text("application") || input.liquid;
     const pt = text("pump_type").toUpperCase();

@@ -20,7 +20,6 @@ import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { SortHeader } from "./sort-header";
 import type { PumpSummary } from "@/lib/pump-summary";
-import { FlangeStdCell } from "./flange-std-cell";
 import { gadStandardOf } from "@/lib/part-drawings";
 import { ReadinessReasonPicker } from "./readiness-reason-picker";
 import { readinessDelayLabel, readinessRuleApplies } from "@/lib/spare-planning-rules";
@@ -180,7 +179,7 @@ export function PlanningPumpTable({
     : null;
   const applies = (f: OrderField) => pumps.some((r) => fieldApplies(f, r));
   // Each EC's own Planning fields; the SO's readiness is its lots.
-  const ecPlanCols = planningFields.filter((f) => PUMP_EC_PLANNING_COLUMNS.includes(f.column) && f.column !== "flange_std" && applies(f));
+  const ecPlanCols = planningFields.filter((f) => PUMP_EC_PLANNING_COLUMNS.includes(f.column) && applies(f));
 
   const th = "px-3 py-2 whitespace-nowrap";
   const group = "border-l border-card-border px-3 pt-2.5 pb-1 text-center";
@@ -423,14 +422,14 @@ export function PlanningPumpTable({
           );
         },
       },
-      // Planning's Flange STD, right after the EC's Internal Model: edited in place.
+      // The EC's Flange STD (from the EC form), right after its Internal Model.
       ...(f.column === "internal_model"
         ? [
             {
-              key: "plan:flange_std",
+              key: "ec:flange_std",
               label: "Flange STD",
               tdClass: "whitespace-nowrap",
-              cell: ({ r }: EcRow) => <FlangeStdCell itemId={str(r.id)} value={str(r.flange_std)} canEdit={canEdit} />,
+              cell: ({ ec }: EcRow) => (str(ec.flange_std) ? str(ec.flange_std) : <span className="text-muted">—</span>),
             },
           ]
         : []),

@@ -50,7 +50,8 @@ export function shortageEcs(rows: Row[]): ShortageEc[] {
         // The pump as the shop knows it: its Internal Model.
         model: str(ec.internal_model),
         qty: str(ec.quantity) ? Number(ec.quantity) : null,
-        flange: str(r.flange_std),
+        // The EC's own (the EC form's); Planning's from before it moved.
+        flange: str(ec.flange_std) || str(r.flange_std),
         remarks: str(r.shortage_remarks),
         parts,
       },
