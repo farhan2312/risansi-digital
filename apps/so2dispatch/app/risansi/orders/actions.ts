@@ -785,8 +785,9 @@ export async function deleteOrderAction(
 ): Promise<DeleteOrderResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
-  // Same roles that create orders may delete them (Central Visibility / Admin).
-  if (!canCreateOrders(user.role)) {
+  // Same roles that create orders may delete them (Central Visibility / Admin);
+  // 360° View, its test orders only (lib/test-orders).
+  if (isView360(user.role) ? !(await isTestOrder(orderId)) : !canCreateOrders(user.role)) {
     return { ok: false, error: "You don't have permission to delete orders." };
   }
 

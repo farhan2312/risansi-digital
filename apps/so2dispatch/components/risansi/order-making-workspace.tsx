@@ -39,7 +39,8 @@ import type { SoAssignmentEvent, SoMember, SoMemberSummary } from "@/lib/so-assi
 import { assignSoAction, soAssignmentHistoryAction } from "@/app/risansi/departments/order-making/actions";
 import type { OrderListOptions } from "@/lib/orders";
 import { SortHeader } from "./sort-header";
-import { createOrderAction, deleteItemAction, setOrderStatusAction, updateOrderSectionAction } from "@/app/risansi/orders/actions";
+import { createOrderAction, deleteItemAction, deleteOrderAction, setOrderStatusAction, updateOrderSectionAction } from "@/app/risansi/orders/actions";
+import { DeleteOrderDialog } from "./orders-table";
 import type { NewOrderInput } from "@/lib/orders";
 import {
   ORDER_MAKING_EDITABLE,
@@ -256,6 +257,8 @@ export function OrderMakingWorkspace({
   // 360° View: only test orders are theirs.
   const mine = (row: OrderMakingRow) => (tester ? !!row.is_test : mode !== "so" || (!!viewerId && row.so_assignee_id === viewerId));
   const [viewing, setViewing] = useState<OrderMakingRow | null>(null);
+  // 360° View deletes a test order of theirs, its SO No. typed to confirm.
+  const [deleting, setDeleting] = useState<OrderMakingRow | null>(null);
   // The SO whose versions are open in the pop-up.
   const [versionsFor, setVersionsFor] = useState<OrderMakingRow | null>(null);
   // The SO checklist pop-up.
@@ -594,6 +597,17 @@ export function OrderMakingWorkspace({
                       Delete v{Number(row.version_no)}
                     </button>
                   )}
+                {/* 360° View: a test order goes for good (lib/test-orders). */}
+                {tester && row.is_test && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleting(row)}
+                    aria-label={`Delete ${str(row.so_no) || `#${row.sl_no}`}`}
+                    className="ml-1.5 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 text-rose-600 transition-colors hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 {/* Order Making PO cancels an SO; it stays on the list, red. */}
                 {mode === "po" &&
                   canCreate &&
@@ -1166,6 +1180,20 @@ export function OrderMakingWorkspace({
           viewerId={viewerId}
           tester={tester}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {deleting && (
+        <DeleteOrderDialog
+          label={str(deleting.so_no) || `#${deleting.sl_no}`}
+          client={str(deleting.client_name) || null}
+          onCancel={() => setDeleting(null)}
+          onConfirm={async (typed) => {
+            const res = await deleteOrderAction(deleting.id, typed);
+            if (!res.ok) return res.error;
+            setDeleting(null);
+            router.refresh();
+            return null;
+          }}
         />
       )}
       {viewing && <OrderMakingEdit row={viewing} mode={mode} members={null} viewerId={viewerId} viewOnly onClose={() => setViewing(null)} />}

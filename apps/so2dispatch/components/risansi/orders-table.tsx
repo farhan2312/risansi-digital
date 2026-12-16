@@ -409,7 +409,7 @@ function DispatchDocCells({ docs, onOpen }: { docs: SoDispatchDocs | undefined; 
  * Deleting an SO cannot be undone (every EC and department record goes with
  * it), so it asks for the SO No. typed out before the Delete button works.
  */
-function DeleteOrderDialog({
+export function DeleteOrderDialog({
   label,
   client,
   onCancel,
@@ -631,7 +631,7 @@ export function OrdersTable({
   const seesReadinessHistory = isCentral(role) || role === "planning";
   // Today in the browser's calendar, to mark a packing plan that has passed.
   const today = new Date().toLocaleDateString("en-CA");
-  const colSpan = baseCols + (canDelete ? 1 : 0);
+  const colSpan = baseCols + (canDelete || tester ? 1 : 0);
 
 
   // What a row shows, worked out once: the table and the split view's portrait read it alike.
@@ -1218,7 +1218,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                 <th data-col="ecs" rowSpan={2} className="px-4 py-3 text-center normal-case"><SortHeader label="ECs" sortKey="ecs" /></th>
                 <th data-col="followup" rowSpan={2} className="px-4 py-3 whitespace-nowrap">Follow Up</th>
                 </>)}
-                {canDelete && <th rowSpan={2} className="px-4 py-3" />}
+                {(canDelete || tester) && <th rowSpan={2} className="px-4 py-3" />}
               </tr>
               {!split && (
               <tr className="border-b border-card-border text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
@@ -1479,11 +1479,13 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                       {followUpTd(order)}
                       </>)}
                       {/* No Open or Add-On buttons: the row opens the order, Add-On is in its pop-up. */}
-                      {canDelete && (
+                      {(canDelete || tester) && (
                         <td
                           className="px-4 py-3 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
+                          {/* 360° View: its test orders only. */}
+                          {(canDelete || testerOn(order)) && (
                           <button
                             type="button"
                             onClick={() => handleDelete(order)}
@@ -1497,6 +1499,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                               <Trash2 className="h-4 w-4" />
                             )}
                           </button>
+                          )}
                         </td>
                       )}
                     </tr>
