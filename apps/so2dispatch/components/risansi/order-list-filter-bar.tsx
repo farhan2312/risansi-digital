@@ -855,12 +855,12 @@ export function OrderListFilterBar({
             if (f.value === "invoice_date") return activeDept === "dispatch";
             // Central Visibility's To Be Dispatch Date: Planning's, Assembly's and Packing's.
             if (f.value === "to_be_dispatch") return !dept || ["planning", "assembly"].includes(activeDept ?? "");
-            // Assembly & Packing's planned assembly date (pump lots).
-            if (f.value === "assembly_plan") return !dept || activeDept === "assembly";
+            // Assembly & Packing's planned assembly date and the day assembled (pump lots): theirs and Planning's.
+            if (f.value === "assembly_plan" || f.value === "assembly_actual") return !dept || ["planning", "assembly"].includes(activeDept ?? "");
             // A pump lot's alignment days: Assembly & Packing's and Quality's.
             if (f.value === "alignment_plan" || f.value === "alignment_actual") return !dept || ["assembly", "quality"].includes(activeDept ?? "");
             // Assembly & Packing's planned packing date.
-            if (f.value === "packing") return !dept || ["planning", "assembly", "dispatch"].includes(activeDept ?? "");
+            if (f.value === "packing" || f.value === "packing_actual") return !dept || ["planning", "assembly", "dispatch"].includes(activeDept ?? "");
             // Drawing's own readiness date.
             if (f.value === "drg_readiness") return !dept || activeDept === "drawing";
             // When the SO was sent to Operation: Drawing's.

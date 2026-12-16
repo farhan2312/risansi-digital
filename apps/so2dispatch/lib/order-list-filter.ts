@@ -56,9 +56,12 @@ export const ORDER_DATE_FIELDS = [
   { value: "complaint_date", label: "Complaint date" },
   // Purchase's own: when a bought-out item is expected from its vendor.
   { value: "boi_expected", label: "Expected date" },
-  // Assembly & Packing's own: when it plans to assemble a pump lot, and to pack a lot.
+  // Assembly & Packing's own: when it plans to assemble a pump lot (and the
+  // day it was assembled), and to pack a lot (and the day it was packed).
   { value: "assembly_plan", label: "Assembly plan date" },
+  { value: "assembly_actual", label: "Assembly actual date" },
   { value: "packing", label: "Packing plan date" },
+  { value: "packing_actual", label: "Packing actual date" },
   // A pump lot's alignment: the day planned, and the day it was aligned.
   { value: "alignment_plan", label: "Alignment plan date" },
   { value: "alignment_actual", label: "Alignment actual date" },
@@ -86,8 +89,8 @@ export type OrderDateField = (typeof ORDER_DATE_FIELDS)[number]["value"];
  * plan), the first its default.
  */
 export const STAGE_DATE_FIELDS: Record<"assembly" | "packing", readonly OrderDateField[]> = {
-  assembly: ["assembly_plan", "readiness", "alignment_plan", "alignment_actual", "to_be_dispatch", "so_date", "ec_date", "versioned", "completed_on"],
-  packing: ["packing", "dept_target", "readiness", "to_be_dispatch", "so_date", "ec_date", "versioned", "completed_on"],
+  assembly: ["assembly_plan", "assembly_actual", "readiness", "alignment_plan", "alignment_actual", "to_be_dispatch", "so_date", "ec_date", "versioned", "completed_on"],
+  packing: ["packing", "packing_actual", "dept_target", "readiness", "to_be_dispatch", "so_date", "ec_date", "versioned", "completed_on"],
 };
 
 export const SIGN_OFF_OPTIONS = [
@@ -335,7 +338,7 @@ export function parseOrderListFilter(
       ? (dept ? "so_date" : fallbackDate)
       : dateFieldRaw === "readiness" && dept && !["planning", "assembly", "billing", "dispatch"].includes(dept)
         ? (dept ? "so_date" : fallbackDate)
-        : dateFieldRaw === "packing" && dept && !["planning", "assembly", "dispatch"].includes(dept)
+        : (dateFieldRaw === "packing" || dateFieldRaw === "packing_actual") && dept && !["planning", "assembly", "dispatch"].includes(dept)
           ? (dept ? "so_date" : fallbackDate)
         : dateFieldRaw === "dispatch_date" && queue && queue !== "dispatch"
           ? "so_date"
@@ -343,7 +346,7 @@ export function parseOrderListFilter(
           ? (dept ? "so_date" : fallbackDate)
         : dateFieldRaw === "to_be_dispatch" && dept && !["planning", "assembly"].includes(dept)
           ? "so_date"
-        : dateFieldRaw === "assembly_plan" && dept && dept !== "assembly"
+        : (dateFieldRaw === "assembly_plan" || dateFieldRaw === "assembly_actual") && dept && !["planning", "assembly"].includes(dept)
           ? "so_date"
         : (dateFieldRaw === "alignment_plan" || dateFieldRaw === "alignment_actual") && dept && !["assembly", "quality"].includes(dept)
           ? "so_date"
