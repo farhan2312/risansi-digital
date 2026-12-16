@@ -372,11 +372,8 @@ const TARGET_DATE_RECIPIENTS: Partial<
       label: "Revised dispatch target date",
       roles: ["dispatch", "planning"],
     },
-    {
-      column: "qc_doc_target_date",
-      label: "Quality target date",
-      roles: ["qc"],
-    },
+    // No Quality target date: Central Visibility no longer sets one. Quality
+    // hears each pump lot's alignment instead (assembly-actions writeLotStages).
     {
       column: "purchase_target_date",
       label: "Purchase target date",

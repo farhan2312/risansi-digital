@@ -204,6 +204,25 @@ async function writeLotStages(user: Actor, orderId: string, clean: LotStages[], 
     });
     // Planning and Central hear when assembly or packing moves on; Dispatch too for packing.
     const so = (await getOrderLabel(orderId)) ?? orderId;
+    // Quality hears each lot's alignment: the day it is planned (or moved),
+    // and the day it is done — its QC documents are due 24 hours after.
+    const ecNo = new Map(ecs.map((ec) => [String(ec.id), String(ec.ec_no ?? "").trim() || "EC"]));
+    const fmt = (d: string) =>
+      new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+    const aligned: string[] = [];
+    for (const l of clean) {
+      const b = before.find((x) => x.n === l.n);
+      if (!b || l.final_alignment !== "Yes") continue;
+      const what = `Lot ${l.n}${b.ecs.length ? ` (${b.ecs.map((x) => `${ecNo.get(x.id) ?? "EC"} × ${x.qty}`).join(", ")})` : ""}`;
+      if (l.alignment_date && l.alignment_date !== b.alignment_date) {
+        aligned.push(`${what} aligned on ${fmt(l.alignment_date)} — QC documents due within 24 h`);
+      } else if (!l.alignment_date && l.alignment_plan_date && l.alignment_plan_date !== b.alignment_plan_date) {
+        aligned.push(`${what} alignment ${b.alignment_plan_date ? "moved" : "planned"} for ${fmt(l.alignment_plan_date)}`);
+      }
+    }
+    if (aligned.length) {
+      await emitNotification({ roles: ["qc"], orderId, type: "dept_update", message: `${so}: ${aligned.join("; ")}` });
+    }
     if (now.assembly !== was.assembly && now.assembly !== STAGE_WORDS.assembly.so[0]) {
       await emitNotification({ roles: ["planning", "central_visibility"], orderId, type: "dept_update", message: `${so}: ${now.assembly}` });
     }
