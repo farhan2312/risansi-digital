@@ -9,6 +9,7 @@ import { DISPATCH_PLAN_DAYS, type DispatchPlanRow, type DispatchPlanStage } from
 import { selectDispatchPlan } from "@/lib/dispatch-plan-report";
 import { ReportDialogButton } from "@/components/risansi/report-dialog";
 import { WeekPlanButton } from "@/components/risansi/week-plan-dialog";
+import { DispatchSummaryButton } from "@/components/risansi/dispatch-summary-dialog";
 import { boiStatus } from "@/lib/dept-view";
 import { LOT_DISPATCH_PENDING } from "@/lib/order-schema";
 import { UrlSearchInput } from "@/components/risansi/url-table";
@@ -280,6 +281,8 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
         <DispatchPlanKindToggle spare={spare} />
         {/* Every SO on the plan as filtered, every column: the PDF or the Excel. */}
         <div className="ml-auto flex items-center gap-2">
+          {/* What went out each month, Pump and Spare: figures, charts and a PDF. */}
+          <DispatchSummaryButton />
           {/* The SOs on their To Be Dispatch Dates, Monday to Sunday, as filtered. */}
           <WeekPlanButton href={`/risansi/dispatch-plan/report?${reportQuery}`} plans={["dispatch"]} openBy="search" />
           <ReportDialogButton title={`${spare ? "Spare" : "Pump"} dispatch plan report`} href={`/risansi/dispatch-plan/report?${reportQuery}`} />
