@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ClipboardList, LayoutDashboard } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
 import { DEPARTMENT_NAV } from "@/components/risansi/nav-config";
-import { canSeeCentralDashboard, canViewAll, canViewDepartment, roleLabel } from "@/lib/roles";
+import { canSeeCentralDashboard, canSeeDispatchSummaryValues, canViewAll, canViewDepartment, roleLabel } from "@/lib/roles";
 import { listRemindersForRole } from "@/lib/reminders";
 import { RemindersPanel } from "@/components/risansi/reminders-panel";
 import { ordersKind, parseOrderListFilter, scopeToRep, withOrdersKind } from "@/lib/order-list-filter";
@@ -16,6 +16,7 @@ import { SpareDashboardView } from "@/components/risansi/spare-dashboard/spare-d
 import { PumpDashboardView } from "@/components/risansi/spare-dashboard/pump-dashboard";
 import { cardBaseGet } from "@/lib/kpis";
 import { PageHeading } from "@/components/risansi/page-heading";
+import { DispatchSummaryButton } from "@/components/risansi/dispatch-summary-dialog";
 
 export const metadata: Metadata = {
   title: "Dashboard | Risansi",
@@ -84,6 +85,8 @@ export default async function DashboardPage({
         }
       />
       <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
+        {/* Month-wise Pump & Spare dispatches with values and clients, company-wide. */}
+        {canSeeDispatchSummaryValues(user.role) && <DispatchSummaryButton valued />}
         <Link
           href={kind === "pump" ? "/risansi/orders?type=pump" : "/risansi/orders?type=spare"}
           className="inline-flex h-10 items-center gap-2 rounded-lg border border-input-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-background"

@@ -35,6 +35,11 @@ export type RankRow = { label: string; value: number; sos: number; qty: number }
 
 export type DispatchSummary = {
   generatedAt: string;
+  /**
+   * With rupee values and client names (the Dashboard's), or quantities only
+   * (the Dispatch Plan's): values zeroed, no clients, zones by quantity.
+   */
+  valued: boolean;
   /** YYYY-MM, first and last month of the period. */
   from: string;
   to: string;
@@ -44,6 +49,20 @@ export type DispatchSummary = {
   clients: Record<DispatchKind, RankRow[]>;
   zones: Record<DispatchKind, RankRow[]>;
 };
+
+/** The summary as the Dispatch Plan shows it: no rupee value, no client name. */
+export function withoutValues(d: DispatchSummary): DispatchSummary {
+  const strip = (f: KindFigures): KindFigures => ({ ...f, value: 0, challanValue: 0 });
+  const byQty = (rows: RankRow[]) => rows.map((r) => ({ ...r, value: 0 })).sort((a, b) => b.qty - a.qty || b.sos - a.sos);
+  return {
+    ...d,
+    valued: false,
+    months: d.months.map((m) => ({ month: m.month, pump: strip(m.pump), spare: strip(m.spare) })),
+    totals: { pump: strip(d.totals.pump), spare: strip(d.totals.spare) },
+    clients: { pump: [], spare: [] },
+    zones: { pump: byQty(d.zones.pump), spare: byQty(d.zones.spare) },
+  };
+}
 
 export const EMPTY_FIGURES: KindFigures = {
   dispatches: 0,

@@ -31,40 +31,46 @@ const pctText = (f: KindFigures) => {
   const p = onTimePct(f);
   return p === null ? "—" : `${p}%`;
 };
+const daysText = (f: KindFigures) => (f.avgDays === null ? "—" : `${Math.round(f.avgDays)} d`);
 
 /**
- * The Dispatch Plan's month-wise Pump & Spare dispatch summary: a button
- * opening a pop-up with the period's figures, monthly charts, the month
- * table and who it went to — and the same as a PDF to open or download.
+ * The month-wise Pump & Spare dispatch summary: a button opening a pop-up
+ * with the period's figures, monthly charts, the month table and where it
+ * went — and the same as a PDF to open or download. `valued` (the
+ * Dashboard's) adds rupee values and client names; without it (the Dispatch
+ * Plan's) it is quantities only, the server leaving the rest out.
  */
-export function DispatchSummaryButton() {
+export function DispatchSummaryButton({ valued = false }: { valued?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2F5496]/30 bg-surface px-3.5 text-sm font-semibold text-[#1F3864] shadow-sm transition-colors hover:bg-[#2F5496]/5 dark:text-blue-200"
+        className={
+          valued
+            ? "inline-flex h-10 items-center gap-2 rounded-lg border border-input-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-background"
+            : "inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#2F5496]/30 bg-surface px-3.5 text-sm font-semibold text-[#1F3864] shadow-sm transition-colors hover:bg-[#2F5496]/5 dark:text-blue-200"
+        }
       >
         <BarChart3 className="h-4 w-4" />
         Dispatch summary
       </button>
-      {open && <DispatchSummaryDialog onClose={() => setOpen(false)} />}
+      {open && <DispatchSummaryDialog valued={valued} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function DispatchSummaryDialog({ onClose }: { onClose: () => void }) {
+function DispatchSummaryDialog({ valued, onClose }: { valued: boolean; onClose: () => void }) {
   const periods = useMemo(() => quickPeriods(), []);
   const current = useMemo(() => thisMonthIst(), []);
   const [pick, setPick] = useState({ from: periods[0].from, to: periods[0].to });
   // What is asked of the server: blanks filled in, a backwards pick swapped.
   const period = parseSummaryPeriod((k) => (k === "from" ? pick.from : k === "to" ? pick.to : null));
-  const query = `from=${period.from}&to=${period.to}`;
+  const query = `from=${period.from}&to=${period.to}${valued ? "&view=full" : ""}`;
   const [cache, setCache] = useState<Record<string, DispatchSummary | "error">>({});
   const loaded = cache[query];
   const data = loaded && loaded !== "error" ? loaded : null;
-  const [rankKind, setRankKind] = useState<DispatchKind>("pump");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -85,7 +91,6 @@ function DispatchSummaryDialog({ onClose }: { onClose: () => void }) {
       .catch(() => setCache((c) => ({ ...c, [query]: "error" })));
   }, [query, cache]);
 
-  const title = `${monthLabel(period.from)} – ${monthLabel(period.to)}`;
   const headBtn = "inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/15 px-3 text-sm font-semibold text-white transition-colors hover:bg-white/25";
   const monthInput =
     "h-8 rounded-lg border border-card-border bg-surface px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30";
@@ -94,6 +99,7 @@ function DispatchSummaryDialog({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="Month-wise dispatch summary"
+      data-plain-head
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4"
       onClick={onClose}
     >
@@ -108,7 +114,10 @@ function DispatchSummaryDialog({ onClose }: { onClose: () => void }) {
             </span>
             <div>
               <h2 className="font-display text-base font-semibold">Month-wise dispatch summary</h2>
-              <p className="text-xs text-white/75">Pump &amp; Spare · {title} · by Dispatch Date</p>
+              <p className="text-xs text-white/75">
+                Pump &amp; Spare · {monthLabel(period.from)} – {monthLabel(period.to)} · by Dispatch Date
+                {valued ? "" : " · quantities"}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -153,8 +162,7 @@ function DispatchSummaryDialog({ onClose }: { onClose: () => void }) {
           </label>
         </div>
 
-        <div className="audit-viz min-h-0 flex-1 overflow-y-auto p-5">
-          <style>{VIZ_TOKENS}</style>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {loaded === "error" ? (
             <Empty>Could not load the summary. Close and try again.</Empty>
           ) : !data ? (
@@ -162,7 +170,7 @@ function DispatchSummaryDialog({ onClose }: { onClose: () => void }) {
               <Loader2 className="h-4 w-4 animate-spin" /> Loading…
             </div>
           ) : (
-            <SummaryBody data={data} rankKind={rankKind} setRankKind={setRankKind} />
+            <DispatchSummaryView data={data} />
           )}
         </div>
       </div>
@@ -180,64 +188,91 @@ function Tile({ label, value, note }: { label: string; value: string; note: Reac
   );
 }
 
-function SummaryBody({
-  data,
-  rankKind,
-  setRankKind,
-}: {
-  data: DispatchSummary;
-  rankKind: DispatchKind;
-  setRankKind: (k: DispatchKind) => void;
-}) {
+/** The pop-up's body: figures, charts and tables for one period. */
+export function DispatchSummaryView({ data }: { data: DispatchSummary }) {
+  const [rankKind, setRankKind] = useState<DispatchKind>("pump");
   const { pump, spare } = data.totals;
   const all = addFigures(pump, spare);
+  const valued = data.valued;
   const months = data.months.map((m) => m.month);
   const series = (pick: (f: KindFigures) => number, kinds: DispatchKind[] = DISPATCH_KINDS) =>
     kinds.map((k) => ({ key: k, label: KIND_LABEL[k], color: KIND_COLOR[k], values: data.months.map((m) => pick(m[k])) }));
 
-  if (!all.dispatches) return <Empty>Nothing dispatched in this period.</Empty>;
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-        <Tile label="Pumps dispatched" value={fmtNum(pump.qty)} note={`${fmtNum(pump.sos)} pump SOs`} />
-        <Tile label="Pump value" value={inrShort(pump.value)} note={`${fmtNum(pump.dispatches)} invoices`} />
-        <Tile label="Spare value" value={inrShort(spare.value)} note={`${fmtNum(spare.qty)} items · ${fmtNum(spare.sos)} SOs`} />
-        <Tile label="Total value" value={inrShort(all.value)} note={all.challans ? `+ ${inrShort(all.challanValue)} on ${fmtNum(all.challans)} challans` : "Invoice value"} />
-        <Tile label="Dispatches" value={fmtNum(all.dispatches)} note={`Pump ${fmtNum(pump.dispatches)} · Spare ${fmtNum(spare.dispatches)}`} />
-        <Tile label="SOs fully dispatched" value={fmtNum(all.fullyDispatched)} note={`Pump ${fmtNum(pump.fullyDispatched)} · Spare ${fmtNum(spare.fullyDispatched)}`} />
-        <Tile label="On time" value={pctText(all)} note={`Pump ${pctText(pump)} · Spare ${pctText(spare)}`} />
-      </div>
+    <div className="audit-viz space-y-4">
+      <style>{VIZ_TOKENS}</style>
+      {!all.dispatches ? (
+        <Empty>Nothing dispatched in this period.</Empty>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+            <Tile label="Pumps dispatched" value={fmtNum(pump.qty)} note={`${fmtNum(pump.sos)} pump SOs`} />
+            {valued ? (
+              <>
+                <Tile label="Pump value" value={inrShort(pump.value)} note={`${fmtNum(pump.dispatches)} dispatches`} />
+                <Tile label="Spare value" value={inrShort(spare.value)} note={`${fmtNum(spare.qty)} items · ${fmtNum(spare.sos)} SOs`} />
+                <Tile
+                  label="Total value"
+                  value={inrShort(all.value)}
+                  note={all.challans ? `+ ${inrShort(all.challanValue)} on ${fmtNum(all.challans)} challans` : "Invoice value"}
+                />
+              </>
+            ) : (
+              <Tile label="Spare quantity" value={fmtNum(spare.qty)} note={`${fmtNum(spare.sos)} spare SOs`} />
+            )}
+            <Tile label="Dispatches" value={fmtNum(all.dispatches)} note={`Pump ${fmtNum(pump.dispatches)} · Spare ${fmtNum(spare.dispatches)}`} />
+            {!valued && <Tile label="SOs dispatched" value={fmtNum(all.sos)} note={`Pump ${fmtNum(pump.sos)} · Spare ${fmtNum(spare.sos)}`} />}
+            <Tile label="SOs fully dispatched" value={fmtNum(all.fullyDispatched)} note={`Pump ${fmtNum(pump.fullyDispatched)} · Spare ${fmtNum(spare.fullyDispatched)}`} />
+            <Tile label="On time" value={pctText(all)} note={`Pump ${pctText(pump)} · Spare ${pctText(spare)}`} />
+            {!valued && <Tile label="Avg SO to dispatch" value={daysText(all)} note={`Pump ${daysText(pump)} · Spare ${daysText(spare)}`} />}
+          </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Invoice value by month" subtitle="Pump and Spare, by Dispatch Date" className="lg:col-span-2">
-          <MonthBars months={months} series={series((f) => f.value)} fmt={inrFull} axis={(n) => inrAxis(n)} />
-        </Card>
-        <Card title="Pumps dispatched by month" subtitle="Quantity on Pump SOs' invoices">
-          <MonthBars months={months} series={series((f) => f.qty, ["pump"])} fmt={fmtNum} axis={fmtNum} />
-        </Card>
-      </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            {valued ? (
+              <Card title="Invoice value by month" subtitle="Pump and Spare, by Dispatch Date" className="lg:col-span-2">
+                <MonthBars months={months} series={series((f) => f.value)} fmt={inrFull} axis={(n) => inrAxis(n)} />
+              </Card>
+            ) : (
+              <Card title="Dispatches by month" subtitle="Invoices and challans with a Dispatch Date" className="lg:col-span-2">
+                <MonthBars months={months} series={series((f) => f.dispatches)} fmt={fmtNum} axis={fmtNum} />
+              </Card>
+            )}
+            <Card title="Pumps dispatched by month" subtitle="Quantity on Pump SOs' invoices">
+              <MonthBars months={months} series={series((f) => f.qty, ["pump"])} fmt={fmtNum} axis={fmtNum} />
+            </Card>
+          </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Dispatches by month" subtitle="Invoices and challans with a Dispatch Date" className="lg:col-span-2">
-          <MonthBars months={months} series={series((f) => f.dispatches)} fmt={fmtNum} axis={fmtNum} />
-        </Card>
-        <Card title="Pump and Spare over the period">
-          <KindCompare pump={pump} spare={spare} />
-        </Card>
-      </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            {valued ? (
+              <Card title="Dispatches by month" subtitle="Invoices and challans with a Dispatch Date" className="lg:col-span-2">
+                <MonthBars months={months} series={series((f) => f.dispatches)} fmt={fmtNum} axis={fmtNum} />
+              </Card>
+            ) : (
+              <Card title="Spare quantity by month" subtitle="Quantity on Spare SOs' invoices" className="lg:col-span-2">
+                <MonthBars months={months} series={series((f) => f.qty, ["spare"])} fmt={fmtNum} axis={fmtNum} />
+              </Card>
+            )}
+            <Card title="Pump and Spare over the period">
+              <KindCompare pump={pump} spare={spare} valued={valued} />
+            </Card>
+          </div>
 
-      <Card title="Month by month" subtitle="Value is the invoice value as entered; challans shown apart">
-        <MonthTable data={data} />
-      </Card>
+          <Card title="Month by month" subtitle={valued ? "Value is the invoice value as entered; challans shown apart" : "Dispatches, SOs and quantity"}>
+            <MonthTable data={data} />
+          </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Top clients" subtitle="By invoice value" action={<KindToggle value={rankKind} onChange={setRankKind} />}>
-          <RankBars rows={data.clients[rankKind]} kind={rankKind} limit={10} />
-        </Card>
-        <Card title="By zone" subtitle="By invoice value" action={<KindToggle value={rankKind} onChange={setRankKind} />}>
-          <RankBars rows={data.zones[rankKind]} kind={rankKind} />
-        </Card>
-      </div>
+          <div className={`grid gap-4 ${valued ? "lg:grid-cols-2" : ""}`}>
+            {valued && (
+              <Card title="Top clients" subtitle="By invoice value" action={<KindToggle value={rankKind} onChange={setRankKind} />}>
+                <RankBars rows={data.clients[rankKind]} kind={rankKind} valued limit={10} noun="clients" />
+              </Card>
+            )}
+            <Card title="By zone" subtitle={valued ? "By invoice value" : "By quantity"} action={<KindToggle value={rankKind} onChange={setRankKind} />}>
+              <RankBars rows={data.zones[rankKind]} kind={rankKind} valued={valued} noun="zones" />
+            </Card>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -259,10 +294,14 @@ function KindToggle({ value, onChange }: { value: DispatchKind; onChange: (k: Di
   );
 }
 
+/** The plot's height, in pixels: bars and gridlines are placed by it. */
+const PLOT_H = 220;
+
 /**
  * Bars by month on one baseline — a bar per series, side by side with a 2px
  * gap — the axis on the left. Hovering a month (its whole column) shows its
- * figures.
+ * figures. The column's padding is in pixels: a percentage would be of the
+ * whole chart's width and leave the bars none.
  */
 function MonthBars({
   months,
@@ -280,7 +319,7 @@ function MonthBars({
   const { top, step } = niceAxis(max);
   const ticks: number[] = [];
   for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v);
-  const pct = (v: number) => `${(v / top) * 100}%`;
+  const px = (v: number) => Math.round((Math.max(0, v) / top) * PLOT_H);
 
   return (
     <div>
@@ -288,44 +327,48 @@ function MonthBars({
         <div className="mb-2 flex justify-end gap-4 text-xs text-muted">
           {series.map((s) => (
             <span key={s.key} className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} />
+              <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: s.color }} />
               {s.label}
             </span>
           ))}
         </div>
       )}
-      <div className="flex h-56">
+      <div className="flex" style={{ height: PLOT_H }}>
         <div className="relative w-16 shrink-0">
           {ticks.map((v) => (
-            <span key={v} className="absolute right-2 translate-y-1/2 text-[10px] tabular-nums text-muted" style={{ bottom: pct(v) }}>
+            <span key={v} className="absolute right-2 translate-y-1/2 text-[10px] tabular-nums text-muted" style={{ bottom: px(v) }}>
               {axis(v)}
             </span>
           ))}
         </div>
-        <div className="relative flex-1">
+        <div className="relative flex-1" style={{ height: PLOT_H }}>
           {ticks.map((v) => (
             <div
               key={v}
               className={`absolute inset-x-0 border-t ${v === 0 ? "border-[var(--viz-axis)]" : "border-[var(--viz-grid)]"}`}
-              style={{ bottom: pct(v) }}
+              style={{ bottom: px(v) }}
             />
           ))}
           <div className="absolute inset-0 flex">
             {months.map((m, i) => (
               <div
                 key={m}
-                className="relative flex h-full flex-1 items-end justify-center gap-[2px] px-[14%]"
+                className="relative flex min-w-0 flex-1 items-end justify-center gap-[2px] px-1.5"
+                style={{ height: PLOT_H }}
                 onMouseEnter={() => setHover(i)}
                 onMouseLeave={() => setHover(null)}
               >
                 {hover === i && <div className="absolute inset-0 rounded bg-foreground/[0.05]" />}
-                {series.map((s) => (
-                  <div
-                    key={s.key}
-                    className="relative w-full max-w-6 rounded-t-[4px]"
-                    style={{ height: pct(s.values[i] ?? 0), minHeight: (s.values[i] ?? 0) > 0 ? 2 : 0, background: s.color }}
-                  />
-                ))}
+                {series.map((s) => {
+                  const v = s.values[i] ?? 0;
+                  return (
+                    <div
+                      key={s.key}
+                      className="relative min-w-0 flex-1 rounded-t-[4px]"
+                      style={{ height: v > 0 ? Math.max(2, px(v)) : 0, maxWidth: 24, backgroundColor: s.color }}
+                    />
+                  );
+                })}
                 {hover === i && (
                   <div
                     className={`pointer-events-none absolute top-1 z-10 whitespace-nowrap rounded-lg border border-card-border bg-surface px-3 py-2 text-xs shadow-lg ${
@@ -335,7 +378,7 @@ function MonthBars({
                     <div className="mb-1 font-semibold text-foreground">{monthLabel(m)}</div>
                     {series.map((s) => (
                       <div key={s.key} className="flex items-center gap-2 text-muted">
-                        <span className="h-2 w-2 rounded-sm" style={{ background: s.color }} />
+                        <span className="inline-block h-2 w-2 rounded-sm" style={{ backgroundColor: s.color }} />
                         {s.label}
                         <span className="ml-auto pl-3 font-medium tabular-nums text-foreground">{fmt(s.values[i] ?? 0)}</span>
                       </div>
@@ -354,9 +397,12 @@ function MonthBars({
         </div>
       </div>
       <div className="ml-16 mt-1.5 flex">
+        {/* Month over year, so a narrow chart still has room for each. */}
         {months.map((m) => (
-          <span key={m} className="flex-1 truncate text-center text-[10px] text-muted">
-            {monthLabel(m, true)}
+          <span key={m} className="min-w-0 flex-1 text-center text-[10px] leading-tight text-muted">
+            {monthLabel(m).slice(0, 3)}
+            <br />
+            {m.slice(2, 4)}
           </span>
         ))}
       </div>
@@ -364,17 +410,21 @@ function MonthBars({
   );
 }
 
-function KindCompare({ pump, spare }: { pump: KindFigures; spare: KindFigures }) {
+function KindCompare({ pump, spare, valued }: { pump: KindFigures; spare: KindFigures; valued: boolean }) {
   const all = addFigures(pump, spare);
   const rows: [string, (f: KindFigures) => string, boolean?][] = [
     ["Dispatches", (f) => fmtNum(f.dispatches)],
     ["SOs", (f) => fmtNum(f.sos)],
     ["Quantity", (f) => fmtNum(f.qty), true],
-    ["Invoice value", (f) => inrShort(f.value)],
-    ["Challans", (f) => (f.challans ? `${fmtNum(f.challans)} · ${inrShort(f.challanValue)}` : "—")],
+    ...(valued
+      ? ([
+          ["Invoice value", (f) => inrShort(f.value)],
+          ["Challans", (f) => (f.challans ? `${fmtNum(f.challans)} · ${inrShort(f.challanValue)}` : "—")],
+        ] as [string, (f: KindFigures) => string][])
+      : ([["Challans", (f) => (f.challans ? fmtNum(f.challans) : "—")]] as [string, (f: KindFigures) => string][])),
     ["Fully dispatched", (f) => fmtNum(f.fullyDispatched)],
     ["On time", pctText],
-    ["Avg SO to dispatch", (f) => (f.avgDays === null ? "—" : `${Math.round(f.avgDays)} d`)],
+    ["Avg SO to dispatch", daysText],
   ];
   return (
     <table className="w-full text-sm">
@@ -382,23 +432,23 @@ function KindCompare({ pump, spare }: { pump: KindFigures; spare: KindFigures })
         <tr className="text-xs text-muted">
           <th className="pb-2 text-left font-medium" />
           {DISPATCH_KINDS.map((k) => (
-            <th key={k} className="pb-2 text-right font-medium">
+            <th key={k} className="pb-2 pl-2 text-right font-medium">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-sm" style={{ background: KIND_COLOR[k] }} />
+                <span className="inline-block h-2 w-2 rounded-sm" style={{ backgroundColor: KIND_COLOR[k] }} />
                 {KIND_LABEL[k]}
               </span>
             </th>
           ))}
-          <th className="pb-2 text-right font-medium">Total</th>
+          <th className="pb-2 pl-2 text-right font-medium">Total</th>
         </tr>
       </thead>
       <tbody>
         {rows.map(([label, show, noTotal]) => (
           <tr key={label} className="border-t border-card-border">
             <td className="py-1.5 text-muted">{label}</td>
-            <td className="py-1.5 text-right tabular-nums text-foreground">{show(pump)}</td>
-            <td className="py-1.5 text-right tabular-nums text-foreground">{show(spare)}</td>
-            <td className="py-1.5 text-right font-medium tabular-nums text-foreground">{noTotal ? "—" : show(all)}</td>
+            <td className="py-1.5 pl-2 text-right tabular-nums text-foreground">{show(pump)}</td>
+            <td className="py-1.5 pl-2 text-right tabular-nums text-foreground">{show(spare)}</td>
+            <td className="py-1.5 pl-2 text-right font-medium tabular-nums text-foreground">{noTotal ? "—" : show(all)}</td>
           </tr>
         ))}
       </tbody>
@@ -407,37 +457,40 @@ function KindCompare({ pump, spare }: { pump: KindFigures; spare: KindFigures })
 }
 
 function MonthTable({ data }: { data: DispatchSummary }) {
+  const valued = data.valued;
   const th = "px-3 py-2 text-right font-medium";
   const td = "px-3 py-2 text-right tabular-nums";
+  const sep = "border-r border-card-border";
   const cells = (p: KindFigures, s: KindFigures) => {
     const t = addFigures(p, s);
     return (
       <>
         <td className={td}>{fmtNum(p.dispatches)}</td>
         <td className={td}>{fmtNum(p.sos)}</td>
-        <td className={td}>{fmtNum(p.qty)}</td>
-        <td className={`${td} border-r border-card-border`}>{inrShort(p.value)}</td>
+        <td className={`${td} ${valued ? "" : sep}`}>{fmtNum(p.qty)}</td>
+        {valued && <td className={`${td} ${sep}`}>{inrShort(p.value)}</td>}
         <td className={td}>{fmtNum(s.dispatches)}</td>
         <td className={td}>{fmtNum(s.sos)}</td>
-        <td className={td}>{fmtNum(s.qty)}</td>
-        <td className={`${td} border-r border-card-border`}>{inrShort(s.value)}</td>
-        <td className={`${td} font-medium`}>{inrShort(t.value)}</td>
-        <td className={td}>{t.challans ? `${fmtNum(t.challans)} · ${inrShort(t.challanValue)}` : "—"}</td>
+        <td className={`${td} ${valued ? "" : sep}`}>{fmtNum(s.qty)}</td>
+        {valued && <td className={`${td} ${sep}`}>{inrShort(s.value)}</td>}
+        {valued ? <td className={`${td} font-medium`}>{inrShort(t.value)}</td> : <td className={`${td} font-medium`}>{fmtNum(t.dispatches)}</td>}
+        <td className={td}>{t.challans ? (valued ? `${fmtNum(t.challans)} · ${inrShort(t.challanValue)}` : fmtNum(t.challans)) : "—"}</td>
         <td className={td}>{fmtNum(t.fullyDispatched)}</td>
         <td className={td}>{pctText(t)}</td>
       </>
     );
   };
+  const span = valued ? 4 : 3;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[60rem] text-sm">
+      <table className="w-full min-w-[56rem] text-sm">
         <thead className="text-xs text-muted">
           <tr>
             <th />
-            <th colSpan={4} className="border-r border-card-border px-3 pb-1 text-center font-semibold text-foreground">
+            <th colSpan={span} className={`${sep} px-3 pb-1 text-center font-semibold text-foreground`}>
               Pump
             </th>
-            <th colSpan={4} className="border-r border-card-border px-3 pb-1 text-center font-semibold text-foreground">
+            <th colSpan={span} className={`${sep} px-3 pb-1 text-center font-semibold text-foreground`}>
               Spare
             </th>
             <th colSpan={4} className="px-3 pb-1 text-center font-semibold text-foreground">
@@ -448,13 +501,13 @@ function MonthTable({ data }: { data: DispatchSummary }) {
             <th className="px-3 py-2 text-left font-medium">Month</th>
             <th className={th}>Dispatches</th>
             <th className={th}>SOs</th>
-            <th className={th}>Pumps</th>
-            <th className={`${th} border-r border-card-border`}>Value</th>
+            <th className={`${th} ${valued ? "" : sep}`}>Pumps</th>
+            {valued && <th className={`${th} ${sep}`}>Value</th>}
             <th className={th}>Dispatches</th>
             <th className={th}>SOs</th>
-            <th className={th}>Qty</th>
-            <th className={`${th} border-r border-card-border`}>Value</th>
-            <th className={th}>Value</th>
+            <th className={`${th} ${valued ? "" : sep}`}>Qty</th>
+            {valued && <th className={`${th} ${sep}`}>Value</th>}
+            <th className={th}>{valued ? "Value" : "Dispatches"}</th>
             <th className={th}>Challans</th>
             <th className={th}>Fully dispatched</th>
             <th className={th}>On time</th>
@@ -480,9 +533,11 @@ function MonthTable({ data }: { data: DispatchSummary }) {
   );
 }
 
-function RankBars({ rows, kind, limit }: { rows: RankRow[]; kind: DispatchKind; limit?: number }) {
+function RankBars({ rows, kind, valued, limit, noun }: { rows: RankRow[]; kind: DispatchKind; valued: boolean; limit?: number; noun: string }) {
   const shown = limit ? rows.slice(0, limit) : rows;
-  const max = Math.max(1, ...shown.map((r) => r.value));
+  const measure = (r: RankRow) => (valued ? r.value : r.qty);
+  const max = Math.max(1, ...shown.map(measure));
+  const unit = kind === "pump" ? "pumps" : "qty";
   if (!shown.length) return <Empty>No {KIND_LABEL[kind].toLowerCase()} dispatch in this period.</Empty>;
   return (
     <div>
@@ -494,17 +549,21 @@ function RankBars({ rows, kind, limit }: { rows: RankRow[]; kind: DispatchKind; 
                 {r.label}
               </span>
               <span className="text-muted">
-                {fmtNum(r.sos)} SOs · {fmtNum(r.qty)} {kind === "pump" ? "pumps" : "qty"}
+                {fmtNum(r.sos)} SOs{valued ? ` · ${fmtNum(r.qty)} ${unit}` : ""}
               </span>
             </span>
-            <span className="h-2 overflow-hidden rounded-full bg-[var(--viz-grid)]">
-              <span className="block h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: KIND_COLOR[kind] }} />
+            <span className="block h-2 overflow-hidden rounded-full bg-[var(--viz-grid)]">
+              <span className="block h-full rounded-full" style={{ width: `${(measure(r) / max) * 100}%`, backgroundColor: KIND_COLOR[kind] }} />
             </span>
-            <span className="text-right font-medium tabular-nums text-foreground">{inrShort(r.value)}</span>
+            <span className="text-right font-medium tabular-nums text-foreground">{valued ? inrShort(r.value) : `${fmtNum(r.qty)} ${unit}`}</span>
           </li>
         ))}
       </ul>
-      {limit && rows.length > limit && <p className="mt-3 text-xs text-muted">Top {limit} of {fmtNum(rows.length)} clients.</p>}
+      {limit && rows.length > limit && (
+        <p className="mt-3 text-xs text-muted">
+          Top {limit} of {fmtNum(rows.length)} {noun}.
+        </p>
+      )}
     </div>
   );
 }

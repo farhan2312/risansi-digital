@@ -281,7 +281,8 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
         <DispatchPlanKindToggle spare={spare} />
         {/* Every SO on the plan as filtered, every column: the PDF or the Excel. */}
         <div className="ml-auto flex items-center gap-2">
-          {/* What went out each month, Pump and Spare: figures, charts and a PDF. */}
+          {/* What went out each month, Pump and Spare: quantities only (no value,
+              no client) — the Dashboard has the one with values. */}
           <DispatchSummaryButton />
           {/* The SOs on their To Be Dispatch Dates, Monday to Sunday, as filtered. */}
           <WeekPlanButton href={`/risansi/dispatch-plan/report?${reportQuery}`} plans={["dispatch"]} openBy="search" />

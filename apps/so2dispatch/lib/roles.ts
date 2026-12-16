@@ -260,6 +260,15 @@ export function canSeeCentralDashboard(role: string): boolean {
 }
 
 /**
+ * The month-wise dispatch summary with rupee values and client names — on
+ * the Dashboard, company-wide: not for Reps or CRM (their Dashboard is their
+ * own SOs). The Dispatch Plan's has quantities only.
+ */
+export function canSeeDispatchSummaryValues(role: string): boolean {
+  return canSeeCentralDashboard(role) && canSeeDispatchPlan(role);
+}
+
+/**
  * The dispatch-completed / LR register: oversight for Central Visibility and
  * Admin, and Dispatch's own record of what it has sent out.
  */

@@ -127,6 +127,7 @@ export async function getDispatchSummary(from: string, to: string): Promise<Disp
   const per = (kind: DispatchKind, pick: (k: DispatchKind) => KindFigures) => [kind, pick(kind)] as const;
   return {
     generatedAt: new Date().toISOString(),
+    valued: true,
     from,
     to,
     months: months.map((month) => ({
