@@ -5724,8 +5724,9 @@ export function orderMakingKpiCards(types: string[]): KpiCardDef[] {
   const omSpare = types.some((t) => t.toLowerCase() === "spare");
   const omPump = types.some((t) => ["pump", "rolb"].includes(t.toLowerCase()));
   const omEcKind = omSpare && !omPump ? spareEcSql("s", "o") : omPump && !omSpare ? `NOT (${spareEcSql("s", "o")})` : "TRUE";
+  // The cards leave "Assigned to" as the filter bar set it (only Unassigned sets it).
   return [
-    { key: "all", label: "All SOs", sql: null, params: { sos: null, asg: null, missing: null, omhold: null }, tone: "neutral" },
+    { key: "all", label: "All SOs", sql: null, params: { sos: null, missing: null, omhold: null, omtat: null }, tone: "neutral" },
     // How many ECs those SOs hold, of the kind shown: a figure, not a filter.
     {
       key: "ecs",
@@ -5735,18 +5736,18 @@ export function orderMakingKpiCards(types: string[]): KpiCardDef[] {
       tone: "neutral",
       measure: `(SELECT count(*) FROM order_items s WHERE s.order_id = o.id AND ${omEcKind})`,
     },
-    { key: "unassigned", label: "Unassigned", sql: `o.so_assignee_id IS NULL AND ${assignableSql("o")}`, params: { sos: null, asg: UNASSIGNED, missing: null }, tone: "pending" },
-    { key: "pending", label: "SO details pending", sql: `NOT ${SO_DETAILS_FILLED_SQL} AND ${orderOpenSql("o")}`, params: { sos: "pending", asg: null, missing: null }, tone: "pending" },
+    { key: "unassigned", label: "Unassigned", sql: `o.so_assignee_id IS NULL AND ${assignableSql("o")}`, params: { sos: null, asg: UNASSIGNED, missing: null, omtat: null }, tone: "pending" },
+    { key: "pending", label: "SO details pending", sql: `NOT ${SO_DETAILS_FILLED_SQL} AND ${orderOpenSql("o")}`, params: { sos: "pending", missing: null, omtat: null }, tone: "pending" },
     // The 48-hour TAT from the PO Receiving Date: past it and not yet sent to Operation, or sent past it.
-    { key: "tat:pending_late", label: "Past 48h TAT, not sent", sql: OM_TAT_PENDING_LATE, params: { sos: null, asg: null, missing: null, omhold: null, omtat: "pending_late" }, tone: "danger" },
-    { key: "tat:sent_late", label: "Sent after 48h TAT", sql: OM_TAT_SENT_LATE, params: { sos: null, asg: null, missing: null, omhold: null, omtat: "sent_late" }, tone: "pending" },
+    { key: "tat:pending_late", label: "Past 48h TAT, not sent", sql: OM_TAT_PENDING_LATE, params: { sos: null, missing: null, omhold: null, omtat: "pending_late" }, tone: "danger" },
+    { key: "tat:sent_late", label: "Sent after 48h TAT", sql: OM_TAT_SENT_LATE, params: { sos: null, missing: null, omhold: null, omtat: "sent_late" }, tone: "pending" },
     // No SO details filled / Missing details cards: not needed on Order Making.
     // Order Making's own holds, and every hold on its SOs.
     {
       key: "omhold",
       label: "Order Making hold",
       sql: `COALESCE(o.om_status, '') = 'Hold' AND ${orderOpenSql("o")}`,
-      params: { sos: null, asg: null, missing: null, omhold: "om" },
+      params: { sos: null, missing: null, omhold: "om", omtat: null },
       tone: "danger",
     },
     // …and each other kind, as the departments show them (no card for every hold together).
@@ -5755,7 +5756,7 @@ export function orderMakingKpiCards(types: string[]): KpiCardDef[] {
         key: `hold:${by}`,
         label: HOLD_BY_LABEL[by],
         sql: `${holdBySql(by)} AND ${orderOpenSql("o")}`,
-        params: { sos: null, asg: null, missing: null, omhold: by },
+        params: { sos: null, missing: null, omhold: by, omtat: null },
         tone: "danger",
       })
     ),
