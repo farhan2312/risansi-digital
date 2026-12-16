@@ -55,6 +55,20 @@ export function tatState(due: string, sentAt: string | null, today: string = ist
   return { state: late > 0 ? "Overdue" : today >= due ? "Due today" : "On track", late };
 }
 
+/** How long it took to assign (user, 2026-12-16): working days (Sundays not counted) from the
+ *  Enquiry Date to the day it was assigned - the Assigned To date, as TAT starts from it.
+ *  0 = the same day (or assigned before the Enquiry Date); null without both dates. */
+export function assignDelayDays(enquiryDate: string | null | undefined, assignedAt: string | null | undefined): number | null {
+  if (!enquiryDate || !assignedAt) return null;
+  return workingDaysLate(enquiryDate.slice(0, 10), istDay(new Date(assignedAt)));
+}
+
+/** "Assigned same day" / "Assigned in 2 days". */
+export const assignDelayText = (n: number) => (n === 0 ? "Assigned same day" : `Assigned in ${daysText(n)}`);
+
+/** The rule behind it, for hints. */
+export const ASSIGN_DELAY_RULE = "Enquiry Date to the date it was assigned, in working days (Sundays not counted).";
+
 /** "48 h" / "72 h". */
 export const tatHours = (days: number) => `${days * 24} h`;
 
