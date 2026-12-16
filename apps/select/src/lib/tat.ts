@@ -1,10 +1,11 @@
-// TAT, turnaround time (user, 2026-12-11). A pump enquiry is due 48 hours after its
-// Enquiry Date, Sundays not counted, as whole days: the end of the 2nd working day after
-// it (Monday's is due Wednesday, Friday's and Saturday's Tuesday). A spare has 24 hours
+// TAT, turnaround time (user, 2026-12-11). A pump enquiry is due 48 hours after the day
+// it was assigned (the Assigned To date - a reassignment starts it again; user, 2026-12-16,
+// was the Enquiry Date), Sundays not counted, as whole days: the end of the 2nd working day
+// after it (Monday's is due Wednesday, Friday's and Saturday's Tuesday). A spare has 24 hours
 // (the end of the next working day), or 48 hours once its quotation has 25 parts or more
-// in all (every part's quantity added up, as typed on the Commercial page). Review > Send to
-// operation stops the clock. Each version has its own, from its own (revised) Enquiry
-// Date. Hold doesn't stop it - the late reason says why. Sent after the due day needs a
+// in all (every part's quantity added up, as typed on the Commercial page). Review > Send
+// for mail stops the clock. Each version has its own, from the day it was assigned.
+// Hold doesn't stop it - the late reason says why. Sent after the due day needs a
 // reason (projects.tat_late_*). Not Quoted / Regret (picked on the Edit form) have none,
 // nor enquiries entered before TAT_FROM. The due day is worked out in SQL
 // (lib/tat-server.ts) and comes on the list rows as tat_due. Client-safe.
@@ -17,7 +18,7 @@ export const TAT_SPARE_DAYS = 1;
 export const TAT_SPARE_BIG_DAYS = 2;
 export const TAT_SPARE_QTY = 25;
 /** The rule in words, for headings and hints. */
-export const TAT_RULE = "Turnaround time: Enquiry Date to Send for mail, Sundays not counted. Pump 48 h; spare 24 h, or 48 h from 25 parts.";
+export const TAT_RULE = "Turnaround time: assigned date to Send for mail, Sundays not counted. Pump 48 h; spare 24 h, or 48 h from 25 parts.";
 /** Enquiries (versions) entered from this day (IST) have a TAT. */
 export const TAT_FROM = "2026-12-11";
 

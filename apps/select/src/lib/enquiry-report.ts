@@ -1,6 +1,7 @@
 // The Enquiries page's report for the User Master (user, 2026-11-04): one row per
 // enquiry, in the user's column order, as a sheet to print or as an Excel. Client-safe.
 import { holdReasonText } from "./clearance";
+import { daysText, tatHours, tatState, type TatState } from "./tat";
 import type { TsmOption } from "./commercial";
 import { orderSubtypeLabel, orderTypeLabel } from "./roles";
 import { dotDate, esc } from "./tech-doc";
@@ -31,23 +32,26 @@ export type EnquiryReportRow = {
   assignHistory: string[];
   remark: string;
   onHold: boolean;
+  /** TAT (lib/tat.ts), as the Enquiries list's column has it; null = no TAT (user, 2026-12-16). */
+  tat: { state: TatState; label: string; due: string; hours: string; reason: string } | null;
 };
 
 type TextKey = "rilRep" | "client" | "type" | "date" | "category" | "enqCategory" | "enquiryNo" | "assignee" | "remark";
-export type ColumnKey = TextKey | "status";
+export type ColumnKey = TextKey | "status" | "tat";
 
 /** pct: share of the printed sheet's width. width: the Excel's, in characters. */
 export const REPORT_COLUMNS: { key: ColumnKey; label: string; pct: number; width: number }[] = [
   { key: "rilRep", label: "RIL REP.", pct: 7, width: 11 },
-  { key: "client", label: "CLIENT", pct: 18, width: 38 },
-  { key: "type", label: "ENQUIRY TYPE", pct: 8, width: 13 },
-  { key: "status", label: "ENQUIRY STATUS", pct: 14, width: 24 },
+  { key: "client", label: "CLIENT", pct: 15, width: 38 },
+  { key: "type", label: "ENQUIRY TYPE", pct: 7, width: 13 },
+  { key: "status", label: "ENQUIRY STATUS", pct: 13, width: 24 },
   { key: "date", label: "ENQUIRY DATE", pct: 7, width: 12 },
-  { key: "category", label: "TYPE", pct: 7, width: 11 },
+  { key: "category", label: "TYPE", pct: 6, width: 11 },
   { key: "enqCategory", label: "ENQ. CATEGORY", pct: 7, width: 13 },
-  { key: "enquiryNo", label: "ENQ. NO.", pct: 12, width: 22 },
+  { key: "enquiryNo", label: "ENQ. NO.", pct: 11, width: 22 },
   { key: "assignee", label: "ASSIGNED TO", pct: 9, width: 18 },
-  { key: "remark", label: "REMARKS", pct: 11, width: 40 },
+  { key: "tat", label: "TAT", pct: 8, width: 18 },
+  { key: "remark", label: "REMARKS", pct: 10, width: 40 },
 ];
 
 const ZONE_CODES: Record<string, string> = { north: "NI", south: "SI", east: "EI", west: "WI", central: "CI", export: "EX" };
@@ -76,6 +80,16 @@ const isTestEnquiry = (p: ProjectRecord): boolean => [p.name, p.project_code].so
 export function assignHistoryLines(entries: AssignmentEntry[] | undefined): string[] {
   if (!entries || entries.length < 2) return [];
   return entries.map((e) => `${dotDate(new Date(e.at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }))}: ${e.to ?? "-"}`);
+}
+
+/** Where its TAT stands ("Overdue 2 days", "Sent on time"...), the due day, the hours and,
+ *  sent late, the reason and remarks - or null with no TAT. */
+function reportTat(p: ProjectRecord): EnquiryReportRow["tat"] {
+  if (!p.tat_due) return null;
+  const { state, late } = tatState(p.tat_due, p.released_to_operation_at);
+  const label = state === "Overdue" ? `Overdue ${daysText(late)}` : state === "Sent late" ? `Late ${daysText(late)}` : state;
+  const reason = p.tat_late_at ? [holdReasonText(p.tat_late_reason_group, p.tat_late_reason), p.tat_late_remarks?.trim()].filter(Boolean).join(" - ") : "";
+  return { state, label, due: dotDate(p.tat_due), hours: tatHours(p.tat_days ?? 2), reason };
 }
 
 export function enquiryReportRows(projects: ProjectRecord[], reps: TsmOption[], histories: Record<string, AssignmentEntry[]> = {}): EnquiryReportRow[] {
@@ -115,6 +129,7 @@ export function enquiryReportRows(projects: ProjectRecord[], reps: TsmOption[], 
         .filter(Boolean)
         .join("\n"),
       onHold,
+      tat: reportTat(p),
     };
   });
 }
@@ -144,13 +159,19 @@ export function sortReportRows(rows: EnquiryReportRow[], sort: ReportSort): Enqu
 }
 
 export const reportCell = (r: EnquiryReportRow, key: ColumnKey): string =>
-  key === "status"
+  key === "tat"
+    ? r.tat
+      ? [r.tat.label, `Due ${r.tat.due} · ${r.tat.hours}`, r.tat.reason].filter(Boolean).join("\n")
+      : "-"
+    : key === "status"
     ? r.statuses.map((s) => (s.label ? `${s.label}: ${s.value}` : s.value)).join("\n")
     : key === "assignee"
       ? [r.assignee, r.assignedOn ? `Assigned ${r.assignedOn}` : "", r.assignHistory.length ? `History:\n${r.assignHistory.join("\n")}` : ""].filter(Boolean).join("\n")
       : r[key];
 
 const todayIst = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+const TAT_CLASS: Record<TatState, string> = { "On track": "going", "Due today": "waiting", Overdue: "regret", "Sent on time": "done", "Sent late": "regret" };
 
 const statusClass = (s: string) => (s === "Completed" || s === "Sent to client" ? "done" : s === "In Progress" ? "going" : s === "Not Quoted" ? "closed" : s === "Regret" ? "regret" : "waiting");
 
@@ -168,6 +189,12 @@ export function buildEnquiryReportHtml(rows: EnquiryReportRow[], sort?: ReportSo
       return r.statuses
         .map((s) => `<div class="st">${s.label ? `<span class="st-l">${esc(s.label)}</span>` : ""}<span class="pill ${statusClass(s.value)}">${esc(s.value)}</span></div>`)
         .join("");
+    if (key === "tat")
+      return r.tat
+        ? `<span class="pill ${TAT_CLASS[r.tat.state]}">${esc(r.tat.label)}</span><span class="on">Due ${esc(r.tat.due)} · ${esc(r.tat.hours)}</span>${
+            r.tat.reason ? `<span class="on">${esc(r.tat.reason)}</span>` : ""
+          }`
+        : "-";
     if (key === "client") return `<b>${esc(r.client)}</b>`;
     if (key === "enquiryNo") return `<span class="no">${esc(r.enquiryNo)}</span>`;
     if (key === "rilRep") return `<b class="rep">${esc(r.rilRep) || "-"}</b>`;

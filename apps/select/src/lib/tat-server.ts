@@ -23,17 +23,23 @@ const spareQtySql = sql`(
 export const tatDaysSql = sql<number>`(CASE WHEN coalesce(projects.order_type, '') <> 'spare' THEN ${num(TAT_DAYS)}
   WHEN ${spareQtySql} >= ${num(TAT_SPARE_QTY)} THEN ${num(TAT_SPARE_BIG_DAYS)} ELSE ${num(TAT_SPARE_DAYS)} END)`;
 
-/** The due day (a date), or null: no Enquiry Date, Not Quoted / Regret, or entered before
- *  TAT_FROM. n working days after the Enquiry Date: n days, one more when a Sunday falls in
+/** The day the clock starts: the day (IST) it was assigned - the Assigned To column's date,
+ *  so a reassignment starts it again (user, 2026-12-16; was the Enquiry Date). */
+const startDaySql = sql`(projects.assigned_at at time zone 'Asia/Kolkata')::date`;
+/** The start day as YYYY-MM-DD, or null - for the Dashboard's average days. */
+export const tatStartSql = sql<string | null>`to_char(${startDaySql}, 'YYYY-MM-DD')`;
+
+/** The due day (a date), or null: not assigned, Not Quoted / Regret, or entered before
+ *  TAT_FROM. n working days after the assigned day: n days, one more when a Sunday falls in
  *  them (n is at most 6, so at most one does). The first Sunday after day d is 7 - (isodow % 7)
  *  days on. */
 export const tatDueDateSql = sql`(CASE
-  WHEN projects.enquiry_date IS NULL
+  WHEN projects.assigned_at IS NULL
     OR coalesce(projects.technical_status_override, '') IN ('Not Quoted', 'Regret')
     OR coalesce(projects.commercial_status_override, '') IN ('Not Quoted', 'Regret')
     OR (projects.created_at at time zone 'Asia/Kolkata')::date < DATE ${sql.raw(`'${TAT_FROM}'`)} THEN NULL
-  ELSE projects.enquiry_date + ${tatDaysSql}
-    + (CASE WHEN 7 - (extract(isodow from projects.enquiry_date)::int % 7) <= ${tatDaysSql} THEN 1 ELSE 0 END)
+  ELSE ${startDaySql} + ${tatDaysSql}
+    + (CASE WHEN 7 - (extract(isodow from ${startDaySql})::int % 7) <= ${tatDaysSql} THEN 1 ELSE 0 END)
 END)`;
 
 /** The due day as YYYY-MM-DD (text, so it isn't read back as a time), or null. */

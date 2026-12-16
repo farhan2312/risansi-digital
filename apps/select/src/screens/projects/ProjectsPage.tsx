@@ -1657,7 +1657,7 @@ const TAT_TONE: Record<TatState, "success" | "warning" | "danger" | "primary"> =
 const TatCell = ({ project }: { project: ProjectRecord }) => {
   if (!project.tat_due) {
     return (
-      <span className="text-[12px] text-muted-foreground" title="No TAT: entered before TAT began, no Enquiry Date, or Not Quoted / Regret">
+      <span className="text-[12px] text-muted-foreground" title="No TAT: entered before TAT began, not assigned, or Not Quoted / Regret">
         —
       </span>
     );
