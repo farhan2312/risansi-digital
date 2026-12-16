@@ -6,7 +6,7 @@ import { isClosedStatus } from "@/lib/dept-view";
 import { isTestSo, listOrdersForOrderMaking, type OrderMakingRow } from "@/lib/orders";
 import { parseQuery } from "@/lib/pagination";
 import { isOrderMakingFiltered, parseOrderMakingFilter } from "@/lib/order-making-filter";
-import { ONLY_BILLING, orderTypeText } from "@/lib/order-schema";
+import { ONLY_BILLING, omTat, orderTypeText } from "@/lib/order-schema";
 import { soReassignTexts } from "@/lib/so-assignment";
 
 const HEAD_BG = "FF1F3864";
@@ -45,6 +45,7 @@ export const COLUMNS: { header: string; width: number; date?: boolean }[] = [
   { header: "EC No.", width: 16 },
   { header: "EC Date", width: 12, date: true },
   { header: "SO Sent to Operation", width: 14, date: true },
+  { header: "48h TAT", width: 24 },
   { header: "Assigned Person", width: 18 },
   { header: "Assigned Date", width: 12, date: true },
   { header: "Assignment History", width: 40 },
@@ -52,6 +53,28 @@ export const COLUMNS: { header: string; width: number; date?: boolean }[] = [
   { header: "Remarks", width: 40 },
   { header: "SO Details", width: 11 },
 ];
+
+const dayText = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+const dateText = (v: unknown) => (v instanceof Date ? v.toISOString() : v == null ? "" : String(v));
+
+/**
+ * The SO's 48-hour TAT (PO Receiving Date to SO Sent to Operation) in words,
+ * as the list's column: "Within TAT"; "Late by 3d" and its reason; "Past by
+ * 2d" and when it was due; "Due 18 Dec 2026". The first line is the verdict.
+ */
+export function omTatText(o: OrderMakingRow, today: string): string | null {
+  if (o.bill_mode === ONLY_BILLING) return "N/A";
+  const po = o.po_received_date;
+  const t = omTat(po instanceof Date ? isoOf(po) : dateText(po), o.ec_sent_operation_date instanceof Date ? isoOf(o.ec_sent_operation_date) : dateText(o.ec_sent_operation_date), today);
+  if (!t) return null;
+  if (t.sent) return t.late ? `Late by ${t.late}d\n${text(o.om_tat_reason) ?? "Reason pending"}` : "Within TAT";
+  return t.late ? `Past by ${t.late}d\nwas due ${dayText(t.due)}` : `Due ${dayText(t.due)}`;
+}
+/** A DATE column's day (read at local midnight), as YYYY-MM-DD. */
+function isoOf(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 /** One line per EC (or per SO with none): its cells, and whether the SO details are filled. */
 /** "21-Oct-26 Hold: …" per Clear / Hold that carried one, a line each; null with none. */
@@ -65,6 +88,7 @@ function historyText(o: OrderMakingRow, key: "reason" | "remarks"): string | nul
 
 export function orderMakingReportLines(rows: OrderMakingRow[], history: Record<string, string> = {}): { cells: Cell[]; filled: boolean }[] {
   const out: { cells: Cell[]; filled: boolean }[] = [];
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   for (const o of rows) {
     const filled = (o.so_missing ?? []).length === 0;
     const so: Cell[] = [
@@ -82,6 +106,7 @@ export function orderMakingReportLines(rows: OrderMakingRow[], history: Record<s
       // An Only Billing SO never goes to Operation: N/A. On Order Making's
       // hold it has not gone yet: HOLD, not a date.
       o.bill_mode === ONLY_BILLING ? "N/A" : o.om_status === "Hold" ? "HOLD" : date(o.ec_sent_operation_date),
+      omTatText(o, today),
       text(o.so_assignee_name) ?? (o.so_migrated ? "Migrated" : null),
       // When it was assigned (blank before, and for a migrated SO).
       o.so_assignee_id ? date(o.so_assigned_at) : null,

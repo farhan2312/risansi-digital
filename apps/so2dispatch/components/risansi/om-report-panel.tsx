@@ -15,7 +15,7 @@ const ZOOM_MAX = 1.5;
 /** The headings that sort the report, and by what. */
 const SORT_BY: Record<string, ReportSortKey> = { "PO Received": "po", Client: "client", "Assigned to": "assigned", "Sales Order": "so_date" };
 
-const HEADS = ["PO Received", "Client", "Type", "Sales Order", "ECs", "Sent to Operation", "Assigned to", "Reason for Delay", "Remarks"];
+const HEADS = ["PO Received", "Client", "Type", "Sales Order", "ECs", "Sent to Operation", "48h TAT", "Assigned to", "Reason for Delay", "Remarks"];
 
 /**
  * Order Making's report on the page, to look over and screenshot: the list
@@ -206,6 +206,7 @@ function Sheet({
           <col className="w-[120px]" />
           <col className="w-[170px]" />
           {!hideSentToOps && <col className="w-[96px]" />}
+          <col className="w-[120px]" />
           <col className="w-[170px]" />
           <col />
           <col />
@@ -289,6 +290,9 @@ function Sheet({
                 </Td>
               )}
               <Td>
+                <TatText value={b.tat} />
+              </Td>
+              <Td>
                 {b.assigned === "Migrated" ? <span className="text-slate-400">Migrated</span> : b.assigned}
                 {b.assignedOn && <div className="text-[11px] text-slate-500">{b.assignedOn}</div>}
                 {b.assignHistory && (
@@ -311,6 +315,28 @@ function Sheet({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** The 48h TAT: its verdict as a chip (green met, red late, amber running), why or when under it. */
+function TatText({ value }: { value: string }) {
+  if (!value) return null;
+  const [head, ...rest] = value.split("\n");
+  if (head === "N/A") return <span className="text-slate-400">N/A</span>;
+  const cls = head === "Within TAT"
+    ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+    : /^(Late|Past)/.test(head)
+      ? "bg-rose-50 text-rose-700 ring-rose-200"
+      : "bg-amber-50 text-amber-800 ring-amber-200";
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <span className={`inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${cls}`}>{head}</span>
+      {rest.map((r, k) => (
+        <span key={k} className={`text-[11px] ${r === "Reason pending" ? "font-semibold text-amber-700" : "text-slate-500"}`}>
+          {r}
+        </span>
+      ))}
+    </span>
   );
 }
 
