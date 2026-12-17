@@ -709,15 +709,14 @@ export const ORDER_SECTIONS: OrderSection[] = [
         dependsOn: [{ column: "ld", value: "Yes" }],
         group: "Terms & Conditions",
       },
-      // Client Scope BOI: Yes / No first, No by default (owed once the SO has
-      // gone to Operation); on Yes, the client's documents as SharePoint link(s), one
+      // Client Scope BOI: Yes / No first (owed once the SO has gone to
+      // Operation); on Yes, the client's documents as SharePoint link(s), one
       // per line — owed too. Drawing sees them on the SO.
       {
         column: "client_scope_boi",
         label: "Client Scope BOI",
         type: "select",
         options: YES_NO,
-        defaultValue: "No",
         group: "Terms & Conditions",
       },
       {

@@ -4133,3 +4133,5 @@ UPDATE order_ready_lots rl SET final_alignment = 'Yes' FROM order_items it
 
 -- Client Scope BOI: No by default.
 ALTER TABLE orders ALTER COLUMN client_scope_boi SET DEFAULT 'No';
+-- Client Scope BOI: no default after all; it is picked.
+ALTER TABLE orders ALTER COLUMN client_scope_boi DROP DEFAULT;
