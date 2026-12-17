@@ -1,7 +1,7 @@
 import "server-only";
 // Planning's Shortage report, Pump or Spare: the parts each EC is short of, as
 // the "Parts outlook for assembly plan" sheet reads — the SO and EC, pump
-// model, quantity and flange standard once per EC, then a row per part with
+// model, quantity, suction and delivery once per EC, then a row per part with
 // its MOC, quantity short and Planning's remarks. ECs short of nothing are
 // left out. The Excel (and the pop-up's view) and the PDF read the same lines.
 
@@ -25,7 +25,8 @@ export type ShortageEc = {
   ecDate: string;
   model: string;
   qty: number | null;
-  flange: string;
+  suction: string;
+  delivery: string;
   /** Planning's remarks on the EC's shortage: one for the EC. */
   remarks: string;
   parts: { name: string; moc: string; qty: number | null }[];
@@ -50,8 +51,9 @@ export function shortageEcs(rows: Row[]): ShortageEc[] {
         // The pump as the shop knows it: its Internal Model.
         model: str(ec.internal_model),
         qty: str(ec.quantity) ? Number(ec.quantity) : null,
-        // The EC's own (the EC form's); Planning's from before it moved.
-        flange: str(ec.flange_std) || str(r.flange_std),
+        // The pump's ends, from the EC form.
+        suction: str(ec.suction),
+        delivery: str(ec.delivery),
         remarks: str(r.shortage_remarks),
         parts,
       },
@@ -73,7 +75,7 @@ const TITLE = (kind: Kind) => (kind === "pump" ? "Pump shortage report" : "Spare
 
 /** The Excel: the EC's cells on its first part's row, blank on the rest (as the sheet they keep). */
 export function shortageSheet(ecs: ShortageEc[], filterLine: string, kind: Kind = "pump"): ReportSheet {
-  // A Spare has no flange standard.
+  // A Spare has no suction or delivery.
   const pump = kind === "pump";
   // No band of groups over the header, and no summary cards: the sheet as they keep it.
   const Col = (label: string, width: number, _group: string, numeric = false) => ({ label, width, numeric });
@@ -82,7 +84,7 @@ export function shortageSheet(ecs: ShortageEc[], filterLine: string, kind: Kind 
     Col("EC No. / Date", 22, "SO / EC"),
     Col("Internal Model", 26, "Pump"),
     Col(pump ? "Pump Qty" : "Qty", 9, "Pump", true),
-    ...(pump ? [Col("Flange STD", 12, "Pump")] : []),
+    ...(pump ? [Col("Suction", 12, "Pump"), Col("Delivery", 12, "Pump")] : []),
     Col("Part Name", 24, "Shortage"),
     Col("MOC", 12, "Shortage"),
     Col("Shortage Qty", 10, "Shortage", true),
@@ -96,7 +98,12 @@ export function shortageSheet(ecs: ShortageEc[], filterLine: string, kind: Kind 
         [first ? [e.ec, e.ecDate].filter(Boolean).join("\n") || null : null, null, true],
         [first ? e.model || null : null, null],
         [first ? e.qty : null, null],
-        ...(pump ? ([[first ? e.flange || null : null, null]] as [SheetCell, Tone | null][]) : []),
+        ...(pump
+          ? ([
+              [first ? e.suction || null : null, null],
+              [first ? e.delivery || null : null, null],
+            ] as [SheetCell, Tone | null][])
+          : []),
         [p.name || null, null, true],
         [p.moc || null, null],
         [p.qty, "red", true],
@@ -105,7 +112,7 @@ export function shortageSheet(ecs: ShortageEc[], filterLine: string, kind: Kind 
       return { cells: cells.map((c) => c[0]), tones: cells.map((c) => c[1]), bold: cells.map((c) => !!c[2]), repeat: !first };
     })
   );
-  return { title: TITLE(kind), filterLine, summary: { tiles: [], counts: [] }, columns, soColumns: pump ? 5 : 4, rows };
+  return { title: TITLE(kind), filterLine, summary: { tiles: [], counts: [] }, columns, soColumns: pump ? 6 : 4, rows };
 }
 
 /** The PDF: the same lines on A4. */
@@ -113,9 +120,9 @@ export function shortageReport(ecs: ShortageEc[], filterLine: string, kind: Kind
   const pump = kind === "pump";
   const two = (a: string, b: string): Cell => (a || b ? { text: a, lines: [{ text: a || "—" }, ...(b ? [{ text: b, small: true }] : [])] } : { text: "" });
   // Sums to the page's 770 points.
-  const W = pump ? [78, 96, 110, 40, 60, 110, 60, 46, 170] : [80, 100, 130, 40, 120, 70, 50, 180];
+  const W = pump ? [74, 92, 100, 40, 54, 54, 100, 56, 46, 154] : [80, 100, 130, 40, 120, 70, 50, 180];
   const labels = pump
-    ? ["SO No. / Date", "EC No. / Date", "Internal Model", "Pump Qty", "Flange STD", "Part Name", "MOC", "Short Qty", "Remarks"]
+    ? ["SO No. / Date", "EC No. / Date", "Internal Model", "Pump Qty", "Suction", "Delivery", "Part Name", "MOC", "Short Qty", "Remarks"]
     : ["SO No. / Date", "EC No. / Date", "Internal Model", "Qty", "Part Name", "MOC", "Short Qty", "Remarks"];
   return {
     title: TITLE(kind),
@@ -131,7 +138,7 @@ export function shortageReport(ecs: ShortageEc[], filterLine: string, kind: Kind
           first ? { ...two(e.ec, e.ecDate), bold: true } : { text: "" },
           { text: first ? e.model : "" },
           { text: first && e.qty != null ? String(e.qty) : "" },
-          ...(pump ? [{ text: first ? e.flange : "" }] : []),
+          ...(pump ? [{ text: first ? e.suction : "" }, { text: first ? e.delivery : "" }] : []),
           { text: p.name, bold: true },
           { text: p.moc },
           { text: p.qty != null ? String(p.qty) : "", color: C.red, bold: true },

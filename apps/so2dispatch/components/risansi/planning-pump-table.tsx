@@ -422,16 +422,14 @@ export function PlanningPumpTable({
           );
         },
       },
-      // The EC's Flange STD (from the EC form), right after its Internal Model.
+      // The EC's Suction and Delivery (from the EC form), right after its Internal Model.
       ...(f.column === "internal_model"
-        ? [
-            {
-              key: "ec:flange_std",
-              label: "Flange STD",
-              tdClass: "whitespace-nowrap",
-              cell: ({ ec }: EcRow) => (str(ec.flange_std) ? str(ec.flange_std) : <span className="text-muted">—</span>),
-            },
-          ]
+        ? (["suction", "delivery"] as const).map((col) => ({
+            key: `ec:${col}`,
+            label: col === "suction" ? "Suction" : "Delivery",
+            tdClass: "whitespace-nowrap",
+            cell: ({ ec }: EcRow) => (str(ec[col]) ? str(ec[col]) : <span className="text-muted">—</span>),
+          }))
         : []),
     ]),
     {
