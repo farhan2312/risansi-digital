@@ -5966,6 +5966,7 @@ export async function listOrdersForOrderMaking(opts: {
                         -- Every field of the EC form: one missing here opens blank, and saves blank.
                         'ec_link', i.ec_link, 'ec_link_at', i.ec_link_at, 'ec_links', i.ec_links, 'base_plate', i.base_plate,
                         'pump_type', i.pump_type, 'model_no', i.model_no, 'internal_model', i.internal_model,
+                        'stator_model', i.stator_model, 'joint', i.joint,
                         'quantity', i.quantity, 'suction', i.suction, 'delivery', i.delivery,
                         'pump_sno', i.pump_sno, 'application', i.application, 'version', i.version,
                         'capacity', i.capacity, 'capacity_unit', i.capacity_unit, 'head', i.head,
