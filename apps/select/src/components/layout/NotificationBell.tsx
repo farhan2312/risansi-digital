@@ -74,7 +74,7 @@ const NotificationBell = () => {
   const dot = (n: BugNotification) =>
     n.kind === "assigned"
       ? "bg-primary"
-      : (({ open: "bg-destructive", "need clarification": "bg-warning", "in progress": "bg-info", resolved: "bg-success", closed: "bg-success" }) as Record<string, string>)[
+      : (({ open: "bg-destructive", "need clarification": "bg-warning", "on hold": "bg-muted-foreground", "in progress": "bg-info", resolved: "bg-success", closed: "bg-success" }) as Record<string, string>)[
           n.status.toLowerCase()
         ] ?? "bg-muted-foreground";
 
