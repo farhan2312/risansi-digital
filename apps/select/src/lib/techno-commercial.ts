@@ -8,7 +8,7 @@
  */
 import { buildOffer, offerOutOfScope, offerScope, sheetGroup, type OfferSheet } from "./commercial-offer";
 import { BAND, ROW_LABEL, sheetHeaderRows } from "./tech-doc-excel";
-import { SCOPE_CSS, buildTechDoc, cellHtml, esc, scopeRowsHtml, sheetFileStem, sheetHtml, type TechDocSheet } from "./tech-doc";
+import { SCOPE_CSS, buildTechDoc, cellHtml, esc, scopeRowsHtml, sheetFileStem, sheetHtml, type TechDocHeader, type TechDocSheet } from "./tech-doc";
 import { downloadXlsx, type XlsxCell } from "./xlsx";
 
 export const TECHNO_COMMERCIAL_TITLE = "Techno-Commercial Offer";
@@ -61,6 +61,18 @@ export function technoCommercial(tech: TechDocSheet, offer: OfferSheet): TechnoC
   };
 }
 
+/** The quotation line a sheet's header prints ("" when removed or blank). */
+const quoteLineOf = (h: TechDocHeader): string => ((h.hidden ?? []).includes("quotation") ? "" : (h.erp || h.quotation || "").trim());
+
+/** The combined sheet's header: the Commercial Offer's, with the Technical Data Sheet's
+ *  quotation line too when it differs (user, 2026-12-17): Technical and Commercial each
+ *  have their own version, so the sheet then carries two quotation lines. */
+export function technoHeader(tech: TechDocSheet, offer: OfferSheet): TechDocHeader {
+  const t = quoteLineOf(tech.header);
+  const c = quoteLineOf(offer.header);
+  return t && c && t !== c ? { ...offer.header, technical: t } : offer.header;
+}
+
 export function buildTechnoCommercialHtml(tech: TechDocSheet, offer: OfferSheet, logoUrl = "/logo.png"): string {
   const tc = technoCommercial(tech, offer);
   const n = Math.max(tc.columns.length, 1);
@@ -82,7 +94,7 @@ export function buildTechnoCommercialHtml(tech: TechDocSheet, offer: OfferSheet,
   return sheetHtml({
     projectCode: offer.projectCode,
     title: TECHNO_COMMERCIAL_TITLE,
-    header: offer.header,
+    header: technoHeader(tech, offer),
     tagCount: tc.columns.length,
     body,
     logoUrl,
@@ -94,7 +106,7 @@ export function downloadTechnoCommercialExcel(tech: TechDocSheet, offer: OfferSh
   const tc = technoCommercial(tech, offer);
   const n = Math.max(tc.columns.length, 1);
   const width = n + 1;
-  const rows: XlsxCell[][] = sheetHeaderRows(TECHNO_COMMERCIAL_TITLE, offer.header, tc.columns.length);
+  const rows: XlsxCell[][] = sheetHeaderRows(TECHNO_COMMERCIAL_TITLE, technoHeader(tech, offer), tc.columns.length);
   for (const s of tc.sections) {
     rows.push([{ value: s.title, colSpan: width, ...BAND }]);
     for (const r of s.rows)

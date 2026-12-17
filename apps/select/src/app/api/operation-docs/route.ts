@@ -16,9 +16,12 @@ import {
   type OperationDoc,
   type OperationDocOptions,
   type OperationDocsList,
+  type QuotationLine,
+  type SideVersion,
+  type SavedDocKind,
 } from "@/lib/saved-docs";
 import { dotDate } from "@/lib/tech-doc";
-import { docLinksOrNull } from "@/lib/doc-links";
+import { docLinksOrNull, type DocLinkKind, type DocLinks } from "@/lib/doc-links";
 
 export const dynamic = "force-dynamic";
 
@@ -29,11 +32,28 @@ const assignee = alias(users, "assignee");
 
 /** Per enquiry version, its quotations' lines as the saved documents print them: what was
  *  typed on the sheet when it was saved, else the ERP no. (else the portal's) and date.
- *  Client's own format (`clientFormat`): a quotation never saved still shows, by its ERP no.
- *  and date - the documents were made by hand (user, 2026-12-01). */
-async function savedQuotationLines(projectIds: string[], clientFormat: Set<string>): Promise<Map<string, string[]>> {
-  const lines = new Map<string, string[]>();
-  if (projectIds.length === 0) return lines;
+ *  A quotation never saved for the client still shows (user, 2026-12-17; before, only for
+ *  the client's own format, 2026-12-01): its ERP no. (else the portal's) with this
+ *  version's Commercial V, as the Commercial Offer prints it, and its date.
+ *  technical: the line the drive group's saved Technical Data Sheet prints, else the one it
+ *  would print (this version's Technical V) - Technical and Commercial have their own
+ *  versions (user, 2026-12-17). One entry per drive group. */
+type QuoteLines = { commercial: string; technical: string };
+async function savedQuotationLines(
+  projectIds: string[],
+  versions: Map<string, { technical: number; commercial: number }>,
+): Promise<Map<string, QuoteLines[]>> {
+  const out = new Map<string, QuoteLines[]>();
+  if (projectIds.length === 0) return out;
+  // The newest saved Technical Data Sheet per drive group: its quotation line as printed.
+  const sheets = await db.execute<{ project_id: string; drive_group: string; line: string | null }>(sql`
+    select distinct on (project_id, drive_group) project_id, drive_group,
+      coalesce(nullif(snapshot->'header'->>'erp', ''), snapshot->'header'->>'quotation') as line
+    from ${techDocVersion}
+    where project_id in (${sql.join(projectIds.map((id) => sql`${id}::uuid`), sql`, `)})
+    order by project_id, drive_group, version desc`);
+  const techLine = (projectId: string, group: string) =>
+    (sheets.rows.find((s) => s.project_id === projectId && s.drive_group === group)?.line ?? "").trim();
   const quotes = await db.select().from(quotation).where(inArray(quotation.projectId, projectIds)).orderBy(asc(quotation.driveGroup));
   const saved = await db
     .select({ quotationId: quotationVersion.quotationId, version: quotationVersion.version, typed: sql<string | null>`${quotationVersion.snapshot}->'offer'->>'erpText'` })
@@ -43,15 +63,61 @@ async function savedQuotationLines(projectIds: string[], clientFormat: Set<strin
   for (const q of quotes) {
     const rows = saved.filter((s) => s.quotationId === q.id);
     const mixed = quotes.filter((x) => x.projectId === q.projectId).length > 1;
-    if (rows.length === 0) {
-      if (clientFormat.has(q.projectId)) lines.set(q.projectId, [...(lines.get(q.projectId) ?? []), `${erpQuotationNumber(q, mixed) ?? quotationNumber(q, mixed)}, Dt. ${dotDate(q.quoteDate)}`]);
-      continue;
-    }
-    const last = rows.at(-1)!;
-    const line = last.typed || `${versionedQuotationNo(erpQuotationNumber(q, mixed) ?? quotationNumber(q, mixed), last.version)}, Dt. ${dotDate(q.quoteDate)}`;
-    lines.set(q.projectId, [...(lines.get(q.projectId) ?? []), line]);
+    const last = rows.at(-1);
+    const no = erpQuotationNumber(q, mixed) ?? quotationNumber(q, mixed);
+    const v = versions.get(q.projectId);
+    const commercial = last
+      ? last.typed || `${versionedQuotationNo(no, last.version)}, Dt. ${dotDate(q.quoteDate)}`
+      : `${versionedQuotationNo(no, v?.commercial)}, Dt. ${dotDate(q.quoteDate)}`;
+    const sheetLine = techLine(q.projectId, q.driveGroup);
+    const technical = sheetLine && sheetLine !== "-" ? sheetLine : `${versionedQuotationNo(no, v?.technical)}, Dt. ${dotDate(q.quoteDate)}`;
+    out.set(q.projectId, [...(out.get(q.projectId) ?? []), { commercial, technical }]);
   }
-  return lines;
+  return out;
+}
+
+/** The Quotation column (user, 2026-12-17): the lines of the documents sent - Technical
+ *  only: the Technical line; Commercial only: the Commercial one; Techno-Commercial, or
+ *  Technical and Commercial: both, labelled, or one unlabelled line when they are the same.
+ *  Client's own format: only the documents with a SharePoint link were shared. */
+function sentSides(sent: string[], links: DocLinks | null): { tech: boolean; comm: boolean } {
+  const shared = links ? sent.filter((k) => links[k as DocLinkKind]?.length) : sent;
+  return {
+    tech: shared.includes("technical") || shared.includes("techno"),
+    comm: shared.includes("commercial") || shared.includes("techno"),
+  };
+}
+
+function quotationColumn(groups: QuoteLines[], sent: string[], links: DocLinks | null): QuotationLine[] {
+  const { tech, comm } = sentSides(sent, links);
+  return groups.flatMap((g): QuotationLine[] => {
+    if (tech && comm)
+      return g.technical === g.commercial
+        ? [{ side: null, line: g.commercial }]
+        : [
+            { side: "Technical", line: g.technical },
+            { side: "Commercial", line: g.commercial },
+          ];
+    if (tech) return [{ side: "Technical", line: g.technical }];
+    if (comm) return [{ side: "Commercial", line: g.commercial }];
+    return [];
+  });
+}
+
+/** The Version column, by the same rule (user, 2026-12-17): the Technical version, the
+ *  Commercial one, or both - one when they are the same. Nothing shared: the enquiry's. */
+function versionColumn(v: { technical: number; commercial: number; enquiry: number }, sent: string[], links: DocLinks | null): SideVersion[] {
+  const { tech, comm } = sentSides(sent, links);
+  if (tech && comm)
+    return v.technical === v.commercial
+      ? [{ side: null, version: v.technical }]
+      : [
+          { side: "Technical", version: v.technical },
+          { side: "Commercial", version: v.commercial },
+        ];
+  if (tech) return [{ side: "Technical", version: v.technical }];
+  if (comm) return [{ side: "Commercial", version: v.commercial }];
+  return [{ side: null, version: v.enquiry }];
 }
 
 // The names shown: the Sep / Oct 2026 backfill's "by" is "Migrated" (lib/saved-docs MIGRATED_BY).
@@ -87,7 +153,7 @@ const list = (values: string[]) => sql.join(values.map((v) => sql`${v}`), sql`, 
 const anyOf = (col: SQL, values: string[]) => sql`trim(coalesce(${col}, '')) IN (${list(values)})`;
 
 // GET /api/operation-docs?type=pump|spare&mine=1&page=&q=&subtype=&rep=&zone=&market=
-//   &reviewer=&sender=&mailed=all|mailed|not&from=&to= — the enquiry versions reviewed and
+//   &reviewer=&sender=&format=&mailed=all|mailed|not&from=&to= — the enquiry versions reviewed and
 // sent to operation, newest enquiry first (as the Enquiries list), a page of 50, searched
 // and filtered here (user, 2026-11-30). The filters taking several values repeat the key.
 // { items, total (matching the filters), all (before them), page, pageSize, options (each
@@ -125,6 +191,10 @@ export async function GET(req: Request) {
   const markets = many(params, "market");
   const reviewers = many(params, "reviewer");
   const senders = many(params, "sender");
+  // Client's own format (user, 2026-12-17): ticked on Review (doc_links set) or not.
+  const formats = many(params, "format");
+  const own = formats.includes("Client's own format");
+  const portal = formats.includes("Portal format");
   const mailed = params.get("mailed");
   const from = dateOrNull(params.get("from"));
   const to = dateOrNull(params.get("to"));
@@ -139,6 +209,7 @@ export async function GET(req: Request) {
     markets.length ? anyOf(sql`${projects.clientMarketType}`, markets) : undefined,
     reviewers.length ? anyOf(reviewerName, reviewers) : undefined,
     senders.length ? anyOf(senderName, senders) : undefined,
+    own !== portal ? sql`coalesce(jsonb_typeof(${projects.docLinks}), 'null') ${own ? sql`<>` : sql`=`} 'null'` : undefined,
     mailed === "mailed" ? isNotNull(projects.mailedAt) : mailed === "not" ? isNull(projects.mailedAt) : undefined,
     from ? gte(projects.releasedToOperationAt, from) : undefined,
     to ? lte(projects.releasedToOperationAt, to) : undefined,
@@ -160,6 +231,7 @@ export async function GET(req: Request) {
         typedOnSpareDoc: sql<string | null>`${projects.spareDocEdits}->>'quotation'`,
         version: projects.versionNo,
         commercialVersion: projects.commercialVersionNo,
+        technicalVersion: projects.technicalVersionNo,
         reviewedAt: projects.reviewedAt,
         reviewedByName: reviewerName,
         sentAt: projects.releasedToOperationAt,
@@ -221,21 +293,34 @@ export async function GET(req: Request) {
 
   const quotations = await savedQuotationLines(
     rows.map((r) => r.id),
-    new Set(rows.filter((r) => r.links !== null).map((r) => r.id)),
+    new Map(rows.map((r) => [r.id, { technical: r.technicalVersion, commercial: r.commercialVersion }])),
   );
-  const items: OperationDoc[] = rows.map(({ version, commercialVersion, reviewedAt, sentAt, mailedAt, assignedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => ({
-    ...r,
-    mailedMigrated: mailedById === MIGRATED_BY,
-    sentDocs: type === "spare" ? ["commercial"] : (operationDocKinds(operationDocs) ?? SAVED_DOC_KINDS),
-    links: docLinksOrNull(links),
-    subtype: orderSubtypeLabel(subtype),
-    quotations: typedOnSpareDoc ? [typedOnSpareDoc] : (quotations.get(r.id) ?? []),
-    version: type === "spare" ? commercialVersion : version,
-    reviewedAt: reviewedAt?.toISOString() ?? null,
-    sentAt: sentAt!.toISOString(),
-    mailedAt: mailedAt?.toISOString() ?? null,
-    assignedAt: assignedAt?.toISOString() ?? null,
-  }));
+  const items: OperationDoc[] = rows.map(({ version, commercialVersion, technicalVersion, reviewedAt, sentAt, mailedAt, assignedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => {
+    const sentDocs: SavedDocKind[] = type === "spare" ? ["commercial"] : (operationDocKinds(operationDocs) ?? SAVED_DOC_KINDS);
+    const docLinks = docLinksOrNull(links);
+    const groups = quotations.get(r.id) ?? [];
+    return {
+      ...r,
+      mailedMigrated: mailedById === MIGRATED_BY,
+      sentDocs,
+      links: docLinks,
+      subtype: orderSubtypeLabel(subtype),
+      // A spare has one document, its quotation: no Technical / Commercial sides.
+      quotations:
+        type === "spare"
+          ? (typedOnSpareDoc ? [typedOnSpareDoc] : groups.map((g) => g.commercial)).map((line) => ({ side: null, line }))
+          : quotationColumn(groups, sentDocs, docLinks),
+      version: type === "spare" ? commercialVersion : version,
+      versions:
+        type === "spare"
+          ? [{ side: null, version: commercialVersion }]
+          : versionColumn({ technical: technicalVersion, commercial: commercialVersion, enquiry: version }, sentDocs, docLinks),
+      reviewedAt: reviewedAt?.toISOString() ?? null,
+      sentAt: sentAt!.toISOString(),
+      mailedAt: mailedAt?.toISOString() ?? null,
+      assignedAt: assignedAt?.toISOString() ?? null,
+    };
+  });
   const out: OperationDocsList = { items, total, all, page, pageSize: OPERATION_DOCS_PAGE_SIZE, options };
   return json(out);
 }

@@ -64,6 +64,10 @@ export interface TechDocHeader {
   /** "RIL/QT/SV/26-27/PCP/1234" — the quotation's ERP number, when entered
    *  (Commercial Offer only); shown under the quotation number. */
   erp?: string;
+  /** Techno-Commercial Offer only (user, 2026-12-17): the Technical Data Sheet's quotation
+   *  line when it differs from the Commercial Offer's (each side has its own version) -
+   *  then both are printed, Technical first. */
+  technical?: string;
   /** Header lines removed from the sheet (HEADER_KEYS). */
   hidden?: string[];
 }
@@ -86,7 +90,11 @@ export function headerCells(h: TechDocHeader): { client: string | null; enquiry:
     // One line: the quotation no. as entered in ERP (the sheet's
     // `quotation`). Sheets frozen before 2026-10-12 also carry the portal
     // number there, with the ERP one in `erp` — that one is shown.
-    quote: hid.has("quotation") ? [] : [`Quotation No. & Date: ${h.erp || h.quotation || "-"}`],
+    quote: hid.has("quotation")
+      ? []
+      : h.technical
+        ? [`Technical Quotation No. & Date: ${h.technical}`, `Commercial Quotation No. & Date: ${h.erp || h.quotation || "-"}`]
+        : [`Quotation No. & Date: ${h.erp || h.quotation || "-"}`],
   };
 }
 
