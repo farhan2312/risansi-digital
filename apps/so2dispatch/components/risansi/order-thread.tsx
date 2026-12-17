@@ -226,7 +226,7 @@ export function OrderThread({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages]);
+  }, [messages, mode]);
 
   /**
    * Long-poll while the panel is open: each request is held server-side until
@@ -295,7 +295,6 @@ export function OrderThread({
       }
       setError(null);
       setBody("");
-      setMode("note");
       setAmendEcs([]);
       setAlsoTo([]);
       setPicking(null);
@@ -566,6 +565,16 @@ export function OrderThread({
   const delayCount = messages.filter((m) => m.kind === "delay").length;
   const amendOpen = messages.filter((m) => m.kind === "amendment" && m.amendment?.status === "Open").length;
   const amendCount = messages.filter((m) => m.kind === "amendment").length;
+  // EC amendments show only on the EC amendment tab; Note and Log a delay show the rest.
+  const shown = messages.filter((m) => (composing === "amendment") === (m.kind === "amendment"));
+  /** Switch the composer's tab; the EC amendment tab loads the SO's ECs once. */
+  function pickMode(value: "note" | "delay" | "amendment") {
+    setMode(value);
+    if (value === "amendment" && !ecsAsked.current) {
+      ecsAsked.current = true;
+      amendmentEcsAction(orderId).then((r) => setSoEcs(r.ok ? r.ecs : []));
+    }
+  }
 
   return (
     <section
@@ -726,19 +735,37 @@ export function OrderThread({
       {open && (
         <>
           <div className="max-h-96 min-h-[10rem] space-y-3 overflow-y-auto px-5 py-4">
+            {/* The chat's EC amendments are on their own tab: a way there. */}
+            {!loading && composing !== "amendment" && amendCount > 0 && (
+              <button
+                type="button"
+                onClick={() => pickMode("amendment")}
+                className="inline-flex items-center gap-1.5 rounded-full border border-fuchsia-200 bg-fuchsia-50 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-800 hover:bg-fuchsia-100 dark:border-fuchsia-500/30 dark:bg-fuchsia-500/10 dark:text-fuchsia-300"
+              >
+                <FilePen className="h-3 w-3" />
+                {amendCount} EC amendment{amendCount === 1 ? "" : "s"}
+                {amendOpen > 0 ? ` · ${amendOpen} open` : ""} — on the EC amendment tab
+              </button>
+            )}
             {loading ? (
               <div className="flex items-center gap-2 text-sm text-muted">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Loading…
               </div>
-            ) : messages.length === 0 ? (
+            ) : shown.length === 0 ? (
               <p className="text-sm text-muted">
-                No messages yet
-                {peerLabel ? ` with ${peerLabel}` : ""}. Post an
-                update, or log a delay so the reason stays on this order.
+                {composing === "amendment" ? (
+                  <>No EC amendments{peerLabel ? ` with ${peerLabel}` : ""} yet.</>
+                ) : (
+                  <>
+                    No messages yet
+                    {peerLabel ? ` with ${peerLabel}` : ""}. Post an
+                    update, or log a delay so the reason stays on this order.
+                  </>
+                )}
               </p>
             ) : (
-              messages.map((m) => {
+              shown.map((m) => {
                 // --- EC amendment: asked of Order Making and Planning, with its ECs and status.
                 if (m.kind === "amendment") {
                   const a = m.amendment;
@@ -955,14 +982,7 @@ export function OrderThread({
                   <button
                     key={value}
                     type="button"
-                    onClick={() => {
-                      setMode(value);
-                      // The SO's ECs, to pick which the amendment is for: loaded once.
-                      if (value === "amendment" && !ecsAsked.current) {
-                        ecsAsked.current = true;
-                        amendmentEcsAction(orderId).then((r) => setSoEcs(r.ok ? r.ecs : []));
-                      }
-                    }}
+                    onClick={() => pickMode(value)}
                     className={`h-7 rounded-md px-3 text-xs font-semibold transition-colors ${
                       mode === value
                         ? value === "delay"
