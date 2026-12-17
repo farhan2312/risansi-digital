@@ -350,15 +350,9 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
                     </td>
                     <td className={td}>
                       {r.quotations.length === 0 && <span className="text-[12.5px] text-muted-foreground">—</span>}
-                      {/* Technical and Commercial on their own versions (user, 2026-12-17): the
-                          Technical Data Sheet's line too, when it differs, each labelled. */}
-                      {(r.technicalQuotations.length > 0
-                        ? [
-                            ...r.technicalQuotations.map((line) => ({ line, side: "Technical" })),
-                            ...r.quotations.map((line) => ({ line, side: "Commercial" })),
-                          ]
-                        : r.quotations.map((line) => ({ line, side: "" }))
-                      ).map(({ line, side }) => {
+                      {/* The lines of the documents sent (user, 2026-12-17): Technical only, Commercial
+                          only, or both - labelled, one unlabelled line when they are the same. */}
+                      {r.quotations.map(({ line, side }) => {
                         const q = splitQuotationLine(line);
                         return (
                           <div key={`${side}${line}`} className="[&+div]:mt-1.5">
