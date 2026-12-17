@@ -13,6 +13,10 @@ export type SavedGroupDocs = { group: TechDocGroup; tech: TechDocSheet | null; o
 export type SavedDocKind = "technical" | "commercial" | "techno";
 export const SAVED_DOC_KINDS: SavedDocKind[] = ["technical", "commercial", "techno"];
 
+/** One quotation line on Operation Docs: whose it is (the Technical Data Sheet's or the
+ *  Commercial Offer's), or null when one line serves both (or a spare's). */
+export type QuotationLine = { side: "Technical" | "Commercial" | null; line: string };
+
 /** projects.operation_docs as read: the documents picked on Review to go to operation,
  *  or null (not picked - older enquiries, a spare: all of them). */
 export function operationDocKinds(raw: unknown): SavedDocKind[] | null {
@@ -76,12 +80,10 @@ export type OperationDoc = {
   market: string | null;
   /** PCP / MMP / … or Spare / Retrofit spare. */
   subtype: string;
-  /** The quotation no. & date as its saved document prints it, typed by hand or not; one
-   *  per drive group. */
-  quotations: string[];
-  /** The saved Technical Data Sheets' quotation lines where they differ from those (each side
-   *  has its own version; user, 2026-12-17); empty when the same. */
-  technicalQuotations: string[];
+  /** The quotation no. & date as its saved documents print it, typed by hand or not, per
+   *  drive group: the lines of the documents sent (user, 2026-12-17; operation-docs route
+   *  quotationColumn) - Technical and Commercial have their own versions. */
+  quotations: QuotationLine[];
   /** On its View buttons, never beside the enquiry no. */
   version: number;
   /** Who the enquiry is assigned to, and when (user, 2026-12-03). */

@@ -16,9 +16,11 @@ import {
   type OperationDoc,
   type OperationDocOptions,
   type OperationDocsList,
+  type QuotationLine,
+  type SavedDocKind,
 } from "@/lib/saved-docs";
 import { dotDate } from "@/lib/tech-doc";
-import { docLinksOrNull } from "@/lib/doc-links";
+import { docLinksOrNull, type DocLinkKind, type DocLinks } from "@/lib/doc-links";
 
 export const dynamic = "force-dynamic";
 
@@ -32,15 +34,16 @@ const assignee = alias(users, "assignee");
  *  A quotation never saved for the client still shows (user, 2026-12-17; before, only for
  *  the client's own format, 2026-12-01): its ERP no. (else the portal's) with this
  *  version's Commercial V, as the Commercial Offer prints it, and its date.
- *  technical: the line each drive group's saved Technical Data Sheet prints, where it
- *  differs - Technical and Commercial have their own versions (user, 2026-12-17). */
+ *  technical: the line the drive group's saved Technical Data Sheet prints, else the one it
+ *  would print (this version's Technical V) - Technical and Commercial have their own
+ *  versions (user, 2026-12-17). One entry per drive group. */
+type QuoteLines = { commercial: string; technical: string };
 async function savedQuotationLines(
   projectIds: string[],
-  commercialVersions: Map<string, number>,
-): Promise<{ lines: Map<string, string[]>; technical: Map<string, string[]> }> {
-  const lines = new Map<string, string[]>();
-  const technical = new Map<string, string[]>();
-  if (projectIds.length === 0) return { lines, technical };
+  versions: Map<string, { technical: number; commercial: number }>,
+): Promise<Map<string, QuoteLines[]>> {
+  const out = new Map<string, QuoteLines[]>();
+  if (projectIds.length === 0) return out;
   // The newest saved Technical Data Sheet per drive group: its quotation line as printed.
   const sheets = await db.execute<{ project_id: string; drive_group: string; line: string | null }>(sql`
     select distinct on (project_id, drive_group) project_id, drive_group,
@@ -50,7 +53,6 @@ async function savedQuotationLines(
     order by project_id, drive_group, version desc`);
   const techLine = (projectId: string, group: string) =>
     (sheets.rows.find((s) => s.project_id === projectId && s.drive_group === group)?.line ?? "").trim();
-  const add = (map: Map<string, string[]>, projectId: string, line: string) => map.set(projectId, [...(map.get(projectId) ?? []), line]);
   const quotes = await db.select().from(quotation).where(inArray(quotation.projectId, projectIds)).orderBy(asc(quotation.driveGroup));
   const saved = await db
     .select({ quotationId: quotationVersion.quotationId, version: quotationVersion.version, typed: sql<string | null>`${quotationVersion.snapshot}->'offer'->>'erpText'` })
@@ -62,14 +64,37 @@ async function savedQuotationLines(
     const mixed = quotes.filter((x) => x.projectId === q.projectId).length > 1;
     const last = rows.at(-1);
     const no = erpQuotationNumber(q, mixed) ?? quotationNumber(q, mixed);
-    const line = last
+    const v = versions.get(q.projectId);
+    const commercial = last
       ? last.typed || `${versionedQuotationNo(no, last.version)}, Dt. ${dotDate(q.quoteDate)}`
-      : `${versionedQuotationNo(no, commercialVersions.get(q.projectId))}, Dt. ${dotDate(q.quoteDate)}`;
-    add(lines, q.projectId, line);
-    const tech = techLine(q.projectId, q.driveGroup);
-    if (tech && tech !== "-" && tech !== line) add(technical, q.projectId, tech);
+      : `${versionedQuotationNo(no, v?.commercial)}, Dt. ${dotDate(q.quoteDate)}`;
+    const sheetLine = techLine(q.projectId, q.driveGroup);
+    const technical = sheetLine && sheetLine !== "-" ? sheetLine : `${versionedQuotationNo(no, v?.technical)}, Dt. ${dotDate(q.quoteDate)}`;
+    out.set(q.projectId, [...(out.get(q.projectId) ?? []), { commercial, technical }]);
   }
-  return { lines, technical };
+  return out;
+}
+
+/** The Quotation column (user, 2026-12-17): the lines of the documents sent - Technical
+ *  only: the Technical line; Commercial only: the Commercial one; Techno-Commercial, or
+ *  Technical and Commercial: both, labelled, or one unlabelled line when they are the same.
+ *  Client's own format: only the documents with a SharePoint link were shared. */
+function quotationColumn(groups: QuoteLines[], sent: string[], links: DocLinks | null): QuotationLine[] {
+  const shared = links ? sent.filter((k) => links[k as DocLinkKind]?.length) : sent;
+  const tech = shared.includes("technical") || shared.includes("techno");
+  const comm = shared.includes("commercial") || shared.includes("techno");
+  return groups.flatMap((g): QuotationLine[] => {
+    if (tech && comm)
+      return g.technical === g.commercial
+        ? [{ side: null, line: g.commercial }]
+        : [
+            { side: "Technical", line: g.technical },
+            { side: "Commercial", line: g.commercial },
+          ];
+    if (tech) return [{ side: "Technical", line: g.technical }];
+    if (comm) return [{ side: "Commercial", line: g.commercial }];
+    return [];
+  });
 }
 
 // The names shown: the Sep / Oct 2026 backfill's "by" is "Migrated" (lib/saved-docs MIGRATED_BY).
@@ -183,6 +208,7 @@ export async function GET(req: Request) {
         typedOnSpareDoc: sql<string | null>`${projects.spareDocEdits}->>'quotation'`,
         version: projects.versionNo,
         commercialVersion: projects.commercialVersionNo,
+        technicalVersion: projects.technicalVersionNo,
         reviewedAt: projects.reviewedAt,
         reviewedByName: reviewerName,
         sentAt: projects.releasedToOperationAt,
@@ -242,24 +268,32 @@ export async function GET(req: Request) {
     sender: sorted(optionRows.map((o) => o.sender)),
   };
 
-  const { lines: quotations, technical: technicalQuotations } = await savedQuotationLines(
+  const quotations = await savedQuotationLines(
     rows.map((r) => r.id),
-    new Map(rows.map((r) => [r.id, r.commercialVersion])),
+    new Map(rows.map((r) => [r.id, { technical: r.technicalVersion, commercial: r.commercialVersion }])),
   );
-  const items: OperationDoc[] = rows.map(({ version, commercialVersion, reviewedAt, sentAt, mailedAt, assignedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => ({
-    ...r,
-    mailedMigrated: mailedById === MIGRATED_BY,
-    sentDocs: type === "spare" ? ["commercial"] : (operationDocKinds(operationDocs) ?? SAVED_DOC_KINDS),
-    links: docLinksOrNull(links),
-    subtype: orderSubtypeLabel(subtype),
-    quotations: typedOnSpareDoc ? [typedOnSpareDoc] : (quotations.get(r.id) ?? []),
-    technicalQuotations: typedOnSpareDoc ? [] : (technicalQuotations.get(r.id) ?? []),
-    version: type === "spare" ? commercialVersion : version,
-    reviewedAt: reviewedAt?.toISOString() ?? null,
-    sentAt: sentAt!.toISOString(),
-    mailedAt: mailedAt?.toISOString() ?? null,
-    assignedAt: assignedAt?.toISOString() ?? null,
-  }));
+  const items: OperationDoc[] = rows.map(({ version, commercialVersion, technicalVersion: _t, reviewedAt, sentAt, mailedAt, assignedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => {
+    const sentDocs: SavedDocKind[] = type === "spare" ? ["commercial"] : (operationDocKinds(operationDocs) ?? SAVED_DOC_KINDS);
+    const docLinks = docLinksOrNull(links);
+    const groups = quotations.get(r.id) ?? [];
+    return {
+      ...r,
+      mailedMigrated: mailedById === MIGRATED_BY,
+      sentDocs,
+      links: docLinks,
+      subtype: orderSubtypeLabel(subtype),
+      // A spare has one document, its quotation: no Technical / Commercial sides.
+      quotations:
+        type === "spare"
+          ? (typedOnSpareDoc ? [typedOnSpareDoc] : groups.map((g) => g.commercial)).map((line) => ({ side: null, line }))
+          : quotationColumn(groups, sentDocs, docLinks),
+      version: type === "spare" ? commercialVersion : version,
+      reviewedAt: reviewedAt?.toISOString() ?? null,
+      sentAt: sentAt!.toISOString(),
+      mailedAt: mailedAt?.toISOString() ?? null,
+      assignedAt: assignedAt?.toISOString() ?? null,
+    };
+  });
   const out: OperationDocsList = { items, total, all, page, pageSize: OPERATION_DOCS_PAGE_SIZE, options };
   return json(out);
 }
