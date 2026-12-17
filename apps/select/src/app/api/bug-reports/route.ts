@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const TYPES = new Set(["bug", "feature"]);
 const SEVERITIES = new Set(["Low", "Medium", "High", "Critical"]);
-const STATUSES = new Set(["Open", "Need Clarification", "In progress", "Resolved"]);
+const STATUSES = new Set(["Open", "Need Clarification", "On Hold", "In progress", "Resolved"]);
 
 function textOrNull(v: unknown): string | null {
   if (v === null || v === undefined || String(v).trim() === "") return null;
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
   //             (every word must match somewhere)
   //   type      bug | feature
   //   severity  Low | Medium | High | Critical
-  //   status    Open | Need Clarification | In progress | Resolved (a board
+  //   status    Open | Need Clarification | On Hold | In progress | Resolved (a board
   //             column; Resolved = "Resolved / Closed" and also returns the
   //             legacy Closed rows)
   //   order     "board" = most severe first, then newest (board columns);
@@ -93,8 +93,8 @@ export async function GET(req: Request) {
     db
       .select({
         total: sql<number>`count(*)::int`,
-        open: sql<number>`count(*) filter (where ${bugReportSelection.status} in ('Open', 'Need Clarification', 'In progress'))::int`,
-        criticalOpen: sql<number>`count(*) filter (where ${bugReportSelection.status} in ('Open', 'Need Clarification', 'In progress') and ${bugReportSelection.severity} = 'Critical')::int`,
+        open: sql<number>`count(*) filter (where ${bugReportSelection.status} in ('Open', 'Need Clarification', 'On Hold', 'In progress'))::int`,
+        criticalOpen: sql<number>`count(*) filter (where ${bugReportSelection.status} in ('Open', 'Need Clarification', 'On Hold', 'In progress') and ${bugReportSelection.severity} = 'Critical')::int`,
       })
       .from(bugReportSelection)
       .where(mineFilter),

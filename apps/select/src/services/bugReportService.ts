@@ -3,7 +3,7 @@ import apiClient from "./apiClient";
 export type BugReportType = "bug" | "feature";
 export type BugReportSeverity = "Low" | "Medium" | "High" | "Critical";
 // "Resolved" is the "Resolved / Closed" column; legacy "Closed" rows map to it.
-export type BugReportStatus = "Open" | "Need Clarification" | "In progress" | "Resolved";
+export type BugReportStatus = "Open" | "Need Clarification" | "On Hold" | "In progress" | "Resolved";
 
 // Full row as returned by GET /api/bug-reports (system_admin / Bug Tracker) —
 // never includes the raw screenshot bytes; fetch those via

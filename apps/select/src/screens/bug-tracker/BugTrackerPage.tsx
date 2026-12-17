@@ -29,10 +29,11 @@ import { useViewOnly } from "../../hooks/useViewOnly";
 // Board columns, left to right. "Resolved" is shown as "Resolved / Closed":
 // the old separate Closed status is merged into it (legacy "Closed" rows
 // still show there - see columnOf).
-const STATUSES: BugReportStatus[] = ["Open", "Need Clarification", "In progress", "Resolved"];
+const STATUSES: BugReportStatus[] = ["Open", "Need Clarification", "On Hold", "In progress", "Resolved"];
 const STATUS_LABEL: Record<BugReportStatus, string> = {
   Open: "Open",
   "Need Clarification": "Need Clarification",
+  "On Hold": "On Hold",
   "In progress": "In progress",
   Resolved: "Resolved / Closed",
 };
@@ -56,7 +57,7 @@ const EMPTY_BOARD = Object.fromEntries(
 
 const isOpenStatus = (s: string | null) => {
   const c = columnOf(s);
-  return c === "Open" || c === "Need Clarification" || c === "In progress";
+  return c === "Open" || c === "Need Clarification" || c === "On Hold" || c === "In progress";
 };
 
 /** Board column order - same as the API's order=board. */
@@ -118,11 +119,13 @@ function LoadMore({
   );
 }
 
-// Each status' tone (open=info, need clarification=warning, in progress=primary,
+// Each status' tone (open=info, need clarification=warning, on hold=neutral, in progress=primary,
 // resolved=success): the column dot, the soft chip used elsewhere and the drop ring.
-const STATUS_STYLE: Record<BugReportStatus, { tone: "info" | "warning" | "primary" | "success"; dot: string; chip: string; drop: string }> = {
+// On Hold (user, 2026-12-17): parked, still open - after Need Clarification.
+const STATUS_STYLE: Record<BugReportStatus, { tone: "info" | "warning" | "neutral" | "primary" | "success"; dot: string; chip: string; drop: string }> = {
   Open: { tone: "info", dot: "bg-info", chip: "bg-info/10 text-info ring-info/25", drop: "ring-info" },
   "Need Clarification": { tone: "warning", dot: "bg-warning", chip: "bg-warning/10 text-warning ring-warning/25", drop: "ring-warning" },
+  "On Hold": { tone: "neutral", dot: "bg-muted-foreground", chip: "bg-muted text-muted-foreground ring-border", drop: "ring-muted-foreground" },
   "In progress": { tone: "primary", dot: "bg-primary", chip: "bg-primary/8 text-primary ring-primary/20", drop: "ring-primary" },
   Resolved: { tone: "success", dot: "bg-success", chip: "bg-success/10 text-success ring-success/25", drop: "ring-success" },
 };
@@ -462,7 +465,7 @@ const BugTrackerPage = ({ mine = false }: { mine?: boolean }) => {
       )}
 
       {isLoading && (
-        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
           {STATUSES.map((s) => (
             <div key={s} className="h-[320px] animate-pulse rounded-lg border border-border bg-card" />
           ))}
@@ -477,7 +480,7 @@ const BugTrackerPage = ({ mine = false }: { mine?: boolean }) => {
 
       {/* Board */}
       {!isLoading && !!summary?.total && view === "board" && (
-        <div className={`mt-4 grid grid-cols-1 items-start gap-4 transition-opacity md:grid-cols-2 xl:grid-cols-4 ${fetching ? "opacity-60" : ""}`}>
+        <div className={`mt-4 grid grid-cols-1 items-start gap-4 transition-opacity md:grid-cols-2 xl:grid-cols-5 ${fetching ? "opacity-60" : ""}`}>
           {STATUSES.map((status) => {
             const col = board[status];
             const cards = col.rows;
