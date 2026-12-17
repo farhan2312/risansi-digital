@@ -640,11 +640,11 @@ export function OrderListFilterBar({
         )}
         {/* Every page: a new version made of the SO (v1 on), or still on v0. */}
         <SingleSelectFilter
-          label="Versioned"
+          label="Amended"
           allLabel="Any"
           options={[
-            { value: "yes", label: "Versioned" },
-            { value: "no", label: "Not versioned" },
+            { value: "yes", label: "Amended" },
+            { value: "no", label: "Not amended" },
           ]}
           selected={filter.versioned ?? null}
           onChange={(next) => setParams({ ver: next })}

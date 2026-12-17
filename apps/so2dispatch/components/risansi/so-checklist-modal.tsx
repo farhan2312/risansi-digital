@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCheck, ClipboardCheck, Loader2, Printer, X } from "lucide-react";
 import { checklistFor, fillablePoints, isNaAnswer, isSpareChecklist, type ChecklistPoint } from "@/lib/so-checklist";
 import { getChecklistAction, saveChecklistAction, type ChecklistData } from "@/app/risansi/departments/order-making/checklist-actions";
+import { amendmentLabel } from "@/lib/amendments-shared";
 
 const ISO = /^\d{4}-\d{2}-\d{2}/;
 
@@ -47,7 +48,7 @@ function printChecklist(data: ChecklistData, points: ChecklistPoint[], version: 
   // NA points need no verifying: counted out.
   const toCheck = points.filter((p) => !isNaAnswer(p.auto ? data.auto[p.auto] : saved.get(p.key)?.answer));
   const verified = toCheck.filter((p) => saved.get(p.key)?.verified).length;
-  const title = `${spare ? "Spare" : "Pump"} Order Checklist — ${data.soNo || `Sl. ${data.slNo}`} v${version}`;
+  const title = `${spare ? "Spare" : "Pump"} Order Checklist — ${data.soNo || `Sl. ${data.slNo}`} ${amendmentLabel(version)}`;
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
     @page { size: A4 landscape; margin: 10mm; }
     body { font: 11px Arial, sans-serif; color: #111; margin: 0; }
@@ -65,7 +66,7 @@ function printChecklist(data: ChecklistData, points: ChecklistPoint[], version: 
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   </style></head><body>
     <h1>${spare ? "Spare" : "Pump"} Order Checklist</h1>
-    <div class="sub">SO No. ${esc(data.soNo || "—")} (Sl. ${data.slNo}) · Version v${version}${version === data.versionNo ? "" : " (earlier version)"}${
+    <div class="sub">SO No. ${esc(data.soNo || "—")} (Sl. ${data.slNo}) · ${amendmentLabel(version)}${version === data.versionNo ? "" : " (earlier amendment)"}${
       data.soDate ? ` · Date ${esc(fmtDate(data.soDate))}` : ""
     } · Verified ${verified}/${toCheck.length} · Printed ${esc(fmtDate(new Date().toISOString()))}</div>
     <table><thead><tr><th>#</th><th>Checklist</th><th>Details</th><th>Preparer's Remark</th><th>Prepared By</th><th>Verifier's Remark</th><th>Verified By</th></tr></thead>
@@ -213,7 +214,7 @@ export function SoChecklistModal({ orderId, onClose }: { orderId: string; onClos
               <h2 className="text-base font-semibold text-foreground">{spare ? "Spare" : "Pump"} Order Checklist</h2>
               {data && (
                 <p className="text-sm text-muted">
-                  SO No. {data.soNo || "—"} <span className="text-muted-foreground">(Sl. {data.slNo})</span> · Version v{data.versionNo}
+                  SO No. {data.soNo || "—"} <span className="text-muted-foreground">(Sl. {data.slNo})</span> · {amendmentLabel(data.versionNo)}
                   {data.soDate ? ` · Date ${fmtDate(data.soDate)}` : ""}
                 </p>
               )}
@@ -241,12 +242,12 @@ export function SoChecklistModal({ orderId, onClose }: { orderId: string; onClos
                   setShownVersion(Number(e.target.value));
                   setDraft({});
                 }}
-                aria-label="Version"
+                aria-label="Amendment"
                 className="h-9 rounded-lg border border-input-border bg-surface px-2 text-sm text-foreground"
               >
                 {versionNos.map((v) => (
                   <option key={v} value={v}>
-                    v{v}
+                    {amendmentLabel(v)}
                     {v === data?.versionNo ? " (current)" : " (read-only)"}
                   </option>
                 ))}
@@ -286,7 +287,7 @@ export function SoChecklistModal({ orderId, onClose }: { orderId: string; onClos
                 {needsVerify.filter((p) => value(p).verified).length}/{needsVerify.length}
               </b>
             </span>
-            {!current && <span className="font-semibold text-amber-700 dark:text-amber-300">An earlier version: read-only.</span>}
+            {!current && <span className="font-semibold text-amber-700 dark:text-amber-300">An earlier amendment: read-only.</span>}
           </div>
         )}
 

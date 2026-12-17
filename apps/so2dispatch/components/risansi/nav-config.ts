@@ -37,8 +37,8 @@ export const PRIMARY_NAV: NavItem[] = [
 /** Right after Orders (a department, after its own page): everyone but a Rep, CRM or Drawing — lib/roles canSeeDispatchPlan. */
 export const DISPATCH_PLAN_NAV: NavItem = { label: "Dispatch Plan", href: "/risansi/dispatch-plan", icon: CalendarRange };
 
-/** After it: the EC amendments asked in SO chats, and SO versions' requesters — Central, Order Making and Planning (lib/amendments-shared). */
-export const AMENDMENTS_NAV: NavItem = { label: "EC Amendments", href: "/risansi/amendments", icon: FilePen };
+/** After it: the amendments asked in SO chats and the SO amendments made — Central, Order Making and Planning (lib/amendments-shared). */
+export const AMENDMENTS_NAV: NavItem = { label: "Amendments", href: "/risansi/amendments", icon: FilePen };
 
 export const DEPARTMENT_NAV: DeptNavItem[] = [
   {

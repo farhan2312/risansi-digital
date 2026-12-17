@@ -66,7 +66,7 @@ const NOTIF_TONE = {
   ld_due: "bg-amber-50 text-amber-600",
   boi_status: "bg-blue-50 text-blue-600",
   mention: "bg-violet-50 text-violet-600",
-  // EC amendments stand out: fuchsia, as on the chat card.
+  // amendments stand out: fuchsia, as on the chat card.
   amendment: "bg-fuchsia-100 text-fuchsia-700",
 } as const;
 
@@ -150,7 +150,7 @@ const NOTIF_LABEL = {
   ld_due: "LD date",
   boi_status: "BOI",
   mention: "Tagged",
-  amendment: "EC amendment",
+  amendment: "Amendment",
 } as const;
 
 /** "2026-10-21" in India, for grouping by day. */

@@ -28,6 +28,7 @@ import type { TargetRevision } from "@/lib/target-dates";
 import { SoSections } from "./so-sections";
 import { HoldBanner } from "./hold-badge";
 import { isOnlyBilling, PUMP_LIKE } from "@/lib/order-schema";
+import { amendmentLabel } from "@/lib/amendments-shared";
 
 export { invoiceRowHeader } from "./so-sections";
 
@@ -170,7 +171,7 @@ export function OrderDetail({
                     {!isSpareSo && <th className="px-3 py-2">Pump Type</th>}
                     <th className="px-3 py-2">Model No.</th>
                     <th className="px-3 py-2">Internal Model</th>
-                    <th className="px-3 py-2">Version</th>
+                    <th className="px-3 py-2">Series</th>
                     <th className="px-3 py-2">Qty</th>
                     <th className="px-3 py-2" />
                   </tr>
@@ -227,10 +228,10 @@ export function OrderDetail({
             <button
               type="button"
               onClick={() => setVersionsOpen(true)}
-              title="See the SO's versions"
+              title="See the SO's amendments"
               className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/20"
             >
-              <History className="h-3.5 w-3.5" />v{Number(order.version_no)}
+              <History className="h-3.5 w-3.5" />{amendmentLabel(Number(order.version_no))}
             </button>
           )}
           <h1 className="font-display text-xl font-bold tracking-tight text-foreground">
@@ -244,11 +245,11 @@ export function OrderDetail({
           <button
             type="button"
             onClick={() => setVersioning(true)}
-            title="Save the SO as it is as a read-only version, and go on editing the next one"
+            title="Keep the SO as it is read-only, and go on editing its next amendment"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-input-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-background"
           >
             <CopyPlus className="h-3.5 w-3.5" />
-            New version
+            New amendment
           </button>
         )}
         {versioning && (
@@ -261,7 +262,7 @@ export function OrderDetail({
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-input-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-background"
           >
             <History className="h-3.5 w-3.5" />
-            Versions
+            Amendments
           </button>
         )}
         {versionsOpen && (

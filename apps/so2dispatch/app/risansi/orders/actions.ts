@@ -167,6 +167,7 @@ import { getUsdInrRate } from "@/lib/settings";
 import { lockReason } from "@/lib/order-lock";
 import { normaliseDocLink } from "@/lib/drawing-docs";
 import { BOI_RECEIPTS_FIELD, parseReceipts, receiptTotals, type BoiReceipt } from "@/lib/boi-receipts";
+import { amendmentLabel } from "@/lib/amendments-shared";
 
 /**
  * The EC attachments as saved: web links, one per line (each once), or blank;
@@ -555,7 +556,7 @@ export async function createItemAction(
                 orderId,
                 itemId,
                 type: "dept_update",
-                message: `New EC ${ecLabel || ""} added to ${soLabel} in v${Number(o.version_no)}.`.replace("  ", " "),
+                message: `New EC ${ecLabel || ""} added to ${soLabel} in ${amendmentLabel(Number(o.version_no))}.`.replace("  ", " "),
               })
             : undefined
         )
@@ -1256,7 +1257,7 @@ export async function updateOrderSectionAction(
           orderId: String(current.order.id),
           itemId: id,
           type: "dept_update",
-          message: `${ecNo ?? "An EC"} changed in v${Number(current.order.version_no)}: ${fieldChanges}`,
+          message: `${ecNo ?? "An EC"} changed in ${amendmentLabel(Number(current.order.version_no))}: ${fieldChanges}`,
         });
       }
       await logAudit({
@@ -3547,7 +3548,7 @@ export async function importEcsAction(
         roles: ["drawing", "purchase", "qc", "planning", "assembly"],
         orderId,
         type: "dept_update",
-        message: `New EC${t.ecs.length > 1 ? "s" : ""} ${t.ecs.join(", ")} added to ${t.label} in v${Number(o.version_no)}.`,
+        message: `New EC${t.ecs.length > 1 ? "s" : ""} ${t.ecs.join(", ")} added to ${t.label} in ${amendmentLabel(Number(o.version_no))}.`,
       }).catch((error) => console.error("EC import version notice failed:", error));
     }
   }

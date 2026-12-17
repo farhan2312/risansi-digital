@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { canAccessOrderMaking, canViewOrderMaking, isCentral, isOrderMaking } from "@/lib/roles";
 import { checklistFor, type ChecklistTeam } from "@/lib/so-checklist";
+import { amendmentLabel } from "@/lib/amendments-shared";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -160,7 +161,7 @@ export async function saveChecklistAction(
   const head = await loadHead(orderId);
   if (!head) return { ok: false, error: "Order not found." };
   if (head.version_no !== versionNo) {
-    return { ok: false, error: "A new version of this SO was made: close and open its checklist again." };
+    return { ok: false, error: "A new amendment of this SO was made: close and open its checklist again." };
   }
   const can = teamsFor(user, head.so_assignee_id);
   const points = new Map(checklistFor(head.order_type).map((p) => [p.key, p]));
@@ -272,7 +273,7 @@ export async function saveChecklistAction(
     action: "order.update",
     category: "activity",
     target: label,
-    details: `Checklist (v${versionNo}): ${rows
+    details: `Checklist (${amendmentLabel(versionNo)}): ${rows
       .map((r) => `${points.get(r.point_key)!.label} — ${r.note}`)
       .join("; ")
       .slice(0, 900)}`,

@@ -10,6 +10,7 @@ import type { SoEcChanges } from "@/lib/ec-version-changes";
 import type { DeptVersionsData } from "@/lib/order-versions";
 import { CHOICE_DEPTS, CHOICE_LABEL, type DeptChoice, type VersionChoice } from "@/lib/version-dept-choice";
 import { OrderVersionView } from "./order-version-view";
+import { amendmentLabel } from "@/lib/amendments-shared";
 
 // Every version tag on a page asks for its SO's EC changes; the asks are
 // gathered into one request, and the answers kept until acknowledged.
@@ -99,24 +100,24 @@ export function VersionTag({ order }: { order: Record<string, unknown> | null | 
         <button
           type="button"
           onClick={openIt}
-          title={`Version ${n}: open its changes, your choice on it, and your work in the earlier versions`}
+          title={`${amendmentLabel(n)}: open its changes, your choice on it, and your work in the earlier amendments`}
           className="flex w-fit items-center rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/20"
         >
-          v{n}
+          {amendmentLabel(n)}
         </button>
       ) : (
         <span
-          title={`Version ${n} — the SO was revised ${n === 1 ? "once" : `${n} times`}`}
+          title={`${amendmentLabel(n)} — the SO was amended ${n === 1 ? "once" : `${n} times`}`}
           className="flex w-fit items-center rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary"
         >
-          v{n}
+          {amendmentLabel(n)}
         </span>
       )}
       {(changes.length > 0 || opener) && (
         <button
           type="button"
           onClick={openIt}
-          title={toChoose ? "Not needed, or Acknowledge and Copy or Flush your work" : "ECs added, changed or removed in this version"}
+          title={toChoose ? "Not needed, or Acknowledge and Copy or Flush your work" : "ECs added, changed or removed in this amendment"}
           className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
             toChoose || shown > 0
               ? "bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-500/15 dark:text-amber-300"
@@ -190,12 +191,12 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
       const list = targets.map((t) => t.ecNo ?? "EC").join(", ");
       const ok = window.confirm(
         targets.length
-          ? `Flush: ${dept}'s work on ${list} is cleared, to start again from zero. v${version - 1} keeps it. This is your choice for v${version}, made once. Go on?`
-          : `No EC was added or changed in v${version}: nothing is cleared. Record Flush for v${version}?`
+          ? `Flush: ${dept}'s work on ${list} is cleared, to start again from zero. ${amendmentLabel(version - 1)} keeps it. This is your choice for ${amendmentLabel(version)}, made once. Go on?`
+          : `No EC was added or changed in ${amendmentLabel(version)}: nothing is cleared. Record Flush for ${amendmentLabel(version)}?`
       );
       if (!ok) return;
     }
-    if (c === "not_needed" && !window.confirm(`Not needed: ${dept} has no work on v${version}; its data stays as in v${version - 1}. Made once. Go on?`)) return;
+    if (c === "not_needed" && !window.confirm(`Not needed: ${dept} has no work on ${amendmentLabel(version)}; its data stays as in ${amendmentLabel(version - 1)}. Made once. Go on?`)) return;
     setBusy(true);
     setError(null);
     const res = await chooseOnVersionAction(orderId, c, chooser ? null : asDept);
@@ -208,7 +209,7 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Version ${version}`}
+      aria-label={amendmentLabel(version)}
       className="fixed inset-0 z-[60] flex items-center justify-center whitespace-normal bg-black/40 p-4 text-left"
       onClick={(e) => {
         e.stopPropagation();
@@ -218,10 +219,10 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
       <div onClick={(e) => e.stopPropagation()} className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-surface p-5 shadow-xl">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
-            <h3 className="font-display text-base font-semibold text-foreground">EC changes in v{version}</h3>
+            <h3 className="font-display text-base font-semibold text-foreground">EC changes in {amendmentLabel(version)}</h3>
             <p className="text-xs text-muted">
-              {data.versionedAt && <>Versioned on {when(data.versionedAt)} · </>}
-              Since v{version - 1}: ECs added, changed or removed
+              {data.versionedAt && <>Made on {when(data.versionedAt)} · </>}
+              Since {amendmentLabel(version - 1)}: ECs added, changed or removed
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground">
@@ -229,7 +230,7 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
           </button>
         </div>
         {data.changes.length === 0 ? (
-          <p className="rounded-xl border border-card-border px-3 py-2 text-sm text-muted">No EC was added, changed or removed in this version.</p>
+          <p className="rounded-xl border border-card-border px-3 py-2 text-sm text-muted">No EC was added, changed or removed in this amendment.</p>
         ) : (
           <ul className="divide-y divide-card-border rounded-xl border border-card-border">
             {data.changes.map((c) => (
@@ -304,7 +305,7 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
               className="w-full rounded-xl border border-card-border px-3 py-2.5 text-left hover:border-primary/50 hover:bg-primary/5 disabled:opacity-60"
             >
               <span className="block text-sm font-semibold text-foreground">Copy</span>
-              <span className="block text-xs text-muted">Keep your work as it was in v{version - 1} and carry on from there.</span>
+              <span className="block text-xs text-muted">Keep your work as it was in {amendmentLabel(version - 1)} and carry on from there.</span>
             </button>
             <button
               type="button"
@@ -315,8 +316,8 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
               <span className="block text-sm font-semibold text-foreground">Flush</span>
               <span className="block text-xs text-muted">
                 Start again from zero on{" "}
-                {targets.length ? targets.map((t) => t.ecNo ?? "EC").join(", ") : "the ECs changed (none in this version)"}: your work there is cleared.
-                v{version - 1} keeps it, read-only.
+                {targets.length ? targets.map((t) => t.ecNo ?? "EC").join(", ") : "the ECs changed (none in this amendment)"}: your work there is cleared.
+                {amendmentLabel(version - 1)} keeps it, read-only.
               </span>
             </button>
           </div>
@@ -327,7 +328,7 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
           {chooser ? (
             <button type="button" onClick={() => setEarlier(true)} className={ghost}>
               <History className="h-4 w-4" />
-              Earlier versions
+              Earlier amendments
             </button>
           ) : (
             <span />
@@ -392,7 +393,7 @@ function DeptVersionsDialog({ orderId, onClose }: { orderId: string; onClose: ()
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Earlier versions"
+      aria-label="Earlier amendments"
       className="fixed inset-0 z-[70] flex items-stretch justify-center bg-black/40 sm:p-6"
       onClick={(e) => {
         e.stopPropagation();
@@ -403,9 +404,9 @@ function DeptVersionsDialog({ orderId, onClose }: { orderId: string; onClose: ()
         <div className="flex items-start justify-between gap-3 border-b border-card-border bg-surface px-5 py-4">
           <div className="min-w-0">
             <h2 className="font-display text-lg font-semibold text-foreground">
-              {data?.soLabel ?? "SO"} · {data ? CHOICE_DEPTS[data.dept] : ""} in earlier versions
+              {data?.soLabel ?? "SO"} · {data ? CHOICE_DEPTS[data.dept] : ""} in earlier amendments
             </h2>
-            <p className="text-xs text-muted">Your department&apos;s work as it stood in each version, read-only.</p>
+            <p className="text-xs text-muted">Your department&apos;s work as it stood in each amendment, read-only.</p>
           </div>
           <div className="flex items-center gap-2">
             {loading && <Loader2 className="h-4 w-4 animate-spin text-muted" />}
@@ -418,7 +419,7 @@ function DeptVersionsDialog({ orderId, onClose }: { orderId: string; onClose: ()
           {error && <p className="text-sm text-danger">{error}</p>}
           {data && (
             <>
-              <nav aria-label="Versions" className="mb-3 flex flex-wrap gap-1.5">
+              <nav aria-label="Amendments" className="mb-3 flex flex-wrap gap-1.5">
                 {data.versions.map((v) => (
                   <button
                     key={v.version_no}
@@ -429,14 +430,14 @@ function DeptVersionsDialog({ orderId, onClose }: { orderId: string; onClose: ()
                       v.version_no === data.picked ? "border-primary bg-primary text-primary-foreground" : "border-input-border text-foreground hover:bg-background"
                     }`}
                   >
-                    <Lock className="h-3 w-3" />v{v.version_no}
+                    <Lock className="h-3 w-3" />{amendmentLabel(v.version_no)}
                   </button>
                 ))}
               </nav>
               {frozen && (
                 <p className="mb-3 text-xs text-muted">
-                  v{frozen.version_no}, saved {when(frozen.created_at)}
-                  {frozen.created_by_name ? ` by ${frozen.created_by_name}` : ""} when v{frozen.version_no + 1} was made — {frozen.reason}
+                  {amendmentLabel(frozen.version_no)}, saved {when(frozen.created_at)}
+                  {frozen.created_by_name ? ` by ${frozen.created_by_name}` : ""} when {amendmentLabel(frozen.version_no + 1)} was made — {frozen.reason}
                 </p>
               )}
               <OrderVersionView snap={data.snap} only={data.dept} />

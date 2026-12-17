@@ -3,6 +3,8 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { query } from "@/lib/db";
 import { EC_TABLES, readSnapshot, SO_TABLES, type VersionSnapshot } from "@/lib/order-versions";
+import { reopenSettledRequests } from "@/lib/amendments";
+import { amendmentLabel } from "@/lib/amendments-shared";
 
 // Deleting an SO's current version: the SO goes back to the version before it,
 // exactly as that version was saved — the SO, its ECs and every department's
@@ -150,15 +152,15 @@ export async function deleteCurrentVersion(
   const lock = await client.query<{ version_no: number }>(`SELECT version_no FROM orders WHERE id = $1 FOR UPDATE`, [orderId]);
   if (lock.rows.length === 0) throw new VersionDeleteError("Order not found.");
   const n = Number(lock.rows[0].version_no) || 0;
-  if (n !== input.expected) throw new VersionDeleteError(`The SO is now v${n}. Close this and open it again.`);
-  if (n < 1) throw new VersionDeleteError("This SO has no earlier version to go back to.");
+  if (n !== input.expected) throw new VersionDeleteError(`The SO is now ${amendmentLabel(n)}. Close this and open it again.`);
+  if (n < 1) throw new VersionDeleteError("This SO has no earlier amendment to go back to.");
   const prevNo = n - 1;
   const prevRow = await client.query<{ snapshot: VersionSnapshot }>(
     `SELECT snapshot FROM order_versions WHERE order_id = $1 AND version_no = $2`,
     [orderId, prevNo]
   );
   const prev = prevRow.rows[0]?.snapshot;
-  if (!prev) throw new VersionDeleteError(`v${prevNo} is not saved, so the SO cannot go back to it.`);
+  if (!prev) throw new VersionDeleteError(`${amendmentLabel(prevNo)} is not saved, so the SO cannot go back to it.`);
 
   // The version deleted, kept as it stood.
   const cur = await readSnapshot(orderId, client);
@@ -248,6 +250,8 @@ export async function deleteCurrentVersion(
   await client.query(`DELETE FROM order_ec_version_acks WHERE order_id = $1 AND version_no = $2`, [orderId, n]);
   await client.query(`DELETE FROM order_so_checklist WHERE order_id = $1 AND version_no = $2`, [orderId, n]);
   await client.query(`DELETE FROM order_item_cancellations WHERE order_id = $1 AND version_no = $2`, [orderId, n]);
+  // The requests this amendment settled are Open again.
+  await reopenSettledRequests(client, orderId, n);
   await client.query(`DELETE FROM order_versions WHERE order_id = $1 AND version_no = $2`, [orderId, prevNo]);
 
   return { deleted: n, current: prevNo, docsNotBack };

@@ -293,7 +293,7 @@ export function AllChatsPanel({
                             </span>
                             <span className="mt-0.5 block truncate text-xs text-muted">
                               {c.last_kind === "amendment" && (
-                                <span className="mr-1 rounded bg-fuchsia-600 px-1 py-px text-[10px] font-bold uppercase text-white">EC amendment</span>
+                                <span className="mr-1 rounded bg-fuchsia-600 px-1 py-px text-[10px] font-bold uppercase text-white">Amendment</span>
                               )}
                               <span className="font-medium text-foreground">{c.last_author}:</span> {c.last_body}
                             </span>

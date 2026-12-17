@@ -77,7 +77,7 @@ export const ORDER_DATE_FIELDS = [
   { value: "so_date", label: "SO date" },
   { value: "ec_date", label: "EC date" },
   // The day a new version of the SO was made: everyone's.
-  { value: "versioned", label: "Versioned date" },
+  { value: "versioned", label: "Amended date" },
   { value: "completed_on", label: "Completed on" },
 ] as const;
 
@@ -636,7 +636,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
     const label = FIELD_FILTER_FIELDS.find((x) => x.column === f.field!.column)?.label ?? f.field.column;
     parts.push(`${label}: ${f.field.state === "filled" ? "filled" : "pending"}`);
   }
-  if (f.versioned) parts.push(f.versioned === "yes" ? "Versioned" : "Not versioned");
+  if (f.versioned) parts.push(f.versioned === "yes" ? "Amended" : "Not amended");
   if (f.clearance.length) parts.push(`Clearance: ${f.clearance.join(", ")}`);
   if (f.holdReasons.length) parts.push(`Hold reason: ${f.holdReasons.join(", ")}`);
   if (f.accountsHold.length) parts.push(`Accounts hold: ${f.accountsHold.join(", ")}`);

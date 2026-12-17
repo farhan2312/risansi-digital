@@ -1,10 +1,18 @@
-// EC amendment requests and SO-version requesters: the rules both the server
-// and the browser read. Plain module (no database).
+// Amendment requests and SO amendments: the rules both the server and the
+// browser read. Plain module (no database).
 //
 // Any department (or Central Visibility) asks Order Making and Planning, in an
 // SO's chat, to amend the SO or some of its ECs. Order Making PO (or Admin)
-// marks each request Done or Rejected, with a remark. Central, Order Making
-// and Planning read the Amendments report.
+// marks each request Done or Rejected, with a remark — or makes the SO's next
+// amendment (Amd 1, Amd 2…; stored as orders.version_no) and links the
+// requests it settles. An amendment the client asked for is made directly.
+// Central, Order Making and Planning read the Amendments page.
+
+/** An SO amendment's name: the original SO (0), else "Amd 1", "Amd 2"… */
+export function amendmentLabel(n: number | null | undefined): string {
+  const v = Number(n ?? 0) || 0;
+  return v < 1 ? "Original" : `Amd ${v}`;
+}
 
 import { chatLabel, chatSide, isCentral, isOrderMaking, isOrderMakingAny, isView360, roleLabel } from "@/lib/roles";
 

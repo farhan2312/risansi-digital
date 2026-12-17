@@ -78,6 +78,7 @@ import { ClientLookup } from "./client-lookup";
 import { formatDisplay } from "./editable-section";
 import { dispatchRowTone, isClosedStatus } from "@/lib/dept-view";
 import { PanelSection, Portrait, SplitShell, type SplitCol } from "./split-view";
+import { amendmentLabel } from "@/lib/amendments-shared";
 
 /** A list column; `stop`: clicks in its cell do their own job, not open the SO's ECs. */
 type OmCol = SplitCol<OrderMakingRow> & { stop?: boolean };
@@ -346,10 +347,10 @@ export function OrderMakingWorkspace({
                   <button
                     type="button"
                     onClick={() => setVersionsFor(row)}
-                    title="See the SO's versions"
+                    title="See the SO's amendments"
                     className="mt-1 flex w-fit items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/20"
                   >
-                    <History className="h-3 w-3" />v{Number(row.version_no)}
+                    <History className="h-3 w-3" />{amendmentLabel(Number(row.version_no))}
                   </button>
                 )}
                 {row.is_test && <TestBadge />}
@@ -575,11 +576,11 @@ export function OrderMakingWorkspace({
                   <button
                     type="button"
                     onClick={() => setVersioning(row)}
-                    title="Save the SO as it is as a read-only version, and go on editing the next one"
+                    title="Keep the SO as it is read-only, and go on editing its next amendment"
                     className="ml-1.5 inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-input-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-background"
                   >
                     <CopyPlus className="h-3.5 w-3.5" />
-                    New version
+                    New amendment
                   </button>
                 )}
                 {/* Delete the current version: the SO goes back to the one before, after a warning of what is undone. */}
@@ -591,11 +592,11 @@ export function OrderMakingWorkspace({
                     <button
                       type="button"
                       onClick={() => setUnversioning(row)}
-                      title={`Delete v${Number(row.version_no)}: the SO goes back to v${Number(row.version_no) - 1} as it was saved`}
+                      title={`Delete ${amendmentLabel(Number(row.version_no))}: the SO goes back to ${amendmentLabel(Number(row.version_no) - 1)} as it was saved`}
                       className="ml-1.5 inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-rose-200 px-3 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      Delete v{Number(row.version_no)}
+                      Delete {amendmentLabel(Number(row.version_no))}
                     </button>
                   )}
                 {/* 360° View: a test order goes for good (lib/test-orders). */}
@@ -876,11 +877,11 @@ export function OrderMakingWorkspace({
         />
         {/* A new version made of the SO (v1 on), or still on v0. */}
         <SingleSelectFilter
-          label="Versioned"
+          label="Amended"
           allLabel="Any"
           options={[
-            { value: "yes", label: "Versioned" },
-            { value: "no", label: "Not versioned" },
+            { value: "yes", label: "Amended" },
+            { value: "no", label: "Not amended" },
           ]}
           selected={filter.versioned ?? null}
           onChange={(next) => setParams({ ver: next, page: null })}

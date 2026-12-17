@@ -20,7 +20,7 @@ import {
 } from "@/lib/order-schema";
 import type { EcCancelled, VersionSnapshot, VersionsData } from "@/lib/order-versions";
 import { CHOICE_DEPTS, CHOICE_LABEL } from "@/lib/version-dept-choice";
-import { requesterLabel } from "@/lib/amendments-shared";
+import { requesterLabel, amendmentLabel } from "@/lib/amendments-shared";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -389,11 +389,11 @@ export function VersionsBody({
     }`;
   return (
     <>
-      <nav aria-label="Versions" className="mb-4 flex flex-wrap gap-1.5">
+      <nav aria-label="Amendments" className="mb-4 flex flex-wrap gap-1.5">
         {Array.from({ length: currentNo + 1 }, (_, i) => i).map((n) => {
           const inner = (
             <>
-              {n < currentNo && <Lock className="h-3 w-3" />}v{n}
+              {n < currentNo && <Lock className="h-3 w-3" />}{amendmentLabel(n)}
               {n === currentNo && <span className="font-normal opacity-80">· current</span>}
             </>
           );
@@ -411,18 +411,18 @@ export function VersionsBody({
 
       {frozen ? (
         <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          <p className="font-semibold">Version {picked} · read-only</p>
+          <p className="font-semibold">{amendmentLabel(picked)} · read-only</p>
           <p className="mt-0.5 text-xs">
             Saved {when(frozen.created_at)}
-            {frozen.created_by_name ? ` by ${frozen.created_by_name}` : ""}, when v{picked + 1} was made — {frozen.reason}{frozen.requested_by?.length ? ` · asked by ${frozen.requested_by.map(requesterLabel).join(", ")}` : ""}
+            {frozen.created_by_name ? ` by ${frozen.created_by_name}` : ""}, when {amendmentLabel(picked + 1)} was made — {frozen.reason}{frozen.requested_by?.length ? ` · asked by ${frozen.requested_by.map(requesterLabel).join(", ")}` : ""}
           </p>
-          <p className="mt-0.5 text-xs opacity-80">The SO and every department&apos;s work as they stood then. The departments work on v{currentNo}.</p>
+          <p className="mt-0.5 text-xs opacity-80">The SO and every department&apos;s work as they stood then. The departments work on {amendmentLabel(currentNo)}.</p>
         </div>
       ) : (
         <div role="status" className="mb-4 rounded-xl border border-card-border bg-surface px-4 py-3 text-sm text-foreground">
-          <p className="font-semibold">Version {currentNo} · current</p>
+          <p className="font-semibold">{amendmentLabel(currentNo)} · current</p>
           <p className="mt-0.5 text-xs text-muted">
-            {currentNo === 0 ? "No earlier version yet." : "Where the departments work. The earlier versions are kept read-only."}
+            {currentNo === 0 ? "No amendment yet." : "Where the departments work. The earlier amendments are kept read-only."}
           </p>
         </div>
       )}
@@ -431,7 +431,7 @@ export function VersionsBody({
         <section className="mb-4 rounded-xl border border-card-border bg-surface p-4">
           <h2 className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-foreground">
             <History className="h-4 w-4 text-primary" />
-            What changed in v{picked}
+            What changed in {amendmentLabel(picked)}
           </h2>
           {madeBy && (
             <p className="mb-3 text-xs text-muted">
@@ -440,7 +440,7 @@ export function VersionsBody({
             </p>
           )}
           {changes.length === 0 ? (
-            <p className="text-xs text-muted">Nothing changed from v{picked - 1} yet.</p>
+            <p className="text-xs text-muted">Nothing changed from {amendmentLabel(picked - 1)} yet.</p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-card-border">
               <table className="w-full text-xs">
@@ -448,8 +448,8 @@ export function VersionsBody({
                   <tr>
                     <th className="px-2.5 py-1.5">Where</th>
                     <th className="px-2.5 py-1.5">What</th>
-                    <th className="px-2.5 py-1.5">v{picked - 1}</th>
-                    <th className="px-2.5 py-1.5">v{picked}</th>
+                    <th className="px-2.5 py-1.5">{amendmentLabel(picked - 1)}</th>
+                    <th className="px-2.5 py-1.5">{amendmentLabel(picked)}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-card-border">
@@ -470,7 +470,7 @@ export function VersionsBody({
 
       {picked > 0 && (
         <section className="mb-4 rounded-xl border border-card-border bg-surface p-4">
-          <h2 className="mb-2 text-sm font-semibold text-foreground">Departments on v{picked}</h2>
+          <h2 className="mb-2 text-sm font-semibold text-foreground">Departments on {amendmentLabel(picked)}</h2>
           <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
             {Object.entries(CHOICE_DEPTS).map(([dept, name]) => {
               const c = (data.choices ?? []).find((x) => x.dept === dept);
@@ -554,7 +554,7 @@ export function diffVersions(a: VersionSnapshot, b: VersionSnapshot, cancelled: 
   for (const c of cancelled) {
     const id = str(c.item_id);
     if (Number(c.version_no) !== picked - 1 || aItems.has(id) || bItems.has(id)) continue;
-    out.push({ where: `EC ${str(c.ec_no) || "—"}`, field: "EC", from: "Present", to: `Cancelled by client before v${picked} was made: ${c.reason}` });
+    out.push({ where: `EC ${str(c.ec_no) || "—"}`, field: "EC", from: "Present", to: `Cancelled by client before ${amendmentLabel(picked)} was made: ${c.reason}` });
   }
 
   const termLine = (r: Row) => CHILD_FIELDS.order_payment_terms.map((f) => showField(f, r[f.column])).filter(Boolean).join(" · ");

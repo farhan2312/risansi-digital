@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Loader2, Trash2, X } from "lucide-react";
-import { requesterLabel } from "@/lib/amendments-shared";
+import { requesterLabel, amendmentLabel } from "@/lib/amendments-shared";
 import {
   deleteCurrentVersionAction,
   loadVersionDeletePreviewAction,
@@ -75,7 +75,7 @@ export function DeleteVersionDialog({
     e.preventDefault();
     if (!data) return;
     if (!reason.trim()) {
-      setError("Say why the version is deleted.");
+      setError("Say why the amendment is deleted.");
       return;
     }
     if (!sure) {
@@ -98,7 +98,7 @@ export function DeleteVersionDialog({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Delete the current version of ${soLabel}`}
+      aria-label={`Delete the current amendment of ${soLabel}`}
       className="fixed inset-0 z-50 flex items-end justify-center whitespace-normal bg-black/40 sm:items-center sm:p-6"
       onClick={() => !saving && onClose()}
     >
@@ -110,11 +110,11 @@ export function DeleteVersionDialog({
         <div className="flex items-start justify-between gap-3 border-b border-card-border px-5 py-4">
           <div>
             <h2 className="font-display text-lg font-semibold text-foreground">
-              {data ? `Delete v${n} of ${soLabel}` : `Delete version of ${soLabel}`}
+              {data ? `Delete ${amendmentLabel(n)} of ${soLabel}` : `Delete amendment of ${soLabel}`}
             </h2>
             {data && (
               <p className="text-xs text-muted">
-                The SO goes back to v{prev} exactly as it was saved
+                The SO goes back to {amendmentLabel(prev)} exactly as it was saved
                 {madeBy ? ` on ${when(madeBy.created_at)}${madeBy.created_by_name ? ` by ${madeBy.created_by_name}` : ""}` : ""}.
               </p>
             )}
@@ -147,15 +147,15 @@ export function DeleteVersionDialog({
               >
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
                 <div className="space-y-1">
-                  <p className="font-semibold">Everything done on v{n} is undone, by every department.</p>
+                  <p className="font-semibold">Everything done on {amendmentLabel(n)} is undone, by every department.</p>
                   <p className="text-xs">
-                    The SO, its ECs, payment terms and each department&apos;s work go back to how they stood in v{prev}. Work done
-                    since v{n} was made — on any EC, changed or not — is lost from the SO. v{n} is kept on record, but cannot be
+                    The SO, its ECs, payment terms and each department&apos;s work go back to how they stood in {amendmentLabel(prev)}. Work done
+                    since {amendmentLabel(n)} was made — on any EC, changed or not — is lost from the SO. {amendmentLabel(n)} is kept on record, but cannot be
                     brought back from here.
                   </p>
                   {madeBy && (
                     <p className="text-xs">
-                      v{n} was made {when(madeBy.created_at)}
+                      {amendmentLabel(n)} was made {when(madeBy.created_at)}
                       {madeBy.created_by_name ? ` by ${madeBy.created_by_name}` : ""} — {madeBy.reason}{madeBy.requested_by?.length ? ` · asked by ${madeBy.requested_by.map(requesterLabel).join(", ")}` : ""}
                     </p>
                   )}
@@ -163,9 +163,9 @@ export function DeleteVersionDialog({
               </div>
 
               <section className="mb-4">
-                <h3 className="mb-1.5 text-sm font-semibold text-foreground">SO and EC changes made in v{n}</h3>
+                <h3 className="mb-1.5 text-sm font-semibold text-foreground">SO and EC changes made in {amendmentLabel(n)}</h3>
                 {soChanges.length === 0 ? (
-                  <p className="text-xs text-muted">None: the SO&apos;s details and ECs are as in v{prev}.</p>
+                  <p className="text-xs text-muted">None: the SO&apos;s details and ECs are as in {amendmentLabel(prev)}.</p>
                 ) : (
                   <div className="overflow-x-auto rounded-lg border border-card-border">
                     <table className="w-full text-xs">
@@ -173,8 +173,8 @@ export function DeleteVersionDialog({
                         <tr>
                           <th className="px-2.5 py-1.5">Where</th>
                           <th className="px-2.5 py-1.5">What</th>
-                          <th className="px-2.5 py-1.5">Now (v{n})</th>
-                          <th className="px-2.5 py-1.5">Goes back to (v{prev})</th>
+                          <th className="px-2.5 py-1.5">Now ({amendmentLabel(n)})</th>
+                          <th className="px-2.5 py-1.5">Goes back to ({amendmentLabel(prev)})</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-card-border">
@@ -197,7 +197,7 @@ export function DeleteVersionDialog({
               </section>
 
               <section className="mb-4">
-                <h3 className="mb-1.5 text-sm font-semibold text-foreground">Department work since v{n} was made (undone)</h3>
+                <h3 className="mb-1.5 text-sm font-semibold text-foreground">Department work since {amendmentLabel(n)} was made (undone)</h3>
                 {workChanges.length === 0 ? (
                   <p className="text-xs text-muted">None recorded.</p>
                 ) : (
@@ -214,7 +214,7 @@ export function DeleteVersionDialog({
 
               {choices.length > 0 && (
                 <section className="mb-4">
-                  <h3 className="mb-1.5 text-sm font-semibold text-foreground">Department choices on v{n} (cleared)</h3>
+                  <h3 className="mb-1.5 text-sm font-semibold text-foreground">Department choices on {amendmentLabel(n)} (cleared)</h3>
                   <ul className="grid gap-1.5 sm:grid-cols-2">
                     {choices.map((c) => (
                       <li key={c.dept} className="rounded-lg border border-card-border/70 px-3 py-1.5 text-xs">
@@ -235,17 +235,17 @@ export function DeleteVersionDialog({
               {files && (files.filesLost > 0 || files.docsNotBack > 0) && (
                 <section className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                   <p className="font-semibold">Files</p>
-                  {files.filesLost > 0 && <p>{files.filesLost} file(s) uploaded in v{n} are deleted with it.</p>}
+                  {files.filesLost > 0 && <p>{files.filesLost} file(s) uploaded in {amendmentLabel(n)} are deleted with it.</p>}
                   {files.docsNotBack > 0 && (
                     <p>
-                      {files.docsNotBack} QC document(s) deleted in v{n} cannot come back: versions do not keep the files.
+                      {files.docsNotBack} QC document(s) deleted in {amendmentLabel(n)} cannot come back: amendments do not keep the files.
                     </p>
                   )}
                 </section>
               )}
 
               <p className="mb-4 text-xs text-muted">
-                Chat, notifications and history logs stay as they are. v{prev} becomes the current version again; the departments on
+                Chat, notifications and history logs stay as they are. {amendmentLabel(prev)} becomes the current amendment again; the departments on
                 the SO are told.
               </p>
 
@@ -257,14 +257,14 @@ export function DeleteVersionDialog({
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   rows={2}
-                  placeholder="e.g. Version made by mistake"
+                  placeholder="e.g. Amendment made by mistake"
                   className="w-full rounded-[10px] border border-input-border bg-surface px-3 py-2 text-[14px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20"
                 />
               </label>
               <label className="mt-3 flex items-start gap-2 text-sm text-foreground">
                 <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} className="mt-0.5 h-4 w-4" />
                 <span>
-                  I understand v{n} and everything done on it is undone, and the SO goes back to v{prev}.
+                  I understand {amendmentLabel(n)} and everything done on it is undone, and the SO goes back to {amendmentLabel(prev)}.
                 </span>
               </label>
             </>
@@ -287,7 +287,7 @@ export function DeleteVersionDialog({
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-            {data ? `Delete v${n} and go back to v${prev}` : "Delete version"}
+            {data ? `Delete ${amendmentLabel(n)} and go back to ${amendmentLabel(prev)}` : "Delete amendment"}
           </button>
         </div>
       </form>

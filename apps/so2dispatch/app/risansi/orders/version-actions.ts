@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { query, withTransaction } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
-import { VERSION_REQUESTERS, requesterLabel } from "@/lib/amendments-shared";
+import { amendmentLabel, requesterLabel } from "@/lib/amendments-shared";
+import { AmendmentError, listOpenRequests, lockOpenRequests, settleRequests, type OpenRequest } from "@/lib/amendments";
 import { canMakeVersions } from "@/lib/roles";
 import { isClosedStatus } from "@/lib/dept-view";
 import type { DeptKey } from "@/lib/dept-completion";
 import { deptInvolvedInOrder } from "@/lib/orders";
 import { logAudit } from "@/lib/audit";
-import { emitNotification } from "@/lib/notifications";
+import { emitNotification, emitToUser } from "@/lib/notifications";
 import {
   freezeVersion,
   getDeptVersionsData,
@@ -35,10 +36,10 @@ export async function loadOrderVersionsAction(
   if (!user) return { ok: false, error: "You are not signed in." };
   try {
     const data = await getVersionsData(orderId, version === null ? null : Math.trunc(version), user);
-    return data ? { ok: true, data } : { ok: false, error: "Only Order Making, Central Visibility or Admin opens an SO's versions." };
+    return data ? { ok: true, data } : { ok: false, error: "Only Order Making, Central Visibility or Admin opens an SO's amendments." };
   } catch (error) {
     console.error("loadOrderVersions failed:", error);
-    return { ok: false, error: "Could not load the versions." };
+    return { ok: false, error: "Could not load the amendments." };
   }
 }
 
@@ -50,13 +51,13 @@ export async function loadDeptVersionsAction(
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
   const dept = ecChangeDept(user.role);
-  if (!dept || !CHOICE_DEPTS[dept]) return { ok: false, error: "Only Drawing, Purchase, Quality, Planning and Assembly & Packing open their earlier versions here." };
+  if (!dept || !CHOICE_DEPTS[dept]) return { ok: false, error: "Only Drawing, Purchase, Quality, Planning and Assembly & Packing open their earlier amendments here." };
   try {
     const data = await getDeptVersionsData(orderId, version === null ? null : Math.trunc(version), dept);
-    return data ? { ok: true, data } : { ok: false, error: "This SO has no earlier version." };
+    return data ? { ok: true, data } : { ok: false, error: "This SO has no earlier amendment." };
   } catch (error) {
     console.error("loadDeptVersions failed:", error);
-    return { ok: false, error: "Could not load the earlier version." };
+    return { ok: false, error: "Could not load the earlier amendment." };
   }
 }
 
@@ -75,7 +76,7 @@ export async function chooseOnVersionAction(
   if (!user) return { ok: false, error: "You are not signed in." };
   const forDept = user.role === "admin" && asDept && CHOICE_DEPTS[asDept] ? asDept : null;
   const dept = forDept ?? ecChangeDept(user.role);
-  if (!dept || !CHOICE_DEPTS[dept]) return { ok: false, error: "Only Drawing, Purchase, Quality, Planning and Assembly & Packing choose on a version." };
+  if (!dept || !CHOICE_DEPTS[dept]) return { ok: false, error: "Only Drawing, Purchase, Quality, Planning and Assembly & Packing choose on an amendment." };
   try {
     const own = user.full_name.trim() || user.email;
     const name = forDept ? `${own} (Admin for ${CHOICE_DEPTS[forDept]})` : own;
@@ -89,7 +90,7 @@ export async function chooseOnVersionAction(
       action: "order.update",
       category: "activity",
       target: label,
-      details: `v${res.version}: ${CHOICE_DEPTS[dept]} — ${CHOICE_LABEL[choice]}${flushed}`,
+      details: `${amendmentLabel(res.version)}: ${CHOICE_DEPTS[dept]} — ${CHOICE_LABEL[choice]}${flushed}`,
       subject,
     });
     // Central Visibility hears what each department chose.
@@ -97,7 +98,7 @@ export async function chooseOnVersionAction(
       roles: ["central_visibility"],
       orderId,
       type: "dept_update",
-      message: `${label} v${res.version}: ${CHOICE_DEPTS[dept]} — ${CHOICE_LABEL[choice]}${flushed}`,
+      message: `${label} ${amendmentLabel(res.version)}: ${CHOICE_DEPTS[dept]} — ${CHOICE_LABEL[choice]}${flushed}`,
     });
     revalidatePath(`/risansi/orders/${orderId}`);
     return { ok: true };
@@ -121,21 +122,39 @@ export async function versionChoicesAction(orderId: string): Promise<{ ok: true;
   }
 }
 
-/**
- * Order Making PO, Central Visibility or Admin saves a Pump SO as it stands as a read-only version; the SO
- * goes on as the next version, a copy of it, which they then edit as usual.
- * The departments working on it hear of the new version.
- */
-export async function createOrderVersionAction(orderId: string, reason: string, requestedBy: string[] = []): Promise<NewVersionResult> {
+/** The SO's Open amendment requests: what a new amendment may settle. */
+export async function openRequestsAction(orderId: string): Promise<{ ok: true; requests: OpenRequest[] } | { ok: false; error: string }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
-  if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin makes a new version of an SO." };
+  if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin makes an amendment." };
+  try {
+    return { ok: true, requests: await listOpenRequests(orderId) };
+  } catch (error) {
+    console.error("openRequests failed:", error);
+    return { ok: false, error: "Could not load the open requests." };
+  }
+}
+
+/**
+ * Order Making PO, Central Visibility or Admin makes a Pump SO's next
+ * amendment: the SO as it stands is kept read-only, and the SO goes on as the
+ * next amendment, a copy of it, which they then edit as usual. Asked by the
+ * client, and / or by the departments' Open requests it settles (each marked
+ * Done in it). The departments working on it hear of it.
+ */
+export async function createOrderVersionAction(
+  orderId: string,
+  reason: string,
+  byClient: boolean,
+  requestIds: string[] = []
+): Promise<NewVersionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin makes an amendment." };
   const why = reason.trim().slice(0, 1000);
-  if (!why) return { ok: false, error: "Say why the new version is made." };
-  // Who asked for it: the client and / or departments, at least one.
-  const askers = VERSION_REQUESTERS.filter((k) => (Array.isArray(requestedBy) ? requestedBy : []).includes(k));
-  if (askers.length === 0) return { ok: false, error: "Pick who asked for the new version." };
-  const askedBy = askers.map(requesterLabel).join(", ");
+  if (!why) return { ok: false, error: "Say why the amendment is made." };
+  const ids = [...new Set((Array.isArray(requestIds) ? requestIds : []).filter((x) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)))];
+  if (!byClient && ids.length === 0) return { ok: false, error: "Pick who asked: the client, or the requests it settles." };
 
   try {
     const o = (
@@ -145,13 +164,21 @@ export async function createOrderVersionAction(orderId: string, reason: string, 
       )
     ).rows[0];
     if (!o) return { ok: false, error: "Order not found." };
-    if (!isVersionedType(o.order_type)) return { ok: false, error: "Only a Pump SO has versions." };
+    if (!isVersionedType(o.order_type)) return { ok: false, error: "Only a Pump SO has amendments." };
     if (isClosedStatus(o.status_override)) return { ok: false, error: "This SO is cancelled or diverted." };
     const label = o.so_no ?? `#${o.sl_no}`;
+    const userName = user.full_name.trim() || user.email;
 
-    const { frozen, current } = await withTransaction((client) =>
-      freezeVersion(client, { orderId, reason: why, requestedBy: [...askers], userId: user.id, userName: user.full_name.trim() || user.email })
-    );
+    const { frozen, current, settled, askers } = await withTransaction(async (client) => {
+      // The requests it settles, still Open, locked with it.
+      const reqs = await lockOpenRequests(client, orderId, ids);
+      const askers = [...(byClient ? ["client"] : []), ...new Set(reqs.map((r) => r.requested_side))];
+      const made = await freezeVersion(client, { orderId, reason: why, requestedBy: askers, userId: user.id, userName });
+      await settleRequests(client, ids, made.current, { id: user.id, name: userName });
+      return { ...made, settled: reqs, askers };
+    });
+    const askedBy = askers.map(requesterLabel).join(", ");
+    const amd = amendmentLabel(current);
 
     // Who works on it: each of them hears of the new version.
     const depts = Object.keys(VERSION_DEPT_ROLES) as DeptKey[];
@@ -165,23 +192,35 @@ export async function createOrderVersionAction(orderId: string, reason: string, 
         action: "order.update",
         category: "activity",
         target: label,
-        details: `New version: v${frozen} saved read-only, the SO is now v${current} — asked by ${askedBy} — reason: ${why}`,
+        details: `New amendment: ${label} is now ${amd} (${amendmentLabel(frozen)} kept read-only) — asked by ${askedBy} — reason: ${why}${settled.length ? ` — settles ${settled.length} request(s)` : ""}`,
         subject: { orderId, soNo: label },
       }),
       emitNotification({
         roles,
         orderId,
         type: "dept_update",
-        message: `${label} revised to v${current} · ${why} (asked by ${askedBy}) · v${frozen} is kept read-only under the SO's Versions`,
+        message: `${label}: ${amd} made · ${why} (asked by ${askedBy}) · ${amendmentLabel(frozen)} is kept read-only under the SO's Amendments`,
       }),
+      // Each requester hears their request was done in it.
+      ...settled
+        .filter((r) => r.requested_by && r.requested_by !== user.id)
+        .map((r) =>
+          emitToUser({
+            userId: r.requested_by!,
+            type: "amendment",
+            orderId,
+            message: `Your amendment request on ${label}${r.ec_nos.length ? ` (${r.ec_nos.join(", ")})` : ""} was done in ${amd} by ${userName}.`,
+          })
+        ),
     ]);
     revalidatePath("/risansi/departments/order-making");
     revalidatePath(`/risansi/orders/${orderId}`);
     revalidatePath(`/risansi/orders/${orderId}/versions`);
     return { ok: true, version: current };
   } catch (error) {
+    if (error instanceof AmendmentError) return { ok: false, error: error.message };
     console.error("createOrderVersion failed:", error);
-    return { ok: false, error: "Could not make the new version." };
+    return { ok: false, error: "Could not make the amendment." };
   }
 }
 
@@ -193,11 +232,11 @@ export async function loadVersionDeletePreviewAction(
 ): Promise<{ ok: true; preview: VersionDeletePreview } | { ok: false; error: string }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
-  if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin deletes a version of an SO." };
+  if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin deletes an amendment of an SO." };
   try {
     const data = await getVersionsData(orderId, null, user);
     if (!data) return { ok: false, error: "Order not found." };
-    if (data.currentNo < 1 || !data.before) return { ok: false, error: "This SO has no earlier version to go back to." };
+    if (data.currentNo < 1 || !data.before) return { ok: false, error: "This SO has no earlier amendment to go back to." };
     const files = await versionDeleteFiles(orderId, data.before);
     return { ok: true, preview: { data, files } };
   } catch (error) {
@@ -219,9 +258,9 @@ export async function deleteCurrentVersionAction(
 ): Promise<{ ok: true; version: number } | { ok: false; error: string }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
-  if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin deletes a version of an SO." };
+  if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin deletes an amendment of an SO." };
   const why = reason.trim().slice(0, 1000);
-  if (!why) return { ok: false, error: "Say why the version is deleted." };
+  if (!why) return { ok: false, error: "Say why the amendment is deleted." };
 
   try {
     const o = (
@@ -231,7 +270,7 @@ export async function deleteCurrentVersionAction(
       )
     ).rows[0];
     if (!o) return { ok: false, error: "Order not found." };
-    if (!isVersionedType(o.order_type)) return { ok: false, error: "Only a Pump SO has versions." };
+    if (!isVersionedType(o.order_type)) return { ok: false, error: "Only a Pump SO has amendments." };
     if (isClosedStatus(o.status_override)) return { ok: false, error: "This SO is cancelled or diverted." };
     const label = o.so_no ?? `#${o.sl_no}`;
     const userName = user.full_name.trim() || user.email;
@@ -245,21 +284,21 @@ export async function deleteCurrentVersionAction(
       (d): d is DeptKey => d !== null
     );
     const roles = [...involved.map((d) => VERSION_DEPT_ROLES[d]), "central_visibility"];
-    const lost = docsNotBack ? ` · ${docsNotBack} QC document(s) deleted in v${deleted} could not come back` : "";
+    const lost = docsNotBack ? ` · ${docsNotBack} QC document(s) deleted in ${amendmentLabel(deleted)} could not come back` : "";
     await Promise.all([
       logAudit({
         actor: { id: user.id, email: user.email, role: user.role },
         action: "order.update",
         category: "activity",
         target: label,
-        details: `Version deleted: v${deleted} removed, the SO is back to v${current} as it was saved — reason: ${why}${lost}`,
+        details: `Amendment deleted: ${amendmentLabel(deleted)} removed, the SO is back to ${amendmentLabel(current)} as it was saved — reason: ${why}${lost}`,
         subject: { orderId, soNo: label },
       }),
       emitNotification({
         roles,
         orderId,
         type: "dept_update",
-        message: `${label}: v${deleted} deleted, back to v${current} as it was saved · ${why}`,
+        message: `${label}: ${amendmentLabel(deleted)} deleted, back to ${amendmentLabel(current)} as it was saved · ${why}`,
       }),
     ]);
     revalidatePath("/risansi/departments/order-making");
@@ -269,6 +308,6 @@ export async function deleteCurrentVersionAction(
   } catch (error) {
     if (error instanceof VersionDeleteError) return { ok: false, error: error.message };
     console.error("deleteCurrentVersion failed:", error);
-    return { ok: false, error: "Could not delete the version. Nothing was changed." };
+    return { ok: false, error: "Could not delete the amendment. Nothing was changed." };
   }
 }

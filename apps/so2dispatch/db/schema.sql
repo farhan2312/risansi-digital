@@ -4135,3 +4135,7 @@ UPDATE order_ready_lots rl SET final_alignment = 'Yes' FROM order_items it
 ALTER TABLE orders ALTER COLUMN client_scope_boi SET DEFAULT 'No';
 -- Client Scope BOI: no default after all; it is picked.
 ALTER TABLE orders ALTER COLUMN client_scope_boi DROP DEFAULT;
+
+-- Amendments: the SO amendment (orders.version_no) that settled a request,
+-- when Order Making linked it on making the amendment.
+ALTER TABLE order_amendments ADD COLUMN IF NOT EXISTS amendment_no INT;

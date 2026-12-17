@@ -15,6 +15,7 @@ import "server-only";
 import { query } from "@/lib/db";
 import { addOnFieldsFor, PUMP_LIKE } from "@/lib/order-schema";
 import type { DeptChoice } from "@/lib/version-dept-choice";
+import { amendmentLabel } from "@/lib/amendments-shared";
 
 type Row = Record<string, unknown>;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -118,7 +119,7 @@ export async function listEcVersionChanges(orderIds: string[], dept: string | nu
     // gone before it was frozen, yet a change of this version all the same.
     for (const c of row.cancelled) {
       if (Number(c.version_no) !== row.version_no - 1 || was.has(c.item_id) || now.has(c.item_id)) continue;
-      push(c.item_id, c.ec_no, "removed", [`Cancelled by client before v${row.version_no} was made: ${c.reason}`]);
+      push(c.item_id, c.ec_no, "removed", [`Cancelled by client before ${amendmentLabel(row.version_no)} was made: ${c.reason}`]);
     }
     // Every versioned SO, changes or not: the department chooses on the version, and opens the earlier ones.
     out[row.order_id] = { version: row.version_no, versionedAt: row.versioned_at, changes, choice: row.choice };

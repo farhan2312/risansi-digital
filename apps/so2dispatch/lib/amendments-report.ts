@@ -1,20 +1,17 @@
 import "server-only";
-// The EC Amendments page's filter (read off its URL) and its report sheets:
-// the requests, or the SO versions with who asked for them.
+// The Amendments page's filter (read off its URL) and its report sheet: the
+// requests asked in SO chats and the SO amendments made, in one list.
 
-import { AMENDMENT_STATUSES, REQUEST_SIDES, requesterLabel } from "@/lib/amendments-shared";
-import { listAmendments, listVersionRequests, type AmendmentRow, type VersionRequestRow } from "@/lib/amendments";
+import { AMENDMENT_STATUSES, REQUEST_SIDES, amendmentLabel, requesterLabel } from "@/lib/amendments-shared";
+import { listAmendmentEntries, type AmendmentEntry } from "@/lib/amendments";
 import { canSeeClient, roleLabel } from "@/lib/roles";
 import type { ReportSheet, Tone } from "@/lib/planning-report-sheet";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type AmendmentView = "amendments" | "versions";
-
-/** What the page shows: its tab, and the filter (one department, one status). */
+/** What the page shows: the filter (one requester, one status). */
 export type AmendmentPageFilter = {
-  view: AmendmentView;
   from: string | null;
   to: string | null;
   side: string;
@@ -23,9 +20,8 @@ export type AmendmentPageFilter = {
   orderId: string | null;
 };
 
-/** The page's filter, from its URL: view, from, to, dept, status, q, order. */
+/** The page's filter, from its URL: from, to, dept (or client), status, q, order. */
 export function parseAmendmentFilter(get: (k: string) => string | undefined): AmendmentPageFilter {
-  const view: AmendmentView = get("view") === "versions" ? "versions" : "amendments";
   const from = (get("from") ?? "").trim();
   const to = (get("to") ?? "").trim();
   const side = (get("dept") ?? "").trim();
@@ -33,22 +29,30 @@ export function parseAmendmentFilter(get: (k: string) => string | undefined): Am
   const order = (get("order") ?? "").trim();
   const sides: string[] = ["client", ...REQUEST_SIDES];
   return {
-    view,
     from: DAY.test(from) ? from : null,
     to: DAY.test(to) ? to : null,
-    side: sides.includes(side) && (view === "versions" || side !== "client") ? side : "",
+    side: sides.includes(side) ? side : "",
     status: (AMENDMENT_STATUSES as readonly string[]).includes(status) ? status : "",
     search: (get("q") ?? "").trim().slice(0, 100) || null,
     orderId: UUID.test(order) ? order : null,
   };
 }
 
-export async function selectAmendments(f: AmendmentPageFilter): Promise<AmendmentRow[]> {
-  return listAmendments({ from: f.from, to: f.to, sides: f.side ? [f.side] : [], statuses: f.status ? [f.status] : [], search: f.search, orderId: f.orderId });
+/** The requests and amendments made the filter picks, and how many amendments were made. */
+export async function selectAmendmentEntries(f: AmendmentPageFilter): Promise<{ entries: AmendmentEntry[]; made: number }> {
+  return listAmendmentEntries({ from: f.from, to: f.to, sides: f.side ? [f.side] : [], statuses: f.status ? [f.status] : [], search: f.search, orderId: f.orderId });
 }
 
-export async function selectVersionRequests(f: AmendmentPageFilter): Promise<VersionRequestRow[]> {
-  return listVersionRequests({ from: f.from, to: f.to, sides: f.side ? [f.side] : [], search: f.search, orderId: f.orderId });
+/** "Done · Amd 2", "Amd 2 made", or the request's status. */
+export function entryStatus(e: AmendmentEntry): string {
+  if (e.kind === "made") return `${amendmentLabel(e.amendment_no)} made`;
+  return e.status === "Done" && e.amendment_no ? `Done · ${amendmentLabel(e.amendment_no)}` : e.status;
+}
+
+/** Who asked: the person and their role (a request), or the requesters named on an amendment made. */
+export function entryAskedBy(e: AmendmentEntry): string {
+  if (e.kind === "request") return [e.asked_by_name, e.asked_role ? roleLabel(e.asked_role) : null].filter(Boolean).join("\n");
+  return e.sides.length ? e.sides.map(requesterLabel).join(", ") : "Not recorded";
 }
 
 const shortDay = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit", timeZone: "UTC" });
@@ -59,7 +63,7 @@ export function describeAmendmentFilter(f: AmendmentPageFilter, soNo: string | n
     soNo ? `SO ${soNo}` : null,
     f.from && f.to ? `${shortDay(f.from)} – ${shortDay(f.to)}` : f.from ? `from ${shortDay(f.from)}` : f.to ? `to ${shortDay(f.to)}` : null,
     f.side ? `asked by ${requesterLabel(f.side)}` : null,
-    f.view === "amendments" && f.status ? f.status : null,
+    f.status ? f.status : null,
     f.search ? `"${f.search}"` : null,
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : "All";
@@ -93,45 +97,33 @@ const tally = (keys: string[]) => {
   return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}: ${n}`).join("   ·   ");
 };
 
-export function amendmentsSheet(rows: AmendmentRow[], filterLine: string, role: string): ReportSheet {
-  const cols: Col<AmendmentRow>[] = [
+export function amendmentsSheet(rows: AmendmentEntry[], made: number, filterLine: string, role: string): ReportSheet {
+  const cols: Col<AmendmentEntry>[] = [
     { label: "Asked on", width: 13, cell: (r) => when(r.created_at) },
     { label: "SO No.", width: 14, cell: (r) => r.so_no ?? `#${r.sl_no}`, bold: true },
-    ...(canSeeClient(role) ? [{ label: "Client", width: 20, cell: (r: AmendmentRow) => r.client_name ?? "" }] : []),
-    { label: "ECs", width: 18, cell: (r) => (r.ec_nos.length ? r.ec_nos.join("\n") : "Whole SO") },
-    { label: "Asked by", width: 16, cell: (r) => `${r.requested_by_name}\n${roleLabel(r.requested_role)}` },
-    { label: "Department", width: 14, cell: (r) => requesterLabel(r.requested_side) },
-    { label: "Request", width: 40, cell: (r) => r.body + (r.edited_at ? "\n(edited)" : "") },
+    ...(canSeeClient(role) ? [{ label: "Client", width: 20, cell: (r: AmendmentEntry) => r.client_name ?? "" }] : []),
+    { label: "ECs", width: 18, cell: (r) => (r.ec_nos.length ? r.ec_nos.join("\n") : r.kind === "made" ? "" : "Whole SO") },
+    { label: "Asked by", width: 18, cell: entryAskedBy },
+    { label: "Department", width: 14, cell: (r) => r.sides.map(requesterLabel).join(", ") },
+    { label: "Request / reason", width: 40, cell: (r) => r.body + (r.edited_at ? "\n(edited)" : "") },
     { label: "Sent to", width: 14, cell: (r) => r.sent_to.map(requesterLabel).join(", ") },
-    { label: "Status", width: 10, cell: (r) => r.status, tone: (r) => statusTone(r.status) },
-    { label: "Decided", width: 26, cell: (r) => (r.status === "Open" ? "" : [r.status_by_name, when(r.status_at), r.status_remark].filter(Boolean).join("\n")) },
+    { label: "Status", width: 13, cell: entryStatus, tone: (r) => statusTone(r.status) },
+    {
+      label: "Decided / made",
+      width: 26,
+      cell: (r) => (r.status === "Open" ? "" : [r.status_by_name, when(r.status_at), r.status_remark].filter(Boolean).join("\n")),
+    },
   ];
   const count = (s: string) => rows.filter((r) => r.status === s).length;
-  const by = tally(rows.map((r) => requesterLabel(r.requested_side)));
-  return sheet("EC amendments", filterLine, cols, rows, {
+  const by = tally(rows.flatMap((r) => r.sides.map(requesterLabel)));
+  return sheet("Amendments", filterLine, cols, rows, {
     tiles: [
-      { label: "Requests", value: rows.length },
+      { label: "Requests", value: rows.filter((r) => r.kind === "request").length },
       { label: "Open", value: count("Open"), tone: "amber" },
       { label: "Done", value: count("Done"), tone: "green" },
       { label: "Rejected", value: count("Rejected"), tone: "red" },
+      { label: "Amendments made", value: made },
     ],
-    counts: by ? [{ label: "Asked by", text: by }] : [],
-  });
-}
-
-export function versionsSheet(rows: VersionRequestRow[], filterLine: string, role: string): ReportSheet {
-  const cols: Col<VersionRequestRow>[] = [
-    { label: "Made on", width: 13, cell: (r) => when(r.created_at) },
-    { label: "SO No.", width: 14, cell: (r) => r.so_no ?? `#${r.sl_no}`, bold: true },
-    ...(canSeeClient(role) ? [{ label: "Client", width: 20, cell: (r: VersionRequestRow) => r.client_name ?? "" }] : []),
-    { label: "Version", width: 8, cell: (r) => `v${r.version_no}` },
-    { label: "Asked by", width: 22, cell: (r) => (r.requested_by.length ? r.requested_by.map(requesterLabel).join(", ") : "Not recorded") },
-    { label: "Reason", width: 44, cell: (r) => r.reason },
-    { label: "Made by", width: 16, cell: (r) => r.created_by_name ?? "" },
-  ];
-  const by = tally(rows.flatMap((r) => r.requested_by.map(requesterLabel)));
-  return sheet("SO versions: who asked", filterLine, cols, rows, {
-    tiles: [{ label: "Versions", value: rows.length }],
     counts: by ? [{ label: "Asked by", text: by }] : [],
   });
 }

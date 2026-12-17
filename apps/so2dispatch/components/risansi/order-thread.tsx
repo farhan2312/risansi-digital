@@ -133,7 +133,7 @@ export function OrderThread({
   const sinceRef = useRef<string | null>(null);
   const peerRef = useRef<string | null>(null);
 
-  // Composer — a note, the same message flagged as a delay, or an EC amendment
+  // Composer — a note, the same message flagged as a delay, or an amendment
   // request (to Order Making and Planning, with the ECs it is for, if any).
   const [mode, setMode] = useState<"note" | "delay" | "amendment">("note");
   const [soEcs, setSoEcs] = useState<{ id: string; ec_no: string | null; model_no: string | null }[] | null>(null);
@@ -370,7 +370,7 @@ export function OrderThread({
     setMessages(res.messages);
   }
 
-  // Only your own entries may be edited or deleted. An EC amendment: edited
+  // Only your own entries may be edited or deleted. An amendment: edited
   // while it is Open, never deleted (the Amendments report keeps it).
   const canEditMsg = (m: OrderMessage) => m.mine && (m.kind !== "amendment" || m.amendment?.status === "Open");
   const canDeleteMsg = (m: OrderMessage) => m.mine && m.kind !== "amendment";
@@ -554,7 +554,7 @@ export function OrderThread({
   // toggle was last left on — derived, so switching tabs needs no reset and
   // there is no window where the two disagree.
   const composing = canLogDelay ? mode : "note";
-  // An EC amendment goes to Order Making and Planning — never the sender's own side.
+  // An amendment goes to Order Making and Planning — never the sender's own side.
   const amendTo = amendmentTargets(role);
   const decider = canDecideAmendment(role);
   // Header summary, so a collapsed card still shows there is something here.
@@ -565,9 +565,9 @@ export function OrderThread({
   const delayCount = messages.filter((m) => m.kind === "delay").length;
   const amendOpen = messages.filter((m) => m.kind === "amendment" && m.amendment?.status === "Open").length;
   const amendCount = messages.filter((m) => m.kind === "amendment").length;
-  // EC amendments show only on the EC amendment tab; Note and Log a delay show the rest.
+  // Amendments show only on the Amendment tab; Note and Log a delay show the rest.
   const shown = messages.filter((m) => (composing === "amendment") === (m.kind === "amendment"));
-  /** Switch the composer's tab; the EC amendment tab loads the SO's ECs once. */
+  /** Switch the composer's tab; the amendment tab loads the SO's ECs once. */
   function pickMode(value: "note" | "delay" | "amendment") {
     setMode(value);
     if (value === "amendment" && !ecsAsked.current) {
@@ -620,7 +620,7 @@ export function OrderThread({
           {amendCount > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-100 px-2 py-0.5 text-[11px] font-semibold text-fuchsia-800">
               <FilePen className="h-3 w-3" />
-              {amendCount} EC amendment{amendCount === 1 ? "" : "s"}
+              {amendCount} amendment{amendCount === 1 ? "" : "s"}
               {amendOpen > 0 ? ` · ${amendOpen} open` : ""}
             </span>
           )}
@@ -645,7 +645,7 @@ export function OrderThread({
               className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-fuchsia-300 bg-fuchsia-50 px-3 text-xs font-semibold text-fuchsia-900 transition-colors hover:bg-fuchsia-100"
             >
               <FilePen className="h-3.5 w-3.5" />
-              EC amendments
+              Amendments
             </Link>
           )}
           {central && (
@@ -672,7 +672,7 @@ export function OrderThread({
       {/* Every conversation this user can hold on the SO. A department sees
           the other departments and Central; Central sees each department. A
           button's name opens the chat; its tick adds it to the next message.
-          Hidden while writing an EC amendment: it always goes to Order Making
+          Hidden while writing an amendment: it always goes to Order Making
           and Planning, as the composer says. */}
       {open && conversations.length > 0 && composing !== "amendment" && (
         <div className="flex flex-wrap gap-1.5 border-b border-card-border px-4 py-2.5">
@@ -735,7 +735,7 @@ export function OrderThread({
       {open && (
         <>
           <div className="max-h-96 min-h-[10rem] space-y-3 overflow-y-auto px-5 py-4">
-            {/* The chat's EC amendments are on their own tab: a way there. */}
+            {/* The chat's amendments are on their own tab: a way there. */}
             {!loading && composing !== "amendment" && amendCount > 0 && (
               <button
                 type="button"
@@ -743,8 +743,8 @@ export function OrderThread({
                 className="inline-flex items-center gap-1.5 rounded-full border border-fuchsia-200 bg-fuchsia-50 px-2.5 py-1 text-[11px] font-semibold text-fuchsia-800 hover:bg-fuchsia-100 dark:border-fuchsia-500/30 dark:bg-fuchsia-500/10 dark:text-fuchsia-300"
               >
                 <FilePen className="h-3 w-3" />
-                {amendCount} EC amendment{amendCount === 1 ? "" : "s"}
-                {amendOpen > 0 ? ` · ${amendOpen} open` : ""} — on the EC amendment tab
+                {amendCount} amendment{amendCount === 1 ? "" : "s"}
+                {amendOpen > 0 ? ` · ${amendOpen} open` : ""} — on the Amendment tab
               </button>
             )}
             {loading ? (
@@ -755,7 +755,7 @@ export function OrderThread({
             ) : shown.length === 0 ? (
               <p className="text-sm text-muted">
                 {composing === "amendment" ? (
-                  <>No EC amendments{peerLabel ? ` with ${peerLabel}` : ""} yet.</>
+                  <>No amendments{peerLabel ? ` with ${peerLabel}` : ""} yet.</>
                 ) : (
                   <>
                     No messages yet
@@ -766,7 +766,7 @@ export function OrderThread({
               </p>
             ) : (
               shown.map((m) => {
-                // --- EC amendment: asked of Order Making and Planning, with its ECs and status.
+                // --- Amendment: asked of Order Making and Planning, with its ECs and status.
                 if (m.kind === "amendment") {
                   const a = m.amendment;
                   const st = a?.status ?? "Open";
@@ -776,7 +776,7 @@ export function OrderThread({
                       <div className="mb-1.5 flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
                           <FilePen className="h-3 w-3" />
-                          EC amendment
+                          Amendment
                         </span>
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
@@ -993,14 +993,14 @@ export function OrderThread({
                         : "text-muted hover:text-foreground"
                     }`}
                   >
-                    {value === "note" ? "Note" : value === "delay" ? "Log a delay" : "EC amendment"}
+                    {value === "note" ? "Note" : value === "delay" ? "Log a delay" : "Amendment"}
                   </button>
                 ))}
               </div>
             )}
 
 
-            {/* An EC amendment: who it goes to, and the ECs it is for (optional). */}
+            {/* An amendment: who it goes to, and the ECs it is for (optional). */}
             {composing === "amendment" && (
               <div className="space-y-1.5 rounded-lg border border-fuchsia-200 bg-fuchsia-50/60 px-3 py-2 dark:border-fuchsia-500/30 dark:bg-fuchsia-500/10">
                 <p className="text-xs text-fuchsia-900 dark:text-fuchsia-200">

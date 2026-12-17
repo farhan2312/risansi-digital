@@ -8,7 +8,7 @@ import { getVersionsData } from "@/lib/order-versions";
 import { VersionsBody } from "@/components/risansi/order-version-view";
 
 export const metadata: Metadata = {
-  title: "SO versions | Risansi",
+  title: "SO amendments | Risansi",
 };
 
 export const dynamic = "force-dynamic";
@@ -44,7 +44,7 @@ export default async function OrderVersionsPage({
         {om ? "Order Making" : "Back to the SO"}
       </Link>
       <div className="mb-4">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">{data.soLabel} · Versions</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">{data.soLabel} · Amendments</h1>
         <p className="mt-1 text-sm text-muted">{data.client}</p>
       </div>
       <VersionsBody data={data} hrefFor={(n) => `/risansi/orders/${id}/versions?v=${n}`} />

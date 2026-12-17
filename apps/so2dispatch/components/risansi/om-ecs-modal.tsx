@@ -9,6 +9,7 @@ import type { EcCancellation } from "@/lib/ec-cancel";
 import { BoiStatusTag } from "./boi-detail-modal";
 import { addOnFieldsFor, isOnlyBilling } from "@/lib/order-schema";
 import { formatDisplay } from "./editable-section";
+import { amendmentLabel } from "@/lib/amendments-shared";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
@@ -418,7 +419,7 @@ function CancelledEcs({ rows }: { rows: EcCancellation[] }) {
           <li key={r.id} className="px-4 py-2 text-sm">
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-semibold text-muted line-through">{r.ec_no ?? "EC"}</span>
-              <span className="text-xs text-muted">{[r.model_no, r.quantity != null ? `Qty ${r.quantity}` : "", r.version_no ? `v${r.version_no}` : ""].filter(Boolean).join(" · ")}</span>
+              <span className="text-xs text-muted">{[r.model_no, r.quantity != null ? `Qty ${r.quantity}` : "", r.version_no ? `${amendmentLabel(r.version_no)}` : ""].filter(Boolean).join(" · ")}</span>
             </div>
             <div className="text-foreground">{r.reason}</div>
             {r.was_packed && (

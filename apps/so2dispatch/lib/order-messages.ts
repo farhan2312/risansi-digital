@@ -41,7 +41,7 @@ export type OrderMessage = {
   mine: boolean;
   /** The people it tags (@Name). */
   mentions?: { user_id: string; name: string }[];
-  /** An EC amendment request (kind 'amendment'): the request it is a copy of. */
+  /** An amendment request (kind 'amendment'): the request it is a copy of. */
   amendment?: AmendmentInfo | null;
 };
 

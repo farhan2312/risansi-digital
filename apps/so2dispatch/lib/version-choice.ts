@@ -186,7 +186,7 @@ export async function chooseOnVersion(
   user: { id: string; name: string }
 ): Promise<{ ok: true; version: number; flushedEcs: string[] } | { ok: false; error: string }> {
   if (!UUID_RE.test(orderId)) return { ok: false, error: "SO not found." };
-  if (!CHOICE_DEPTS[dept]) return { ok: false, error: "Only Drawing, Purchase, Quality, Planning and Assembly & Packing choose on a version." };
+  if (!CHOICE_DEPTS[dept]) return { ok: false, error: "Only Drawing, Purchase, Quality, Planning and Assembly & Packing choose on an amendment." };
   if (!VERSION_CHOICES.includes(choice as VersionChoice)) return { ok: false, error: "Choose Not needed, Copy or Flush." };
   const changes = (await listEcVersionChanges([orderId], dept))[orderId];
   // Flush: the ECs added or changed in this version (a removed one is gone already).
@@ -195,9 +195,9 @@ export async function chooseOnVersion(
     const so = await c.query<{ version_no: number }>(`SELECT version_no FROM orders WHERE id = $1 FOR UPDATE`, [orderId]);
     const version = Number(so.rows[0]?.version_no ?? 0) || 0;
     if (!so.rows[0]) return { ok: false as const, error: "SO not found." };
-    if (version < 1) return { ok: false as const, error: "The SO has no new version to choose on." };
+    if (version < 1) return { ok: false as const, error: "The SO has no amendment to choose on." };
     const had = await c.query(`SELECT 1 FROM order_version_dept_choices WHERE order_id = $1 AND version_no = $2 AND dept = $3`, [orderId, version, dept]);
-    if (had.rows.length) return { ok: false as const, error: "Your department has already chosen on this version." };
+    if (had.rows.length) return { ok: false as const, error: "Your department has already chosen on this amendment." };
     const flush = choice === "flush" ? targets : [];
     if (flush.length) {
       const blocked = await flushBlocked(c, dept, flush.map((t) => t.id));

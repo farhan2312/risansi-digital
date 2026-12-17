@@ -44,6 +44,7 @@ import type { PumpSummary } from "@/lib/pump-summary";
 import { PumpAssemblyCells, PumpLeadCells, PumpLeadGroupHeads, PumpLeadSubHeads, PumpPackingCells } from "./pump-dept-cells";
 import { RetrofitLine } from "./retrofit-line";
 import { SoPpcCell } from "./so-ppc-cell";
+import { amendmentLabel } from "@/lib/amendments-shared";
 
 
 function formatDate(value: string | null): string {
@@ -1297,10 +1298,10 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                               e.stopPropagation();
                               setVersionsFor(order);
                             }}
-                            title="Versions"
+                            title="Amendments"
                             className="mt-1 inline-flex w-fit items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/20"
                           >
-                            <History className="h-3 w-3" />v{Number(order.version_no ?? 0)}
+                            <History className="h-3 w-3" />{amendmentLabel(Number(order.version_no ?? 0))}
                           </button>
                         )}
                         {/* A QAP SO: its QAP and technical datasheet, Central's to give as SharePoint links. */}

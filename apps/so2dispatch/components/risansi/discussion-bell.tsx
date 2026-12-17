@@ -171,7 +171,7 @@ export function DiscussionBell({
                   type="button"
                   onClick={() => go(e)}
                   className={`block w-full border-b border-card-border px-4 py-3 text-left transition-colors last:border-0 ${
-                    // An EC amendment stands out: fuchsia, as on its chat card.
+                    // An amendment stands out: fuchsia, as on its chat card.
                     e.kind === "amendment" ? "border-l-4 border-l-fuchsia-500 bg-fuchsia-50 hover:bg-fuchsia-100 dark:bg-fuchsia-500/10" : "hover:bg-background"
                   }`}
                 >
@@ -188,7 +188,7 @@ export function DiscussionBell({
                     {e.kind === "amendment" && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                         <FilePen className="h-2.5 w-2.5" />
-                        EC amendment
+                        Amendment
                       </span>
                     )}
                     <span className="ml-auto text-[10px] text-muted-foreground">

@@ -72,6 +72,7 @@ import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, alignmentRestrict, basePlate
 import { listTeams } from "@/lib/market-intell";
 import { assignableSql } from "@/lib/so-assignment";
 import { pickedValue, toneFor, type KpiCard, type KpiCardDef, type KpiRequest } from "@/lib/kpis";
+import { amendmentLabel } from "@/lib/amendments-shared";
 import {
   CHILD_FIELDS,
   ORDER_SECTIONS,
@@ -7019,7 +7020,7 @@ export async function fillFirstTargets(
     if (!revise && (auto.key === "drawing" ? columnSet.drawing : already.has(auto.key) || columnSet[auto.key])) continue;
     const target = TARGET_BY_KEY.get(auto.key);
     if (!target) continue;
-    if (revise) auto.reason = `${auto.reason} — v${o.version_no}`;
+    if (revise) auto.reason = `${auto.reason} — ${amendmentLabel(o.version_no)}`;
     await addTargetRevision({
       orderId,
       target,
