@@ -37,6 +37,7 @@ import {
   TECHNO_COMMERCIAL_TITLE,
   buildTechnoCommercialHtml,
   downloadTechnoCommercialExcel,
+  technoHeader,
 } from "../../lib/techno-commercial";
 import { getCommercialOffer, saveCommercialOfferConfig } from "../../services/commercialOfferService";
 import { getEnquiryDocument, saveEnquiryDocumentConfig } from "../../services/enquiryDocumentService";
@@ -379,7 +380,9 @@ export default function TechnoCommercialModal({
                       },
                       {
                         key: "quotation",
-                        label: "Quotation No. & Date",
+                        // Two lines when the Technical Data Sheet's differs (user, 2026-12-17):
+                        // this one is the Commercial line; the Technical one is set on that sheet.
+                        label: sheets && technoHeader(sheets.tech, sheets.offer).technical ? "Commercial Quotation No. & Date" : "Quotation No. & Date",
                         value: offerConfig.erpText ?? "",
                         auto: offer.erpNumbers?.[group] ?? "",
                         onChange: (v) => updateOffer({ ...offerConfig, erpText: v }),

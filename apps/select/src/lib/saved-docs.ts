@@ -79,6 +79,9 @@ export type OperationDoc = {
   /** The quotation no. & date as its saved document prints it, typed by hand or not; one
    *  per drive group. */
   quotations: string[];
+  /** The saved Technical Data Sheets' quotation lines where they differ from those (each side
+   *  has its own version; user, 2026-12-17); empty when the same. */
+  technicalQuotations: string[];
   /** On its View buttons, never beside the enquiry no. */
   version: number;
   /** Who the enquiry is assigned to, and when (user, 2026-12-03). */
@@ -160,6 +163,8 @@ export type OperationDocsQuery = {
   market?: string[];
   reviewer?: string[];
   sender?: string[];
+  /** Client's own format or not (lib/enquiry-filters CLIENT_FORMAT_STATES; user, 2026-12-17). */
+  format?: string[];
   mailed?: "all" | "mailed" | "not";
   from?: string;
   to?: string;

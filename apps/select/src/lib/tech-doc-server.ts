@@ -62,7 +62,6 @@ export async function loadTechDocData(projectId: string): Promise<TechDocData | 
     .select({
       code: projects.projectCode,
       versionNo: projects.technicalVersionNo,
-      commercialVersion: projects.commercialVersionNo,
       name: projects.name,
       clientCode: projects.clientCode,
       enquiryDate: projects.enquiryDate,
@@ -152,12 +151,14 @@ export async function loadTechDocData(projectId: string): Promise<TechDocData | 
     erpNumbers: Object.fromEntries(
       quotes.flatMap((q) => {
         const erp = erpQuotationNumber(q, mixed);
-        return erp ? [[q.driveGroup, `${versionedQuotationNo(erp, p.commercialVersion)}, Dt. ${dotDate(q.quoteDate)}`]] : [];
+        return erp ? [[q.driveGroup, `${versionedQuotationNo(erp, p.versionNo)}, Dt. ${dotDate(q.quoteDate)}`]] : [];
       }),
     ),
-    // "_V1" after the no. from Commercial version 1 on.
+    // "_V1" after the no. from Technical version 1 on: the sheet carries its own (Technical)
+    // version, the quotation its own date (user, 2026-12-17); the Commercial Offer has the
+    // Commercial one, and the Techno-Commercial prints both when they differ.
     quotations: Object.fromEntries(
-      quotes.map((q) => [q.driveGroup, `${versionedQuotationNo(quotationNumber(q, mixed), p.commercialVersion)}, Dt. ${dotDate(q.quoteDate)}`]),
+      quotes.map((q) => [q.driveGroup, `${versionedQuotationNo(quotationNumber(q, mixed), p.versionNo)}, Dt. ${dotDate(q.quoteDate)}`]),
     ),
     configs: normalizeTechDocConfigs(p.config, [...DRIVE_GROUPS, "NONE"]),
     // Same lines as the Commercial Offer (set on the Quotation step / Commercial).
