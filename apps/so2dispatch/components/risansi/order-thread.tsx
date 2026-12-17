@@ -839,13 +839,12 @@ export function OrderThread({
                           {a && decider && deciding?.id !== a.id && (
                             st === "Open" ? (
                               <>
+                                {/* Done straight away; only a Reject asks why. */}
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setDeciding({ id: a.id, status: "Done" });
-                                    setDecideRemark("");
-                                  }}
-                                  className="inline-flex items-center gap-0.5 font-semibold text-emerald-700 hover:underline"
+                                  onClick={() => decide(a.id, "Done", "")}
+                                  disabled={busy}
+                                  className="inline-flex items-center gap-0.5 font-semibold text-emerald-700 hover:underline disabled:opacity-60"
                                 >
                                   <CheckCircle2 className="h-3 w-3" /> Done
                                 </button>
