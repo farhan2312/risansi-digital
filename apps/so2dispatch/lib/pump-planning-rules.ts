@@ -6,13 +6,16 @@
 //    Non Standard one (Drawing's STD / Non STD; not set yet counts as
 //    Standard) — past that, it is highlighted and Planning says why
 //    (PUMP_READINESS_DELAY_REASONS). Quantity does not change the limit.
+// All in working days (Monday to Saturday; a Sunday is not counted,
+// lib/workdays): 3 working days; 21 and 42 working days for the 3 and 6 weeks.
 // No PPC date yet: no rule. Plain module: the browser and the server share it.
 
-import { daysBetween, todayIst } from "@/lib/spare-planning-rules";
+import { todayIst } from "@/lib/spare-planning-rules";
+import { workdaysBetween, workdaysBetweenSql } from "@/lib/workdays";
 
-/** Days after the SO Sent to PPC Date a Pump may stay Date awaited. */
+/** Working days after the SO Sent to PPC Date a Pump may stay Date awaited. */
 export const PUMP_DATE_AWAITED_DAYS = 3;
-/** Days after the SO Sent to PPC Date a pump EC's readiness date may fall: Standard, Non Standard. */
+/** Working days after the SO Sent to PPC Date a pump EC's readiness date may fall: Standard, Non Standard. */
 export const PUMP_READINESS_DAYS_STD = 21;
 export const PUMP_READINESS_DAYS_NON_STD = 42;
 
@@ -27,16 +30,16 @@ export function pumpReadinessLimitDays(partDrawing: unknown): number {
   return isNonStandard(partDrawing) ? PUMP_READINESS_DAYS_NON_STD : PUMP_READINESS_DAYS_STD;
 }
 
-/** How many days past its limit a pump EC's readiness date is (0 when within, or no date). */
+/** How many working days past its limit a pump EC's readiness date is (0 when within, or no date). */
 export function pumpReadinessDaysOver(ppcDate: unknown, readinessDate: unknown, partDrawing: unknown): number {
-  const d = daysBetween(ppcDate, readinessDate);
+  const d = workdaysBetween(ppcDate, readinessDate);
   return d == null ? 0 : Math.max(0, d - pumpReadinessLimitDays(partDrawing));
 }
 
-/** Still Date awaited past the 3 days after the SO Sent to PPC Date: how many days late (0 when not). */
+/** Still Date awaited past the 3 working days after the SO Sent to PPC Date: how many working days late (0 when not). */
 export function pumpDateAwaitedDaysLate(ppcDate: unknown, status: unknown, today = todayIst()): number {
   if ((String(status ?? "").trim() || "Date awaited") !== "Date awaited") return 0;
-  const d = daysBetween(ppcDate, today);
+  const d = workdaysBetween(ppcDate, today);
   return d == null ? 0 : Math.max(0, d - PUMP_DATE_AWAITED_DAYS);
 }
 
@@ -44,13 +47,13 @@ export function pumpDateAwaitedDaysLate(ppcDate: unknown, status: unknown, today
 export function pumpAwaitedLateSql(pl: string, o: string): string {
   return `(COALESCE(NULLIF(btrim(${pl}.actual_spare_status), ''), 'Date awaited') = 'Date awaited'
            AND ${o}.so_handover_date IS NOT NULL
-           AND ${o}.so_handover_date < (now() AT TIME ZONE 'Asia/Kolkata')::date - ${PUMP_DATE_AWAITED_DAYS})`;
+           AND ${workdaysBetweenSql(`${o}.so_handover_date`, "(now() AT TIME ZONE 'Asia/Kolkata')::date")} > ${PUMP_DATE_AWAITED_DAYS})`;
 }
 
 /** The limit in SQL: a pump EC (pl, o) not Fully ready, its readiness date past 3 weeks (6 Non Standard). */
 export function pumpReadinessOverSql(pl: string, o: string): string {
   return `(COALESCE(${pl}.actual_spare_status, '') <> 'Fully ready'
            AND ${pl}.planning_readiness_date IS NOT NULL AND ${o}.so_handover_date IS NOT NULL
-           AND ${pl}.planning_readiness_date > ${o}.so_handover_date
-                 + (CASE WHEN lower(btrim(COALESCE(${pl}.part_drawing, ''))) = 'yes' THEN ${PUMP_READINESS_DAYS_NON_STD} ELSE ${PUMP_READINESS_DAYS_STD} END))`;
+           AND ${workdaysBetweenSql(`${o}.so_handover_date`, `${pl}.planning_readiness_date`)}
+                 > (CASE WHEN lower(btrim(COALESCE(${pl}.part_drawing, ''))) = 'yes' THEN ${PUMP_READINESS_DAYS_NON_STD} ELSE ${PUMP_READINESS_DAYS_STD} END))`;
 }

@@ -3,6 +3,7 @@
 // types stay in one place. Plain module — safe to import anywhere.
 
 import { isWebLink, splitLinks } from "@/lib/doc-links";
+import { addWorkdays, workdaysBetween } from "@/lib/workdays";
 
 export type OrderTable =
   | "orders"
@@ -210,7 +211,7 @@ export function billModeLabel(billMode: unknown, billType?: unknown): string {
 export const SO_CATEGORY_OPTIONS = opts(["Project", "Regular order"]);
 export const CLEARANCE_OPTIONS = opts(["Clear", "Hold"]);
 /** Why Order Making holds an SO: the reasons it picks from. */
-/** Order Making's TAT: the SO goes to Operation within 48 hours (2 days) of its PO Receiving Date. */
+/** Order Making's TAT: the SO goes to Operation within 48 hours (2 working days, Sunday not counted) of its PO Receiving Date. */
 export const OM_TAT_DAYS = 2;
 /** A virtual column for dependsOn: "Yes" when the SO went to Operation past the TAT. */
 export const OM_TAT_LATE = "__om_tat_late";
@@ -224,22 +225,18 @@ export function isoDay(v: string): string {
     ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
     : "";
 }
-const dayNo = (v: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDay(v));
-  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86_400_000 : null;
-};
 /**
- * The SO's TAT: its deadline (PO Receiving Date + 2 days), and days past it —
- * of the day it went to Operation, or of today while it has not gone. Null
- * without a PO Receiving Date.
+ * The SO's TAT: its deadline (PO Receiving Date + 2 working days, Sunday not
+ * counted), and working days past it — of the day it went to Operation, or of
+ * today while it has not gone. Null without a PO Receiving Date.
  */
 export function omTat(po: string, sent: string, today: string): { due: string; late: number; sent: boolean } | null {
-  const p = dayNo(po);
-  if (p === null) return null;
-  const due = new Date((p + OM_TAT_DAYS) * 86_400_000).toISOString().slice(0, 10);
-  const s = dayNo(sent);
-  const at = s ?? dayNo(today) ?? p;
-  return { due, late: Math.max(0, at - (p + OM_TAT_DAYS)), sent: s !== null };
+  const p = isoDay(po);
+  const due = addWorkdays(p, OM_TAT_DAYS);
+  if (!due) return null;
+  const s = isoDay(sent);
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : isoDay(today) || p;
+  return { due, late: Math.max(0, (workdaysBetween(p, at) ?? 0) - OM_TAT_DAYS), sent: /^\d{4}-\d{2}-\d{2}$/.test(s) };
 }
 
 export const OM_HOLD_REASONS = opts([

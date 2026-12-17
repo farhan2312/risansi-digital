@@ -4,8 +4,9 @@
 //                                                 = SO date + 2 weeks (Spare)
 //   Delivery date as per SO →  Packing target    = delivery − 4 days
 //                              Quality target    = delivery − 7 days
-//   SO Sent to Operation    →  Drawing target    = sent + 2 days (up to 4 qty)
-//                                                 = sent + 3 days (5 qty or more)
+//   SO Sent to Operation    →  Drawing target    = sent + 2 working days (up to 4 qty)
+//                                                 = sent + 3 working days (5 qty or more)
+//                                                   (a Sunday is not counted)
 //
 // A Spare SO created on or after SPARE_DELIVERY_RULES_FROM works from its
 // delivery date instead:
@@ -23,12 +24,13 @@
 //
 // Only a target that has never been set is filled: once a date exists, every
 // change to it is a revision someone makes on purpose, with a reason. Days are
-// calendar days.
+// calendar days, except Drawing's (working days: lib/workdays).
 //
 // Plain module (no server imports), so the form can say what will be filled
 // and the server fills it by the same rule.
 
 import { TARGET_BY_KEY, type TargetKey } from "@/lib/target-dates";
+import { addWorkdays } from "@/lib/workdays";
 
 /** The SO facts the rules read. */
 export type TargetInputs = {
@@ -234,8 +236,8 @@ function pushDrawing(out: AutoTarget[], o: TargetInputs) {
     const days = qty >= DRAWING_LARGE_QTY ? 3 : 2;
     out.push({
       key: "drawing",
-      date: shift(sent, days),
-      reason: `Auto: ${days} days after SO sent to Operation (${readable(sent)}), qty ${qty}`,
+      date: addWorkdays(sent, days) ?? shift(sent, days),
+      reason: `Auto: ${days} working days after SO sent to Operation (${readable(sent)}), qty ${qty}`,
     });
   }
 }

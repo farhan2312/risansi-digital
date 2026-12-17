@@ -4,6 +4,7 @@
 
 import { QC_AWAITING, QC_DOC_TYPES, QC_PARTIAL, QC_SUBMITTED, linksFromRows, qcDocsStatus, requiredQcDocs } from "@/lib/qc-docs";
 import { inListNotHeld } from "@/lib/dept-status";
+import { addWorkdaysSql, workdaysBetween, workdaysBetweenSql } from "@/lib/workdays";
 
 export const QC_SO_STATES = ["Open", "Closed"];
 /**
@@ -61,16 +62,16 @@ export function ecQcStatus(r: Row): string {
 type QcLotLike = { qty: number; ready: string | null; target: string | null; submitted: boolean; partial?: boolean };
 const todayIst = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 
-/** A lot ready, its documents not all in, past its target (the day after it was ready). */
-export const lotOverdue = (l: QcLotLike, today = todayIst()) => !!l.ready && !l.submitted && !!l.target && today > l.target;
+/** A lot ready, its documents not all in, past its target (the working day after it was ready; a Sunday is not counted). */
+export const lotOverdue = (l: QcLotLike, today = todayIst()) => !!l.ready && !l.submitted && !!l.target && (workdaysBetween(l.target, today) ?? 0) > 0;
 
 /** The EC is overdue (Pending or Partially submitted, a lot past its 24 hours) — the twin of ecQcOverdueSql. */
 export const ecQcOverdue = (lots: QcLotLike[]) => lots.some((l) => lotOverdue(l));
 
-/** How many days the EC is overdue: since its earliest lot's target passed; 0 when it is not. */
+/** How many working days the EC is overdue: since its earliest lot's target passed; 0 when it is not. */
 export function ecQcOverdueDays(lots: QcLotLike[], today = todayIst()): number {
   const first = lots.filter((l) => lotOverdue(l, today)).map((l) => l.target!).sort()[0];
-  return first ? Math.round((Date.parse(today) - Date.parse(first)) / 86400000) : 0;
+  return first ? Math.max(0, workdaysBetween(first, today) ?? 0) : 0;
 }
 
 /** "Overdue by N day(s)". */
@@ -143,10 +144,14 @@ export function ecHasLotsSql(it: string): string {
 
 /**
  * The EC's Quality target: the earliest of its lots ready and not yet
- * submitted, the day after it was ready (24 hours); null when none is.
+ * submitted, the working day after it was ready (24 hours; a Sunday is not
+ * counted); null when none is.
  */
+export function qcLotTargetSql(rl: string): string {
+  return addWorkdaysSql(lotReadySql(rl), 1);
+}
 export function qcTargetSql(it: string, o: string): string {
-  return `(SELECT min(${lotReadySql("tl")} + 1) ${lotsOf(it, "tl")}
+  return `(SELECT min(${qcLotTargetSql("tl")}) ${lotsOf(it, "tl")}
              AND ${lotReadySql("tl")} IS NOT NULL AND NOT ${lotSubmittedSql("tl", it, o)})`;
 }
 
@@ -192,9 +197,12 @@ export function ecQcStatusSql(it: string, o: string): string {
   return `(CASE WHEN ${ecHasLotsSql(it)} THEN ${byLot} ELSE ${whole} END)`;
 }
 
+/** A lot (alias rl) ready more than 1 working day ago (24 hours; a Sunday is not counted). */
+const lotLateSql = (rl: string) => `${workdaysBetweenSql(lotReadySql(rl), TODAY_IST)} > 1`;
+
 /** The EC (it, its SO o) is overdue: a lot of it aligned more than 24 hours ago with its documents not all in. */
 export function ecQcOverdueSql(it: string, o: string): string {
-  return openReadySql(it, o, ` AND ${TODAY_IST} > ${lotReadySql("ol")} + 1`);
+  return openReadySql(it, o, ` AND ${lotLateSql("ol")}`);
 }
 
 /**
@@ -219,9 +227,9 @@ export function ecPumpQtySql(it: string, o: string, status: string): string {
     : status === "Pending" ? pending
     : status === QC_PARTIAL ? partial
     : status === "late"
-      ? lotQty(`${open} AND ${TODAY_IST} > ${lotReadySql("pl")} + 1`)
+      ? lotQty(`${open} AND ${lotLateSql("pl")}`)
     : status.startsWith("late:")
-      ? lotQty(`${open} AND ${status === `late:${QC_PARTIAL}` ? "" : "NOT "}${lotPartialSql("pl", it, o)} AND ${TODAY_IST} > ${lotReadySql("pl")} + 1`)
+      ? lotQty(`${open} AND ${status === `late:${QC_PARTIAL}` ? "" : "NOT "}${lotPartialSql("pl", it, o)} AND ${lotLateSql("pl")}`)
     : `GREATEST(0, ${qty} - ${submitted} - ${pending} - ${partial})`;
   return `(CASE WHEN ${PUMP(it)} THEN ${expr} ELSE 0 END)`;
 }

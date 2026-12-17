@@ -5,7 +5,7 @@ import "server-only";
 
 import { query } from "@/lib/db";
 import { alignmentLotsSql, basePlateSql, basePlateStepsSql } from "@/lib/assembly";
-import { ecQcStatusSql, lotPartialSql, lotReadySql, lotSubmittedSql, qcTargetSql } from "@/lib/qc-filter";
+import { ecQcStatusSql, lotPartialSql, lotReadySql, lotSubmittedSql, qcLotTargetSql, qcTargetSql } from "@/lib/qc-filter";
 
 /**
  * An EC as Quality follows it: its status (qc-filter) and Quality target; the
@@ -40,7 +40,7 @@ export async function listEcQuality(itemIds: string[]): Promise<Record<string, E
             COALESCE((SELECT jsonb_agg(jsonb_build_object(
                         'id', ql.id, 'n', ql.n, 'qty', ql.qty,
                         'ready', to_char(${lotReadySql("ql")}, 'YYYY-MM-DD'),
-                        'target', to_char(${lotReadySql("ql")} + 1, 'YYYY-MM-DD'),
+                        'target', to_char(${qcLotTargetSql("ql")}, 'YYYY-MM-DD'),
                         'submitted', ${lotSubmittedSql("ql", "it", "o")},
                         'partial', ${lotPartialSql("ql", "it", "o")}) ORDER BY ql.n)
                         FROM (SELECT rl.*, row_number() OVER (ORDER BY rl.seq) AS n
