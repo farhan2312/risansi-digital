@@ -8,11 +8,15 @@
 // kind holds a list; one stored as a plain string (before) reads as a list of one. Client-safe.
 
 export type DocLinkKind = "technical" | "commercial" | "techno";
-/** Each document's SharePoint links, in order; a kind with none is left out. */
-export type DocLinks = Partial<Record<DocLinkKind, string[]>>;
+/** Each document's SharePoint links, in order; a kind with none is left out. reason: why
+ *  the client's own format is needed (user, 2026-12-17), required before Send for mail. */
+export type DocLinks = Partial<Record<DocLinkKind, string[]>> & { reason?: string };
 
 /** Most links one document can have. */
 export const MAX_LINKS_PER_DOC = 10;
+
+/** Longest reason for the client's own format. */
+export const MAX_REASON_LENGTH = 1000;
 
 /** A pump has all three; a spare has its quotation only. */
 export const docLinkKinds = (orderType: string): { key: DocLinkKind; label: string }[] =>
@@ -33,6 +37,7 @@ export function docLinksOrNull(v: unknown): DocLinks | null {
 
 /** With the client's own format on: what the documents to send still need, or null. */
 export function missingDocLinks(orderType: string, kinds: DocLinkKind[], links: DocLinks): string | null {
+  if (!links.reason?.trim()) return "Enter the reason for the client's own format.";
   const missing = docLinkKinds(orderType).filter((k) => kinds.includes(k.key) && !links[k.key]?.length);
   return missing.length ? `Add the SharePoint link for ${missing.map((k) => k.label).join(", ")} (client's own format).` : null;
 }
@@ -60,7 +65,8 @@ export function linkList(v: unknown): string[] {
   return out;
 }
 
-/** The stored links, only the known keys, each a list with at least one link. */
+/** The stored links, only the known keys, each a list with at least one link, and the
+ *  reason when there is one. */
 export function normalizeDocLinks(v: unknown): DocLinks {
   const out: DocLinks = {};
   if (!v || typeof v !== "object") return out;
@@ -68,6 +74,8 @@ export function normalizeDocLinks(v: unknown): DocLinks {
     const list = linkList((v as Record<string, unknown>)[k]);
     if (list.length) out[k] = list;
   }
+  const reason = (v as Record<string, unknown>).reason;
+  if (typeof reason === "string" && reason.trim()) out.reason = reason.trim().slice(0, MAX_REASON_LENGTH);
   return out;
 }
 

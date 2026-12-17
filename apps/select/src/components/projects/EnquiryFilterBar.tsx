@@ -8,6 +8,7 @@ import { ORDER_SUBTYPES, ORDER_TYPES } from "../../lib/roles";
 import {
   ENQUIRY_STATUSES,
   OPERATION_STATES,
+  CLIENT_FORMAT_STATES,
   filterKey,
   hasEnquiryFilters,
   type EnquiryFilterOptions,
@@ -252,6 +253,7 @@ export default function EnquiryFilterBar({
       {multi("assignee", "Assigned to", opts?.assignees)}
       {multi("operation", "Sent for mail", OPERATION_STATES)}
       {multi("tat", "TAT", TAT_STATES)}
+      {multi("clientFormat", "Client's own format", CLIENT_FORMAT_STATES)}
       {/* Pumps and spares filter by status independently. */}
       {!onlySpares && multi("status", "Technical status", ENQUIRY_STATUSES)}
       {!onlySpares && multi("commercialStatus", "Commercial status", ENQUIRY_STATUSES)}

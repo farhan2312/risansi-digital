@@ -5,7 +5,7 @@ import { logAudit } from "@/lib/audit";
 import { AuthError, decodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { projects } from "@/lib/db/schema";
-import { MAX_LINKS_PER_DOC, docLinkKinds, docLinksOrNull, linkList, sharepointLinkProblem, type DocLinks } from "@/lib/doc-links";
+import { MAX_LINKS_PER_DOC, MAX_REASON_LENGTH, docLinkKinds, docLinksOrNull, linkList, sharepointLinkProblem, type DocLinks } from "@/lib/doc-links";
 import { workDenied } from "@/lib/enquiry-access";
 import { REVIEW_CLEARED } from "@/lib/enquiry-filters-server";
 
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-// PUT /api/projects/[id]/doc-links {clientFormat, technical?, commercial?, techno?} (each a
+// PUT /api/projects/[id]/doc-links {clientFormat, reason?, technical?, commercial?, techno?} (each a
 // list of links, or one link; user, 2026-11-26) - the
 // client's own format on / off for this enquiry version, and the SharePoint links of its
 // documents (lib/doc-links.ts); a spare has commercial (its quotation) only. Off clears
@@ -71,10 +71,23 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
     next[key] = urls;
   }
+  // Why the client's own format (user, 2026-12-17): required before Send for mail.
+  if ("reason" in body) {
+    if (body.reason !== null && typeof body.reason !== "string") return error("'reason' must be text", 400);
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (reason.length > MAX_REASON_LENGTH) return error(`The reason can be at most ${MAX_REASON_LENGTH} characters.`, 400);
+    if (reason) next.reason = reason;
+    else delete next.reason;
+  }
 
   const same = (a?: string[], b?: string[]) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
   const changed = docLinkKinds(p.orderType).filter(({ key }) => !same(was?.[key], next[key]));
-  if (was !== null && changed.length === 0) return json({ links: next, changed: false });
+  const reasonChanged = (was?.reason ?? "") !== (next.reason ?? "");
+  if (was !== null && changed.length === 0 && !reasonChanged) return json({ links: next, changed: false });
+  const notes = [
+    ...(reasonChanged ? [`reason ${next.reason ? (was?.reason ? "changed" : "added") : "removed"}`] : []),
+    ...changed.map((k) => `${k.label} ${next[k.key] ? (was?.[k.key] ? "changed" : "added") : "removed"}`),
+  ];
 
   await db
     .update(projects)
@@ -84,7 +97,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     action: "enquiry.doc_links",
     entity: "projects",
     entityId: id,
-    detail: `${p.code}: client's own format${was === null ? " on" : ""}${changed.length ? ` - ${changed.map((k) => `${k.label} ${next[k.key] ? (was?.[k.key] ? "changed" : "added") : "removed"}`).join(", ")}` : ""}`,
+    detail: `${p.code}: client's own format${was === null ? " on" : ""}${notes.length ? ` - ${notes.join(", ")}` : ""}`,
   });
   return json({ links: next, changed: true });
 }
