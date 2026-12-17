@@ -4130,3 +4130,6 @@ UPDATE order_items it SET flange_std = pl.flange_std FROM order_planning pl
 ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS alignment_items TEXT;
 UPDATE order_ready_lots rl SET final_alignment = 'Yes' FROM order_items it
  WHERE it.id = rl.item_id AND it.item_type IN ('Pump','ROLB') AND rl.final_alignment IS NULL AND rl.packed_date IS NULL;
+
+-- Client Scope BOI: No by default.
+ALTER TABLE orders ALTER COLUMN client_scope_boi SET DEFAULT 'No';
