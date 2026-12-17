@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import AiAssistantPage, { type AssistantConversationItem } from "@/components/risansi/ai-assistant";
 import { getCurrentUser } from "@/lib/session";
 import { mayUseAssistant } from "@/lib/assistant-service";
-import { hufConfigured, hufMissing } from "@/lib/assistant-huf";
 import { forClient, listConversations } from "@/lib/assistant-db";
 
 export const metadata: Metadata = {
@@ -12,12 +11,15 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-/** The AI Assistant (Central Admin). Admin only — here and again on every /api/assistant handler, which is the real gate. */
+/**
+ * The AI Assistant (Central Admin). Admin only — here and again on every
+ * /api/assistant handler, which is the real gate. Without the HUF settings a
+ * question comes back with that as its error.
+ */
 export default async function AiAssistantRoute() {
   const user = await getCurrentUser();
   if (!user || !mayUseAssistant(user.role)) redirect("/risansi/dashboard");
 
-  const configured = hufConfigured();
   let conversations: AssistantConversationItem[] = [];
   try {
     conversations = (await listConversations(user.id)).map(forClient);
@@ -26,5 +28,5 @@ export default async function AiAssistantRoute() {
     console.error("[assistant] could not load the conversation list", err);
   }
 
-  return <AiAssistantPage initialConversations={conversations} configured={configured} missing={configured ? [] : hufMissing()} />;
+  return <AiAssistantPage initialConversations={conversations} />;
 }
