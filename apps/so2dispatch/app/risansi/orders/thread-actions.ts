@@ -568,7 +568,7 @@ export async function postAmendmentAction(orderId: string, peer: string, body: s
   }
 }
 
-/** Order Making (or Central) marks a request Done or Rejected — a rejection says why — or Open again. */
+/** Order Making PO (or Admin) marks a request Done or Rejected — a rejection says why — or Open again. */
 export async function decideAmendmentAction(
   orderId: string,
   peer: string,
@@ -578,7 +578,7 @@ export async function decideAmendmentAction(
 ): Promise<ThreadResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
-  if (!canDecideAmendment(user.role)) return { ok: false, error: "Only Order Making or Central Visibility marks an EC amendment Done or Rejected." };
+  if (!canDecideAmendment(user.role)) return { ok: false, error: "Only Order Making PO or Admin marks an EC amendment Done or Rejected." };
   if (!UUID_RE.test(amendmentId) || !(AMENDMENT_STATUSES as readonly string[]).includes(status)) return { ok: false, error: "That EC amendment is not here." };
   if (!(await mayOpen(user, orderId, peer))) return { ok: false, error: "You don't have access to that conversation." };
   const note = String(remark ?? "").trim().slice(0, 1000);

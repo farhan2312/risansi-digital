@@ -2,11 +2,11 @@
 // and the browser read. Plain module (no database).
 //
 // Any department (or Central Visibility) asks Order Making and Planning, in an
-// SO's chat, to amend the SO or some of its ECs. Order Making (or Central)
+// SO's chat, to amend the SO or some of its ECs. Order Making PO (or Admin)
 // marks each request Done or Rejected, with a remark. Central, Order Making
 // and Planning read the Amendments report.
 
-import { chatLabel, chatSide, isCentral, isOrderMakingAny, isView360, roleLabel } from "@/lib/roles";
+import { chatLabel, chatSide, isCentral, isOrderMaking, isOrderMakingAny, isView360, roleLabel } from "@/lib/roles";
 
 /** The chat sides an amendment goes to. */
 export const AMENDMENT_TO = ["order_making", "planning"] as const;
@@ -20,9 +20,9 @@ export function amendmentTargets(role: string): string[] {
   return AMENDMENT_TO.filter((t) => t !== own);
 }
 
-/** Who marks a request Done or Rejected: Order Making, and Central Visibility / Admin. */
+/** Who marks a request Done or Rejected: Order Making PO and Admin only. */
 export function canDecideAmendment(role: string): boolean {
-  return isOrderMakingAny(role) || isCentral(role);
+  return isOrderMaking(role) || role === "admin";
 }
 
 /** Who opens the Amendments report: Central Visibility / Admin, Order Making and Planning. */

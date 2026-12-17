@@ -3,7 +3,7 @@ import "server-only";
 // one order_amendments row, posted in the requester's chat with each side it
 // goes to (Order Making, Planning) as a message of kind 'amendment' pointing at
 // it. Its text is edited in every copy at once; it is never deleted, so the
-// Amendments report stays whole. Order Making (or Central) marks it Done or
+// Amendments report stays whole. Order Making PO (or Admin) marks it Done or
 // Rejected, with a remark.
 
 import { query, withTransaction } from "@/lib/db";
