@@ -5,14 +5,14 @@ import { canSeeAmendmentReport } from "@/lib/amendments-shared";
 import { buildReportPdf } from "@/lib/dept-report-pdf";
 import { buildPlanningReportXlsx } from "@/lib/planning-report-xlsx";
 import { sheetReport } from "@/lib/sheet-report";
-import { amendmentsSheet, describeAmendmentFilter, parseAmendmentFilter, selectAmendmentEntries } from "@/lib/amendments-report";
+import { amendmentsMadeSheet, describeAmendmentFilter, parseAmendmentFilter, requestsSheet, selectAmendmentsMade, selectRequests } from "@/lib/amendments-report";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * The Amendments page's report — the requests and SO amendments made its
- * filter selects. A PDF to open (A3 landscape;
+ * The Amendments page's report — the requests (or, on its Amendments tab,
+ * the SO amendments made) its filter selects. A PDF to open (A3 landscape;
  * ?download=1 saves it); ?format=xlsx the Excel, ?format=json the same sheet
  * for the pop-up's Excel view.
  */
@@ -27,10 +27,12 @@ export async function GET(request: Request) {
     ? (await query<{ so_no: string | null; sl_no: number }>(`SELECT so_no, sl_no::int AS sl_no FROM orders WHERE id = $1`, [f.orderId])).rows[0]
     : undefined;
   const filterLine = describeAmendmentFilter(f, so ? so.so_no || `#${so.sl_no}` : null);
-  const { entries, made } = await selectAmendmentEntries(f);
-  const sheet = amendmentsSheet(entries, made, filterLine, user.role);
+  const made = f.view === "amendments";
+  const sheet = made
+    ? amendmentsMadeSheet(await selectAmendmentsMade(f), filterLine, user.role)
+    : requestsSheet((await selectRequests(f)).rows, filterLine, user.role);
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-  const name = `amendments-${today}`;
+  const name = `${made ? "amendments-made" : "amendment-requests"}-${today}`;
 
   const format = get("format");
   if (format === "json") return NextResponse.json(sheet, { headers: { "Cache-Control": "no-store" } });
@@ -45,7 +47,7 @@ export async function GET(request: Request) {
     });
   }
   const bytes = await buildReportPdf(
-    sheetReport(sheet, { empty: "No amendment here.", size: "A3" })
+    sheetReport(sheet, { empty: made ? "No amendment made here." : "No amendment asked here.", size: "A3" })
   );
   return new NextResponse(bytes as unknown as ArrayBuffer, {
     headers: {
