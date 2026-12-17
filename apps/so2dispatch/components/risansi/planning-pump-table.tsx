@@ -271,8 +271,21 @@ export function PlanningPumpTable({
             )}
             {/* No readiness date within 3 days of the SO Sent to PPC Date. */}
             {late > 0 && (
-              <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
-                No date in 3 days · {late} day{late === 1 ? "" : "s"} late
+              <div className="mt-0.5 flex max-w-[16rem] flex-col items-start gap-0.5 whitespace-normal">
+                <span className="text-[11px] font-semibold text-rose-700">
+                  No date in 3 days · {late} day{late === 1 ? "" : "s"} late
+                </span>
+                {/* Planning's reason for it, given here. */}
+                <ReadinessReasonPicker
+                  orderId={g.key}
+                  soLabel={g.soLabel}
+                  label={readinessDelayLabel(g.head.awaited_delay_reason, g.head.awaited_delay_other)}
+                  reason={str(g.head.awaited_delay_reason)}
+                  other={str(g.head.awaited_delay_other)}
+                  missing={!str(g.head.awaited_delay_reason).trim()}
+                  canEdit={canEdit}
+                  kind="awaited"
+                />
               </div>
             )}
             {/* Past 3 weeks (6 Non Standard) of the SO Sent to PPC Date: flagged, with Planning's reason. */}

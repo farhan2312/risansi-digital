@@ -3000,6 +3000,8 @@ export async function listItemsForSection(
                `, d.readiness_date_status, ${ASSEMBLY_STATE_SQL("it")} AS assembly_state,
                  -- A Spare's reason for its readiness date past 5 days (given on the list).
                  d.readiness_delay_reason, d.readiness_delay_other,
+                 -- A Pump SO's reason for no readiness date 3 days after PPC (given on the list).
+                 o.awaited_delay_reason, o.awaited_delay_other,
                  to_jsonb(it) - 'order_copy_file_data' AS ec,
                  -- The EC's GAD versions: Planning sees where it stands and,
                  -- once issued to them, its date and SharePoint link.

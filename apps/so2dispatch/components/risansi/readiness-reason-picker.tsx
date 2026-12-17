@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, X } from "lucide-react";
 import { READINESS_DELAY_REASONS, SPARE_READINESS_DAYS } from "@/lib/spare-planning-rules";
-import { setReadinessDelayReasonAction } from "@/app/risansi/orders/planning-reason-actions";
+import { setAwaitedDelayReasonAction, setReadinessDelayReasonAction } from "@/app/risansi/orders/planning-reason-actions";
 import { PUMP_READINESS_DELAY_REASONS } from "@/lib/pump-planning-rules";
 
 /**
@@ -32,10 +32,11 @@ export function ReadinessReasonPicker({
   /** Some EC still needs one. */
   missing: boolean;
   canEdit: boolean;
-  /** A Pump SO: past 3 weeks (6 Non Standard), with its own reasons. */
-  kind?: "spare" | "pump";
+  /** A Pump SO: past 3 weeks (6 Non Standard), with its own reasons; "awaited": still no date 3 days after PPC (the Pump reasons). */
+  kind?: "spare" | "pump" | "awaited";
 }) {
-  const pump = kind === "pump";
+  const awaited = kind === "awaited";
+  const pump = kind === "pump" || awaited;
   const reasons: readonly string[] = pump ? PUMP_READINESS_DELAY_REASONS : READINESS_DELAY_REASONS;
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -57,7 +58,7 @@ export function ReadinessReasonPicker({
     if (pick === "Other" && !text.trim()) return setError("Say what the other reason is.");
     setSaving(true);
     setError(null);
-    const res = await setReadinessDelayReasonAction(orderId, pick, text, kind);
+    const res = awaited ? await setAwaitedDelayReasonAction(orderId, pick, text) : await setReadinessDelayReasonAction(orderId, pick, text, pump ? "pump" : "spare");
     setSaving(false);
     if (!res.ok) return setError(res.error);
     setOpen(false);
@@ -88,10 +89,12 @@ export function ReadinessReasonPicker({
             <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="absolute right-3 top-3 text-muted-foreground hover:text-foreground">
               <X className="h-4 w-4" />
             </button>
-            <h3 className="pr-6 text-base font-semibold text-foreground">{pump ? "Why past the limit?" : `Why over ${SPARE_READINESS_DAYS} days?`}</h3>
+            <h3 className="pr-6 text-base font-semibold text-foreground">{awaited ? "Why no date yet?" : pump ? "Why past the limit?" : `Why over ${SPARE_READINESS_DAYS} days?`}</h3>
             <p className="mb-4 text-xs text-muted">
               {soLabel} ·{" "}
-              {pump
+              {awaited
+                ? "still Date awaited 3 days after the SO Sent to PPC Date"
+                : pump
                 ? "readiness date more than 3 weeks (6 for Non Standard) after the SO Sent to PPC Date"
                 : `readiness date more than ${SPARE_READINESS_DAYS} days after the SO Sent to PPC Date`}
             </p>

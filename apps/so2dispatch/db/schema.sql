@@ -4139,3 +4139,8 @@ ALTER TABLE orders ALTER COLUMN client_scope_boi DROP DEFAULT;
 -- Amendments: the SO amendment (orders.version_no) that settled a request,
 -- when Order Making linked it on making the amendment.
 ALTER TABLE order_amendments ADD COLUMN IF NOT EXISTS amendment_no INT;
+
+-- Planning: why a Pump SO is still Date awaited 3 days after the SO Sent to
+-- PPC Date (given on the list; Other with its own words).
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS awaited_delay_reason TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS awaited_delay_other TEXT;

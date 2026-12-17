@@ -7,7 +7,42 @@ import { logAudit } from "@/lib/audit";
 import { canEditSection } from "@/lib/roles";
 import { spareEcSql } from "@/lib/dept-view";
 import { READINESS_DELAY_REASONS, readinessDelayLabel, readinessOverSql } from "@/lib/spare-planning-rules";
-import { PUMP_READINESS_DELAY_REASONS, pumpReadinessOverSql } from "@/lib/pump-planning-rules";
+import { PUMP_READINESS_DELAY_REASONS, pumpAwaitedLateSql, pumpReadinessOverSql } from "@/lib/pump-planning-rules";
+
+/**
+ * Planning's reason for a Pump SO still Date awaited 3 days after the SO Sent
+ * to PPC Date, picked straight from the list: kept on the SO.
+ */
+export async function setAwaitedDelayReasonAction(orderId: string, reason: string, other: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!canEditSection(user.role, "order_planning")) return { ok: false, error: "Only Planning gives this reason." };
+  if (!/^[0-9a-f-]{36}$/i.test(orderId)) return { ok: false, error: "SO not found." };
+  const r = String(reason ?? "").trim();
+  const o = String(other ?? "").trim().slice(0, 500);
+  if (!(PUMP_READINESS_DELAY_REASONS as readonly string[]).includes(r)) return { ok: false, error: "Choose a reason." };
+  if (r === "Other" && !o) return { ok: false, error: "Reason Other: say what it is." };
+  const res = await query<{ so_no: string | null }>(
+    `UPDATE orders o SET awaited_delay_reason = $2, awaited_delay_other = $3
+      WHERE o.id = $1
+        AND EXISTS (SELECT 1 FROM order_items it LEFT JOIN order_planning pl ON pl.item_id = it.id
+                     WHERE it.order_id = o.id AND NOT (${spareEcSql("it", "o")}) AND ${pumpAwaitedLateSql("pl", "o")})
+      RETURNING o.so_no`,
+    [orderId, r, r === "Other" ? o : null]
+  );
+  if (res.rows.length === 0) return { ok: false, error: "This SO is not Date awaited past 3 days of the SO Sent to PPC Date." };
+  const soNo = res.rows[0].so_no ?? "SO";
+  await logAudit({
+    actor: { id: user.id, email: user.email, role: user.role },
+    action: "order.update",
+    category: "activity",
+    target: "Planning",
+    details: `${soNo}: reason for no readiness date 3 days after PPC — ${readinessDelayLabel(r, o)}`,
+    subject: { orderId, soNo },
+  });
+  revalidatePath("/risansi/departments/planning");
+  return { ok: true };
+}
 
 /**
  * Planning's reason for a Spare SO's readiness date past 5 days of the SO
