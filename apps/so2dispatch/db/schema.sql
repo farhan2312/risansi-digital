@@ -4144,3 +4144,38 @@ ALTER TABLE order_amendments ADD COLUMN IF NOT EXISTS amendment_no INT;
 -- PPC Date (given on the list; Other with its own words).
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS awaited_delay_reason TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS awaited_delay_other TEXT;
+
+-- AI Assistant (Central Admin): the questions asked of the HUF agent and its
+-- answers. A schema of its own, outside public: the agent reads this database
+-- through a read-only role of its own, and what people asked it is not its
+-- business. Never grant that role anything on schema assistant.
+CREATE SCHEMA IF NOT EXISTS assistant;
+CREATE TABLE IF NOT EXISTS assistant.conversations (
+    id                  BIGSERIAL   PRIMARY KEY,
+    user_id             UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    title               TEXT,
+    -- HUF's own thread id, sent back with the next question so the agent has the earlier turns.
+    huf_conversation_id TEXT,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Removed from the list (kept on disk).
+    archived_at         TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS assistant_conversations_user_idx ON assistant.conversations (user_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS assistant.messages (
+    id              BIGSERIAL   PRIMARY KEY,
+    conversation_id BIGINT      NOT NULL REFERENCES assistant.conversations(id) ON DELETE CASCADE,
+    role            TEXT        NOT NULL CHECK (role IN ('user', 'assistant')),
+    content         TEXT        NOT NULL,
+    -- The HUF run behind an answer: the handle on what the agent did.
+    huf_run_id      TEXT,
+    status          TEXT        NOT NULL DEFAULT 'complete' CHECK (status IN ('pending', 'complete', 'failed')),
+    error           TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- When the answer landed (created_at on an answer is when it was asked).
+    answered_at     TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS assistant_messages_conversation_idx ON assistant.messages (conversation_id, created_at);
+-- HUF allows 20 starts a minute per agent: the limiter counts recent starts.
+CREATE INDEX IF NOT EXISTS assistant_messages_started_idx ON assistant.messages (created_at DESC) WHERE huf_run_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS assistant_messages_run_idx ON assistant.messages (huf_run_id) WHERE huf_run_id IS NOT NULL;

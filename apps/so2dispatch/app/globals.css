@@ -248,3 +248,82 @@ thead:not(td thead, [data-plain-head] thead) th :where(*:not(input, select, text
 thead:not(td thead, [data-plain-head] thead) th :where(input, select, textarea) {
   color: var(--color-foreground);
 }
+
+/*
+ * The AI Assistant's answers (components/risansi/assistant-answer.tsx): the
+ * markdown the agent writes. Scoped to .asst-md so it reaches nothing else.
+ * Tailwind's preflight strips list markers and heading sizes; these put them back.
+ */
+.asst-md > *:first-child { margin-top: 0; }
+.asst-md > *:last-child { margin-bottom: 0; }
+.asst-md > p, .asst-md > ul, .asst-md > ol, .asst-md > blockquote,
+.asst-md > h1, .asst-md > h2, .asst-md > h3, .asst-md > h4 { max-width: 75ch; }
+.asst-md p { margin: 0 0 10px; }
+.asst-md strong { font-weight: 600; }
+.asst-md h1, .asst-md h2, .asst-md h3, .asst-md h4 { margin: 16px 0 8px; font-weight: 600; line-height: 1.3; }
+.asst-md h1 { font-size: 1.05rem; }
+.asst-md h2 { font-size: 1rem; }
+.asst-md h3, .asst-md h4 { font-size: 0.9rem; }
+.asst-md ul, .asst-md ol { margin: 0 0 10px; padding-left: 20px; }
+.asst-md ul { list-style: disc; }
+.asst-md ol { list-style: decimal; }
+.asst-md li { margin: 3px 0; }
+.asst-md li > ul { list-style: circle; margin: 4px 0 2px; padding-left: 17px; }
+.asst-md li > ol { list-style: lower-alpha; margin: 4px 0 2px; padding-left: 17px; }
+.asst-md li > p { margin: 0 0 4px; }
+.asst-md li::marker { color: var(--muted); }
+.asst-md a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.asst-md blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 3px solid var(--input-border); color: var(--muted); }
+.asst-md hr { margin: 14px 0; border-color: var(--card-border); }
+.asst-md code {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--background);
+}
+.asst-md pre {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--background);
+  border: 1px solid var(--card-border);
+  overflow-x: auto;
+  white-space: pre;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.asst-md pre code { padding: 0; background: none; }
+/* Wide tables scroll sideways inside the answer rather than stretching the page. */
+.asst-md .asst-md-scroll { margin: 0 0 12px; overflow-x: auto; border: 1px solid var(--card-border); border-radius: 8px; }
+.asst-md table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.asst-md th, .asst-md td { padding: 6px 10px; border-bottom: 1px solid var(--card-border); text-align: left; white-space: nowrap; }
+.asst-md th { font-weight: 600; font-size: 11.5px; }
+.asst-md td[style*="right"], .asst-md th[style*="right"] { font-variant-numeric: tabular-nums; }
+.asst-md tbody tr:last-child td { border-bottom: 0; }
+.asst-md tbody tr:nth-child(even) td { background: color-mix(in oklab, var(--background) 60%, transparent); }
+/* "How this was worked out": the SQL it ran, folded away. */
+.asst-md .asst-md-how { margin: 0 0 12px; }
+.asst-md .asst-md-how > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.asst-md .asst-md-how > summary::-webkit-details-marker { display: none; }
+.asst-md .asst-md-how > summary::before {
+  content: "";
+  border-left: 4px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  transition: transform 0.15s;
+}
+.asst-md .asst-md-how[open] > summary::before { transform: rotate(90deg); }
+.asst-md .asst-md-how > summary:hover { color: var(--foreground); border-color: var(--input-border); }
