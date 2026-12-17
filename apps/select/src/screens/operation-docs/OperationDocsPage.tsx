@@ -343,10 +343,16 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
                       <TwoLines top={<span className="font-mono font-semibold break-all text-primary">{r.projectCode}</span>} below={fmtDate(r.enquiryDate)} />
                     </td>
                     {/* Its own column: a version never goes beside the enquiry no. */}
+                    {/* The versions of the documents sent, as the Quotation column (user, 2026-12-17). */}
                     <td className={td}>
-                      <Badge tone="neutral" className="font-mono">
-                        V{r.version}
-                      </Badge>
+                      {r.versions.map(({ side, version }) => (
+                        <div key={`${side}${version}`} className="[&+div]:mt-1.5">
+                          {side && <div className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{side}</div>}
+                          <Badge tone="neutral" className="font-mono">
+                            V{version}
+                          </Badge>
+                        </div>
+                      ))}
                     </td>
                     <td className={td}>
                       {r.quotations.length === 0 && <span className="text-[12.5px] text-muted-foreground">—</span>}
