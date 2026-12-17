@@ -33,10 +33,15 @@ export type EnquiryFilters = {
   operation?: string[];
   /** TAT (user, 2026-12-11): lib/tat TAT_STATES. */
   tat?: string[];
+  /** Client's own format ticked on Review, or not (user, 2026-12-17): CLIENT_FORMAT_STATES. */
+  clientFormat?: string[];
 };
 
 /** The Sent to operation filter's values: sent, or not sent yet (no review step since 2026-11-25). */
 export const OPERATION_STATES = ["Sent for mail", "Not sent"] as const;
+
+/** The Client's own format filter's values: ticked on Review, or the portal's own documents. */
+export const CLIENT_FORMAT_STATES = ["Client's own format", "Portal format"] as const;
 
 /** The Enquiries page's KPI cards (user, 2026-12-03): enquiries only, no tags. Pumps by
  *  their Technical and Commercial status, spares by their one status, each as
@@ -54,7 +59,7 @@ export type EnquiryKpis = {
 /** The filters the KPI cards set: the status and Sent to operation ones. */
 export const KPI_FILTER_KEYS = ["status", "commercialStatus", "statusMatch", "spareStatus", "operation"] as const;
 
-export const MULTI_FILTER_KEYS =["orderType", "pumpType", "spareType", "primaryRep", "secondaryRep", "zone", "market", "industry", "status", "commercialStatus", "spareStatus", "assignee", "operation", "tat"] as const;
+export const MULTI_FILTER_KEYS =["orderType", "pumpType", "spareType", "primaryRep", "secondaryRep", "zone", "market", "industry", "status", "commercialStatus", "spareStatus", "assignee", "operation", "tat", "clientFormat"] as const;
 export type MultiFilterKey = (typeof MULTI_FILTER_KEYS)[number];
 
 /** Not Quoted, Regret and Sent to client are only ever picked by hand on the Edit form

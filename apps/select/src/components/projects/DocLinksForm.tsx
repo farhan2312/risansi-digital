@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link2, Plus, X } from "lucide-react";
 
 import { Button } from "@/components/shadcn/button";
-import { MAX_LINKS_PER_DOC, docLinkKinds, sharepointLinkProblem, type DocLinkKind, type DocLinks } from "../../lib/doc-links";
+import { MAX_LINKS_PER_DOC, MAX_REASON_LENGTH, docLinkKinds, sharepointLinkProblem, type DocLinkKind, type DocLinks } from "../../lib/doc-links";
 import { saveDocLinks } from "../../services/projectService";
 import ClientFormatQuotation from "./ClientFormatQuotation";
 
@@ -41,10 +41,15 @@ export default function DocLinksForm({
   // Each document's inputs: its saved links, or one empty box.
   const toDraft = (l: DocLinks | null): DocLinks => Object.fromEntries(docLinkKinds(orderType).map(({ key }) => [key, l?.[key]?.length ? [...l[key]!] : [""]]));
   const [draft, setDraft] = useState<DocLinks>(() => toDraft(links));
+  // Why the client's own format (user, 2026-12-17): required before Send for mail.
+  const [reason, setReason] = useState(links?.reason ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => setDraft(toDraft(links)), [links]);
+  useEffect(() => {
+    setDraft(toDraft(links));
+    setReason(links?.reason ?? "");
+  }, [links]);
 
   const filled = (key: DocLinkKind) => (draft[key] ?? []).map((u) => u.trim()).filter(Boolean);
   const problems = shown
@@ -56,7 +61,8 @@ export default function DocLinksForm({
       });
     })
     .filter(Boolean);
-  const dirty = on && shown.some(({ key }) => filled(key).join("\n") !== (links?.[key] ?? []).join("\n"));
+  const noReason = !reason.trim();
+  const dirty = on && (reason.trim() !== (links?.reason ?? "") || shown.some(({ key }) => filled(key).join("\n") !== (links?.[key] ?? []).join("\n")));
 
   const setLink = (key: DocLinkKind, i: number, v: string) => setDraft({ ...draft, [key]: (draft[key] ?? [""]).map((u, j) => (j === i ? v : u)) });
   const addLink = (key: DocLinkKind) => setDraft({ ...draft, [key]: [...(draft[key] ?? [""]), ""] });
@@ -78,7 +84,7 @@ export default function DocLinksForm({
     }
   };
   const saveLinks = () => {
-    const body: { clientFormat: boolean } & DocLinks = { clientFormat: true };
+    const body: { clientFormat: boolean } & DocLinks = { clientFormat: true, reason: reason.trim() };
     for (const { key } of shown) body[key] = filled(key);
     void send(body);
   };
@@ -105,6 +111,21 @@ export default function DocLinksForm({
       </div>
       {on && (
         <>
+          <label className="mt-2 flex flex-col gap-1">
+            <span className="text-[12px] font-medium text-foreground">
+              Reason for client&apos;s own format <span className="text-destructive">*</span>
+            </span>
+            <textarea
+              value={reason}
+              rows={2}
+              maxLength={MAX_REASON_LENGTH}
+              disabled={busy || locked}
+              placeholder="Why does the client need its own format?"
+              aria-invalid={noReason ? true : undefined}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full min-w-0 resize-y rounded-md border border-input bg-card px-2.5 py-1.5 text-[12.5px] text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:opacity-50 aria-invalid:border-destructive/60"
+            />
+          </label>
           {shown.length === 0 ? (
             <p className="mt-2 text-[12px] text-warning">Tick the documents to send below.</p>
           ) : (
@@ -159,12 +180,13 @@ export default function DocLinksForm({
               })}
             </div>
           )}
-          {!locked && shown.length > 0 && (
+          {!locked && (
             <div className="mt-2 flex flex-wrap items-center gap-3">
-              <Button size="sm" disabled={busy || !dirty || problems.length > 0} onClick={saveLinks}>
-                {busy ? "Saving…" : "Save links"}
+              <Button size="sm" disabled={busy || !dirty || noReason || problems.length > 0} onClick={saveLinks}>
+                {busy ? "Saving…" : shown.length > 0 ? "Save reason & links" : "Save reason"}
               </Button>
-              {!err && !problems[0] && dirty && wasReviewed && (
+              {!err && !problems[0] && noReason && <span className="text-[12px] text-destructive">Enter the reason - it is required before Send for mail.</span>}
+              {!err && !problems[0] && !noReason && dirty && wasReviewed && (
                 <span className="text-[12px] text-warning">Saving a change means this version is reviewed and sent for mail again.</span>
               )}
             </div>
