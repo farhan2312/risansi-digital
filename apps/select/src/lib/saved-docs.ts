@@ -17,6 +17,9 @@ export const SAVED_DOC_KINDS: SavedDocKind[] = ["technical", "commercial", "tech
  *  Commercial Offer's), or null when one line serves both (or a spare's). */
 export type QuotationLine = { side: "Technical" | "Commercial" | null; line: string };
 
+/** One version on Operation Docs, by the same rule (user, 2026-12-17). */
+export type SideVersion = { side: "Technical" | "Commercial" | null; version: number };
+
 /** projects.operation_docs as read: the documents picked on Review to go to operation,
  *  or null (not picked - older enquiries, a spare: all of them). */
 export function operationDocKinds(raw: unknown): SavedDocKind[] | null {
@@ -86,6 +89,9 @@ export type OperationDoc = {
   quotations: QuotationLine[];
   /** On its View buttons, never beside the enquiry no. */
   version: number;
+  /** The Version column: the versions of the documents sent, as the Quotation column -
+   *  Technical, Commercial, or both (one when the same). */
+  versions: SideVersion[];
   /** Who the enquiry is assigned to, and when (user, 2026-12-03). */
   assignedToName: string | null;
   assignedAt: string | null;

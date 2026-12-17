@@ -17,6 +17,7 @@ import {
   type OperationDocOptions,
   type OperationDocsList,
   type QuotationLine,
+  type SideVersion,
   type SavedDocKind,
 } from "@/lib/saved-docs";
 import { dotDate } from "@/lib/tech-doc";
@@ -79,10 +80,16 @@ async function savedQuotationLines(
  *  only: the Technical line; Commercial only: the Commercial one; Techno-Commercial, or
  *  Technical and Commercial: both, labelled, or one unlabelled line when they are the same.
  *  Client's own format: only the documents with a SharePoint link were shared. */
-function quotationColumn(groups: QuoteLines[], sent: string[], links: DocLinks | null): QuotationLine[] {
+function sentSides(sent: string[], links: DocLinks | null): { tech: boolean; comm: boolean } {
   const shared = links ? sent.filter((k) => links[k as DocLinkKind]?.length) : sent;
-  const tech = shared.includes("technical") || shared.includes("techno");
-  const comm = shared.includes("commercial") || shared.includes("techno");
+  return {
+    tech: shared.includes("technical") || shared.includes("techno"),
+    comm: shared.includes("commercial") || shared.includes("techno"),
+  };
+}
+
+function quotationColumn(groups: QuoteLines[], sent: string[], links: DocLinks | null): QuotationLine[] {
+  const { tech, comm } = sentSides(sent, links);
   return groups.flatMap((g): QuotationLine[] => {
     if (tech && comm)
       return g.technical === g.commercial
@@ -95,6 +102,22 @@ function quotationColumn(groups: QuoteLines[], sent: string[], links: DocLinks |
     if (comm) return [{ side: "Commercial", line: g.commercial }];
     return [];
   });
+}
+
+/** The Version column, by the same rule (user, 2026-12-17): the Technical version, the
+ *  Commercial one, or both - one when they are the same. Nothing shared: the enquiry's. */
+function versionColumn(v: { technical: number; commercial: number; enquiry: number }, sent: string[], links: DocLinks | null): SideVersion[] {
+  const { tech, comm } = sentSides(sent, links);
+  if (tech && comm)
+    return v.technical === v.commercial
+      ? [{ side: null, version: v.technical }]
+      : [
+          { side: "Technical", version: v.technical },
+          { side: "Commercial", version: v.commercial },
+        ];
+  if (tech) return [{ side: "Technical", version: v.technical }];
+  if (comm) return [{ side: "Commercial", version: v.commercial }];
+  return [{ side: null, version: v.enquiry }];
 }
 
 // The names shown: the Sep / Oct 2026 backfill's "by" is "Migrated" (lib/saved-docs MIGRATED_BY).
@@ -272,7 +295,7 @@ export async function GET(req: Request) {
     rows.map((r) => r.id),
     new Map(rows.map((r) => [r.id, { technical: r.technicalVersion, commercial: r.commercialVersion }])),
   );
-  const items: OperationDoc[] = rows.map(({ version, commercialVersion, technicalVersion: _t, reviewedAt, sentAt, mailedAt, assignedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => {
+  const items: OperationDoc[] = rows.map(({ version, commercialVersion, technicalVersion, reviewedAt, sentAt, mailedAt, assignedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => {
     const sentDocs: SavedDocKind[] = type === "spare" ? ["commercial"] : (operationDocKinds(operationDocs) ?? SAVED_DOC_KINDS);
     const docLinks = docLinksOrNull(links);
     const groups = quotations.get(r.id) ?? [];
@@ -288,6 +311,10 @@ export async function GET(req: Request) {
           ? (typedOnSpareDoc ? [typedOnSpareDoc] : groups.map((g) => g.commercial)).map((line) => ({ side: null, line }))
           : quotationColumn(groups, sentDocs, docLinks),
       version: type === "spare" ? commercialVersion : version,
+      versions:
+        type === "spare"
+          ? [{ side: null, version: commercialVersion }]
+          : versionColumn({ technical: technicalVersion, commercial: commercialVersion, enquiry: version }, sentDocs, docLinks),
       reviewedAt: reviewedAt?.toISOString() ?? null,
       sentAt: sentAt!.toISOString(),
       mailedAt: mailedAt?.toISOString() ?? null,
