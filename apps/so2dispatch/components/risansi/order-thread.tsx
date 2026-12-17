@@ -663,14 +663,13 @@ export function OrderThread({
       {/* Every conversation this user can hold on the SO. A department sees
           the other departments and Central; Central sees each department. A
           button's name opens the chat; its tick adds it to the next message.
-          An EC amendment always goes to Order Making and Planning: only they
-          are ticked, and no tick can be changed. */}
-      {open && conversations.length > 0 && (
+          Hidden while writing an EC amendment: it always goes to Order Making
+          and Planning, as the composer says. */}
+      {open && conversations.length > 0 && composing !== "amendment" && (
         <div className="flex flex-wrap gap-1.5 border-b border-card-border px-4 py-2.5">
           {conversations.map((c) => {
             const active = c.peer === peer;
-            const amending = composing === "amendment";
-            const ticked = amending ? amendTo.includes(c.peer) : active || alsoTo.includes(c.peer);
+            const ticked = active || alsoTo.includes(c.peer);
             return (
               <span
                 key={c.peer}
@@ -685,17 +684,11 @@ export function OrderThread({
                 <input
                   type="checkbox"
                   checked={ticked}
-                  // The open chat always gets the message; an amendment's recipients are fixed.
-                  disabled={active || amending}
+                  // The open chat always gets the message.
+                  disabled={active}
                   onChange={() => setAlsoTo((xs) => (xs.includes(c.peer) ? xs.filter((x) => x !== c.peer) : [...xs, c.peer]))}
                   aria-label={`Send the message to ${peerName(c.peer)} too`}
-                  title={
-                    amending
-                      ? "An EC amendment goes to Order Making and Planning"
-                      : active
-                        ? "The open chat gets the message"
-                        : "Send the message here too"
-                  }
+                  title={active ? "The open chat gets the message" : "Send the message here too"}
                   className="h-3.5 w-3.5 cursor-pointer accent-primary disabled:cursor-default"
                 />
               <button
