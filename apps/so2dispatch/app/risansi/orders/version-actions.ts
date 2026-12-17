@@ -20,7 +20,7 @@ import {
   type VersionsData,
 } from "@/lib/order-versions";
 import { ecChangeDept } from "@/lib/ec-version-changes";
-import { CHOICE_DEPTS, CHOICE_LABEL, chooseOnVersion, type VersionChoice } from "@/lib/version-choice";
+import { CHOICE_DEPTS, CHOICE_LABEL, chooseOnVersion, listVersionChoices, type DeptChoice, type VersionChoice } from "@/lib/version-choice";
 import { subjectForOrder } from "@/lib/audit-subject";
 import { deleteCurrentVersion, VersionDeleteError, versionDeleteFiles, type VersionDeleteFiles } from "@/lib/version-revert";
 
@@ -64,14 +64,21 @@ export async function loadDeptVersionsAction(
  * A department's choice on the SO's new version: Not needed, or Acknowledge
  * with Copy (its work carried over) or Flush (its work on the ECs changed in
  * this version cleared; the version before keeps it). Once per version.
+ * Admin may choose for a department (`asDept`), for testing.
  */
-export async function chooseOnVersionAction(orderId: string, choice: VersionChoice): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function chooseOnVersionAction(
+  orderId: string,
+  choice: VersionChoice,
+  asDept?: string | null
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
-  const dept = ecChangeDept(user.role);
+  const forDept = user.role === "admin" && asDept && CHOICE_DEPTS[asDept] ? asDept : null;
+  const dept = forDept ?? ecChangeDept(user.role);
   if (!dept || !CHOICE_DEPTS[dept]) return { ok: false, error: "Only Drawing, Purchase, Quality, Planning and Assembly & Packing choose on a version." };
   try {
-    const name = user.full_name.trim() || user.email;
+    const own = user.full_name.trim() || user.email;
+    const name = forDept ? `${own} (Admin for ${CHOICE_DEPTS[forDept]})` : own;
     const res = await chooseOnVersion(orderId, dept, choice, { id: user.id, name });
     if (!res.ok) return res;
     const subject = await subjectForOrder(orderId);
@@ -97,6 +104,20 @@ export async function chooseOnVersionAction(orderId: string, choice: VersionChoi
   } catch (error) {
     console.error("chooseOnVersion failed:", error);
     return { ok: false, error: "Could not save your choice." };
+  }
+}
+
+/** Admin: what each department chose on the SO's current version (to choose for one, for testing). */
+export async function versionChoicesAction(orderId: string): Promise<{ ok: true; choices: DeptChoice[] } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "admin") return { ok: false, error: "Only Admin sees every department's choice here." };
+  try {
+    const v = (await query<{ version_no: number }>(`SELECT version_no FROM orders WHERE id = $1`, [orderId])).rows[0];
+    if (!v) return { ok: false, error: "SO not found." };
+    return { ok: true, choices: await listVersionChoices(orderId, Number(v.version_no) || 0) };
+  } catch (error) {
+    console.error("versionChoices failed:", error);
+    return { ok: false, error: "Could not load the choices." };
   }
 }
 

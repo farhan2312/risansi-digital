@@ -5,10 +5,10 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { History, Loader2, Lock, X } from "lucide-react";
 import { ackEcVersionChangesAction, ecVersionChangesAction } from "@/app/risansi/orders/actions";
-import { chooseOnVersionAction, loadDeptVersionsAction } from "@/app/risansi/orders/version-actions";
+import { chooseOnVersionAction, loadDeptVersionsAction, versionChoicesAction } from "@/app/risansi/orders/version-actions";
 import type { SoEcChanges } from "@/lib/ec-version-changes";
 import type { DeptVersionsData } from "@/lib/order-versions";
-import { CHOICE_DEPTS, CHOICE_LABEL, type VersionChoice } from "@/lib/version-dept-choice";
+import { CHOICE_DEPTS, CHOICE_LABEL, type DeptChoice, type VersionChoice } from "@/lib/version-dept-choice";
 import { OrderVersionView } from "./order-version-view";
 
 // Every version tag on a page asks for its SO's EC changes; the asks are
@@ -53,6 +53,8 @@ const when = (v: string) =>
 
 /** The viewer's department chooses on a new version (Not needed, or Acknowledge with Copy or Flush). */
 const choosing = () => !!viewerDept && !!CHOICE_DEPTS[viewerDept];
+/** Admin opens the version too, and may choose for a department (testing). */
+const isAdmin = () => viewerDept === "admin";
 
 /**
  * A Pump SO's version, as the departments see it: the number only, from v1
@@ -76,6 +78,7 @@ export function VersionTag({ order }: { order: Record<string, unknown> | null | 
   const changes = data?.changes ?? [];
   const unseen = changes.filter((c) => !c.acked).length;
   const chooser = choosing() && !!data;
+  const opener = chooser || (isAdmin() && !!data);
   // A department sees what it has not acknowledged; anyone else, every change.
   const shown = viewerDept ? unseen : changes.length;
   const toChoose = chooser && !data?.choice;
@@ -92,7 +95,7 @@ export function VersionTag({ order }: { order: Record<string, unknown> | null | 
   };
   return (
     <span className="mt-1 flex w-fit flex-wrap items-center gap-1">
-      {chooser ? (
+      {opener ? (
         <button
           type="button"
           onClick={openIt}
@@ -109,7 +112,7 @@ export function VersionTag({ order }: { order: Record<string, unknown> | null | 
           v{n}
         </span>
       )}
-      {(changes.length > 0 || chooser) && (
+      {(changes.length > 0 || opener) && (
         <button
           type="button"
           onClick={openIt}
@@ -147,10 +150,25 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
   const [earlier, setEarlier] = useState(false);
   const unseen = data.changes.some((c) => !c.acked);
   const chooser = choosing();
-  const choice = data.choice;
+  const admin = isAdmin();
+  // Admin, for testing: the department it chooses for, and what each chose.
+  const [asDept, setAsDept] = useState<string | null>(null);
+  const [choices, setChoices] = useState<DeptChoice[] | null>(null);
+  useEffect(() => {
+    if (!admin) return;
+    let live = true;
+    versionChoicesAction(orderId).then((r) => live && setChoices(r.ok ? r.choices : []));
+    return () => {
+      live = false;
+    };
+  }, [admin, orderId]);
+  // Who chooses here: the viewer's department, or the one Admin picked.
+  const acting = chooser ? viewerDept : admin ? asDept : null;
+  const canChoose = !!acting;
+  const choice = chooser ? data.choice : (choices?.find((c) => c.dept === asDept) ?? null);
   // What a Flush clears: the ECs added or changed in this version.
   const targets = data.changes.filter((c) => c.kind !== "removed");
-  const dept = viewerDept ? CHOICE_DEPTS[viewerDept] : "";
+  const dept = acting ? CHOICE_DEPTS[acting] : "";
 
   function settle() {
     // Read again: the chip settles; the page shows what a Flush cleared.
@@ -180,7 +198,7 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
     if (c === "not_needed" && !window.confirm(`Not needed: ${dept} has no work on v${version}; its data stays as in v${version - 1}. Made once. Go on?`)) return;
     setBusy(true);
     setError(null);
-    const res = await chooseOnVersionAction(orderId, c);
+    const res = await chooseOnVersionAction(orderId, c, chooser ? null : asDept);
     setBusy(false);
     if (!res.ok) return setError(res.error);
     settle();
@@ -231,8 +249,40 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
           </ul>
         )}
 
+        {/* Admin, for testing: pick a department to choose for. */}
+        {admin && (
+          <div className="mt-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/50 px-3 py-2 dark:border-amber-500/40 dark:bg-amber-500/10">
+            <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">Admin · choose for a department (testing)</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {Object.entries(CHOICE_DEPTS).map(([k, name]) => {
+                const made = choices?.find((c) => c.dept === k);
+                const on = asDept === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={busy || choices === null}
+                    onClick={() => {
+                      setAsDept(on ? null : k);
+                      setAcking(false);
+                      setError(null);
+                    }}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold disabled:opacity-60 ${
+                      on ? "bg-primary text-primary-foreground" : "border border-card-border bg-surface text-foreground hover:bg-background"
+                    }`}
+                  >
+                    {name}
+                    {made ? ` · ${CHOICE_LABEL[made.choice].replace("Acknowledged · ", "")}` : ""}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* The department's choice on this version: shown once made. */}
-        {chooser && choice && (
+        {canChoose && choice && (
           <div className="mt-3 rounded-xl border border-card-border bg-background/50 px-3 py-2 text-xs">
             <span className="font-semibold text-foreground">
               {dept}: {CHOICE_LABEL[choice.choice]}
@@ -245,7 +295,7 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
         )}
 
         {/* Acknowledged: Copy or Flush. */}
-        {chooser && !choice && acking && (
+        {canChoose && !choice && acking && (
           <div className="mt-3 space-y-2">
             <button
               type="button"
@@ -284,7 +334,7 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
           )}
           <div className="flex flex-wrap justify-end gap-2">
             {busy && <Loader2 className="h-4 w-4 animate-spin self-center text-muted" />}
-            {chooser && !choice && !acking && (
+            {canChoose && !choice && !acking && (
               <>
                 <button type="button" disabled={busy} onClick={() => void choose("not_needed")} className={ghost}>
                   Not needed
@@ -294,13 +344,13 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
                 </button>
               </>
             )}
-            {chooser && !choice && acking && (
+            {canChoose && !choice && acking && (
               <button type="button" disabled={busy} onClick={() => setAcking(false)} className={ghost}>
                 Back
               </button>
             )}
-            {/* Chosen already, or Admin: a later change is simply acknowledged. */}
-            {viewerDept && (choice || !chooser) && unseen && (
+            {/* Chosen already, or Admin (no department picked): a later change is simply acknowledged. */}
+            {viewerDept && (chooser ? !!choice : !asDept) && unseen && (
               <button type="button" onClick={ack} disabled={busy} className={primary}>
                 Acknowledge
               </button>
