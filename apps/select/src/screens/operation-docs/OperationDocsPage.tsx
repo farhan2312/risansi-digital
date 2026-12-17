@@ -8,6 +8,7 @@ import SavedDocsViewer, { type SavedDocKind } from "../../components/projects/Sa
 import PageHeader from "../../components/ui/PageHeader";
 import Pagination from "../../components/ui/Pagination";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
+import { CLIENT_FORMAT_STATES } from "../../lib/enquiry-filters";
 import { isOperationRole } from "../../lib/roles";
 import { OPERATION_DOCS_PAGE_SIZE, type OperationDoc, type OperationDocOptions, type OperationDocsList, type SavedDocs } from "../../lib/saved-docs";
 import { TECHNO_COMMERCIAL_TITLE } from "../../lib/techno-commercial";
@@ -34,8 +35,8 @@ const SEARCH_DELAY_MS = 300;
 const NO_OPTIONS: OperationDocOptions = { subtype: [], zone: [], rep: [], market: [], reviewer: [], sender: [] };
 
 /** The dropdown filters, each matching any of its picks. */
-type Picks = { subtype: string[]; zone: string[]; rep: string[]; market: string[]; reviewer: string[]; sender: string[] };
-const NO_PICKS: Picks = { subtype: [], zone: [], rep: [], market: [], reviewer: [], sender: [] };
+type Picks = { subtype: string[]; zone: string[]; rep: string[]; market: string[]; reviewer: string[]; sender: string[]; format: string[] };
+const NO_PICKS: Picks = { subtype: [], zone: [], rep: [], market: [], reviewer: [], sender: [], format: [] };
 
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -281,6 +282,7 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
           <MultiSelect label="Market" options={options.market} value={picks.market} onChange={pick("market")} />
           <MultiSelect label="Reviewed by" options={options.reviewer} value={picks.reviewer} onChange={pick("reviewer")} />
           <MultiSelect label="Sent by" options={options.sender} value={picks.sender} onChange={pick("sender")} />
+          <MultiSelect label="Client's own format" options={[...CLIENT_FORMAT_STATES]} value={picks.format} onChange={pick("format")} />
           <Tabs value={mailedFilter} onValueChange={(v) => setMailedFilter(v === "mailed" ? "mailed" : v === "not" ? "not" : "all")}>
             <TabsList aria-label="Mailed">
               <TabsTrigger value="all">All</TabsTrigger>
@@ -348,10 +350,19 @@ export default function OperationDocsPage({ fixedType }: { /** Operation's own p
                     </td>
                     <td className={td}>
                       {r.quotations.length === 0 && <span className="text-[12.5px] text-muted-foreground">—</span>}
-                      {r.quotations.map((line) => {
+                      {/* Technical and Commercial on their own versions (user, 2026-12-17): the
+                          Technical Data Sheet's line too, when it differs, each labelled. */}
+                      {(r.technicalQuotations.length > 0
+                        ? [
+                            ...r.technicalQuotations.map((line) => ({ line, side: "Technical" })),
+                            ...r.quotations.map((line) => ({ line, side: "Commercial" })),
+                          ]
+                        : r.quotations.map((line) => ({ line, side: "" }))
+                      ).map(({ line, side }) => {
                         const q = splitQuotationLine(line);
                         return (
-                          <div key={line} className="[&+div]:mt-1.5">
+                          <div key={`${side}${line}`} className="[&+div]:mt-1.5">
+                            {side && <div className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{side}</div>}
                             <TwoLines top={<span className="font-mono font-semibold break-all">{q.no}</span>} below={q.date || null} />
                           </div>
                         );

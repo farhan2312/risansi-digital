@@ -7,7 +7,7 @@ export const listOperationDocs = async (type: "pump" | "spare", mine: boolean, q
   const params = new URLSearchParams({ type, page: String(query.page) });
   if (mine) params.set("mine", "1");
   if (query.q?.trim()) params.set("q", query.q.trim());
-  for (const key of ["subtype", "rep", "zone", "market", "reviewer", "sender"] as const) for (const v of query[key] ?? []) params.append(key, v);
+  for (const key of ["subtype", "rep", "zone", "market", "reviewer", "sender", "format"] as const) for (const v of query[key] ?? []) params.append(key, v);
   if (query.mailed && query.mailed !== "all") params.set("mailed", query.mailed);
   if (query.from) params.set("from", query.from);
   if (query.to) params.set("to", query.to);
