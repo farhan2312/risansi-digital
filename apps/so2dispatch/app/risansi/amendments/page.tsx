@@ -35,7 +35,7 @@ export default async function AmendmentsPage({ searchParams }: { searchParams: P
     : undefined;
   const soLabel = so ? so.so_no || `#${so.sl_no}` : null;
   const client = canSeeClient(user.role);
-  const { entries, made } = await selectAmendmentEntries(f);
+  const { entries, all, made } = await selectAmendmentEntries(f);
 
   const qs = (extra: Record<string, string | null>) => {
     const p = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
@@ -47,7 +47,8 @@ export default async function AmendmentsPage({ searchParams }: { searchParams: P
     return s ? `?${s}` : "";
   };
   const reportQuery = qs({}).replace(/^\?/, "");
-  const count = (s: string) => entries.filter((a) => a.status === s).length;
+  // The cards count the list before a card (or the status) picks from it.
+  const count = (s: string) => all.filter((a) => a.status === s).length;
   const sides = ["client", ...REQUEST_SIDES];
   const input = "h-9 rounded-lg border border-input-border bg-surface px-2.5 text-sm text-foreground focus:border-primary focus:outline-none";
 
@@ -79,6 +80,7 @@ export default async function AmendmentsPage({ searchParams }: { searchParams: P
       {/* A plain GET form: the filter lives in the URL, as the report reads it. */}
       <form method="get" className="mb-4 flex flex-wrap items-end gap-2 rounded-xl border border-card-border bg-surface p-3">
         {f.orderId && <input type="hidden" name="order" value={f.orderId} />}
+        {f.kind && <input type="hidden" name="kind" value={f.kind} />}
         <label className="flex flex-col gap-1 text-[11px] font-medium text-muted">
           From
           <input type="date" name="from" defaultValue={f.from ?? ""} className={input} />
@@ -132,21 +134,33 @@ export default async function AmendmentsPage({ searchParams }: { searchParams: P
 
       <p className="mb-3 text-xs text-muted">{describeAmendmentFilter(f, soLabel)}</p>
 
+      {/* Each card picks from the list; clicked again, it shows all. */}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {(
           [
-            ["Requests", entries.filter((e) => e.kind === "request").length, "text-fuchsia-700"],
-            ["Open", count("Open"), "text-amber-700"],
-            ["Done", count("Done"), "text-emerald-700"],
-            ["Rejected", count("Rejected"), "text-rose-700"],
-            ["Amendments made", made, "text-primary"],
+            ["Requests", all.filter((e) => e.kind === "request").length, "text-fuchsia-700", { kind: "request", status: null }],
+            ["Open", count("Open"), "text-amber-700", { kind: null, status: "Open" }],
+            ["Done", count("Done"), "text-emerald-700", { kind: null, status: "Done" }],
+            ["Rejected", count("Rejected"), "text-rose-700", { kind: null, status: "Rejected" }],
+            ["Amendments made", made, "text-primary", { kind: "amended", status: null }],
           ] as const
-        ).map(([label, n, cls]) => (
-          <div key={label} className="rounded-xl border border-card-border bg-surface px-4 py-3">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{label}</p>
-            <p className={`text-2xl font-bold ${cls}`}>{n}</p>
-          </div>
-        ))}
+        ).map(([label, n, cls, pick]) => {
+          const on = (pick.kind ?? "") === f.kind && (pick.status ?? "") === f.status;
+          return (
+            <Link
+              key={label}
+              href={`/risansi/amendments${qs(on ? { kind: null, status: null } : { ...pick })}`}
+              aria-current={on ? "true" : undefined}
+              title={on ? "Show all" : `Show ${label.toLowerCase()}`}
+              className={`rounded-xl border bg-surface px-4 py-3 transition-colors hover:border-primary/50 hover:bg-background ${
+                on ? "border-primary ring-2 ring-primary/30" : "border-card-border"
+              }`}
+            >
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted">{label}</p>
+              <p className={`text-2xl font-bold ${cls}`}>{n}</p>
+            </Link>
+          );
+        })}
       </div>
       <div className="overflow-x-auto rounded-xl border border-card-border bg-surface">
         <table className="w-full min-w-[1100px] text-left text-sm">

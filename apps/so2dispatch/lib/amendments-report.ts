@@ -16,6 +16,8 @@ export type AmendmentPageFilter = {
   to: string | null;
   side: string;
   status: string;
+  /** A card's pick: the requests only, or what an amendment was made for. */
+  kind: "" | "request" | "amended";
   search: string | null;
   orderId: string | null;
 };
@@ -27,20 +29,32 @@ export function parseAmendmentFilter(get: (k: string) => string | undefined): Am
   const side = (get("dept") ?? "").trim();
   const status = (get("status") ?? "").trim();
   const order = (get("order") ?? "").trim();
+  const kind = (get("kind") ?? "").trim();
   const sides: string[] = ["client", ...REQUEST_SIDES];
   return {
     from: DAY.test(from) ? from : null,
     to: DAY.test(to) ? to : null,
     side: sides.includes(side) ? side : "",
     status: (AMENDMENT_STATUSES as readonly string[]).includes(status) ? status : "",
+    kind: kind === "request" || kind === "amended" ? kind : "",
     search: (get("q") ?? "").trim().slice(0, 100) || null,
     orderId: UUID.test(order) ? order : null,
   };
 }
 
-/** The requests and amendments made the filter picks, and how many amendments were made. */
-export async function selectAmendmentEntries(f: AmendmentPageFilter): Promise<{ entries: AmendmentEntry[]; made: number }> {
-  return listAmendmentEntries({ from: f.from, to: f.to, sides: f.side ? [f.side] : [], statuses: f.status ? [f.status] : [], search: f.search, orderId: f.orderId });
+/**
+ * The requests and amendments made the filter picks (`entries`); `all`, the
+ * same without the status and card picks (what the cards count); and how many
+ * amendments were made.
+ */
+export async function selectAmendmentEntries(f: AmendmentPageFilter): Promise<{ entries: AmendmentEntry[]; all: AmendmentEntry[]; made: number }> {
+  const { entries: all, made } = await listAmendmentEntries({ from: f.from, to: f.to, sides: f.side ? [f.side] : [], search: f.search, orderId: f.orderId });
+  const entries = all.filter(
+    (e) =>
+      (!f.status || e.status === f.status) &&
+      (f.kind === "request" ? e.kind === "request" : f.kind === "amended" ? e.kind === "made" || e.amendment_no !== null : true)
+  );
+  return { entries, all, made };
 }
 
 /** "Done · Amd 2", "Amd 2 made", or the request's status. */
@@ -64,6 +78,7 @@ export function describeAmendmentFilter(f: AmendmentPageFilter, soNo: string | n
     f.from && f.to ? `${shortDay(f.from)} – ${shortDay(f.to)}` : f.from ? `from ${shortDay(f.from)}` : f.to ? `to ${shortDay(f.to)}` : null,
     f.side ? `asked by ${requesterLabel(f.side)}` : null,
     f.status ? f.status : null,
+    f.kind === "request" ? "requests only" : f.kind === "amended" ? "amendments made" : null,
     f.search ? `"${f.search}"` : null,
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : "All";
