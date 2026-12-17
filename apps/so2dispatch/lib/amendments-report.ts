@@ -57,9 +57,8 @@ export async function selectAmendmentEntries(f: AmendmentPageFilter): Promise<{ 
   return { entries, all, made };
 }
 
-/** "Done · Amd 2", "Amd 2 made", or the request's status. */
+/** Open, Rejected, or Done ("Done · Amd 2" when an amendment came of it, made or asked for). */
 export function entryStatus(e: AmendmentEntry): string {
-  if (e.kind === "made") return `${amendmentLabel(e.amendment_no)} made`;
   return e.status === "Done" && e.amendment_no ? `Done · ${amendmentLabel(e.amendment_no)}` : e.status;
 }
 
