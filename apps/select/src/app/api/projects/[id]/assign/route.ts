@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { error, json } from "@/lib/api";
 import { AuthError, decodeToken, requireEnquiryManager } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
-import { ASSIGNMENT_ACTIONS, REASON_SEP, SEND_ACTIONS, assignmentEntry, type AssignmentEntry } from "@/lib/assignment-history";
+import { ASSIGNMENT_ACTIONS, REASON_SEP, assignmentEntry, type AssignmentEntry } from "@/lib/assignment-history";
 import { db } from "@/lib/db";
 import { auditLog, projects, users } from "@/lib/db/schema";
 import { findAssignee, versionLocked, viewDenied } from "@/lib/enquiry-access";
@@ -28,39 +28,23 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const [me] = await db.select({ id: projects.id, root: projects.rootProjectId }).from(projects).where(eq(projects.id, id)).limit(1);
   if (!me) return error("Project not found", 404);
   const root = me.root ?? me.id;
-  const versions = await db
-    .select({ id: projects.id, version: projects.versionNo, firstSent: projects.firstSentForMailAt })
-    .from(projects)
-    .where(or(eq(projects.id, root), eq(projects.rootProjectId, root)));
-  // ?sends=1 (the History pop-up): each Send for mail and Reopen too (user, 2026-12-18).
-  const sends = new URL(req.url).searchParams.get("sends") === "1";
+  const versions = await db.select({ id: projects.id }).from(projects).where(or(eq(projects.id, root), eq(projects.rootProjectId, root)));
   const rows = await db
-    .select({ action: auditLog.action, detail: auditLog.detail, at: auditLog.createdAt, entityId: auditLog.entityId, name: users.name, email: auditLog.userEmail })
+    .select({ action: auditLog.action, detail: auditLog.detail, at: auditLog.createdAt, name: users.name, email: auditLog.userEmail })
     .from(auditLog)
     .leftJoin(users, eq(users.id, auditLog.userId))
     .where(
       and(
         eq(auditLog.entity, "projects"),
         inArray(auditLog.entityId, versions.map((v) => v.id)),
-        inArray(auditLog.action, sends ? [...ASSIGNMENT_ACTIONS, ...SEND_ACTIONS] : [...ASSIGNMENT_ACTIONS]),
+        inArray(auditLog.action, [...ASSIGNMENT_ACTIONS]),
       ),
     )
     .orderBy(desc(auditLog.createdAt))
-    .limit(300);
-  const byId = new Map(versions.map((v) => [v.id, v]));
-  const out: AssignmentEntry[] = [];
-  for (const r of rows) {
-    const at = r.at ?? new Date();
-    const e = assignmentEntry({ action: r.action, detail: r.detail, at: at.toISOString(), byName: r.name || r.email || null });
-    if (!e) continue;
-    if (e.kind === "sent for mail" || e.kind === "reopened") {
-      const v = byId.get(r.entityId ?? "");
-      e.version = v?.version ?? undefined;
-      // TAT counts the first send; a later one (after a Reopen) is a send again.
-      if (e.kind === "sent for mail" && v?.firstSent && at.getTime() > v.firstSent.getTime() + 60_000) e.kind = "sent again";
-    }
-    out.push(e);
-  }
+    .limit(200);
+  const out: AssignmentEntry[] = rows
+    .map((r) => assignmentEntry({ action: r.action, detail: r.detail, at: (r.at ?? new Date()).toISOString(), byName: r.name || r.email || null }))
+    .filter((e): e is AssignmentEntry => e !== null);
   return json(out);
 }
 
