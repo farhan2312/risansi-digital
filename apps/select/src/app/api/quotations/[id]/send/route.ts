@@ -13,6 +13,7 @@ import { sameTechDocSheet } from "@/lib/tech-doc";
 import { workDenied } from "@/lib/enquiry-access";
 import { REVIEW_CLEARED, sentToOperation } from "@/lib/enquiry-filters-server";
 import { SENT_TO_OPERATION_BLOCK } from "@/lib/saved-docs";
+import { resaveCarriedTechDocs } from "@/lib/version-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -118,6 +119,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   });
   if (result === "unchanged") return error("Nothing has changed since this quotation was last saved.", 409);
   if (!result) return error("This version of the quotation is already saved. For changes, create a new version.", 409);
+  // Commercial only version: the Technical side completes by itself (user, 2026-12-18).
+  const sheets = spare ? 0 : await resaveCarriedTechDocs(current.projectId, createdBy);
 
   await logAudit(req, {
     action: "quotation.send",
@@ -125,7 +128,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     entityId: id,
     detail: `Quotation ${quotationNumber(current, true)} ${result.replacedTotal === null ? "saved" : "saved again"} — client V${result.v} (internal V${result.internal}), grand total ${snapshotMoney(snapshot)(
       snapshot.grandTotal,
-    )}${result.replacedTotal === null ? "" : `, replacing ${snapshotMoney(snapshot)(result.replacedTotal)}`}`,
+    )}${result.replacedTotal === null ? "" : `, replacing ${snapshotMoney(snapshot)(result.replacedTotal)}`}${sheets ? " — Technical Data Sheet saved with it (Commercial only version)" : ""}`,
   });
   return json(await loadQuotation(current.projectId, current.driveGroup));
 }

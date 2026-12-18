@@ -140,12 +140,17 @@ export const projects = pgTable("projects", {
   reviewedBy: uuid("reviewed_by"),
   releasedToOperationAt: timestamp("released_to_operation_at", { withTimezone: true }),
   releasedToOperationBy: uuid("released_to_operation_by"),
+  /** The first time this version was sent for mail (user, 2026-12-18): TAT stops here and the
+   *  Enquiries list shows it. Not in REVIEW_CLEARED - Reopen and sending again keep it; a new
+   *  version starts without it. Each send and reopen is in the History (audit trail). */
+  firstSentForMailAt: timestamp("first_sent_for_mail_at", { withTimezone: true }),
   /** Operation confirmed it was mailed to the client (the portal sends no mail). Cleared with them. */
   mailedAt: timestamp("mailed_at", { withTimezone: true }),
   mailedBy: uuid("mailed_by"),
   /** TAT (lib/tat.ts): sent to operation after its due day, why - a reason from the Hold
    *  list (group, and its choice if the group has any) and remarks, who gave it and when.
-   *  Kept on Reopen (offered again on the next send); a new version starts without it. */
+   *  Asked only on the first send for mail and kept on Reopen - sending again changes nothing
+   *  (user, 2026-12-18); a new version starts without it. */
   tatLateReasonGroup: varchar("tat_late_reason_group", { length: 80 }),
   tatLateReason: varchar("tat_late_reason", { length: 120 }),
   tatLateRemarks: text("tat_late_remarks"),

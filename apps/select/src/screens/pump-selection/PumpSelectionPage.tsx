@@ -771,7 +771,7 @@ const PumpSelectionPage = () => {
               {olderVersion
                 ? "This is an older version of the enquiry. "
                 : commercialOnly
-                  ? `This is a Commercial only version: the pump selection stays as in Technical V${liveProject?.technical_version_no ?? 0}. To change it, make a new version. `
+                  ? `This is a Commercial only version: the pump selection stays as in the version before. To change it, make a new version. `
                   : ""}
               Look through every step - nothing here can be changed.
             </span>

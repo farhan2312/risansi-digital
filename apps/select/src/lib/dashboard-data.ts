@@ -65,7 +65,8 @@ export async function getDashboardData({
       state: tatStateSql,
       assignee: sql<string | null>`(select u.name from ${users} u where u.id = projects.assigned_to)`,
       startDay: tatStartSql,
-      sentDay: sql<string | null>`to_char(projects.released_to_operation_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`,
+      // The first send for mail, as TAT (lib/tat-server.ts).
+      sentDay: sql<string | null>`to_char(projects.first_sent_for_mail_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`,
       reasonGroup: projects.tatLateReasonGroup,
       reason: projects.tatLateReason,
     })

@@ -4,7 +4,7 @@
 // Server-only.
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
-import { SPARE_GROUP, erpQuotationNumber, quotationNumber, versionedQuotationNo, type DriveGroup, type QuotationSnapshot } from "./commercial";
+import { SPARE_GROUP, erpQuotationNumber, quotationNumber, versionText, type DriveGroup, type QuotationSnapshot } from "./commercial";
 import { isGearedGroup, normalizeOfferConfig } from "./commercial-offer";
 import { projectDriveGroups } from "./commercial-server";
 import { db } from "./db";
@@ -73,7 +73,9 @@ export async function loadSavedDocs(projectId: string): Promise<SavedDocs | null
               header: {
                 clientName,
                 enquiry,
-                quotation: `${versionedQuotationNo(erpQuotationNumber(q, false) ?? quotationNumber(q, false), savedOn(q.id)?.version)}, Dt. ${dotDate(q.quoteDate)}`,
+                quotation: `${erpQuotationNumber(q, false) ?? quotationNumber(q, false)}, Dt. ${dotDate(q.quoteDate)}`,
+                // The version in its own block (user, 2026-12-18).
+                version: versionText(savedOn(q.id)?.version),
                 hidden: [],
               },
             }
@@ -125,7 +127,9 @@ export async function loadSavedDocs(projectId: string): Promise<SavedDocs | null
         header: {
           clientName,
           enquiry: config.enquiryText || enquiry,
-          quotation: config.erpText || (erp ? `${versionedQuotationNo(erp, saved.version)}, Dt. ${dotDate(q.quoteDate)}` : ""),
+          quotation: config.erpText || (erp ? `${erp}, Dt. ${dotDate(q.quoteDate)}` : ""),
+          // The version in its own block (user, 2026-12-18).
+          version: versionText(saved.version),
           hidden: config.headerHidden ?? [],
         },
         tags: visibleTags(tags, config),

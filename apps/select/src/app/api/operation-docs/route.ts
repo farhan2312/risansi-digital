@@ -4,7 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { error, json } from "@/lib/api";
 import { AuthError, decodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { erpQuotationNumber, quotationNumber, versionedQuotationNo } from "@/lib/commercial";
+import { erpQuotationNumber, quotationNumber, withoutVersionSuffix } from "@/lib/commercial";
 import { projects, quotation, quotationVersion, techDocVersion, users } from "@/lib/db/schema";
 import { ORDER_SUBTYPES, canSeeOperationDocs, orderSubtypeLabel } from "@/lib/roles";
 import {
@@ -33,16 +33,12 @@ const assignee = alias(users, "assignee");
 /** Per enquiry version, its quotations' lines as the saved documents print them: what was
  *  typed on the sheet when it was saved, else the ERP no. (else the portal's) and date.
  *  A quotation never saved for the client still shows (user, 2026-12-17; before, only for
- *  the client's own format, 2026-12-01): its ERP no. (else the portal's) with this
- *  version's Commercial V, as the Commercial Offer prints it, and its date.
- *  technical: the line the drive group's saved Technical Data Sheet prints, else the one it
- *  would print (this version's Technical V) - Technical and Commercial have their own
- *  versions (user, 2026-12-17). One entry per drive group. */
+ *  the client's own format, 2026-12-01): its ERP no. (else the portal's) and date.
+ *  technical: the line the drive group's saved Technical Data Sheet prints, else the same
+ *  (user, 2026-12-17). The version is in its own column (user, 2026-12-18): a "_V1" that
+ *  older saves or typed lines carry is left off. One entry per drive group. */
 type QuoteLines = { commercial: string; technical: string };
-async function savedQuotationLines(
-  projectIds: string[],
-  versions: Map<string, { technical: number; commercial: number }>,
-): Promise<Map<string, QuoteLines[]>> {
+async function savedQuotationLines(projectIds: string[]): Promise<Map<string, QuoteLines[]>> {
   const out = new Map<string, QuoteLines[]>();
   if (projectIds.length === 0) return out;
   // The newest saved Technical Data Sheet per drive group: its quotation line as printed.
@@ -64,13 +60,10 @@ async function savedQuotationLines(
     const rows = saved.filter((s) => s.quotationId === q.id);
     const mixed = quotes.filter((x) => x.projectId === q.projectId).length > 1;
     const last = rows.at(-1);
-    const no = erpQuotationNumber(q, mixed) ?? quotationNumber(q, mixed);
-    const v = versions.get(q.projectId);
-    const commercial = last
-      ? last.typed || `${versionedQuotationNo(no, last.version)}, Dt. ${dotDate(q.quoteDate)}`
-      : `${versionedQuotationNo(no, v?.commercial)}, Dt. ${dotDate(q.quoteDate)}`;
+    const plain = `${erpQuotationNumber(q, mixed) ?? quotationNumber(q, mixed)}, Dt. ${dotDate(q.quoteDate)}`;
+    const commercial = withoutVersionSuffix(last?.typed || plain);
     const sheetLine = techLine(q.projectId, q.driveGroup);
-    const technical = sheetLine && sheetLine !== "-" ? sheetLine : `${versionedQuotationNo(no, v?.technical)}, Dt. ${dotDate(q.quoteDate)}`;
+    const technical = withoutVersionSuffix(sheetLine && sheetLine !== "-" ? sheetLine : plain);
     out.set(q.projectId, [...(out.get(q.projectId) ?? []), { commercial, technical }]);
   }
   return out;
@@ -293,7 +286,6 @@ export async function GET(req: Request) {
 
   const quotations = await savedQuotationLines(
     rows.map((r) => r.id),
-    new Map(rows.map((r) => [r.id, { technical: r.technicalVersion, commercial: r.commercialVersion }])),
   );
   const items: OperationDoc[] = rows.map(({ version, commercialVersion, technicalVersion, reviewedAt, sentAt, mailedAt, assignedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => {
     const sentDocs: SavedDocKind[] = type === "spare" ? ["commercial"] : (operationDocKinds(operationDocs) ?? SAVED_DOC_KINDS);

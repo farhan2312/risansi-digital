@@ -115,7 +115,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 // again - with other documents ticked, say. The latest version only.
 // tatLate {group, reason?, remarks} (TAT, lib/tat.ts): sending after the due day needs why -
 // a reason from the Hold list and remarks - kept on the enquiry (tat_late_*). Sent in time
-// clears it.
+// clears it. Only the first send counts (first_sent_for_mail_at, user, 2026-12-18): a send
+// after a Reopen keeps the TAT and its reason as they were.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let claims;
   try {
@@ -152,6 +153,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       orderType: projects.orderType,
       reviewedAt: projects.reviewedAt,
       releasedAt: projects.releasedToOperationAt,
+      firstSentAt: projects.firstSentForMailAt,
       operationDocs: projects.operationDocs,
       links: projects.docLinks,
       technicalOverride: projects.technicalStatusOverride,
@@ -169,7 +171,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!p.isLatest) return error("Only the latest version can be reopened.", 409);
     await db.update(projects).set(REVIEW_CLEARED).where(eq(projects.id, id));
     await logAudit(req, { action: "enquiry.review_reopened", entity: "projects", entityId: id, detail: `${p.code}: review reopened, taken back from operation to be sent again` });
-    return json({ reviewed_at: null, released_to_operation_at: null, operation_docs: p.orderType === "spare" ? null : operationDocKinds(p.operationDocs) });
+    // The first send stays: TAT keeps it (user, 2026-12-18).
+    return json({ reviewed_at: null, released_to_operation_at: null, first_sent_for_mail_at: p.firstSentAt, operation_docs: p.orderType === "spare" ? null : operationDocKinds(p.operationDocs) });
   }
 
   const who = UUID.test(claims.sub) ? claims.sub : null;
@@ -203,7 +206,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // Sent straight away, no review first (user, 2026-11-25): the send counts as the
     // review too, so Operation's list still shows who sent it.
     if (p.releasedAt) return error("This version is already sent for mail.", 409);
-    // TAT: past the due day it needs the reason it is late.
+    // TAT: past the due day it needs the reason it is late. Only the first send counts
+    // (user, 2026-12-18): sent again after a Reopen, TAT and its reason stay as they were.
+    const again = Boolean(p.firstSentAt);
     let late: TatLateSet = {
       tatLateReasonGroup: null,
       tatLateReason: null,
@@ -211,7 +216,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       tatLateBy: null,
       tatLateAt: null,
     };
-    if (p.tatDue && p.tatLateToday) {
+    if (!again && p.tatDue && p.tatLateToday) {
       const given = (body.tatLate ?? {}) as Record<string, unknown>;
       const others = (await db.select({ label: clearanceReason.label }).from(clearanceReason)).map((r) => r.label);
       const reason = knownHoldReason(given.group, given.reason, others);
@@ -224,9 +229,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     await db
       .update(projects)
-      .set({ releasedToOperationAt: now, releasedToOperationBy: who, ...(p.reviewedAt ? {} : { reviewedAt: now, reviewedBy: who }), ...pickedSet, ...late })
+      .set({
+        releasedToOperationAt: now,
+        releasedToOperationBy: who,
+        ...(p.reviewedAt ? {} : { reviewedAt: now, reviewedBy: who }),
+        ...pickedSet,
+        ...(again ? {} : { firstSentForMailAt: now, ...late }),
+      })
       .where(eq(projects.id, id));
-    sentLate = late;
+    sentLate = again ? null : late;
+    if (again) lateText = " — sent again after a reopen (TAT as on the first send)";
   }
   await logAudit(req, {
     action: action === "reviewed" ? "enquiry.reviewed" : "enquiry.sent_to_operation",
@@ -237,6 +249,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   return json({
     reviewed_at: action === "reviewed" || !p.reviewedAt ? now : p.reviewedAt,
     released_to_operation_at: action === "send" ? now : null,
+    first_sent_for_mail_at: action === "send" ? (p.firstSentAt ?? now) : p.firstSentAt,
     operation_docs: picked,
     ...(sentLate
       ? {

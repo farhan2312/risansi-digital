@@ -10,6 +10,7 @@ import { buildOffer, offerOutOfScope, offerScope, sheetGroup, type OfferSheet } 
 import { BAND, ROW_LABEL, sheetHeaderRows } from "./tech-doc-excel";
 import { SCOPE_CSS, buildTechDoc, cellHtml, esc, scopeRowsHtml, sheetFileStem, sheetHtml, type TechDocHeader, type TechDocSheet } from "./tech-doc";
 import { downloadXlsx, type XlsxCell } from "./xlsx";
+import { withoutVersionSuffix } from "./commercial";
 
 export const TECHNO_COMMERCIAL_TITLE = "Techno-Commercial Offer";
 
@@ -70,7 +71,8 @@ const quoteLineOf = (h: TechDocHeader): string => ((h.hidden ?? []).includes("qu
 export function technoHeader(tech: TechDocSheet, offer: OfferSheet): TechDocHeader {
   const t = quoteLineOf(tech.header);
   const c = quoteLineOf(offer.header);
-  return t && c && t !== c ? { ...offer.header, technical: t } : offer.header;
+  // One version for both sides (user, 2026-12-18): a "_V1" an older sheet carries is no difference.
+  return t && c && withoutVersionSuffix(t) !== withoutVersionSuffix(c) ? { ...offer.header, technical: t } : offer.header;
 }
 
 export function buildTechnoCommercialHtml(tech: TechDocSheet, offer: OfferSheet, logoUrl = "/logo.png"): string {

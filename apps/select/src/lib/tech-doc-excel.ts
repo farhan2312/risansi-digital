@@ -34,7 +34,13 @@ function headerRows(header: TechDocHeader, width: number, leftSpan: number): Xls
   const c = headerCells(header);
   const quote = c.quote.join("\n");
   const rows: XlsxCell[][] = [];
-  if (c.client !== null) rows.push([{ value: c.client, colSpan: width, wrap: true }]);
+  // The Version block above the quotation (user, 2026-12-18).
+  if (c.client !== null && c.version !== null)
+    rows.push([
+      { value: c.client, colSpan: leftSpan, wrap: true },
+      { value: c.version, colSpan: width - leftSpan, wrap: true },
+    ]);
+  else if (c.client !== null || c.version !== null) rows.push([{ value: c.client ?? c.version ?? "", colSpan: width, wrap: true }]);
   if (c.enquiry !== null && quote)
     rows.push([
       { value: c.enquiry, colSpan: leftSpan, wrap: true },

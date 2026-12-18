@@ -134,6 +134,8 @@ export interface CommercialOfferData {
   /** "RIL/EN/26-27/1780, Dt. 24.09.2026" */
   enquiry: string;
   mixed: boolean;
+  /** The enquiry version, for the Version block (user, 2026-12-18). */
+  version: number;
   /** Drive group → "RIL/QT/…/PCP/6000[/GM], Dt. …" (groups with a quotation). */
   quotations: Record<string, string>;
   /** Drive group → the quotation's ERP number (only when an ERP serial is entered). */

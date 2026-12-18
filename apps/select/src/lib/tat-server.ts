@@ -46,13 +46,14 @@ END)`;
 export const tatDueSql = sql<string | null>`to_char(${tatDueDateSql}, 'YYYY-MM-DD')`;
 
 const todaySql = sql`(now() at time zone 'Asia/Kolkata')::date`;
-const sentDaySql = sql`(projects.released_to_operation_at at time zone 'Asia/Kolkata')::date`;
+// TAT stops at the first send for mail: a Reopen and sending again don't move it (user, 2026-12-18).
+const sentDaySql = sql`(projects.first_sent_for_mail_at at time zone 'Asia/Kolkata')::date`;
 
 /** Past the due day, by working days: after it, but not just the Sunday after it. */
 const lateOn = (day: SQL) => sql`(${day} > ${tatDueDateSql} AND NOT (${day} = ${tatDueDateSql} + 1 AND extract(isodow from ${day}) = 7))`;
 
-const sent = sql`projects.released_to_operation_at IS NOT NULL`;
-const open = sql`projects.released_to_operation_at IS NULL`;
+const sent = sql`projects.first_sent_for_mail_at IS NOT NULL`;
+const open = sql`projects.first_sent_for_mail_at IS NULL`;
 
 const TAT_SQL: Record<TatState, SQL> = {
   "On track": sql`(${open} AND ${todaySql} < ${tatDueDateSql})`,

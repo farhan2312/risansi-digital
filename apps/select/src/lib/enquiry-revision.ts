@@ -14,19 +14,23 @@
 //   Stays put:   sent quotation versions (frozen on the older version; shown
 //                across versions as one history).
 //
-// That is a "both" version. What a version moves follows the statuses (user,
-// 2026-11-23; the route decides): only the side that is Completed moves, and when both
-// are, the master can still pick one. Each side keeps its own number
-// (technical_version_no, commercial_version_no); version_no counts the rows.
-//   "technical": Technical +1. The Commercial side carries on - its status, date, the
-//                save (sent_to_client_at, and the client version as a copy), the Prices
-//                reviewed tick; the quotation keeps its date and versions, the live
-//                internal version MOVES here. Prices don't change by themselves
-//                (lib/commercial-review.ts flags them instead).
-//   "commercial": Commercial +1. The Technical side is kept as it was and is view only
-//                (enquiry-access technicalLocked): the tags keep their status and
+// That is a "both" version. What a version works on follows the statuses (user,
+// 2026-11-23; the route decides): only the side that is Completed, and when both are, the
+// master can still pick one. One version number for both sides (user, 2026-12-18):
+// technical_version_no = commercial_version_no = version_no on every new version, and
+// the quotation gets this version's date whatever the kind (its no. stays the same; the
+// documents print the version in their own Version block).
+//   "technical": only Technical needs input. The Commercial side completes by itself - its
+//                status, the save (sent_to_client_at, and the client version as a copy,
+//                renumbered to this version), the Prices reviewed tick carry on; the live
+//                internal version MOVES here. Saving the Technical Data Sheet saves the
+//                carried Commercial Offer again from the current data, prices as they are
+//                (lib/version-sync.ts), whatever the price warnings say.
+//   "commercial": only Commercial needs input. The Technical side is kept as it was and is
+//                view only (enquiry-access technicalLocked): the tags keep their status and
 //                reports, the approvals, the Selection Summary, the Technical status and
-//                the Technical Data Sheet's saves come along.
+//                the Technical Data Sheet's saves come along; saving the quotation saves
+//                the carried sheets again, with this version and date (lib/version-sync.ts).
 import { and, asc, eq, getTableName, inArray, isNull } from "drizzle-orm";
 
 import { boiBasisFor } from "./commercial";
@@ -112,8 +116,9 @@ export async function createRevision(
       .values({
         ...carried,
         versionNo: version,
-        technicalVersionNo: source.technicalVersionNo + (technicalMoves ? 1 : 0),
-        commercialVersionNo: source.commercialVersionNo + (commercialMoves ? 1 : 0),
+        // One number for both sides (user, 2026-12-18).
+        technicalVersionNo: version,
+        commercialVersionNo: version,
         versionKind: kind,
         rootProjectId: source.rootProjectId ?? source.id,
         isLatest: true,
@@ -143,6 +148,7 @@ export async function createRevision(
         tatLateRemarks: null,
         tatLateBy: null,
         tatLateAt: null,
+        firstSentForMailAt: null,
         createdBy: input.createdBy,
         createdAt: now,
         updatedAt: now,
@@ -219,16 +225,19 @@ export async function createRevision(
     // Same quotation number on the new version. The older version's live
     // internal version freezes as it is, and the next one starts live here; its
     // stored snapshot is refreshed from the new prices when it freezes. Technical
-    // only: the quotation carries on as it was (see the top).
+    // only: the quotation carries on (see the top). Every version gets its own quotation
+    // date (user, 2026-12-18).
     for (const [i, q] of sourceQuotes.entries()) {
       const { id: _quoteId, ...quote } = q;
+      const carriesSave = !commercialMoves && clientSaves.some((c) => c.quotationId === q.id);
       const [copy] = await tx
         .insert(quotation)
         .values({
           ...quote,
           projectId: created.id,
-          quoteDate: commercialMoves ? quoteDate : q.quoteDate,
+          quoteDate,
           internalVersion: commercialMoves ? q.internalVersion + 1 : q.internalVersion,
+          ...(carriesSave ? { clientVersion: version } : {}),
           createdBy: input.createdBy,
           createdAt: now,
           updatedAt: now,
@@ -239,9 +248,11 @@ export async function createRevision(
           .update(quotationVersion)
           .set({ quotationId: copy.id })
           .where(and(eq(quotationVersion.quotationId, q.id), eq(quotationVersion.track, "internal"), isNull(quotationVersion.frozenAt)));
+        // The Commercial side completes by itself: the save comes along as this
+        // version's (user, 2026-12-18), saved again with the Technical Data Sheet.
         for (const s of clientSaves.filter((c) => c.quotationId === q.id)) {
           const { id: _versionId, ...save } = s;
-          await tx.insert(quotationVersion).values({ ...save, quotationId: copy.id, snapshot: withNewTagIds(save.snapshot, tagIds) });
+          await tx.insert(quotationVersion).values({ ...save, version, quotationId: copy.id, snapshot: withNewTagIds(save.snapshot, tagIds) });
         }
         continue;
       }

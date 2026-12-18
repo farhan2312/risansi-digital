@@ -79,7 +79,7 @@ export async function technicalLocked(ref: EnquiryRef): Promise<Response | null>
     .limit(1);
   if (p?.kind !== "commercial") return null;
   return error(
-    `This is a Commercial only version: the pump selection stays as in Technical V${p.technical} and can only be viewed. To change it, make a new version.`,
+    `This is a Commercial only version (V${p.technical}): the pump selection stays as in the version before and can only be viewed. To change it, make a new version.`,
     409,
   );
 }
