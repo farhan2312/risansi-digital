@@ -19309,7 +19309,8 @@
     "rep_manager",
     "crm",
     "view_360",
-    "operation_view"
+    "operation_view",
+    "production"
    ],
    "values_source": "app",
    "is_primary_key": false,
@@ -19319,7 +19320,7 @@
    "references_column": null,
    "on_delete": null,
    "sensitivity": "none",
-   "notes": "operations = Proforma Invoice; operation_view = Operation (read-only).",
+   "notes": "operations = Proforma Invoice; operation_view = Operation (read-only); production = Production (Planning page and Dispatch Plan, read-only).",
    "documented": true
   },
   {

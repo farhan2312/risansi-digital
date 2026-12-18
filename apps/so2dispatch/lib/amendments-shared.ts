@@ -66,6 +66,7 @@ export const REQUEST_SIDES = [
   "dispatch",
   "rep",
   "operation_view",
+  "production",
 ] as const;
 
 /** Who may ask for a new SO version: the client, or a department. */

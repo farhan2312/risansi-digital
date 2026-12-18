@@ -295,6 +295,8 @@ const VIEW_BY_ROLE: Record<string, DeptKey> = {
   purchase: "purchase",
   qc: "quality",
   planning: "planning",
+  // Production reads Planning's queue: the same SOs.
+  production: "planning",
   assembly: "assembly",
   dispatch: "dispatch",
   operations: "billing",

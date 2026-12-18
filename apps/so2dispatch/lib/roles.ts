@@ -43,6 +43,10 @@ export const ROLE_LABELS = {
   // Order Making page — changing nothing. May chat and post in an SO's
   // discussion, as a Rep. (Not `operations`, which is Proforma Invoice.)
   operation_view: "Operation",
+  // Production: the Planning page and the Dispatch Plan, read-only, for the
+  // SOs Planning works — changing nothing, no notifications, no client name.
+  // May chat and post in an SO's discussion, as its own side.
+  production: "Production",
 } as const;
 
 export type Role = keyof typeof ROLE_LABELS;
@@ -66,6 +70,7 @@ export const REQUESTABLE_ROLES: Role[] = [
   "crm",
   "view_360",
   "operation_view",
+  "production",
   "admin",
 ];
 
@@ -116,6 +121,11 @@ export function isOperationView(role: string): boolean {
   return role === "operation_view";
 }
 
+/** Production: the Planning page and the Dispatch Plan, read-only — and chat. */
+export function isProduction(role: string): boolean {
+  return role === "production";
+}
+
 /** 360° View: every SO and every page, Admin's included — read only. */
 export function isView360(role: string): boolean {
   return role === "view_360";
@@ -131,9 +141,9 @@ export function canAddFollowup(role: string): boolean {
   return isCentral(role) || isRep(role) || isCrm(role);
 }
 
-/** Sees the SOs but changes nothing: a Rep (their own), CRM or 360° View (all). */
+/** Sees the SOs but changes nothing: a Rep (their own), CRM, 360° View, Operation (all) or Production (Planning's). */
 export function isReadOnlyViewer(role: string): boolean {
-  return isRep(role) || isCrm(role) || isView360(role) || isOperationView(role);
+  return isRep(role) || isCrm(role) || isView360(role) || isOperationView(role) || isProduction(role);
 }
 
 /** Reads, never talks: no chat for CRM or 360° View. */
@@ -153,6 +163,7 @@ export function canViewAll(role: string): boolean {
 
 /** May open a department's queue — its own, or (Central, Admin, a Rep) any. Editing is canEditSection. */
 export function canViewDepartment(role: string, table: OrderTable): boolean {
+  if (isProduction(role)) return table === "order_planning";
   return canAccessDepartment(role, table) || isRep(role) || isView360(role) || isOperationView(role);
 }
 
@@ -242,7 +253,7 @@ export function canAssignSo(role: string): boolean {
  * never see the client's name or code (lib/client-visibility).
  */
 export function canSeeClient(role: string): boolean {
-  return !["planning", "assembly", "purchase", "qc"].includes(role);
+  return !["planning", "assembly", "purchase", "qc", "production"].includes(role);
 }
 
 /** In the Discussion chat too (no client name, no search by it): as canSeeClient. */
@@ -398,6 +409,8 @@ const DEPARTMENT_HREF: Partial<Record<Role, string>> = {
   // The old Assembly & Packing address: it sends a link on to Assembly or Packing, by its SO (Pump or Spare).
   assembly: "/risansi/departments/assembly-dispatch",
   dispatch: "/risansi/departments/dispatch",
+  // Production reads Planning's page.
+  production: "/risansi/departments/planning",
 };
 
 /** The department workspace page a role owns, if any (null for central/admin). */

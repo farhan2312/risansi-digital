@@ -4179,3 +4179,12 @@ CREATE INDEX IF NOT EXISTS assistant_messages_conversation_idx ON assistant.mess
 -- HUF allows 20 starts a minute per agent: the limiter counts recent starts.
 CREATE INDEX IF NOT EXISTS assistant_messages_started_idx ON assistant.messages (created_at DESC) WHERE huf_run_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS assistant_messages_run_idx ON assistant.messages (huf_run_id) WHERE huf_run_id IS NOT NULL;
+
+-- Production: the Planning page and the Dispatch Plan, read-only, with chat
+-- (lib/roles.ts production). An account here may hold the role.
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD  CONSTRAINT users_role_check
+    CHECK (role IN ('admin', 'central_visibility', 'operations', 'accounts',
+                    'drawing', 'planning', 'purchase', 'qc',
+                    'assembly', 'dispatch', 'order_making', 'order_making_so', 'rep',
+                    'rep_manager', 'crm', 'view_360', 'operation_view', 'production'));
