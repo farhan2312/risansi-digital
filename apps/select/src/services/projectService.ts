@@ -44,6 +44,8 @@ export interface ProjectRecord {
   /** Review: the saved versions were looked over, then sent to operation. */
   reviewed_at: string | null;
   released_to_operation_at: string | null;
+  /** The first send for mail (TAT stops here; Reopen keeps it). Null until first sent. */
+  first_sent_for_mail_at: string | null;
   /** TAT (lib/tat.ts, list endpoint only): the due day (YYYY-MM-DD) and its working days
    *  (2, or 3 for a spare over 25 parts); null when it has none. */
   tat_due?: string | null;
@@ -266,9 +268,10 @@ export const listAssignees = async (): Promise<Assignee[]> => {
   return data;
 };
 
-/** Who it was assigned to, by whom, when and why (GET /projects/[id]/assign). */
-export const getAssignmentHistory = async (id: string): Promise<AssignmentEntry[]> => {
-  const { data } = await apiClient.get<AssignmentEntry[]>(`/projects/${id}/assign`);
+/** Who it was assigned to, by whom, when and why (GET /projects/[id]/assign); sends: each
+ *  Send for mail and Reopen too (the History pop-up). */
+export const getAssignmentHistory = async (id: string, sends = false): Promise<AssignmentEntry[]> => {
+  const { data } = await apiClient.get<AssignmentEntry[]>(`/projects/${id}/assign${sends ? "?sends=1" : ""}`);
   return data;
 };
 
@@ -318,7 +321,7 @@ export const reviewEnquiry = async (
   action: "reviewed" | "send" | "reopen",
   docs?: SavedDocKind[],
   tatLate?: TatLateInput,
-): Promise<Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at"> & Partial<TatLateFields> & { operation_docs: SavedDocKind[] | null }> => {
+): Promise<Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at" | "first_sent_for_mail_at"> & Partial<TatLateFields> & { operation_docs: SavedDocKind[] | null }> => {
   const { data } = await apiClient.post(`/projects/${projectId}/review`, { action, ...(docs ? { docs } : {}), ...(tatLate ? { tatLate } : {}) });
   return data;
 };

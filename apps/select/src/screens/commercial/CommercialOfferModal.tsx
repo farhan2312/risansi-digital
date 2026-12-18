@@ -7,7 +7,7 @@ import { buttonVariants } from "@/components/shadcn/button";
 import TechDocEditor, { DocHeaderEditor, DocScopeEditor, DocTagPicker } from "../../components/reports/TechDocEditor";
 import RichTextButtons from "../../components/reports/RichTextButtons";
 import { visibleTags } from "../../lib/tech-doc";
-import { DRIVE_GROUP_LABEL, type DriveGroup, type QuoteFx } from "../../lib/commercial";
+import { DRIVE_GROUP_LABEL, versionText, type DriveGroup, type QuoteFx } from "../../lib/commercial";
 import {
   EMPTY_OFFER_CONFIG,
   OFFER_EXTRAS,
@@ -148,6 +148,7 @@ export default function CommercialOfferModal({
         // The ERP quotation no. (typed on the sheet's header wins); the
         // portal's own number is not on the sheet.
         quotation: config.erpText || data.erpNumbers?.[group] || "",
+        version: versionText(data.version),
         hidden: config.headerHidden ?? [],
       },
       tags: shownTags,
@@ -307,6 +308,8 @@ export default function CommercialOfferModal({
                         auto: data.erpNumbers?.[group] ?? "",
                         onChange: (v) => update({ ...config, erpText: v }),
                       },
+                      // Its own block (user, 2026-12-18): shown or removed, not typed.
+                      { key: "version", label: "Version", value: "", auto: versionText(data.version) },
                     ]}
                   />
                   <DocScopeEditor

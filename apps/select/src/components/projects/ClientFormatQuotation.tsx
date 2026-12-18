@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 
 import { Button } from "@/components/shadcn/button";
-import { DRIVE_GROUP_LABEL, NO_DRIVE_PARAM, SPARE_GROUP, versionedQuotationNo, type TsmOption } from "../../lib/commercial";
+import { DRIVE_GROUP_LABEL, NO_DRIVE_PARAM, SPARE_GROUP, type TsmOption } from "../../lib/commercial";
 import { createQuotation, getEnquiryQuotations, getQuotation, listTsmOptions, setQuotationErpSerial } from "../../services/quotationService";
 
 // Client's own format (user, 2026-11-28): the documents are made by hand, but the
@@ -148,7 +148,7 @@ export default function ClientFormatQuotation({
                   {r.label}
                   {r.quotation ? (
                     <span className="ml-1.5 font-mono text-[11.5px] font-normal text-primary">
-                      {r.quotation.erpNumber ? versionedQuotationNo(r.quotation.erpNumber, version) : r.quotation.number}
+                      {r.quotation.erpNumber ?? r.quotation.number}
                     </span>
                   ) : (
                     <span className="ml-1.5 text-[11.5px] font-normal text-warning">not generated yet</span>
@@ -162,7 +162,9 @@ export default function ClientFormatQuotation({
                   placeholder="Quotation No. serial (ERP)"
                   aria-label={`Quotation No. serial for ${r.label}`}
                   aria-invalid={!(serial[r.group] ?? "").trim() ? true : undefined}
-                  onChange={(e) => setSerial((m) => ({ ...m, [r.group]: e.target.value }))}
+                  inputMode="numeric"
+                  // Digits only: the version is printed on its own (user, 2026-12-18).
+                  onChange={(e) => setSerial((m) => ({ ...m, [r.group]: e.target.value.replace(/\D/g, "") }))}
                 />
               </div>
             ))}
