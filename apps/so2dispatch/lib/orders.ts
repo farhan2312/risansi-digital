@@ -310,7 +310,7 @@ export type NewOrderInput = {
 
 /** Fields captured when adding an EC/pump item (the Add-On form). */
 export type NewItemInput = {
-  /** A pump EC's attachment: its SharePoint link. */
+  /** An EC's attachment (Pump or Spare): its SharePoint link. */
   ec_link?: string;
   ec_no?: string;
   ec_date?: string;
@@ -629,7 +629,8 @@ export async function createItem(
       nullify(input.boi),
       // A pump's is No unless said Yes; a Spare has none.
       input.item_type === "Spare" ? null : input.base_plate === "Yes" ? "Yes" : "No",
-      input.item_type === "Spare" ? null : nullify(input.ec_link),
+      // Pump or Spare: the EC's attachments.
+      nullify(input.ec_link),
       // A pump's build; a Spare has none.
       input.item_type === "Spare" ? null : nullify(input.stator_model),
       input.item_type === "Spare" ? null : nullify(input.joint),

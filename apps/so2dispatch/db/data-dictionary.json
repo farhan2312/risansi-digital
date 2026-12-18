@@ -2817,7 +2817,7 @@
    "references_column": null,
    "on_delete": null,
    "sensitivity": "none",
-   "notes": "Background: A pump EC's attachment: the SharePoint link given on the Pump Add-On, seen by Purchase, Planning, Assembly & Packing, Drawing, Quality and Orders.",
+   "notes": "Background: An EC's attachment (Pump or Spare): the SharePoint link given on the Pump or Spare Add-On, seen by Purchase, Planning, Assembly & Packing, Drawing, Quality and Orders.",
    "documented": false
   },
   {
@@ -2840,7 +2840,7 @@
    "references_column": null,
    "on_delete": null,
    "sensitivity": "none",
-   "notes": "Background: When a pump EC's SharePoint link was attached: set by the database when the link is given or changed, cleared with it, and untouched by a save that leaves the link as it was. Links already there take the time the audit log has for them, else the EC's own.",
+   "notes": "Background: When an EC's SharePoint link was attached: set by the database when the link is given or changed, cleared with it, and untouched by a save that leaves the link as it was. Links already there take the time the audit log has for them, else the EC's own.",
    "documented": false
   },
   {
@@ -2863,7 +2863,7 @@
    "references_column": null,
    "on_delete": null,
    "sensitivity": "none",
-   "notes": "Background: A pump EC's several attachments, one link per line in ec_link, each with its own time in ec_links.",
+   "notes": "Background: An EC's several attachments (Pump or Spare), one link per line in ec_link, each with its own time in ec_links.",
    "documented": false
   },
   {

@@ -5,6 +5,7 @@ import { MultiSelectField } from "./multi-select-field";
 import type { KpiCard } from "@/lib/kpis";
 import { Fragment, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { PlanningPumpTable } from "./planning-pump-table";
+import { EcLink } from "./ec-link";
 import type { PumpSummary } from "@/lib/pump-summary";
 import { AssemblyPumpTable } from "./assembly-pump-table";
 import { MultiSelectFilter } from "./multi-select-filter";
@@ -222,6 +223,12 @@ function revisionDocsLabel(ec: Row, rev: Row): string {
 
 // A dependsOn'd field (e.g. a billing document field gated on the order's
 // bill_type) only applies to a row whose data satisfies the condition.
+/**
+ * Where an EC's attachment clip sits beside its EC No. (the latest link):
+ * the departments that work from it, as on the Pump tables.
+ */
+const EC_CLIP_TABLES = new Set<OrderTable>(["order_planning", "order_assembly_dispatch", "order_purchase", "order_qc", "order_drawing"]);
+
 function fieldApplies(field: OrderField, row: Row): boolean {
   return dependsOnSatisfied(field, (col) => toInput(row[col]));
 }
@@ -448,6 +455,8 @@ export function DepartmentWorkspace({
   // would always be blank — hide the column entirely.
   const scope = SECTION_BY_TABLE.get(table)?.scope;
   const showEcNo = scope !== "so";
+  // The EC's latest attachment, beside its EC No. (Pump or Spare).
+  const ecClip = (ec: Row) => (EC_CLIP_TABLES.has(table) ? <EcLink href={ec.ec_link} at={ec.ec_link_at} links={ec.ec_links} latest /> : null);
   // Item-scope departments (Drawing/Purchase/QC/Planning/Dispatch) group by SO
   // with a chevron toggle to reveal each SO's ECs. SO-scope pages stay flat.
   const groupBySo = scope === "item";
@@ -911,7 +920,7 @@ export function DepartmentWorkspace({
       : []),
     ...(!acctPinned ? [flatChat] : []),
     ...(showEcNo
-      ? [{ key: "ec", label: "EC No.", thClass: "px-4 py-3", tdClass: "px-4 py-3 whitespace-nowrap", cell: (order: Row) => toInput(order.ec_no) || "—" }]
+      ? [{ key: "ec", label: "EC No.", thClass: "px-4 py-3", tdClass: "px-4 py-3 whitespace-nowrap", cell: (order: Row) => <>{toInput(order.ec_no) || "—"}{ecClip(order)}</> }]
       : []),
     ...(showParty
       ? [
@@ -1331,7 +1340,7 @@ export function DepartmentWorkspace({
   ];
   // An SO's ECs, the columns its own ECs need (a Spare SO no pump-only ones).
   const ecColsFor = (g: SoGroup): Col<Row>[] => [
-    { key: "ec", label: "EC No.", thClass: "px-3 py-2", tdClass: "px-3 py-2 whitespace-nowrap font-medium", cell: (ec) => toInput(ec.ec_no) || "—" },
+    { key: "ec", label: "EC No.", thClass: "px-3 py-2", tdClass: "px-3 py-2 whitespace-nowrap font-medium", cell: (ec) => <>{toInput(ec.ec_no) || "—"}{ecClip(ec)}</> },
     ...(showLots(g.ecs)
       ? [
           {
@@ -1881,6 +1890,7 @@ export function DepartmentWorkspace({
                                           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
                                             EC · {toInput(ec.ec_no) || "—"}
                                           </span>
+                                          {ecClip(ec)}
                                           {/* Sections with flat fields already
                                               carry the sign-off in their EC
                                               table; this is for the ones whose

@@ -812,8 +812,8 @@ export const ORDER_SECTIONS: OrderSection[] = [
     fields: [
       { column: "ec_no", label: "EC No.", type: "text" },
       { column: "ec_date", label: "EC Date", type: "date" },
-      // A pump EC's attachment (SharePoint link).
-      { column: "ec_link", label: "EC Attachments (SharePoint links, one per line)", type: "text", dependsOn: [{ column: "item_type", value: PUMP_LIKE }] },
+      // An EC's attachments (SharePoint links), Pump or Spare.
+      { column: "ec_link", label: "EC Attachments (SharePoint links, one per line)", type: "text" },
       {
         column: "item_type",
         label: "Type",
@@ -1453,7 +1453,7 @@ export function dependsOnSatisfied(
 // Order Copy file is deliberately NOT here — it is the one optional input.
 // ---------------------------------------------------------------------------
 
-/** A pump EC's attachment: its SharePoint link, at the top of the Pump Add-On. */
+/** An EC's attachment: its SharePoint link, at the top of the Pump and the Spare Add-On. */
 export const EC_LINK_COLUMN = "ec_link";
 
 /** Pump / ROLB Add-On: the full EC attribute set. */
@@ -1487,6 +1487,7 @@ export const ADD_ON_PUMP_FIELDS: OrderField[] = [
 
 /** Spare Add-On: EC identity + model/version + quantity. */
 export const ADD_ON_SPARE_FIELDS: OrderField[] = [
+  { column: EC_LINK_COLUMN, label: "EC Attachment (SharePoint link)", type: "text" },
   { column: "ec_no", label: "EC No.", type: "text" },
   { column: "ec_date", label: "EC Date", type: "date" },
   { column: "model_no", label: "Model No.", type: "text" },

@@ -637,6 +637,7 @@ export async function createSpareItemAction(
     internal_model: (formData.get("internal_model") as string | null) ?? undefined,
     version: (formData.get("version") as string | null) ?? undefined,
     quantity: (formData.get("quantity") as string | null) ?? undefined,
+    ec_link: (formData.get("ec_link") as string | null) ?? undefined,
     // A Spare even before the SO's Order Type is set — Planning reads it off the EC.
     item_type: "Spare",
   };
