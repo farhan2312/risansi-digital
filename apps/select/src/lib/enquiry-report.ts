@@ -88,9 +88,10 @@ export function assignHistoryLines(entries: AssignmentEntry[] | undefined): stri
  *  sent late, the reason and remarks - or null with no TAT. */
 function reportTat(p: ProjectRecord): EnquiryReportRow["tat"] {
   if (!p.tat_due) return null;
-  const { state, late } = tatState(p.tat_due, p.released_to_operation_at);
+  const { state, late } = tatState(p.tat_due, p.first_sent_for_mail_at);
   const label = state === "Overdue" ? `Overdue ${daysText(late)}` : state === "Sent late" ? `Late ${daysText(late)}` : state;
-  const reason = p.tat_late_at ? [holdReasonText(p.tat_late_reason_group, p.tat_late_reason), p.tat_late_remarks?.trim()].filter(Boolean).join(" - ") : "";
+  // Only when late: a reason given on a later send (after a Reopen) doesn't count (user, 2026-12-18).
+  const reason = p.tat_late_at && state === "Sent late" ? [holdReasonText(p.tat_late_reason_group, p.tat_late_reason), p.tat_late_remarks?.trim()].filter(Boolean).join(" - ") : "";
   return { state, label, due: dotDate(p.tat_due), hours: tatHours(p.tat_days ?? 2), reason };
 }
 

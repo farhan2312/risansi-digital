@@ -46,12 +46,13 @@ export default function EnquiryReviewModal({
   onClose,
 }: {
   project: ProjectRecord;
-  onChanged: (patch: Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at"> & Partial<TatLateFields>) => void;
+  onChanged: (patch: Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at"> & Partial<Pick<ProjectRecord, "first_sent_for_mail_at"> & TatLateFields>) => void;
   onClose: () => void;
 }) {
   // TAT: where it stands; sending now after the due day needs the late reason.
-  const tat = project.tat_due ? tatState(project.tat_due, project.released_to_operation_at) : null;
-  const lateNow = !project.released_to_operation_at && tat?.state === "Overdue";
+  // TAT stops at the first send for mail: sent again after a Reopen, it asks nothing more (user, 2026-12-18).
+  const tat = project.tat_due ? tatState(project.tat_due, project.first_sent_for_mail_at) : null;
+  const lateNow = !project.first_sent_for_mail_at && tat?.state === "Overdue";
   // Starts on the reason given before (sent late, then reopened), else the hold reason.
   const [latePick, setLatePick] = useState(() =>
     project.tat_late_reason_group
@@ -143,6 +144,7 @@ export default function EnquiryReviewModal({
       onChanged({
         reviewed_at: r.reviewed_at,
         released_to_operation_at: r.released_to_operation_at,
+        first_sent_for_mail_at: r.first_sent_for_mail_at,
         ...(action === "send"
           ? {
               tat_late_reason_group: r.tat_late_reason_group ?? null,
@@ -265,7 +267,7 @@ export default function EnquiryReviewModal({
           </section>
         )}
         {/* Sent past the TAT: the reason given. */}
-        {project.released_to_operation_at && project.tat_late_at && (
+        {project.released_to_operation_at && project.tat_late_at && tat?.state === "Sent late" && (
           <p className="shrink-0 border-t border-destructive/20 bg-destructive/[0.04] px-5 py-2 text-[12.5px] text-destructive">
             <Clock className="mr-1.5 inline size-3.5 align-[-2px]" />
             Sent past the TAT{tat && tat.late > 0 ? ` (${daysText(tat.late)} late)` : ""}:{" "}
@@ -300,7 +302,7 @@ export default function EnquiryReviewModal({
           {project.released_to_operation_at ? (
             <>
               <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-success">
-                <Send className="size-3.5" /> Sent for mail on {fmtDay(project.released_to_operation_at)}
+                <Send className="size-3.5" /> Sent for mail on {fmtDay(project.first_sent_for_mail_at ?? project.released_to_operation_at)}
               </span>
               {/* Reopen: back from operation, to be sent again. The latest version only. */}
               {project.is_latest !== false &&

@@ -4,7 +4,7 @@ import { error, json } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { projects, quotation } from "@/lib/db/schema";
-import { parseErpSerial, parseQuoteDate, quotationNumber } from "@/lib/commercial";
+import { ERP_SERIAL_RULE, parseErpSerial, parseQuoteDate, quotationNumber } from "@/lib/commercial";
 import { REVIEW_CLEARED } from "@/lib/enquiry-filters-server";
 import { loadQuotation, suggestedTsm, tsmById } from "@/lib/quotation-server";
 import { workDenied } from "@/lib/enquiry-access";
@@ -58,7 +58,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   // {erpSerial}: the serial of this quotation in ERP, typed in by hand.
   if ("erpSerial" in body && !("tsmRepId" in body)) {
     const erpSerial = parseErpSerial(body.erpSerial);
-    if (erpSerial === undefined) return error("ERP serial: letters, digits, - or / only (max 30).", 400);
+    if (erpSerial === undefined) return error(ERP_SERIAL_RULE, 400);
     if (!erpSerial && current.productType === "SPR") return error("A spare quotation needs its Quotation No. serial (ERP).", 400);
     if ((current.erpSerial ?? null) !== erpSerial) {
       await db.update(quotation).set({ erpSerial, updatedAt: sql`now()` }).where(eq(quotation.id, id));

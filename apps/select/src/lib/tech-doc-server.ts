@@ -22,7 +22,7 @@ import {
   pumpModelQtyInput,
   quotation,
 } from "@/lib/db/schema";
-import { DRIVE_GROUPS, erpQuotationNumber, quotationNumber, versionedQuotationNo } from "@/lib/commercial";
+import { DRIVE_GROUPS, erpQuotationNumber, quotationNumber } from "@/lib/commercial";
 import { projectDriveGroups } from "@/lib/commercial-server";
 import { normalizeOfferConfigs, offerOutOfScope, offerScope, pickedOutOfScope, pickedScope } from "@/lib/commercial-offer";
 import { dotDate, normalizeTechDocConfigs, type TechDocData, type TechDocForm, type TechDocPump } from "@/lib/tech-doc";
@@ -151,14 +151,13 @@ export async function loadTechDocData(projectId: string): Promise<TechDocData | 
     erpNumbers: Object.fromEntries(
       quotes.flatMap((q) => {
         const erp = erpQuotationNumber(q, mixed);
-        return erp ? [[q.driveGroup, `${versionedQuotationNo(erp, p.versionNo)}, Dt. ${dotDate(q.quoteDate)}`]] : [];
+        return erp ? [[q.driveGroup, `${erp}, Dt. ${dotDate(q.quoteDate)}`]] : [];
       }),
     ),
-    // "_V1" after the no. from Technical version 1 on: the sheet carries its own (Technical)
-    // version, the quotation its own date (user, 2026-12-17); the Commercial Offer has the
-    // Commercial one, and the Techno-Commercial prints both when they differ.
+    // The same quotation no. on every version, with this version's date; the version is
+    // printed in its own block (user, 2026-12-18).
     quotations: Object.fromEntries(
-      quotes.map((q) => [q.driveGroup, `${versionedQuotationNo(quotationNumber(q, mixed), p.versionNo)}, Dt. ${dotDate(q.quoteDate)}`]),
+      quotes.map((q) => [q.driveGroup, `${quotationNumber(q, mixed)}, Dt. ${dotDate(q.quoteDate)}`]),
     ),
     configs: normalizeTechDocConfigs(p.config, [...DRIVE_GROUPS, "NONE"]),
     // Same lines as the Commercial Offer (set on the Quotation step / Commercial).

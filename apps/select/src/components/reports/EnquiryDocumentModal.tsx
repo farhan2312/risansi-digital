@@ -30,6 +30,7 @@ import { saveOfferScopeText } from "../../services/commercialOfferService";
 import { downloadTechDocExcel } from "../../lib/tech-doc-excel";
 import { printHtml } from "../../lib/enquiry-print";
 import { SENT_TO_OPERATION_BLOCK } from "../../lib/saved-docs";
+import { versionText as versionBlock } from "../../lib/commercial";
 import PrintPageSizeSelect, { usePrintPageSize } from "./PrintPageSize";
 import {
   getEnquiryDocument,
@@ -461,6 +462,8 @@ const EnquiryDocumentModal = ({
                         auto: (group && data?.erpNumbers?.[group]) || "",
                         onChange: (v) => updateConfig({ ...config, erpText: v }),
                       },
+                      // Its own block (user, 2026-12-18): shown or removed, not typed.
+                      { key: "version", label: "Version", value: "", auto: data ? versionBlock(data.versionNo) : "" },
                     ]}
                   />
                   {group !== "NONE" && pickedScopes && (

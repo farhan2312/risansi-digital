@@ -5,7 +5,7 @@ import { logAudit } from "@/lib/audit";
 import { tryDecodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { projects, quotation, quotationVersion } from "@/lib/db/schema";
-import { NO_DRIVE_GROUP, NO_DRIVE_PARAM, SPARE_GROUP, finYearOf, isDriveGroup, parseErpSerial, quotationNumber } from "@/lib/commercial";
+import { NO_DRIVE_GROUP, NO_DRIVE_PARAM, SPARE_GROUP, finYearOf, isDriveGroup, parseErpSerial, quotationNumber, ERP_SERIAL_RULE } from "@/lib/commercial";
 import { projectDriveGroups } from "@/lib/commercial-server";
 import { buildSnapshot, loadQuotation, suggestedTsm, tsmById } from "@/lib/quotation-server";
 import { workDenied, viewDenied } from "@/lib/enquiry-access";
@@ -68,7 +68,7 @@ export async function POST(req: Request) {
   const spare = group === SPARE_GROUP;
   if (!isDriveGroup(group) && !spare && !noDrive) return error("'group' must be GM, GB, VB or DD", 400);
   const erpSerial = parseErpSerial(body.erpSerial);
-  if (erpSerial === undefined) return error("ERP serial: letters, digits, - or / only (max 30).", 400);
+  if (erpSerial === undefined) return error(ERP_SERIAL_RULE, 400);
 
   const [p] = await db
     .select({ code: projects.projectCode, name: projects.name, clientCode: projects.clientCode, orderType: projects.orderType, spareQuote: projects.spareQuote, docLinks: projects.docLinks })

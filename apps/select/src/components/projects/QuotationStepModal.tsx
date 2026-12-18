@@ -10,7 +10,7 @@ import { Button } from "@/components/shadcn/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import { Alert } from "@/components/shadcn/field";
 import { Input, NativeSelect } from "@/components/shadcn/input";
-import { DRIVE_GROUP_LABEL, versionedQuotationNo, type EnquiryQuotations, type TsmOption } from "../../lib/commercial";
+import { DRIVE_GROUP_LABEL, type EnquiryQuotations, type TsmOption } from "../../lib/commercial";
 import ScopeControls, { ScopeLines } from "../../screens/commercial/ScopeControls";
 import { EMPTY_OFFER_CONFIG, type OfferConfig } from "../../lib/commercial-offer";
 import { getCommercialOffer, saveCommercialOfferConfig } from "../../services/commercialOfferService";
@@ -256,7 +256,7 @@ export default function QuotationStepModal({
                             </label>
                             {g.quotation.erpNumber && (
                               <p className="mt-0.5 font-mono text-[11.5px] break-all text-foreground/80">
-                                Quotation No.: {versionedQuotationNo(g.quotation.erpNumber, data.version)}
+                                Quotation No.: {g.quotation.erpNumber} · V{data.version}
                               </p>
                             )}
                           </>
@@ -273,10 +273,12 @@ export default function QuotationStepModal({
                         className="font-mono uppercase"
                         value={erp[g.group] ?? ""}
                         maxLength={30}
-                        placeholder="ERP serial"
+                        placeholder="ERP serial (digits)"
+                        inputMode="numeric"
                         aria-label={`Quotation No. serial for ${DRIVE_GROUP_LABEL[g.group]}`}
                         onChange={(e) => {
-                          setErp((m) => ({ ...m, [g.group]: e.target.value }));
+                          // Digits only: the version is printed on its own (user, 2026-12-18).
+                          setErp((m) => ({ ...m, [g.group]: e.target.value.replace(/\D/g, "") }));
                           setSaved(false);
                         }}
                       />

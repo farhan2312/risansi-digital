@@ -751,14 +751,15 @@ export default function CommercialSummaryPage() {
           <fieldset disabled={readOnly} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
           {data.project.versionKind === "commercial" && (
             <p className="rounded-lg border border-border bg-card px-4 py-3 text-[13px] text-foreground">
-              <b className="font-semibold text-foreground">Commercial only version.</b> Commercial is V{data.project.commercialVersionNo} and Technical stays V{data.project.versionNo}:
-              the pump selection is kept as it was and can only be viewed.
+              <b className="font-semibold text-foreground">Commercial only version (V{data.project.commercialVersionNo}).</b> The pump selection is kept as it was and can
+              only be viewed. Save Version here also saves the Technical Data Sheet as V{data.project.commercialVersionNo}.
             </p>
           )}
           {data.project.versionKind === "technical" && (
             <p className="rounded-lg border border-border bg-card px-4 py-3 text-[13px] text-foreground">
-              <b className="font-semibold text-foreground">Technical only version.</b> Technical is V{data.project.versionNo} and Commercial stays V{data.project.commercialVersionNo}.
-              Prices don&apos;t change by themselves here. If the pump selection affects a price, the tag shows a warning, and it needs an answer before the next Save Version.
+              <b className="font-semibold text-foreground">Technical only version (V{data.project.commercialVersionNo}).</b> The Commercial side completes by itself: saving the
+              Technical Data Sheet saves the Commercial Offer again as V{data.project.commercialVersionNo}, with the prices as they are. Change prices here only if needed; a
+              tag whose selection affects a price shows a warning.
             </p>
           )}
           {data.project.commercialVersionNo > 0 && (

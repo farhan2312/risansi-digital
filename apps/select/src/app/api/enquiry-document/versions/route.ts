@@ -10,6 +10,7 @@ import { loadTechDocData } from "@/lib/tech-doc-server";
 import { workDenied, viewDenied } from "@/lib/enquiry-access";
 import { REVIEW_CLEARED, sentToOperation } from "@/lib/enquiry-filters-server";
 import { SENT_TO_OPERATION_BLOCK } from "@/lib/saved-docs";
+import { resaveCarriedOffers } from "@/lib/version-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -127,13 +128,15 @@ export async function POST(req: Request) {
     throw err;
   }
   if (unchanged) return error("Nothing has changed on this sheet since it was last saved.", 409);
+  // Technical only version: the Commercial side completes by itself (user, 2026-12-18).
+  const offers = await resaveCarriedOffers(projectId, createdBy);
 
   const [p] = await db.select({ code: projects.projectCode }).from(projects).where(eq(projects.id, projectId)).limit(1);
   await logAudit(req, {
     action: "tech_doc.send",
     entity: "tech_doc_version",
     entityId: projectId,
-    detail: `${p?.code ?? "Enquiry"}: Technical Data Sheet${data.mixed && group !== "NONE" ? ` (${group})` : ""} saved as V${data.versionNo}${note ? ` — ${note}` : ""}`,
+    detail: `${p?.code ?? "Enquiry"}: Technical Data Sheet${data.mixed && group !== "NONE" ? ` (${group})` : ""} saved as V${data.versionNo}${note ? ` — ${note}` : ""}${offers ? ` — Commercial Offer saved with it (Technical only version)` : ""}`,
   });
   return json(await listSends(projectId), 201);
 }

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 
 import ProductCodeSelect from "../../components/pump-selection/ProductCodeSelect";
 import PageHeader from "../../components/ui/PageHeader";
-import { SPARE_GROUP, formatInr, formatUsdCents, quoteFxOf, versionedQuotationNo, type CommercialSummary, type QuoteFx, type QuotationInfo, type TsmOption } from "../../lib/commercial";
+import { SPARE_GROUP, formatInr, formatUsdCents, quoteFxOf, versionText, type CommercialSummary, type QuoteFx, type QuotationInfo, type TsmOption } from "../../lib/commercial";
 import { setQuoteCurrency } from "../../services/commercialService";
 import { getUsdInrSetting } from "../../services/settingsService";
 import UsdToggle from "./UsdToggle";
@@ -371,8 +371,9 @@ export default function SpareCommercial({
       header: {
         clientName: head.clientName ?? "",
         enquiry: [head.enquiryNo, head.enquiryDate ? `Dt. ${dotDate(head.enquiryDate)}` : ""].filter(Boolean).join(", "),
-        // "_V1" after the no. from Commercial version 1 on.
-        quotation: q ? `${versionedQuotationNo(q.erpNumber ?? q.number, q.nextClientVersion)}, Dt. ${dotDate(q.quoteDate)}` : "",
+        // The same no. on every version; the version in its own block (user, 2026-12-18).
+        quotation: q ? `${q.erpNumber ?? q.number}, Dt. ${dotDate(q.quoteDate)}` : "",
+        version: q ? versionText(q.nextClientVersion) : undefined,
         hidden: [],
       },
     });
@@ -522,7 +523,7 @@ export default function SpareCommercial({
             </div>
             <label className="flex flex-col gap-1">
               <span className={labelCls}>Quotation No. serial (ERP) <span className="text-destructive">*</span></span>
-              <input className={`${inputCls} font-mono uppercase`} value={erpSerial} maxLength={30} onChange={(e) => setErpSerial(e.target.value)} />
+              <input className={`${inputCls} font-mono uppercase`} value={erpSerial} maxLength={30} inputMode="numeric" onChange={(e) => setErpSerial(e.target.value.replace(/\D/g, ""))} />
             </label>
           </div>
           {generateError && <Alert>{generateError}</Alert>}

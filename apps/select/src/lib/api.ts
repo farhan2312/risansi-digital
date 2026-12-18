@@ -55,6 +55,7 @@ export function projectToDict(p: ProjectRow, createdByName?: string | null, assi
     commercial_completed_on: p.commercialCompletedOn,
     reviewed_at: p.reviewedAt,
     released_to_operation_at: p.releasedToOperationAt,
+    first_sent_for_mail_at: p.firstSentForMailAt,
     tat_late_reason_group: p.tatLateReasonGroup,
     tat_late_reason: p.tatLateReason,
     tat_late_remarks: p.tatLateRemarks,

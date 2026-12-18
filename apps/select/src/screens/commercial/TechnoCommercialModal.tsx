@@ -7,7 +7,7 @@ import { buttonVariants } from "@/components/shadcn/button";
 import PrintPageSizeSelect, { usePrintPageSize } from "../../components/reports/PrintPageSize";
 import TechDocEditor, { DocHeaderEditor, DocScopeEditor, DocTagPicker } from "../../components/reports/TechDocEditor";
 import RichTextButtons from "../../components/reports/RichTextButtons";
-import { DRIVE_GROUP_LABEL, type DriveGroup, type QuoteFx } from "../../lib/commercial";
+import { DRIVE_GROUP_LABEL, versionText, type DriveGroup, type QuoteFx } from "../../lib/commercial";
 import {
   EMPTY_OFFER_CONFIG,
   OFFER_EXTRAS,
@@ -153,6 +153,7 @@ export default function TechnoCommercialModal({
         clientName: offer.clientName,
         enquiry: offerConfig.enquiryText || offer.enquiry,
         quotation: offerConfig.erpText || offer.erpNumbers?.[group] || "",
+        version: versionText(offer.version),
         hidden: offerConfig.headerHidden ?? [],
       },
       tags: visibleTags(tags, offerConfig),
@@ -387,6 +388,8 @@ export default function TechnoCommercialModal({
                         auto: offer.erpNumbers?.[group] ?? "",
                         onChange: (v) => updateOffer({ ...offerConfig, erpText: v }),
                       },
+                      // Its own block (user, 2026-12-18): shown or removed, not typed.
+                      { key: "version", label: "Version", value: "", auto: versionText(offer.version) },
                     ]}
                   />
                   <DocScopeEditor

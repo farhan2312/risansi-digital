@@ -304,7 +304,7 @@
 <p>Row button <span class="ui">Quotation</span>: one line per drive system.</p>
 <ul>
   <li><b>TSM</b> = the client's primary rep (locked); only a client without a rep gets a picked TSM.</li>
-  <li><b>Number</b> RIL/QT/&lt;TSM&gt;/&lt;FY&gt;/PCP/&lt;serial&gt;, shared by all drive systems. <b>Quotation No. (ERP)</b> is typed by hand - it is what the documents print, including any _V1 suffix.</li>
+  <li><b>Number</b> RIL/QT/&lt;TSM&gt;/&lt;FY&gt;/PCP/&lt;serial&gt;, shared by all drive systems. The <b>Quotation No. serial (ERP)</b> is typed by hand, <b>digits only</b>. The number stays the same on every version; the documents print the version in their own <b>Version</b> block, never in the number.</li>
   <li><b>Scope of supply / Out of scope</b>: two lists over one set of items, with defaults per drive system; items can be added by hand.</li>
   <li>Changes wait for the pop-up's <span class="ui">Save</span>.</li>
 </ul>
@@ -353,7 +353,7 @@
   <li>Tick what goes: <b>Technical</b>, <b>Commercial</b>, <b>Techno-Commercial</b> (a spare: its quotation). Only the ticked documents need their Save Version; Techno-Commercial needs both.</li>
   <li><b>Past the TAT?</b> The window asks for the <b>reason it is late</b> (the Hold reasons list) and <b>remarks</b> before it lets you send.</li>
   <li><span class="ui">Send for mail</span>. The row now shows <span class="tag t-green">Sent for mail &lt;date&gt;</span> and the TAT stops.</li>
-  <li>Need to change something? <span class="ui">Reopen</span> takes it back from Operation's list; change, Save Version, send again.</li>
+  <li>Need to change something? <span class="ui">Reopen</span> takes it back from Operation's list; change, Save Version, send again. <b>The TAT counts only the first send</b>: sending again after a Reopen doesn't move it or ask for a late reason again. The row keeps showing the first date; every send and reopen is in the <span class="ui">History</span> pop-up (Assigned To column).</li>
 </ol>
 <div class="note"><b>Client's own format:</b> instead of the generated documents you can add SharePoint links per document (up to 10 each); then only the links are shared.</div>
 
@@ -367,15 +367,16 @@
 <h2 id="b13"><span class="n">B13</span>When the client asks for changes - new versions</h2>
 <p>The User-Master (or System Admin) makes a new version from <span class="ui">Edit</span> &gt; <b>New version</b>: revised enquiry date, assignee and what changed. Only the latest version can be revised; the older one becomes view only.</p>
 <table>
-  <thead><tr><th style="width:20%">Kind</th><th style="width:24%">Numbers</th><th>What happens</th></tr></thead>
+  <thead><tr><th style="width:20%">Kind</th><th style="width:24%">Version</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td>Both</td><td>Technical +1, Commercial +1</td><td>Everything copied; tags start again (confirm each again); statuses restart; prices copied and need Prices reviewed.</td></tr>
-    <tr><td>Technical only</td><td>Technical +1</td><td>Tags start again; Commercial carries on; affected prices are flagged.</td></tr>
-    <tr><td>Commercial only</td><td>Commercial +1</td><td>Technical kept as it was (selection view only); prices reviewed and saved again.</td></tr>
+    <tr><td>Both</td><td>V+1 for both</td><td>Everything copied; tags start again (confirm each again); statuses restart; prices copied and need Prices reviewed.</td></tr>
+    <tr><td>Technical only</td><td>V+1 for both</td><td>Only Technical needs input: tags start again. Commercial completes by itself - saving the Technical Data Sheet saves the Commercial Offer as the new version, prices as they are.</td></tr>
+    <tr><td>Commercial only</td><td>V+1 for both</td><td>Only Commercial needs input: prices reviewed and saved again. Technical is kept as it was (view only) and completes by itself - saving the quotation saves the Technical Data Sheet as the new version.</td></tr>
   </tbody>
 </table>
 <ul>
   <li>Which kinds are offered follows the statuses: a side must be Completed (or Sent to client) to move on.</li>
+  <li>One version number for both sides: Technical and Commercial are always the same V, and each version gets its own quotation date.</li>
   <li>Each version has its <b>own TAT</b> from the day it is assigned.</li>
   <li><span class="ui">Versions</span> (row menu) lists every version with its tags, dates and documents.</li>
 </ul>
@@ -469,7 +470,7 @@
   <thead><tr><th style="width:26%">Rule</th><th>Detail</th></tr></thead>
   <tbody>
     <tr><td>Starts</td><td>On the day the enquiry is <b>assigned</b> (the date under Assigned To). Reassigning it starts the clock again.</td></tr>
-    <tr><td>Stops</td><td>At <b>Send for mail</b>.</td></tr>
+    <tr><td>Stops</td><td>At the <b>first Send for mail</b> of the version. A Reopen and sending again don't change it.</td></tr>
     <tr><td>Pump</td><td><b>48 hours</b> = the end of the 2nd working day after the assigned day.</td></tr>
     <tr><td>Spare</td><td><b>24 hours</b> (the next working day), or <b>48 hours</b> from 25 parts in all.</td></tr>
     <tr><td>Sundays</td><td>Not counted (Saturday's 24-hour spare is due Monday).</td></tr>

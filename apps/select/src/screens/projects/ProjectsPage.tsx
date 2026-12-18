@@ -1041,7 +1041,8 @@ const ProjectsPage = () => {
                       )}
                       {project.released_to_operation_at ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
-                          <Send className="size-3" /> Sent for mail {shortDay(project.released_to_operation_at)}
+                          {/* The first send (user, 2026-12-18); each send and reopen is in the History. */}
+                          <Send className="size-3" /> Sent for mail {shortDay(project.first_sent_for_mail_at ?? project.released_to_operation_at)}
                         </span>
                       ) : null}
                     </span>
@@ -1105,8 +1106,8 @@ const ProjectsPage = () => {
                               size="sm"
                               onClick={() => setAssignHistoryFor(project)}
                               className="h-6 px-0 text-[11.5px] text-muted-foreground"
-                              aria-label={`Assignment history of ${project.project_code}`}
-                              title="Who it was assigned to, who reassigned it and why"
+                              aria-label={`History of ${project.project_code}`}
+                              title="Who it was assigned to, who reassigned it and why, and each send for mail and reopen"
                             >
                               History
                             </Button>
@@ -1677,13 +1678,15 @@ const TatCell = ({ project }: { project: ProjectRecord }) => {
       </span>
     );
   }
-  const { state, late } = tatState(project.tat_due, project.released_to_operation_at);
+  // Stops at the first send for mail (user, 2026-12-18).
+  const { state, late } = tatState(project.tat_due, project.first_sent_for_mail_at);
   const label = state === "Overdue" ? `Overdue ${daysText(late)}` : state === "Sent late" ? `Late ${daysText(late)}` : state;
-  const reason = project.tat_late_at ? holdReasonText(project.tat_late_reason_group, project.tat_late_reason) : "";
+  // Only when late: a reason given on a later send (after a Reopen) doesn't count.
+  const reason = project.tat_late_at && state === "Sent late" ? holdReasonText(project.tat_late_reason_group, project.tat_late_reason) : "";
   return (
     <span
       className="flex min-w-0 flex-col items-start gap-1"
-      title={[reason && `Late: ${reason}`, project.tat_late_remarks].filter(Boolean).join(" · ") || undefined}
+      title={reason ? [`Late: ${reason}`, project.tat_late_remarks].filter(Boolean).join(" · ") : undefined}
     >
       <Badge tone={TAT_TONE[state]} dot>
         {label}

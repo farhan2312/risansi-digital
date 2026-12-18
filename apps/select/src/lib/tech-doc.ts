@@ -18,7 +18,7 @@
 import { finalPumpRpm, fmtRecheckNum, GEARED_DRIVE, rpmAtHz, VBELT_DRIVE } from "./recheck-calc";
 import { phDisplay, rangeText, solidSizeDisplay, temperatureDisplay } from "./fluid-inputs";
 import { ratingPlateNumber } from "./rating-plate";
-import { DRIVE_GROUP_LABEL, driveGroupOf, groupsIn, type DriveGroup } from "./commercial";
+import { DRIVE_GROUP_LABEL, driveGroupOf, groupsIn, versionText, type DriveGroup } from "./commercial";
 import { HIGHLIGHT_CSS, richHtml } from "./rich-text";
 
 // --- Letterhead (from the Risansi quotation sheet) ---------------------------
@@ -68,24 +68,28 @@ export interface TechDocHeader {
    *  line when it differs from the Commercial Offer's (each side has its own version) -
    *  then both are printed, Technical first. */
   technical?: string;
+  /** "V2": the enquiry version, in its own Version block beside the client name (user,
+   *  2026-12-18 - the quotation no. no longer carries it). Sheets saved before have none. */
+  version?: string;
   /** Header lines removed from the sheet (HEADER_KEYS). */
   hidden?: string[];
 }
 
 /** The sheet header's lines that can be removed. */
-export const HEADER_KEYS = ["client", "enquiry", "quotation", "erp"] as const;
+export const HEADER_KEYS = ["client", "enquiry", "quotation", "erp", "version"] as const;
 export type HeaderKey = (typeof HEADER_KEYS)[number];
 export const headerHiddenList = (v: unknown): HeaderKey[] =>
   [...new Set((Array.isArray(v) ? v : []).map(String))].filter((k): k is HeaderKey =>
     (HEADER_KEYS as readonly string[]).includes(k),
   );
 
-/** The two header rows' cell texts after removals: client line, enquiry
+/** The two header rows' cell texts after removals: client cell, version cell, enquiry
  *  cell, quotation cell (quotation / ERP lines). null = not shown. */
-export function headerCells(h: TechDocHeader): { client: string | null; enquiry: string | null; quote: string[] } {
+export function headerCells(h: TechDocHeader): { client: string | null; version: string | null; enquiry: string | null; quote: string[] } {
   const hid = new Set(h.hidden ?? []);
   return {
     client: hid.has("client") ? null : `Client Name: ${h.clientName}`,
+    version: hid.has("version") || !h.version ? null : `Version: ${h.version}`,
     enquiry: hid.has("enquiry") ? null : `Enquiry No. & Date: ${h.enquiry}`,
     // One line: the quotation no. as entered in ERP (the sheet's
     // `quotation`). Sheets frozen before 2026-10-12 also carry the portal
@@ -169,6 +173,8 @@ export function techDocSheet(data: TechDocData, group: TechDocGroup): TechDocShe
       enquiry: cfg?.enquiryText || data.enquiry,
       // The ERP quotation no. (the portal's own number is not on the sheet).
       quotation: cfg?.erpText || data.erpNumbers?.[group] || "",
+      // The version in its own block (user, 2026-12-18).
+      version: versionText(data.versionNo),
       hidden: cfg?.headerHidden ?? [],
     },
     // Tags deselected on this sheet are left off.
@@ -832,13 +838,15 @@ function letterheadHtml(logoUrl: string): string {
 `;
 }
 
-/** Client row + enquiry / quotation row, minus removed lines; a lone
- *  enquiry or quotation cell spans the full width. */
+/** Client / version row + enquiry / quotation row, minus removed lines; a lone cell
+ *  spans the full width. The Version block sits above the quotation (user, 2026-12-18). */
 function headerRowsHtml(h: TechDocHeader, cols: number, leftSpan: number, rightSpan: number): string {
   const c = headerCells(h);
   const quote = c.quote.map(esc).join("<br>");
   const rows: string[] = [];
-  if (c.client !== null) rows.push(`<tr class="meta"><td colspan="${cols}">${esc(c.client)}</td></tr>`);
+  if (c.client !== null && c.version !== null)
+    rows.push(`<tr class="meta"><td colspan="${leftSpan}">${esc(c.client)}</td><td colspan="${rightSpan}">${esc(c.version)}</td></tr>`);
+  else if (c.client !== null || c.version !== null) rows.push(`<tr class="meta"><td colspan="${cols}">${esc(c.client ?? c.version ?? "")}</td></tr>`);
   if (c.enquiry !== null && quote)
     rows.push(`<tr class="meta"><td colspan="${leftSpan}">${esc(c.enquiry)}</td><td colspan="${rightSpan}">${quote}</td></tr>`);
   else if (c.enquiry !== null || quote)
