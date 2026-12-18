@@ -10,7 +10,6 @@ import {
 } from "@/lib/order-schema";
 import {
   canViewDepartment,
-  canCreateOrders,
   canEditChild,
   canEditSection,
   isCentral,
@@ -19,7 +18,6 @@ import type { ItemDetail as ItemDetailData } from "@/lib/orders";
 import { EditableSection, type DocumentsConfig } from "./editable-section";
 import { OrderChildList } from "./order-children";
 import { RevisionDocsButton } from "./drawing-docs";
-import { OrderCopyCell } from "./order-copy-cell";
 import { isSpareEc, versionLabel } from "@/lib/dept-view";
 
 type Row = Record<string, unknown>;
@@ -30,13 +28,13 @@ function str(value: unknown): string {
 
 export function ItemSections({
   detail,
-  orderId,
   itemId,
   role,
   only,
   soWideOrderId,
 }: {
   detail: ItemDetailData;
+  /** The SO (the callers give it; nothing here needs it since the Order Copy went). */
   orderId: string;
   itemId: string;
   role: string;
@@ -210,10 +208,6 @@ export function ItemSections({
         // Quality's documents are SharePoint links now, given on its own page.
         const documents: DocumentsConfig[] | undefined = undefined;
 
-        // Spares carry an Order Copy attachment (set on the Spare Add-On
-        // form). Show its manage-card right below the EC card. Pumps don't
-        // have one, so it's omitted for them.
-        const isSpare = str(item.item_type).trim().toLowerCase() === "spare";
         return (
           <div key={section.key} className="space-y-6">
             <EditableSection
@@ -225,14 +219,6 @@ export function ItemSections({
               documents={documents}
               soWideOrderId={soWideOrderId}
             />
-            {section.table === "order_items" && isSpare && (
-              <OrderCopyCell
-                itemId={itemId}
-                orderId={orderId}
-                fileName={str(item.order_copy_file_name)}
-                canEdit={canCreateOrders(role)}
-              />
-            )}
           </div>
         );
       })}

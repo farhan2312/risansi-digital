@@ -1450,7 +1450,7 @@ export function dependsOnSatisfied(
 //
 // Shared by the form and by createItemAction, so "every field is required" is
 // enforced in one place rather than trusted to the browser. The Spare form's
-// Order Copy file is deliberately NOT here — it is the one optional input.
+// Its optional fields are isAddOnOptional's.
 // ---------------------------------------------------------------------------
 
 /** An EC's attachment: its SharePoint link, at the top of the Pump and the Spare Add-On. */

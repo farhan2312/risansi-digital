@@ -640,46 +640,6 @@ export async function createItem(
   return result.rows[0];
 }
 
-/** Save the Order Copy file bytes onto an EC (Spare form's file upload). */
-export async function setItemOrderCopy(
-  itemId: string,
-  file: { name: string; mimeType: string | null; size: number; data: Buffer }
-): Promise<void> {
-  if (!UUID_RE.test(itemId)) return;
-  await query(
-    `UPDATE order_items
-        SET order_copy_file_name = $2,
-            order_copy_mime_type = $3,
-            order_copy_file_size = $4,
-            order_copy_file_data = $5
-      WHERE id = $1`,
-    [itemId, file.name, file.mimeType, file.size, file.data]
-  );
-}
-
-/** Fetch the Order Copy file bytes for one EC (download route). */
-export async function getItemOrderCopy(
-  itemId: string
-): Promise<{ file_name: string; mime_type: string | null; file_data: Buffer } | null> {
-  if (!UUID_RE.test(itemId)) return null;
-  const result = await query<{
-    order_copy_file_name: string | null;
-    order_copy_mime_type: string | null;
-    order_copy_file_data: Buffer | null;
-  }>(
-    `SELECT order_copy_file_name, order_copy_mime_type, order_copy_file_data
-       FROM order_items WHERE id = $1`,
-    [itemId]
-  );
-  const row = result.rows[0];
-  if (!row?.order_copy_file_data || !row.order_copy_file_name) return null;
-  return {
-    file_name: row.order_copy_file_name,
-    mime_type: row.order_copy_mime_type,
-    file_data: row.order_copy_file_data,
-  };
-}
-
 /** Delete an EC item (cascades to its department detail and lots). */
 export async function deleteItem(id: string): Promise<void> {
   if (!UUID_RE.test(id)) return;
