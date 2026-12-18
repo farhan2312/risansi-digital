@@ -5,6 +5,7 @@ import type { OrderSubtype, OrderType } from "../lib/roles";
 import type { EnquiryCategory } from "../lib/enquiry-fields";
 import type { DocLinks } from "../lib/doc-links";
 import type { AssignmentEntry } from "../lib/assignment-history";
+import type { SendEntry } from "../lib/send-history";
 import { filterParams, type EnquiryFilters, type EnquiryKpis, sortParam, type EnquirySort } from "../lib/enquiry-filters";
 
 // Matches projectToDict() in lib/api.ts — raw snake_case columns plus the
@@ -268,10 +269,15 @@ export const listAssignees = async (): Promise<Assignee[]> => {
   return data;
 };
 
-/** Who it was assigned to, by whom, when and why (GET /projects/[id]/assign); sends: each
- *  Send for mail and Reopen too (the History pop-up). */
-export const getAssignmentHistory = async (id: string, sends = false): Promise<AssignmentEntry[]> => {
-  const { data } = await apiClient.get<AssignmentEntry[]>(`/projects/${id}/assign${sends ? "?sends=1" : ""}`);
+/** Who it was assigned to, by whom, when and why (GET /projects/[id]/assign). */
+export const getAssignmentHistory = async (id: string): Promise<AssignmentEntry[]> => {
+  const { data } = await apiClient.get<AssignmentEntry[]>(`/projects/${id}/assign`);
+  return data;
+};
+
+/** This version's Send for mail history: each send and reopen (GET /projects/[id]/send-history). */
+export const getSendHistory = async (id: string): Promise<SendEntry[]> => {
+  const { data } = await apiClient.get<SendEntry[]>(`/projects/${id}/send-history`);
   return data;
 };
 

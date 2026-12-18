@@ -10,6 +10,7 @@ import QuotationStepModal from "../../components/projects/QuotationStepModal";
 import EditProjectModal from "../../components/projects/EditProjectModal";
 import AssignEnquiryModal from "../../components/projects/AssignEnquiryModal";
 import AssignmentHistoryModal from "../../components/projects/AssignmentHistory";
+import SendHistoryModal from "../../components/projects/SendHistory";
 import ClearanceModal from "../../components/projects/ClearanceModal";
 import { holdReasonText } from "../../lib/clearance";
 import { ASSIGN_DELAY_RULE, TAT_RULE, assignDelayDays, assignDelayText, daysText, tatHours, tatState, type TatState } from "../../lib/tat";
@@ -127,6 +128,8 @@ const ProjectsPage = () => {
   const [assigning, setAssigning] = useState<ProjectRecord | null>(null);
   // Who it went to, who moved it and why (user, 2026-11-25).
   const [assignHistoryFor, setAssignHistoryFor] = useState<ProjectRecord | null>(null);
+  // Each Send for mail and Reopen of a version (user, 2026-12-18).
+  const [sendHistoryFor, setSendHistoryFor] = useState<ProjectRecord | null>(null);
   // The clearance pop-up: Clear or Hold, and its history.
   const [clearanceFor, setClearanceFor] = useState<ProjectRecord | null>(null);
   // The pop-up listing an enquiry's versions.
@@ -1039,10 +1042,25 @@ const ProjectsPage = () => {
                           {doneCount}/{tags.length} tag{tags.length === 1 ? "" : "s"} done
                         </span>
                       )}
-                      {project.released_to_operation_at ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
-                          {/* The first send (user, 2026-12-18); each send and reopen is in the History. */}
-                          <Send className="size-3" /> Sent for mail {shortDay(project.first_sent_for_mail_at ?? project.released_to_operation_at)}
+                      {/* The first send (user, 2026-12-18); each send and reopen in its own History. */}
+                      {project.released_to_operation_at || project.first_sent_for_mail_at ? (
+                        <span className="inline-flex flex-wrap items-center gap-x-1.5 text-[11px] font-medium">
+                          {project.released_to_operation_at ? (
+                            <span className="inline-flex items-center gap-1 text-success">
+                              <Send className="size-3" /> Sent for mail {shortDay(project.first_sent_for_mail_at ?? project.released_to_operation_at)}
+                            </span>
+                          ) : (
+                            <span className="text-warning">Reopened</span>
+                          )}
+                          <button
+                            type="button"
+                            className="font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                            onClick={() => setSendHistoryFor(project)}
+                            aria-label={`Send for mail history of ${project.project_code}`}
+                            title="Each send for mail and reopen of this version"
+                          >
+                            History
+                          </button>
                         </span>
                       ) : null}
                     </span>
@@ -1106,8 +1124,8 @@ const ProjectsPage = () => {
                               size="sm"
                               onClick={() => setAssignHistoryFor(project)}
                               className="h-6 px-0 text-[11.5px] text-muted-foreground"
-                              aria-label={`History of ${project.project_code}`}
-                              title="Who it was assigned to, who reassigned it and why, and each send for mail and reopen"
+                              aria-label={`Assignment history of ${project.project_code}`}
+                              title="Who it was assigned to, who reassigned it and why"
                             >
                               History
                             </Button>
@@ -1536,6 +1554,7 @@ const ProjectsPage = () => {
       )}
 
       {assignHistoryFor && <AssignmentHistoryModal project={assignHistoryFor} onClose={() => setAssignHistoryFor(null)} />}
+      {sendHistoryFor && <SendHistoryModal project={sendHistoryFor} onClose={() => setSendHistoryFor(null)} />}
 
       <AssignEnquiryModal
         project={assigning}
