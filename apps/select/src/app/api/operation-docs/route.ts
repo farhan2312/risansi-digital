@@ -84,13 +84,13 @@ function sentSides(sent: string[], links: DocLinks | null): { tech: boolean; com
 function quotationColumn(groups: QuoteLines[], sent: string[], links: DocLinks | null): QuotationLine[] {
   const { tech, comm } = sentSides(sent, links);
   return groups.flatMap((g): QuotationLine[] => {
+    // One quotation for both sides (user, 2026-12-18): no side label, whichever documents went.
+    if ((tech || comm) && g.technical === g.commercial) return [{ side: null, line: g.commercial }];
     if (tech && comm)
-      return g.technical === g.commercial
-        ? [{ side: null, line: g.commercial }]
-        : [
-            { side: "Technical", line: g.technical },
-            { side: "Commercial", line: g.commercial },
-          ];
+      return [
+        { side: "Technical", line: g.technical },
+        { side: "Commercial", line: g.commercial },
+      ];
     if (tech) return [{ side: "Technical", line: g.technical }];
     if (comm) return [{ side: "Commercial", line: g.commercial }];
     return [];
@@ -98,16 +98,17 @@ function quotationColumn(groups: QuoteLines[], sent: string[], links: DocLinks |
 }
 
 /** The Version column, by the same rule (user, 2026-12-17): the Technical version, the
- *  Commercial one, or both - one when they are the same. Nothing shared: the enquiry's. */
+ *  Commercial one, or both - one, unlabelled, when they are the same (always, from 2026-12-18).
+ *  Nothing shared: the enquiry's. */
 function versionColumn(v: { technical: number; commercial: number; enquiry: number }, sent: string[], links: DocLinks | null): SideVersion[] {
   const { tech, comm } = sentSides(sent, links);
+  // One number for both sides (user, 2026-12-18): no side label, whichever documents went.
+  if ((tech || comm) && v.technical === v.commercial) return [{ side: null, version: v.technical }];
   if (tech && comm)
-    return v.technical === v.commercial
-      ? [{ side: null, version: v.technical }]
-      : [
-          { side: "Technical", version: v.technical },
-          { side: "Commercial", version: v.commercial },
-        ];
+    return [
+      { side: "Technical", version: v.technical },
+      { side: "Commercial", version: v.commercial },
+    ];
   if (tech) return [{ side: "Technical", version: v.technical }];
   if (comm) return [{ side: "Commercial", version: v.commercial }];
   return [{ side: null, version: v.enquiry }];
