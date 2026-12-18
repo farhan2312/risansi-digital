@@ -186,14 +186,6 @@ const DIVERTED_TO_FIELD: OrderField = {
   type: "text",
 };
 
-// Attachments are stored as file bytes, which a sheet can't carry — but the
-// file name is what people look for ("did the order copy come in?").
-const ORDER_COPY_FIELD: OrderField = {
-  column: "order_copy_file_name",
-  label: "Order Copy (file)",
-  type: "text",
-};
-
 // The app prints Packing Slip No. / Qty as the invoice card's header rather
 // than as form fields, so INVOICE_FIELDS omits them — but they are what says
 // which of the SO's slips an invoice covers.
@@ -307,7 +299,7 @@ function collect(orders: OrderExportRow[]) {
       name: "EC Items",
       about: "One row per EC (the add-on), with its pump/spare attributes.",
       perEc: true,
-      fields: [...fieldsOf("order_items"), ORDER_COPY_FIELD],
+      fields: fieldsOf("order_items"),
       rows: ecs,
     },
     {

@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, Trash2, Upload, X } from "lucide-react";
+import { Loader2, Plus, Trash2, X } from "lucide-react";
 import {
   saveEcBoiItemsAction,
   boiItemsAction,
@@ -116,16 +116,14 @@ export function AddOnForm({
       live = false;
     };
   }, [itemId, isSpare]);
-  const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
 
-    // Every field on the Add-On is mandatory — only the Spare's Order Copy
-    // file is optional. Checked again server-side.
+    // The Add-On's mandatory fields (lib/order-schema isAddOnOptional).
+    // Checked again server-side.
     const missing = firstMissingAddOnField(orderType, values);
     if (missing) {
       setError(`${missing.label} is required.`);
@@ -178,7 +176,6 @@ export function AddOnForm({
       for (const f of ADD_ON_SPARE_FIELDS) fd.append(f.column, values[f.column] ?? "");
       // FormData carries only strings, so the rows travel as JSON.
       if (rows.rows.length > 0) fd.append("boi", JSON.stringify(rows.rows));
-      if (file) fd.append("order_copy", file);
       const res = await createSpareItemAction(orderId, fd);
       ok = res.ok;
       err = res.ok ? undefined : res.error;
@@ -455,41 +452,6 @@ export function AddOnForm({
               </div>
             )}
           </div>
-          )}
-
-          {isSpare && !editing && (
-            // Spare form's Order Copy file upload — the one field on either
-            // Add-On that is not mandatory.
-            <div className="mt-5">
-              <label className="mb-1.5 block text-[13px] font-medium text-brand-label">
-                Order Copy (file)
-              </label>
-              <label className="flex cursor-pointer items-center gap-3 rounded-[10px] border border-dashed border-input-border bg-surface px-4 py-3 text-sm transition-colors hover:bg-background">
-                <Upload className="h-4 w-4 text-muted-foreground" />
-                <span className="flex-1 truncate">
-                  {file ? file.name : "Choose a file (PDF/image/doc, up to 8MB)"}
-                </span>
-                {file && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setFile(null);
-                      if (fileInputRef.current) fileInputRef.current.value = "";
-                    }}
-                    className="text-xs font-medium text-danger hover:underline"
-                  >
-                    Remove
-                  </button>
-                )}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                />
-              </label>
-            </div>
           )}
 
           <div className="mt-6 flex gap-3">

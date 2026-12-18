@@ -42,7 +42,7 @@ const ORDER_EXTRA: OrderField[] = [
   f("accounts_hold_remarks", "Accounts Hold Remarks"),
 ];
 
-const EC_FIELDS: OrderField[] = [...ADD_ON_SPARE_FIELDS.filter((x) => x.column !== "ec_no"), f("order_copy_file_name", "Order Copy (file)")];
+const EC_FIELDS: OrderField[] = ADD_ON_SPARE_FIELDS.filter((x) => x.column !== "ec_no");
 
 const PLANNING_FIELDS: OrderField[] = [
   f("actual_spare_status", "Status"),

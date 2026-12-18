@@ -13,7 +13,6 @@ import {
   addChildRow,
   createItemWithBoiItems,
   createItem,
-  setItemOrderCopy,
   setInvoiceLrFile,
   createOrder,
   deleteChildRow,
@@ -125,7 +124,7 @@ import {
   isReadOnlyViewer,
 } from "@/lib/roles";
 import { isView360 } from "@/lib/roles";
-import { asTester, asTesterOnItem, isTestOrder, orderOfItem } from "@/lib/test-orders";
+import { asTester, asTesterOnItem, isTestOrder } from "@/lib/test-orders";
 import { testSoNoProblem } from "@/lib/test-orders-shared";
 import { parsePiWorkbook } from "@/lib/pi-import";
 import { previewEcImport, type EcImportPreview } from "@/lib/ec-import";
@@ -493,7 +492,7 @@ export async function createItemAction(
   if (ecLink === null) return { ok: false, error: EC_LINK_BAD };
   itemInput.ec_link = ecLink;
 
-  // Every Add-On field is mandatory (the Spare's Order Copy file aside). The
+  // The Add-On's mandatory fields (lib/order-schema isAddOnOptional). The
   // form checks this too; repeated here so a crafted request can't create a
   // half-filled EC.
   const missing = firstMissingAddOnField(
@@ -608,12 +607,9 @@ export async function createItemAction(
   }
 }
 
-const MAX_ORDER_COPY_BYTES = 8 * 1024 * 1024; // stay under the action-body cap
-
 /**
- * Add a Spare EC — like createItemAction but takes FormData so it can carry
- * the Order Copy file. Fields: ec_no, ec_date, quantity, and optional
- * `order_copy` file input.
+ * Add a Spare EC — createItemAction from the Spare Add-On's FormData: its
+ * fields (ADD_ON_SPARE_FIELDS) and the bought-out items as JSON.
  */
 export async function createSpareItemAction(
   orderId: string,
@@ -623,12 +619,6 @@ export async function createSpareItemAction(
   if (!user) return { ok: false, error: "You are not signed in." };
   const denied = await ecDenied(user, orderId);
   if (denied) return { ok: false, error: denied };
-
-  const file = formData.get("order_copy");
-  const hasFile = file instanceof File && file.size > 0;
-  if (hasFile && file.size > MAX_ORDER_COPY_BYTES) {
-    return { ok: false, error: `"${file.name}" is larger than 8MB.` };
-  }
 
   const input: NewItemInput = {
     ec_no: (formData.get("ec_no") as string | null) ?? undefined,
@@ -653,74 +643,7 @@ export async function createSpareItemAction(
     }
   }
 
-  const result = await createItemAction(orderId, input, boi);
-  if (!result.ok) return result;
-
-  if (hasFile) {
-    try {
-      const data = Buffer.from(await file.arrayBuffer());
-      await setItemOrderCopy(result.itemId, {
-        name: file.name,
-        mimeType: file.type || null,
-        size: file.size,
-        data,
-      });
-      revalidatePath(`/risansi/orders/${orderId}`);
-    } catch (error) {
-      // The EC is already saved — surface the upload failure so the user knows
-      // to retry the file (via edit later, once wired), but keep the EC row.
-      console.error("setItemOrderCopy failed:", error);
-      return {
-        ok: false,
-        error: "EC added, but the Order Copy file failed to upload. Retry the upload.",
-      };
-    }
-  }
-
-  return result;
-}
-
-/** Attach or replace a Spare EC's Order Copy after creation. */
-export async function uploadItemOrderCopyAction(
-  itemId: string,
-  orderId: string,
-  formData: FormData
-): Promise<ChildActionResult> {
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "You are not signed in." };
-  // 360° View: by the SO the EC is really on, not the one named.
-  const denied = await ecDenied(user, isView360(user.role) ? ((await orderOfItem(itemId)) ?? "") : orderId);
-  if (denied) return { ok: false, error: denied };
-  const file = formData.get("order_copy");
-  if (!(file instanceof File) || file.size === 0) {
-    return { ok: false, error: "Choose a file to attach." };
-  }
-  if (file.size > MAX_ORDER_COPY_BYTES) {
-    return { ok: false, error: `"${file.name}" is larger than 8MB.` };
-  }
-  try {
-    const data = Buffer.from(await file.arrayBuffer());
-    await setItemOrderCopy(itemId, {
-      name: file.name,
-      mimeType: file.type || null,
-      size: file.size,
-      data,
-    });
-    await logAudit({
-      actor: { id: user.id, email: user.email, role: user.role },
-      action: "order.update",
-      category: "activity",
-      target: "Order Copy",
-      details: `Attached Order Copy "${file.name}"`,
-      subject: await subjectForItem(itemId),
-    });
-    revalidatePath(`/risansi/orders/${orderId}/items/${itemId}`);
-    revalidatePath(`/risansi/orders/${orderId}`);
-    return { ok: true };
-  } catch (error) {
-    console.error("uploadItemOrderCopy failed:", error);
-    return { ok: false, error: "Could not attach the file. Please try again." };
-  }
+  return createItemAction(orderId, input, boi);
 }
 
 export type DeleteItemResult = { ok: true } | { ok: false; error: string };
