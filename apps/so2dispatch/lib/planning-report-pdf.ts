@@ -294,9 +294,17 @@ export function pumpLines(rows: Row[], histories: Map<string, ReadyLotEvent[]>):
       return {
         ...so,
         ec: str(r.ec_no) || str(ec.ec_no),
-        // The pump, its Model No., then its Internal Model after a slash; then Suction and Delivery.
+        // The pump, its Model No., then its Internal Model after a slash; then Stator Model,
+        // Joint and Series (as the EC form orders them); then Suction and Delivery.
         pump: [
           [[str(ec.pump_type), str(ec.model_no)].filter(Boolean).join(" · "), str(ec.internal_model)].filter(Boolean).join(" / "),
+          [
+            str(ec.stator_model) && `Stator ${str(ec.stator_model)}`,
+            str(ec.joint) && `Joint ${str(ec.joint)}`,
+            str(ec.version) && `Series ${str(ec.version)}`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           [str(ec.suction) && `S ${str(ec.suction)}`, str(ec.delivery) && `D ${str(ec.delivery)}`].filter(Boolean).join(" / "),
         ]
           .filter(Boolean)
@@ -349,14 +357,14 @@ export const PUMP_COLUMNS: Column<PumpLine>[] = [
   { label: "SO status", width: 44, key: "soStatus" },
   { label: "Readiness date", width: 44, key: "readiness" },
   { label: "Overdue", width: 32, key: "overdue" },
-  { label: "Date moved", width: 40, key: "history" },
-  { label: "Lots", width: 70, key: "lots" },
+  { label: "Date moved", width: 38, key: "history" },
+  { label: "Lots", width: 64, key: "lots" },
   { label: "Remarks", width: 50, key: "remarks" },
   { label: "EC No.", width: 50, key: "ec" },
-  { label: "Pump · Model / Internal · S / D", width: 60, key: "pump" },
+  { label: "Pump · Model / Internal · Stator · Joint · Series · S / D", width: 72, key: "pump" },
   { label: "Qty", width: 22, key: "qty" },
   { label: "Ready", width: 28, key: "ready" },
-  { label: "EC status", width: 50, key: "ecStatus" },
+  { label: "EC status", width: 46, key: "ecStatus" },
   { label: "BOI", width: 30, key: "boi" },
   { label: "Packing acc.", width: 46, key: "packing" },
   { label: "Dispatch", width: 46, key: "dispatch" },
