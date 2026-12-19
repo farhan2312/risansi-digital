@@ -4,7 +4,9 @@ import { after } from "next/server";
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
 import { erpOrders } from "@/lib/erp-api";
-import { WEBHOOK_SO_FIELDS, WEBHOOK_WATCHED, type WebhookScope } from "@/lib/webhook-fields";
+import { erpPick } from "@/lib/erp-fields";
+import { packingItemsOf } from "@/lib/order-validation";
+import { WEBHOOK_PACKING_FIELDS, WEBHOOK_SO_FIELDS, WEBHOOK_WATCHED, type WebhookScope } from "@/lib/webhook-fields";
 
 /**
  * The order webhook (docs/so2dispatch-order-payload.md): SO to Dispatch tells
@@ -108,15 +110,30 @@ export async function setWebhookSettings(patch: { enabled?: boolean; scope?: Web
 
 /** An SO's `data` as the webhook sends it, and whether it is a test SO; null if it is not there. */
 export async function buildWebhookData(orderId: string): Promise<{ data: Row; isTest: boolean } | null> {
-  const [[erp], t] = await Promise.all([
+  const [[erp], t, packs] = await Promise.all([
     erpOrders([orderId]),
     query<{ is_test: boolean }>(`SELECT is_test FROM orders WHERE id = $1`, [orderId]),
+    query<{ id: string; packing_items: unknown }>(`SELECT id::text, packing_items FROM order_items WHERE order_id = $1`, [orderId]),
   ]);
   if (!erp || !t.rows[0]) return null;
   const data: Row = {};
   for (const f of WEBHOOK_SO_FIELDS) data[f.name] = erp[f.name] ?? null;
   data.payment_terms = erp.payment_terms ?? [];
-  data.ecs = erp.ecs ?? [];
+  // Each EC with its packing accessories after tag_no (blank remarks null; none on a Spare EC).
+  const packOf = new Map(packs.rows.map((r) => [r.id, r.packing_items]));
+  data.ecs = ((erp.ecs ?? []) as Row[]).map((ec) => {
+    const packing =
+      String(ec.item_type ?? "") === "Spare"
+        ? []
+        : packingItemsOf(packOf.get(String(ec.id))).map((p) => erpPick(WEBHOOK_PACKING_FIELDS, p));
+    const out: Row = {};
+    for (const [k, v] of Object.entries(ec)) {
+      out[k] = v;
+      if (k === "tag_no") out.packing_items = packing;
+    }
+    if (!("packing_items" in out)) out.packing_items = packing;
+    return out;
+  });
   return { data, isTest: !!t.rows[0].is_test };
 }
 
