@@ -14,8 +14,9 @@ export type ErpOrderResult =
 /** SOs in a day's list, per page. */
 export const ERP_PAGE_SIZE = 50;
 
-/** The SOs, each with its payment terms and ECs (and their BOI items), in the order of the ids given. */
-async function erpOrders(ids: string[]): Promise<Row[]> {
+/** The SOs, each with its payment terms and ECs (and their BOI items), in the order of the ids given.
+ * Test SOs included: the callers filter (the order webhook sends test SOs). */
+export async function erpOrders(ids: string[]): Promise<Row[]> {
   if (ids.length === 0) return [];
   const [sos, terms, ecs, bois] = await Promise.all([
     query<{ o: Row }>(`SELECT to_jsonb(o) AS o FROM orders o WHERE o.id = ANY($1::uuid[])`, [ids]),

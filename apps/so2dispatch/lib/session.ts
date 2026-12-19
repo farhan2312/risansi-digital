@@ -8,6 +8,7 @@ import { query } from "@/lib/db";
 import { ALL_ROLES, isRep, type Role } from "@/lib/roles";
 import { getTeamRepNames } from "@/lib/market-intell";
 import { ACTIVE_ROLE_COOKIE, extraRolesFor } from "@/lib/user-roles";
+import { kickWebhooks } from "@/lib/webhook";
 
 export const SESSION_COOKIE = "session";
 
@@ -85,8 +86,16 @@ type Access = {
  * account disabled or revoked would keep its access until the token expired.
  * The same goes for a password reset, which ends any local session issued
  * before it.
+ *
+ * Every page and server action starts here, so this is also where the order
+ * webhook is nudged: once the response is out, it sends what a save changed
+ * and any retry that is due (lib/webhook; nothing without WEBHOOK_URL).
  */
-export const getCurrentUser = cache(async (): Promise<User | null> => (await readAccess()).user);
+export const getCurrentUser = cache(async (): Promise<User | null> => {
+  const user = (await readAccess()).user;
+  if (user) kickWebhooks();
+  return user;
+});
 
 /** Why the person was refused by Risansi Digital on this request, if they were. */
 export const getAccessRefusal = cache(async (): Promise<string | null> => (await readAccess()).refusal);

@@ -1,0 +1,54 @@
+// The order webhook's fields (docs/so2dispatch-order-payload.md): the ERP
+// API's (lib/erp-fields) without the portal's workflow fields — clearance and
+// Order Making holds, the handover dates and the target dates. Plain module:
+// the sender and the Admin Webhooks page both read it.
+
+import { ERP_BOI_FIELDS, ERP_EC_FIELDS, ERP_SO_FIELDS, ERP_TERM_FIELDS, type ErpField } from "@/lib/erp-fields";
+import { PACKING_ITEM_FIELDS } from "@/lib/order-schema";
+
+/** The Order details pop-up's groups that are the portal's own workflow, never sent. */
+const WORKFLOW_GROUPS = new Set(["Clearance", "Order Making Hold", "Handover", "Target Dates"]);
+
+/** The SO's own fields. `payment_terms` is the array of rows, sent after them. */
+export const WEBHOOK_SO_FIELDS: ErpField[] = ERP_SO_FIELDS.filter(
+  (f) => !(f.group && WORKFLOW_GROUPS.has(f.group)) && f.name !== "payment_terms"
+);
+export const WEBHOOK_TERM_FIELDS = ERP_TERM_FIELDS;
+export const WEBHOOK_EC_FIELDS = ERP_EC_FIELDS;
+export const WEBHOOK_BOI_FIELDS = ERP_BOI_FIELDS;
+/**
+ * A pump EC's packing accessories (order_items.packing_items), sent on each EC
+ * after tag_no as packing_items, in the order entered; none on a Spare EC.
+ * Not in the ERP API (yet).
+ */
+export const WEBHOOK_PACKING_FIELDS: ErpField[] = PACKING_ITEM_FIELDS.map((f) => ({
+  name: f.column,
+  label: f.label,
+  type: f.type === "number" ? "number" : "text",
+}));
+
+const names = (fields: ErpField[], skip: string[]) => fields.map((f) => f.name).filter((n) => !skip.includes(n));
+
+/**
+ * The columns whose change sends an event, per table: the database triggers
+ * (migration 0055, `webhook_mark`) are made with these as their arguments.
+ * A row added or removed always counts. Other columns — department and
+ * workflow data — never do. `seq` is the line order on the SO (an EC's BOI
+ * items are ordered by when they were added, which never changes). Sl. No.
+ * is not watched: deleting an SO renumbers every later SO, which would send
+ * them all; a renumbered SO's next real change carries its new Sl. No.
+ * If a payload field is added, the trigger needs it too: the Webhooks page
+ * says so when the two differ.
+ */
+export const WEBHOOK_WATCHED: Record<"orders" | "order_items" | "order_boi_items" | "order_payment_terms", string[]> = {
+  orders: names(WEBHOOK_SO_FIELDS, ["id", "sl_no", "created_at", "updated_at"]),
+  order_items: ["order_id", ...names(WEBHOOK_EC_FIELDS, ["id"]), "packing_items"],
+  order_boi_items: ["item_id", ...names(WEBHOOK_BOI_FIELDS, ["id", "seq"])],
+  order_payment_terms: ["order_id", ...names(WEBHOOK_TERM_FIELDS, [])],
+};
+
+export type WebhookScope = "test" | "all";
+export const WEBHOOK_SCOPE_LABELS: Record<WebhookScope, string> = {
+  test: "Test SOs only",
+  all: "All SOs",
+};
