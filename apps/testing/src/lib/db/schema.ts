@@ -168,6 +168,12 @@ export const pumpTestReports = pgTable("pump_test_reports", {
   // different header fields and calculations.
   reportFormat: varchar("report_format", { length: 30 }),
 
+  // Which pump of its requisition this report is for (1..test_qty). A
+  // requisition testing 3 pumps gets one report per pump per format, filled
+  // from the Pump 1 / 2 / 3 tabs. Null only for reports with no requisition;
+  // read a null as pump 1. Added by scripts/add-pump-test-reports-pump-no-column.mjs.
+  pumpNo: integer("pump_no"),
+
   // Header fields specific to the Viscosity Correction Chart format.
   poNo: varchar("po_no", { length: 100 }),
   ecNo: varchar("ec_no", { length: 100 }),

@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CircleCheck,
+  CircleDashed,
   ClipboardList,
   FileCheck2,
   FilePlus2,
@@ -39,6 +40,7 @@ import { Card } from "@/components/shadcn/card";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/shadcn/table";
 import { cn } from "@/lib/utils";
+import { pumpCount, pumpNumbers, pumpsWithReport, reportFormatOf, reportForPump, reportPumpNo } from "@/lib/pumpProgress";
 import { CFT_CATEGORY, ecQuotationLabel } from "@/types/testing";
 import type { DedupCheckResult, PumpTestReport, TestRequisition } from "@/types/testing";
 
@@ -200,9 +202,73 @@ const RequisitionDetailPage = () => {
 
   const hasPriorReports = (dedup?.priorReports.length ?? 0) > 0;
   const submittedReport = requisition.reports?.[0];
-  const hasObservation =
-    requisition.reports?.some((r) => (r.report_format ?? "observation") === "observation") ?? false;
-  const hasViscosityChart = requisition.reports?.some((r) => r.report_format === "viscosity-chart") ?? false;
+  // Test Qty pumps, each with its own report per format (the report form's Pump 1/2/3 tabs).
+  const reports = [...(requisition.reports ?? [])].sort(
+    (a, b) => reportPumpNo(a) - reportPumpNo(b) || reportFormatOf(a).localeCompare(reportFormatOf(b))
+  );
+  const pumps = pumpCount(requisition.test_qty);
+  const multiPump = pumps > 1;
+  const pumpsDone = pumpsWithReport(reports);
+  // Once closed, a pump with one format but not the other is still missing that one.
+  // (No report at all reads as pump 1 missing both, as it did before pumps.)
+  const pumpsReported = pumpsDone.size ? [...pumpsDone].sort((a, b) => a - b) : [1];
+  const pumpsDoneCount = pumpNumbers(pumps).filter((n) => pumpsDone.has(n)).length;
+  const missingObservation = pumpsReported.filter((n) => !reportForPump(reports, n, "observation"));
+  const missingChart = pumpsReported.filter((n) => !reportForPump(reports, n, "viscosity-chart"));
+  const reportCards = (
+    <>
+      {reports.length > 0 && (
+        <div className="grid gap-3 p-5 lg:grid-cols-2">
+          {reports.map((r) => {
+            const unmetTitle = reportUnmetTitle(r);
+            const isChart = (r.report_format ?? "observation") === "viscosity-chart";
+            return (
+              <div
+                key={r.id}
+                className={cn("rounded-lg border border-border bg-card", unmetTitle && "border-neg/40 bg-neg-soft/30")}
+                title={unmetTitle || undefined}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", isChart ? "bg-info-soft text-info" : "bg-accent-soft text-accent")}
+                      aria-hidden="true"
+                    >
+                      <FileStack className="size-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <Link href={`/reports/${r.report_no ?? r.id}`} className="text-sm font-semibold text-text-h hover:text-accent hover:underline">
+                        {multiPump && `Pump ${reportPumpNo(r)} · `}
+                        {isChart ? "Viscosity Correction Chart" : "Observation Sheet"}
+                      </Link>
+                      <div className="font-mono text-xs text-muted-foreground">{r.report_no ?? "-"}</div>
+                    </div>
+                  </div>
+                  <ReportLink id={r.report_no ?? r.id} unmetTitle={unmetTitle || undefined} />
+                </div>
+                <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5">
+                  <Detail label="Gearbox No.">{r.gearbox_no ?? "-"}</Detail>
+                  <Detail label="Motor">{motorWithKw(r.motor)}</Detail>
+                  <Detail label="Rated Head">{formatNumber(r.rated_head)}</Detail>
+                  <Detail label="Rated RPM">{formatNumber(r.rated_rpm)}</Detail>
+                  <Detail label="Test Points">{r.points.length}</Detail>
+                  {unmetTitle && (
+                    <Detail label="Requirement">
+                      <span className="inline-flex items-center gap-1 text-neg-strong">
+                        <TriangleAlert className="size-3.5" aria-hidden="true" />
+                        {unmetTitle}
+                      </span>
+                    </Detail>
+                  )}
+                </dl>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+  const pumpList = (ns: number[]) => (ns.length === 1 ? `Pump ${ns[0]}` : `Pumps ${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`);
   const canEditRequisition = currentUser?.role === "source" && requisition.created_by === currentUser.id;
   const headConvertedKgcm2 = headToKgcm2(requisition.head_kgcm2, requisition.head_unit, requisition.specific_gravity);
   const target = targetDateFor(requisition);
@@ -394,12 +460,41 @@ const RequisitionDetailPage = () => {
         <Section
           icon={FilePlus2}
           title="Test Report"
-          description="Once physical testing is complete, submit the test report below. This will close the testing summary."
+          description={
+            multiPump
+              ? `This testing summary tests ${pumps} pumps. Fill a report for each pump — it closes once every pump has one.`
+              : "Once physical testing is complete, submit the test report below. This will close the testing summary."
+          }
         >
+          {multiPump && (
+            <div className="flex flex-wrap items-center gap-2 px-5 py-3.5">
+              {pumpNumbers(pumps).map((n) => {
+                const done = pumpsDone.has(n);
+                const Icon = done ? CircleCheck : CircleDashed;
+                return (
+                  <span
+                    key={n}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold",
+                      done ? "border-pos/30 bg-pos-soft text-pos-strong" : "border-border bg-secondary/50 text-muted-foreground"
+                    )}
+                  >
+                    <Icon className="size-3.5" aria-hidden="true" />
+                    Pump {n}
+                    <span className="sr-only">{done ? "(submitted)" : "(to fill)"}</span>
+                  </span>
+                );
+              })}
+              <span className="ml-auto text-xs font-medium text-muted-foreground tabular-nums">
+                {pumpsDoneCount} of {pumps} submitted
+              </span>
+            </div>
+          )}
+          {reports.length > 0 && <div className={cn(multiPump && "border-t border-border")}>{reportCards}</div>}
           <ActionBar>
             <Button type="button" onClick={() => router.push(`/requisitions/${reqPath}/report`)}>
               <FilePlus2 />
-              Fill Test Report
+              {multiPump && pumpsDoneCount > 0 ? "Continue Test Report" : "Fill Test Report"}
             </Button>
           </ActionBar>
         </Section>
@@ -425,24 +520,40 @@ const RequisitionDetailPage = () => {
             </>
           }
         >
-          {(!hasObservation || !hasViscosityChart) && canProcessTesting && (
+          {(missingObservation.length > 0 || missingChart.length > 0) && canProcessTesting && (
             <div className="flex flex-col gap-3 border-b border-border bg-warn-soft/50 px-5 py-3.5">
               <p className="m-0 flex items-start gap-2 text-sm text-text-h">
                 <Info className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
-                <span>
-                  This pump is still missing its <strong>{!hasObservation ? "Observation Sheet" : "Viscosity Correction Chart"}</strong> — submit it below so both
-                  reports exist for this pump.
-                </span>
+                {multiPump ? (
+                  <span>
+                    {missingObservation.length > 0 && (
+                      <>
+                        {pumpList(missingObservation)} {missingObservation.length === 1 ? "is" : "are"} still missing the <strong>Observation Sheet</strong>.{" "}
+                      </>
+                    )}
+                    {missingChart.length > 0 && (
+                      <>
+                        {pumpList(missingChart)} {missingChart.length === 1 ? "is" : "are"} still missing the <strong>Viscosity Correction Chart</strong>.{" "}
+                      </>
+                    )}
+                    Submit them below so both reports exist for every pump.
+                  </span>
+                ) : (
+                  <span>
+                    This pump is still missing its <strong>{missingObservation.length > 0 ? "Observation Sheet" : "Viscosity Correction Chart"}</strong> — submit it below so both
+                    reports exist for this pump.
+                  </span>
+                )}
               </p>
               <div className="flex flex-wrap gap-2 pl-6">
-                {!hasObservation && (
-                  <Button type="button" size="sm" onClick={() => router.push(`/requisitions/${reqPath}/report/observation`)}>
+                {missingObservation.length > 0 && (
+                  <Button type="button" size="sm" onClick={() => router.push(`/requisitions/${reqPath}/report/observation?pump=${missingObservation[0]}`)}>
                     <FilePlus2 />
                     Fill Observation Sheet
                   </Button>
                 )}
-                {!hasViscosityChart && (
-                  <Button type="button" size="sm" onClick={() => router.push(`/requisitions/${reqPath}/report/viscosity-chart`)}>
+                {missingChart.length > 0 && (
+                  <Button type="button" size="sm" onClick={() => router.push(`/requisitions/${reqPath}/report/viscosity-chart?pump=${missingChart[0]}`)}>
                     <FilePlus2 />
                     Fill Viscosity Correction Chart
                   </Button>
@@ -451,54 +562,7 @@ const RequisitionDetailPage = () => {
             </div>
           )}
 
-          {(requisition.reports?.length ?? 0) > 0 && (
-            <div className="grid gap-3 p-5 lg:grid-cols-2">
-              {requisition.reports!.map((r) => {
-                const unmetTitle = reportUnmetTitle(r);
-                const isChart = (r.report_format ?? "observation") === "viscosity-chart";
-                return (
-                  <div
-                    key={r.id}
-                    className={cn("rounded-lg border border-border bg-card", unmetTitle && "border-neg/40 bg-neg-soft/30")}
-                    title={unmetTitle || undefined}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", isChart ? "bg-info-soft text-info" : "bg-accent-soft text-accent")}
-                          aria-hidden="true"
-                        >
-                          <FileStack className="size-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <Link href={`/reports/${r.report_no ?? r.id}`} className="text-sm font-semibold text-text-h hover:text-accent hover:underline">
-                            {isChart ? "Viscosity Correction Chart" : "Observation Sheet"}
-                          </Link>
-                          <div className="font-mono text-xs text-muted-foreground">{r.report_no ?? "-"}</div>
-                        </div>
-                      </div>
-                      <ReportLink id={r.report_no ?? r.id} unmetTitle={unmetTitle || undefined} />
-                    </div>
-                    <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3.5">
-                      <Detail label="Gearbox No.">{r.gearbox_no ?? "-"}</Detail>
-                      <Detail label="Motor">{motorWithKw(r.motor)}</Detail>
-                      <Detail label="Rated Head">{formatNumber(r.rated_head)}</Detail>
-                      <Detail label="Rated RPM">{formatNumber(r.rated_rpm)}</Detail>
-                      <Detail label="Test Points">{r.points.length}</Detail>
-                      {unmetTitle && (
-                        <Detail label="Requirement">
-                          <span className="inline-flex items-center gap-1 text-neg-strong">
-                            <TriangleAlert className="size-3.5" aria-hidden="true" />
-                            {unmetTitle}
-                          </span>
-                        </Detail>
-                      )}
-                    </dl>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {reportCards}
         </Section>
       )}
     </div>

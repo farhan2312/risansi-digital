@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import { pumpModels, pumpTestReportPoints, pumpTestReports, testRequisitions, users } from "@/lib/db/schema";
 import { REPORT_FIELD_MAP, POINT_FIELD_MAP } from "@/lib/reportFieldMaps";
 import { enrichReports } from "@/lib/reportEnrichment";
-import { findRequisitionByIdOrNo } from "@/lib/requisitionLookup";
+import { findRequisitionByIdOrNo, type RequisitionRow } from "@/lib/requisitionLookup";
+import { missingPumps, pumpCount, reportFormatOf, reportPumpNo } from "@/lib/pumpProgress";
 
 export const dynamic = "force-dynamic";
 
@@ -62,12 +63,35 @@ export async function POST(req: Request) {
   // storage below, never the raw string the caller sent.
   const requisitionIdOrNo = body.requisitionId ? String(body.requisitionId) : null;
   let requisitionId: string | null = null;
+  let requisition: RequisitionRow | null = null;
+  // Which pump of the requisition this report is for -- a requisition with
+  // Test Qty 3 gets a report per pump per format (the form's Pump 1/2/3 tabs).
+  let pumpNo: number | null = null;
   if (requisitionIdOrNo) {
-    const requisition = await findRequisitionByIdOrNo(requisitionIdOrNo);
+    requisition = await findRequisitionByIdOrNo(requisitionIdOrNo);
     if (!requisition) {
       return error("Requisition not found", 404);
     }
     requisitionId = requisition.id;
+
+    const pumps = pumpCount(requisition.testQty);
+    pumpNo = body.pump_no === undefined || body.pump_no === null || body.pump_no === "" ? 1 : Number(body.pump_no);
+    if (!Number.isInteger(pumpNo) || pumpNo < 1 || pumpNo > pumps) {
+      return error(`Pump ${String(body.pump_no)} is not part of this testing summary (it tests ${pumps} pump${pumps === 1 ? "" : "s"}).`, 400);
+    }
+
+    const format = reportFormatOf({ report_format: typeof body.report_format === "string" ? body.report_format : null });
+    const existing = await db
+      .select({ pumpNo: pumpTestReports.pumpNo, reportFormat: pumpTestReports.reportFormat })
+      .from(pumpTestReports)
+      .where(eq(pumpTestReports.requisitionId, requisitionId));
+    const duplicate = existing.some(
+      (r) => reportPumpNo({ pump_no: r.pumpNo }) === pumpNo && reportFormatOf({ report_format: r.reportFormat }) === format
+    );
+    if (duplicate) {
+      const formatLabel = format === "viscosity-chart" ? "Viscosity Correction Chart" : "Observation Sheet";
+      return error(`Pump ${pumpNo}'s ${formatLabel} has already been submitted.`, 409);
+    }
   }
 
   const seqResult = await db.execute<{ n: number }>(
@@ -80,7 +104,7 @@ export async function POST(req: Request) {
   const [submitter] = await db.select().from(users).where(eq(users.id, claims.sub)).limit(1);
   const preparedBy = submitter?.name ?? claims.email;
 
-  const reportValues: Record<string, unknown> = { model, requisitionId, reportNo, preparedBy };
+  const reportValues: Record<string, unknown> = { model, requisitionId, reportNo, preparedBy, pumpNo };
   for (const [snakeKey, camelKey] of Object.entries(REPORT_FIELD_MAP)) {
     if (body[snakeKey] !== undefined && body[snakeKey] !== "") {
       reportValues[camelKey] = body[snakeKey];
@@ -107,15 +131,27 @@ export async function POST(req: Request) {
     ? await db.insert(pumpTestReportPoints).values(pointRows).returning()
     : [];
 
-  if (requisitionId) {
-    await db
-      .update(testRequisitions)
-      .set({ status: "Closed", closedAt: new Date(), updatedAt: new Date() })
-      .where(eq(testRequisitions.id, requisitionId));
+  // The requisition closes once every pump it tests has a report (in either
+  // format) -- with Test Qty 1 that is this first report, as before.
+  if (requisitionId && requisition && requisition.status !== "Closed") {
+    const all = await db
+      .select({ pumpNo: pumpTestReports.pumpNo, reportFormat: pumpTestReports.reportFormat })
+      .from(pumpTestReports)
+      .where(eq(pumpTestReports.requisitionId, requisitionId));
+    const stillMissing = missingPumps(
+      pumpCount(requisition.testQty),
+      all.map((r) => ({ pump_no: r.pumpNo, report_format: r.reportFormat }))
+    );
+    if (stillMissing.length === 0) {
+      await db
+        .update(testRequisitions)
+        .set({ status: "Closed", closedAt: new Date(), updatedAt: new Date() })
+        .where(eq(testRequisitions.id, requisitionId));
 
-    // A model typed via the requisition form's "+ Add New Model" option only
-    // becomes a shared dropdown suggestion once its testing actually closes.
-    await db.insert(pumpModels).values({ model: String(model) }).onConflictDoNothing();
+      // A model typed via the requisition form's "+ Add New Model" option only
+      // becomes a shared dropdown suggestion once its testing actually closes.
+      await db.insert(pumpModels).values({ model: String(model) }).onConflictDoNothing();
+    }
   }
 
   await logAudit({

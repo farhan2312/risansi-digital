@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import "./TestReportForm.css";
 import { getRequisition, submitReport, updateReport } from "@/services/testingService";
@@ -15,8 +15,10 @@ import {
   type SharedReportDraft,
 } from "@/lib/reportDraft";
 import { computeRequirementStatus } from "@/lib/requirementCheck";
+import { pumpDraftScope } from "@/lib/pumpProgress";
 import { veMeAcceptanceFor } from "@/lib/veMeAcceptance";
-import PageHeader from "@/components/ui/PageHeader";
+import { Activity, ClipboardList, Gauge, MessageSquareText, Table2, UserCheck, X, Zap } from "lucide-react";
+import { AddPointButton, ReportFormActions, ReportFormShell, ReportSection } from "./ReportFormParts";
 import {
   CAPACITY_UNITS,
   HEAD_UNITS,
@@ -139,6 +141,11 @@ interface TestReportFormProps {
    * undefined for a standalone report, which renders an editable model input. */
   lockedModel?: string;
   requisitionId?: string;
+  /** Which pump of the requisition this report is for (1..test_qty). Sent
+   * with the report and used to keep each pump's draft apart. */
+  pumpNo?: number;
+  /** Rendered under the page header, above the form -- the Pump 1/2/3 tabs. */
+  beforeForm?: ReactNode;
   /** Editing an already-submitted report — prefills every field (including
    * points) from it and PATCHes instead of POSTing on submit. */
   existingReport?: PumpTestReport;
@@ -152,6 +159,8 @@ interface TestReportFormProps {
 const TestReportForm = ({
   lockedModel,
   requisitionId,
+  pumpNo,
+  beforeForm,
   existingReport,
   heading,
   subheading,
@@ -161,7 +170,7 @@ const TestReportForm = ({
 }: TestReportFormProps) => {
   const [submitError, setSubmitError] = useState("");
   const [autofillNotice, setAutofillNotice] = useState("");
-  const scopeId = requisitionId ?? "standalone";
+  const scopeId = requisitionId ? pumpDraftScope(requisitionId, pumpNo) : "standalone";
 
   const initialDraft = useRef<SharedReportDraft | null>(null);
   if (initialDraft.current === null) {
@@ -477,7 +486,7 @@ const TestReportForm = ({
 
       const report = existingReport
         ? await updateReport(existingReport.id, payload)
-        : await submitReport({ requisitionId, ...payload });
+        : await submitReport({ requisitionId, pump_no: requisitionId ? (pumpNo ?? 1) : undefined, ...payload });
       if (!existingReport) clearReportDraft(scopeId);
       onSubmitted(report);
     } catch {
@@ -486,13 +495,16 @@ const TestReportForm = ({
   };
 
   return (
-    <div className="test-report-page">
-      <PageHeader icon="🧪" title={heading} subtitle={subheading} />
-
-      {submitError && <div className="form-error-banner">{submitError}</div>}
-      {autofillNotice && <div className="form-info-banner">{autofillNotice}</div>}
-
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
+    <ReportFormShell
+      eyebrow={existingReport ? "Edit · Observation Sheet" : "Observation Sheet"}
+      heading={heading}
+      subheading={subheading}
+      submitError={submitError}
+      notice={autofillNotice}
+      beforeForm={beforeForm}
+    >
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+        <ReportSection icon={ClipboardList} title="Pump & Test Setup" description="Which pump was tested, and how capacity was measured.">
         <div className="form-grid">
           {lockedModel ? (
             <div className="field">
@@ -576,6 +588,11 @@ const TestReportForm = ({
             <input {...register("liquid")} />
           </div>
 
+        </div>
+        </ReportSection>
+
+        <ReportSection icon={Gauge} title="Rated Values" description="What the pump should reach — prefilled from the requisition. Test points are checked against these." tint="var(--info)">
+        <div className="form-grid">
           <div className="field">
             <label>Rated Capacity</label>
             <div className="value-unit-group">
@@ -627,6 +644,11 @@ const TestReportForm = ({
             <input type="number" step="any" {...register("rated_power_kw")} />
           </div>
 
+        </div>
+        </ReportSection>
+
+        <ReportSection icon={Zap} title="Reference Readings & Test Date" tint="var(--warn)">
+        <div className="form-grid">
           <div className="field">
             <label>Reference Voltage (Vin)</label>
             <input type="number" step="any" {...register("reference_voltage")} />
@@ -651,10 +673,16 @@ const TestReportForm = ({
             <input type="date" {...register("test_date")} />
           </div>
         </div>
+        </ReportSection>
 
-        <h2 className="points-heading">
-          Test Points — Capacity via {testType || "..."}
-        </h2>
+        <ReportSection
+          icon={Table2}
+          title={<>Test Points — Capacity via {testType || "..."}</>}
+          description="Tinted columns are worked out as you type; red marks a reading that missed its rated value."
+          tint="var(--pos)"
+          flush
+          footer={<AddPointButton onClick={() => append(emptyPoint)} />}
+        >
         <div className="points-table-wrapper">
           <table className="points-table">
             <thead>
@@ -753,10 +781,11 @@ const TestReportForm = ({
                       <button
                         type="button"
                         className="remove-point-btn"
+                        aria-label="Remove test point"
                         onClick={() => remove(index)}
                         disabled={fields.length === 1}
                       >
-                        &times;
+                        <X className="size-4" aria-hidden="true" />
                       </button>
                     </td>
                   </tr>
@@ -765,11 +794,9 @@ const TestReportForm = ({
             </tbody>
           </table>
         </div>
-        <button type="button" className="add-point-btn" onClick={() => append(emptyPoint)}>
-          + Add Test Point
-        </button>
+        </ReportSection>
 
-        <h2 className="points-heading">Vibration Test &amp; Run Summary</h2>
+        <ReportSection icon={Activity} title="Vibration Test & Run Summary" description="Total Run and Total Rise are worked out for you." tint="var(--info)">
         <div className="form-grid">
           <div className="field">
             <label>Vibration — Sound (Db)</label>
@@ -814,8 +841,9 @@ const TestReportForm = ({
             <div className="computed-cell computed-field">{totalRise ?? "-"}</div>
           </div>
         </div>
+        </ReportSection>
 
-        <h2 className="points-heading">Witness, Inspector &amp; Recorder</h2>
+        <ReportSection icon={UserCheck} title="Witness, Inspector & Recorder">
         <div className="form-grid">
           <div className="field">
             <label>Witness</label>
@@ -830,25 +858,20 @@ const TestReportForm = ({
             <input {...register("recorder")} />
           </div>
         </div>
+        </ReportSection>
 
-        <h2 className="points-heading">Remarks</h2>
+        <ReportSection icon={MessageSquareText} title="Remarks" tint="var(--text-muted)">
         <div className="form-grid">
           <div className="field field-full">
             <label>Remarks</label>
             <textarea rows={3} {...register("remarks")} placeholder="Any additional observations or comments" />
           </div>
         </div>
+        </ReportSection>
 
-        <div className="form-actions">
-          <button type="button" className="secondary" onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Submitting..." : submitLabel}
-          </button>
-        </div>
+        <ReportFormActions onCancel={onCancel} isSubmitting={isSubmitting} submitLabel={submitLabel} />
       </form>
-    </div>
+    </ReportFormShell>
   );
 };
 

@@ -1,248 +1,281 @@
-.test-report-page {
-  max-width: 1200px;
-}
+/*
+ * Fields and the test-points table inside both report forms (Observation
+ * Sheet, Viscosity Correction Chart). The page frame and the cards around
+ * them are Tailwind (ReportFormParts.tsx); these rules dress the plain
+ * inputs, selects and table to match the portal's shadcn controls.
+ */
 
-.test-report-page h1 {
-  font-size: 20px;
-  color: var(--text-h);
-  margin: 0 0 4px;
-}
-
-.test-report-page .subtitle {
-  color: var(--text-muted);
-  font-size: 14px;
-  margin: 0 0 20px;
-}
-
-.test-report-page .form-error-banner {
-  background: var(--neg-soft);
-  color: var(--neg);
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  font-size: 14px;
-  margin-bottom: 16px;
-}
-
-.test-report-page .form-info-banner {
-  background: var(--accent-soft);
-  color: var(--accent);
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  font-size: 14px;
-  margin-bottom: 16px;
-}
+/* ---------- field grid (inside a ReportSection card) ---------- */
 
 .test-report-page .form-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  background: var(--surface);
-  padding: 20px;
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  margin-bottom: 24px;
+  grid-template-columns: 1fr;
+  gap: 16px 20px;
+}
+
+@media (min-width: 640px) {
+  .test-report-page .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .test-report-page .form-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1536px) {
+  .test-report-page .form-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .test-report-page .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .test-report-page .field label {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.value-unit-group {
-  display: flex;
-  gap: 6px;
-}
-
-.value-unit-group input {
-  flex: 3;
-  min-width: 0;
-}
-
-.value-unit-group select {
-  flex: 2;
-  min-width: 0;
-  padding: 0 4px;
-}
-
-.test-report-page .required-hint {
-  font-weight: 400;
-  color: var(--accent);
-  text-transform: none;
-}
-
-.test-report-page .field input,
-.test-report-page .field select,
-.test-report-page .field textarea {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  padding: 8px 10px;
-  font-size: 14px;
-  background: var(--surface);
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text);
-  font-family: inherit;
-}
-
-.test-report-page .field textarea {
-  resize: vertical;
-  min-height: 70px;
 }
 
 .test-report-page .field-full {
   grid-column: 1 / -1;
 }
 
-.points-heading {
-  font-size: 15px;
-  margin: 0 0 12px;
+.test-report-page .required-hint {
+  margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.test-report-page .field-error {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--neg);
+}
+
+/* ---------- inputs, selects, textareas (shadcn Input look) ---------- */
+
+.test-report-page .field input,
+.test-report-page .field select,
+.test-report-page .field textarea,
+.test-report-page .points-table input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(10, 22, 40, 0.05);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.test-report-page .field select {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7a90' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+.test-report-page .field select option {
+  background: var(--surface);
   color: var(--text);
 }
 
-.points-table-wrapper {
-  overflow-x: auto;
-  background: var(--surface);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+.test-report-page .field textarea {
+  height: auto;
+  min-height: 84px;
+  padding: 8px 12px;
+  resize: vertical;
 }
 
-.points-table {
+.test-report-page .field input::placeholder,
+.test-report-page .field textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.test-report-page .field input:focus-visible,
+.test-report-page .field select:focus-visible,
+.test-report-page .field textarea:focus-visible,
+.test-report-page .points-table input:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 30%, transparent);
+}
+
+.test-report-page .field input:disabled,
+.test-report-page .field input[readonly] {
+  background: var(--bg-sunk);
+  color: var(--text-muted);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* A number with its unit picked beside it: the input and the select read as one control. */
+.test-report-page .value-unit-group {
+  display: flex;
+}
+
+.test-report-page .value-unit-group input {
+  flex: 1;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.test-report-page .value-unit-group select {
+  flex: 0 0 112px;
+  width: 112px;
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  background-color: var(--bg-sunk);
+}
+
+.test-report-page .value-unit-group input:focus-visible,
+.test-report-page .value-unit-group select:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+/* Read-only computed value shown where a field would be (Total Run, Total Rise). */
+.test-report-page .computed-field {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--warn-soft);
+  color: var(--text-h);
+}
+
+/* ---------- test points table (flush inside its card) ---------- */
+
+.test-report-page .points-table-wrapper {
+  overflow-x: auto;
+}
+
+.test-report-page .points-table {
   width: 100%;
   border-collapse: collapse;
   min-width: 1050px;
 }
 
-.points-table th,
-.points-table td {
+.test-report-page .points-table th,
+.test-report-page .points-table td {
   padding: 6px 8px;
-  border-bottom: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
 }
 
-.points-table th {
+.test-report-page .points-table th:first-child,
+.test-report-page .points-table td:first-child {
+  padding-left: 20px;
+}
+
+.test-report-page .points-table th:last-child,
+.test-report-page .points-table td:last-child {
+  padding-right: 20px;
+}
+
+.test-report-page .points-table th {
+  height: 40px;
   text-align: left;
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   color: var(--text-muted);
   background: var(--bg-sunk);
+  white-space: nowrap;
 }
 
-.points-table th.computed-col {
+.test-report-page .points-table th.computed-col {
   color: var(--accent);
 }
 
-.points-table input {
-  width: 100%;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  padding: 6px 8px;
-  font-size: 13px;
-  background: var(--surface);
-  color: var(--text);
+.test-report-page .points-table tbody tr:hover td {
+  background: color-mix(in oklab, var(--surface-hover) 60%, transparent);
 }
 
-.computed-cell {
+.test-report-page .points-table input {
+  height: 32px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Calculated live from the row's readings -- tinted like the Excel sheet's formula cells. */
+.test-report-page .points-table .computed-cell,
+.test-report-page .points-table tbody tr:hover td.computed-cell {
   background: var(--warn-soft);
   font-size: 13px;
   font-weight: 600;
   text-align: right;
-  color: var(--text);
+  color: var(--text-h);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Flags a column where testing never reached the rated value for that
  * field (still a valid, submittable report -- this is informational). */
-.requirement-col-not-met {
+.test-report-page .requirement-col-not-met {
   color: var(--neg) !important;
 }
 
-.requirement-flag {
+.test-report-page .requirement-flag {
   margin-left: 4px;
   cursor: help;
 }
 
-td.requirement-cell-not-met {
+.test-report-page .points-table td.requirement-cell-not-met,
+.test-report-page .points-table tbody tr:hover td.requirement-cell-not-met {
   background: var(--neg-soft);
   color: var(--neg);
 }
 
-.computed-field {
-  border-radius: var(--radius);
-  padding: 8px 10px;
-  text-align: left;
+.test-report-page .remove-point-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
 }
 
-.remove-point-btn {
-  border: none;
+.test-report-page .remove-point-btn:hover:not(:disabled) {
   background: var(--neg-soft);
   color: var(--neg);
-  width: 26px;
-  height: 26px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 15px;
-  line-height: 1;
 }
 
-.remove-point-btn:disabled {
-  opacity: 0.4;
+.test-report-page .remove-point-btn:disabled {
+  opacity: 0.35;
   cursor: not-allowed;
-}
-
-.add-point-btn {
-  margin-top: 10px;
-  border: 1px dashed var(--border-strong);
-  background: transparent;
-  color: var(--accent);
-  padding: 8px 16px;
-  border-radius: var(--radius);
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.add-point-btn:hover {
-  background: var(--accent-soft);
-}
-
-.test-report-page .form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-top: 24px;
-}
-
-.test-report-page .form-actions button {
-  padding: 9px 20px;
-  border-radius: var(--radius);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  border: none;
-}
-
-.test-report-page .form-actions button[type="submit"] {
-  background: var(--accent);
-  color: #fff;
-}
-
-.test-report-page .form-actions button[type="submit"]:hover {
-  background: var(--accent-hover);
-}
-
-.test-report-page .form-actions button[type="submit"]:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.test-report-page .form-actions button.secondary {
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  color: var(--text);
-}
-
-.test-report-page .form-actions button.secondary:hover {
-  background: var(--surface-hover);
 }

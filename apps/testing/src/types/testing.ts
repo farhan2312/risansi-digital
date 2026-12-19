@@ -286,6 +286,8 @@ export interface PumpTestReport {
   created_at: string;
   // Format tag + Viscosity Correction Chart header fields
   report_format: ReportFormat | null;
+  /** Which pump of its requisition (1..test_qty); null reads as pump 1. */
+  pump_no: number | null;
   po_no: string | null;
   ec_no: string | null;
   rev_no: string | null;
@@ -315,6 +317,8 @@ export interface PumpTestReport {
 
 export interface NewReportInput {
   requisitionId?: string;
+  /** Which pump of the requisition this report is for (1..test_qty). */
+  pump_no?: number;
   model: string;
   gearbox_no?: string;
   gearbox_ratio?: string;
