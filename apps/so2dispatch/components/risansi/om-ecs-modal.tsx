@@ -214,7 +214,8 @@ export function OmEcsModal({
                 ))}
               </dl>
               {(str(current.item_type) ? PUMP_LIKE.includes(str(current.item_type)) : !isSpare) && <EcPackingList raw={current.packing_items} />}
-              {str(current.boi) === "Yes" && <EcBoiList itemId={str(current.id)} />}
+              {/* rev: the EC's row, new after a save refreshes the page, so the list is read again. */}
+              {str(current.boi) === "Yes" && <EcBoiList itemId={str(current.id)} rev={current} />}
             </section>
           </>
         )}
@@ -276,7 +277,7 @@ function EcPackingList({ raw }: { raw: unknown }) {
 }
 
 /** The EC's bought-out items, a row each with where it stands. */
-function EcBoiList({ itemId }: { itemId: string }) {
+function EcBoiList({ itemId, rev }: { itemId: string; rev: unknown }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -286,7 +287,7 @@ function EcBoiList({ itemId }: { itemId: string }) {
     return () => {
       live = false;
     };
-  }, [itemId]);
+  }, [itemId, rev]);
   return (
     <div className="border-t border-card-border px-4 py-3">
       <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
