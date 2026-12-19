@@ -315,13 +315,17 @@ export type ClientSearchResult =
   | { ok: true; clients: MarketIntellClient[] }
   | { ok: false; error: string };
 
-/** Debounced type-ahead over Market Intell clients (code or legal name). */
+/**
+ * Debounced type-ahead over Market Intell clients (code or legal name). Read
+ * only. 360° View too: its New order form fills the client from it (the order
+ * it saves is a test order, lib/test-orders).
+ */
 export async function searchClientsAction(
   term: string
 ): Promise<ClientSearchResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
-  if (!canCreateOrders(user.role)) {
+  if (!canCreateOrders(user.role) && !isView360(user.role)) {
     return { ok: false, error: "You don't have permission to create orders." };
   }
   try {
