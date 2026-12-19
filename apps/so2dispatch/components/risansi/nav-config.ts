@@ -20,6 +20,7 @@ import {
   Wallet,
   type LucideIcon,
   Bot,
+  Webhook,
 } from "lucide-react";
 import type { OrderTable } from "@/lib/order-schema";
 
@@ -121,6 +122,8 @@ export const ADMIN_NAV: NavItem[] = [
   // The ERP's read-only access to SOs: its keys and how to use it.
   { label: "API key", href: "/risansi/erp-api", icon: Plug },
   { label: "AI Assistant", href: "/risansi/ai-assistant", icon: Bot },
+  // Sends each SO to another system as it changes (the order webhook).
+  { label: "Webhooks", href: "/risansi/webhooks", icon: Webhook },
 ];
 
 // All nav destinations — used to resolve the single active item by longest
