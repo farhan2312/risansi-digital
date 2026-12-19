@@ -124,6 +124,7 @@ export function reportToDict(r: ReportRow) {
     test_date: r.testDate,
     created_at: r.createdAt,
     report_format: r.reportFormat,
+    pump_no: r.pumpNo,
     po_no: r.poNo,
     ec_no: r.ecNo,
     rev_no: r.revNo,
