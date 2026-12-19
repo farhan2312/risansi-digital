@@ -2546,8 +2546,10 @@ export async function boiItemsAction(itemId: string): Promise<BoiItemsResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
 
+  // 360° View reads every page (its own test orders' ECs it also edits).
   const allowed =
     isCentral(user.role) ||
+    isView360(user.role) ||
     canManageEcs(user.role) ||
     canEditSection(user.role, "order_planning") ||
     canEditSection(user.role, "order_purchase");

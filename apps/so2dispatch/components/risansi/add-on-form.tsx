@@ -119,11 +119,18 @@ export function AddOnForm({
   const listsBoi = !isSpare && values.boi === "Yes";
   const itemId = item ? String(item.id) : null;
   const [existingBoi, setExistingBoi] = useState<Record<string, unknown>[] | null>(null);
+  // Its saved items could not be read: Save then leaves them alone (never
+  // replaced by what the form shows without them).
+  const [boiLoadError, setBoiLoadError] = useState<string | null>(null);
   useEffect(() => {
     if (!itemId || isSpare) return;
     let live = true;
     boiItemsAction(itemId).then((res) => {
-      if (!live || !res.ok) return;
+      if (!live) return;
+      if (!res.ok) {
+        setBoiLoadError(res.error);
+        return;
+      }
       setExistingBoi(res.rows);
       const s = (v: unknown) => (v == null ? "" : String(v));
       setBoi((rows) => [
@@ -161,6 +168,11 @@ export function AddOnForm({
     const packed = cleanPackingRows(isSpare ? [] : packing);
     if (!packed.ok) {
       setError(packed.error);
+      return;
+    }
+
+    if (item && !isSpare && boiLoadError) {
+      setError(`Its bought-out items could not be read (${boiLoadError}), so they can't be saved from here.`);
       return;
     }
 
