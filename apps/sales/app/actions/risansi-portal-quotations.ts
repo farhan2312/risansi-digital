@@ -5,10 +5,10 @@ import risansiPool from '@/lib/db-risansi';
 import { selectPool } from '@/lib/db-select';
 import { AND_LIVE_CLIENT } from '@/lib/risansi-opportunity-scope';
 import {
-  portalQuoteNumber, itemsFromSnapshot, totalFromSnapshot, blockReason,
+  blockReason,
   type PortalQuotation, type BlockedQuotation, type PortalQuotationDetail,
-  type QuotationSnapshot,
 } from '@/lib/risansi-portal-quotation';
+import { numbersOf, readPortalQuotation, detailFrom } from '@/lib/risansi-portal-quotation-server';
 import { redirect } from 'next/navigation';
 
 // Reading the selection portal's quotations, so a rep picks one instead of
@@ -65,24 +65,6 @@ interface PortalRow {
   client_version: number | null;
   total: string | null;
   mixed: boolean;
-}
-
-/**
- * The quotation's number in both spellings.
- *
- * `mixed` comes from the enquiry having more than one drive group, which is
- * when the selection portal appends the group to the number — matched here so
- * the string this portal stores is the string printed on the document.
- */
-function numbersOf(r: PortalRow) {
-  const base = {
-    regionCode: r.region_code, tsmInitials: r.tsm_initials, finYear: r.fin_year,
-    productType: r.product_type, driveGroup: r.drive_group, mixed: r.mixed,
-  };
-  return {
-    number:       portalQuoteNumber({ ...base, serial: r.erp_serial }),
-    portalNumber: portalQuoteNumber({ ...base, serial: r.serial }),
-  };
 }
 
 /**
@@ -222,72 +204,17 @@ export async function portalQuotationDetail(input: {
   const client = await resolveClient(input);
   if (!client) return { ok: false, error: 'You do not have access to this client.' };
 
-  let row: (PortalRow & { snapshot: QuotationSnapshot | null; is_latest: boolean }) | undefined;
+  let row;
   try {
-    const { rows } = await selectPool().query<PortalRow & { snapshot: QuotationSnapshot | null; is_latest: boolean }>(`
-      SELECT q.id::text                                AS id,
-             q.region_code, q.tsm_initials, q.tsm_name,
-             q.fin_year, q.product_type, q.serial, q.erp_serial, q.drive_group,
-             q.client_code, q.client_name,
-             q.quote_date::text                        AS quote_date,
-             p.released_to_operation_at::text          AS released_to_operation_at,
-             p.project_code,
-             cv.version                                AS client_version,
-             cv.snapshot->>'grandTotal'                AS total,
-             cv.snapshot                               AS snapshot,
-             p.is_latest                               AS is_latest,
-             (SELECT count(*) > 1 FROM quotation q2 WHERE q2.project_id = q.project_id) AS mixed
-        FROM quotation q
-        JOIN projects  p ON p.id = q.project_id
-        LEFT JOIN LATERAL (
-               SELECT v.version, v.snapshot
-                 FROM quotation_version v
-                WHERE v.quotation_id = q.id AND v.track = 'client'
-                ORDER BY v.version DESC, v.created_at DESC
-                LIMIT 1
-             ) cv ON TRUE
-       WHERE q.id = $1::uuid`, [input.quotationId]);
-    row = rows[0];
+    row = await readPortalQuotation(input.quotationId);
   } catch (e) {
     console.error('portalQuotationDetail:', e instanceof Error ? e.message : e);
     return { ok: false, error: 'The selection portal could not be reached. Try again, or tell IT if it persists.' };
   }
   if (!row) return { ok: false, error: 'That quotation is no longer in the selection portal.' };
 
-  // A superseded version of the enquiry. The list never offers one (WHERE
-  // p.is_latest), but a stale picker in an open tab could still send its id,
-  // and its prices are the ones the revision replaced.
-  if (!row.is_latest) {
-    return { ok: false, error: 'That is an older version of the enquiry. Pick the current one — it carries the same quotation number.' };
-  }
-
-  // The gate is checked again here, not only in the list. The list is a
-  // suggestion; this is the write path, and a quotation can lose its release
-  // between the two (saving a new version clears it).
-  const why = blockReason({
-    hasClientVersion:      row.client_version != null,
-    releasedToOperationAt: row.released_to_operation_at,
-    erpSerial:             row.erp_serial,
-  });
-  if (why) return { ok: false, error: why };
-
-  // A quotation raised against a different client's code is not this client's
-  // to attach, even when the reader can see both.
-  if (client.code && String(row.client_code ?? '').toUpperCase() !== String(client.code).toUpperCase()) {
-    return { ok: false, error: `That quotation belongs to ${row.client_name ?? row.client_code ?? 'another client'}.` };
-  }
-
-  const { number } = numbersOf(row);
-  return {
-    ok: true,
-    data: {
-      id: row.id,
-      number,
-      quoteDate: row.quote_date,
-      productType: row.product_type,
-      version: Number(row.client_version ?? 0),
-      offerValueInr: totalFromSnapshot(row.snapshot),
-      items: itemsFromSnapshot(row.snapshot),
-    },
-  };
+  // The same gate the duplicate uses — the release can lapse between the list
+  // and the pick, and a quotation raised against another customer is not this
+  // client's to attach even when the reader can see both.
+  return detailFrom(row, client.code);
 }
