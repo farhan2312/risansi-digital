@@ -1575,6 +1575,13 @@ export async function updateOpportunity(oppId: number, formData: FormData): Prom
   }
 
   // Candidate columns → values. Only those present on the table are written.
+  // The selection portal's quotation id, when the move form picked one. An
+  // empty string means the pick was cleared, which clears the link.
+  const rawPortalId = (formData.get('portal_quotation_id') as string | null)?.trim() ?? null;
+  const portalQuotationId = rawPortalId && /^[0-9a-f-]{36}$/i.test(rawPortalId) ? rawPortalId : null;
+  const portalQuoteVersion = Number.isFinite(Number(formData.get('portal_quote_version')))
+    ? Number(formData.get('portal_quote_version')) : null;
+
   const candidates: Record<string, unknown> = {
     product:            (formData.get('product') as string | null)?.trim() || null,
     product_type:       (formData.get('product_type') as string | null) || 'PCP',
@@ -1630,6 +1637,13 @@ export async function updateOpportunity(oppId: number, formData: FormData): Prom
     offer_value_inr:      offerForValue > 0 ? offerForValue : null,
     pump_model:           itemStr(items?.[0]?.pump_model),
     pump_qty:             itemInt(items?.[0]?.pump_qty),
+    // The quotation this was picked from in the selection portal, and which of
+    // its client versions. Validated as a uuid rather than trusted: this is a
+    // server action, so the id arrives from the browser, and an unparseable one
+    // would fail the UPDATE and take the whole move down with it.
+    portal_quotation_id:  portalQuotationId,
+    portal_quote_version: portalQuotationId ? portalQuoteVersion : null,
+    portal_pulled_at:     portalQuotationId ? new Date() : null,
   };
 
   // Ownership is no longer set from the Edit drawer — it's derived from the
@@ -1659,6 +1673,14 @@ export async function updateOpportunity(oppId: number, formData: FormData): Prom
                    'market','enquiry_no','enquiry_date',
                    'invoice_no','invoice_date','invoice_value_inr']) {
     if (formData.get(k) === null) delete candidates[k];
+  }
+  // The portal link travels with quote_ref: a form that does not carry the
+  // quotation must not blank which quotation the number came from, and the
+  // three columns only ever move together.
+  if (formData.get('portal_quotation_id') === null) {
+    delete candidates.portal_quotation_id;
+    delete candidates.portal_quote_version;
+    delete candidates.portal_pulled_at;
   }
   // …except on the way out of Lost, where the stored loss is exactly what has
   // to go. The destination stage does not render these fields, so the form

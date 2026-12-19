@@ -19,7 +19,7 @@ import { OppField, OppFieldRead, FIELD_GRID, type FieldValues } from './OppField
 // Both come from one catalogue, so a field cannot appear in both or neither.
 
 export function OppStageSections({
-  stage, values, onChange, optionsFor, usdRate, mode = 'advance', children,
+  stage, values, onChange, optionsFor, usdRate, mode = 'advance', omit, children,
 }: {
   stage: OppStage;
   values: FieldValues;
@@ -34,11 +34,21 @@ export function OppStageSections({
    *   filled for the first time and every field is open.
    */
   mode?: 'advance' | 'create';
+  /**
+   * Fields the caller draws itself, left out of both grids.
+   *
+   * Quote No. at Quoted: the move form replaces its text box with the
+   * selection-portal picker, which sets the same value. Without this the
+   * number would appear twice, once typed and once picked, and the typed one
+   * would win whenever somebody touched it.
+   */
+  omit?: readonly string[];
   /** Line items, documents, sales orders — whatever this stage attaches. */
   children?: ReactNode;
 }) {
-  const carried = fieldsCarriedInto(stage, values);
-  const now     = fieldsNewAt(stage, values);
+  const hidden  = (f: OppFieldDef) => !!omit?.includes(f.name);
+  const carried = fieldsCarriedInto(stage, values).filter(f => !hidden(f));
+  const now     = fieldsNewAt(stage, values).filter(f => !hidden(f));
   const creating = mode === 'create';
   // Nothing is "already recorded" when the record does not exist yet.
   const [editingCarried, setEditingCarried] = useState(false);

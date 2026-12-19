@@ -14,6 +14,8 @@ import { useCompetitors } from './useCompetitors';
 import { QuoteLineItems, emptyItem, itemsAreBlank, useAutoTotal, type QuoteItem } from './QuoteLineItems';
 import { SalesOrderList, type SoRow } from './SalesOrderList';
 import { useQuotationDocs, QuotationDocList, type UploadResponse } from './QuotationDocs';
+import { PortalQuotationPicker } from './PortalQuotationPicker';
+import type { PortalQuotationDetail } from '@/lib/risansi-portal-quotation';
 import { useStateDraft } from './useFormDraft';
 import { SaveIndicator, DraftRestoredBanner } from './SaveIndicator';
 import { useCloseGuard, CloseX, CloseConfirm, KeepOpenHint } from './FormCloseGuard';
@@ -36,6 +38,16 @@ export interface MoveOpp {
   final_value_cr?: number | string | null;
   [k: string]: unknown;
 }
+
+/**
+ * Quote No. is drawn by the picker at Quoted, not by the field grid.
+ *
+ * Only the number. The date, product type and total stay in the grid as
+ * ordinary fields: the pick fills them, and a rep who needs to correct one —
+ * a negotiated total, most often — can, which is the behaviour the Total Offer
+ * auto-sum has always had.
+ */
+const QUOTE_PICKED = ['quote_ref'] as const;
 
 const inrOf = (cr: unknown) =>
   cr != null && cr !== '' ? String(Math.round(parseFloat(String(cr)) * 10_000_000)) : '';
@@ -88,6 +100,16 @@ export function OppStageMoveModal({ opp, target, usdRate = 86, reopenReason, onC
   });
 
   const [items, setItems]   = useState<QuoteItem[]>([emptyItem()]);
+
+  // The quotation this move was quoted from, once one is picked.
+  //
+  // Seeded from the record so re-opening a move on an already-quoted deal shows
+  // the quotation it carries rather than an empty picker.
+  const [portalId, setPortalId] = useState<string>(
+    typeof opp.portal_quotation_id === 'string' ? opp.portal_quotation_id : '');
+  const [portalVersion, setPortalVersion] = useState<number | null>(
+    typeof opp.portal_quote_version === 'number' ? opp.portal_quote_version : null);
+
   const [remark, setRemark] = useState('');
   const [busy, setBusy]     = useState(false);
   const [error, setError]   = useState('');
@@ -99,6 +121,34 @@ export function OppStageMoveModal({ opp, target, usdRate = 86, reopenReason, onC
   // means giving it a new key.
   const [soSeed, setSoSeed] = useState<{ rows: SoRow[]; n: number }>({ rows: [], n: 0 });
   const [soRows, setSoRows] = useState<SoRow[]>([]);
+
+  /**
+   * The quotation is picked, not typed, on the way to Quoted.
+   *
+   * Everything the form was asking for is on the document the selection portal
+   * already holds, so the pick fills it: the number, its date, the product type,
+   * the total and every pump line. The total is marked as adopted rather than
+   * typed, so it keeps following the lines if one is edited afterwards.
+   */
+  const applyPicked = useCallback((d: PortalQuotationDetail) => {
+    setPortalId(d.id);
+    setPortalVersion(d.version);
+    setValues(v => ({
+      ...v,
+      quote_ref:       d.number,
+      quote_date:      d.quoteDate ?? v.quote_date ?? '',
+      product_type:    d.productType || (v.product_type ?? ''),
+      offer_value_inr: d.offerValueInr || (v.offer_value_inr ?? ''),
+    }));
+    if (d.items.length) setItems(d.items.map(it => ({ ...it })));
+    setError('');
+  }, []);
+
+  const clearPicked = useCallback(() => {
+    setPortalId('');
+    setPortalVersion(null);
+    setValues(v => ({ ...v, quote_ref: '' }));
+  }, []);
 
   // Total Offer follows the line items as they are typed, the same way it does
   // on the create form. `initial` is the stored figure: this modal seeds it at
@@ -255,6 +305,13 @@ export function OppStageMoveModal({ opp, target, usdRate = 86, reopenReason, onC
         else if (f.showWhen) fd.set(f.name, '');
       }
       if (showQuote && !itemsAreBlank(items)) fd.set('items_json', JSON.stringify(items));
+      // Sent whenever the quotation block is on screen, including empty, so
+      // clearing a pick clears the stored link rather than leaving the
+      // opportunity pointing at a quotation its number no longer matches.
+      if (showQuote) {
+        fd.set('portal_quotation_id', portalId);
+        if (portalId && portalVersion != null) fd.set('portal_quote_version', String(portalVersion));
+      }
       // SalesOrderList writes its rows into a hidden input of this name.
       const so = document.querySelector<HTMLInputElement>('input[name="sales_orders_json"]');
       if (so) fd.set('sales_orders_json', so.value);
@@ -358,9 +415,21 @@ export function OppStageMoveModal({ opp, target, usdRate = 86, reopenReason, onC
           <OppStageSections
             stage={target} values={values} onChange={onChange}
             usdRate={usdRate} optionsFor={optionsFor}
+            omit={target === 'Quoted' ? QUOTE_PICKED : undefined}
           >
             {showQuote && (
               <>
+                {target === 'Quoted' && (
+                  <PortalQuotationPicker
+                    clientId={typeof opp.client_id === 'number' ? opp.client_id : null}
+                    oppId={oppId}
+                    excludeOppId={oppId}
+                    chosenNumber={(values.quote_ref ?? '').trim()}
+                    chosenVersion={portalId ? portalVersion : null}
+                    onPick={applyPicked}
+                    onClear={clearPicked}
+                  />
+                )}
                 <QuoteLineItems items={items} onChange={setItems} />
                 <div style={{ marginTop: 12 }}>
                   <label style={LBL}>Quotation documents</label>
