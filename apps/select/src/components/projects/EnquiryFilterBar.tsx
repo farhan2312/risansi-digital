@@ -16,6 +16,7 @@ import {
   type MultiFilterKey,
 } from "../../lib/enquiry-filters";
 import { TAT_STATES } from "../../lib/tat";
+import { ENQUIRY_CATEGORIES } from "../../lib/enquiry-fields";
 
 // The enquiry filters shared by the Enquiries page and the Dashboard: client
 // search, then multi-select primary rep, secondary rep, zone, market, industry
@@ -25,6 +26,7 @@ import { TAT_STATES } from "../../lib/tat";
 const ORDER_TYPE_LABELS = ORDER_TYPES.map((o) => o.label);
 const PUMP_TYPE_LABELS = ORDER_SUBTYPES.pump.map((o) => o.label);
 const SPARE_TYPE_LABELS = ORDER_SUBTYPES.spare.map((o) => o.label);
+const CATEGORY_LABELS = ENQUIRY_CATEGORIES.map((o) => o.label);
 
 let optionsCache: Promise<EnquiryFilterOptions> | null = null;
 const loadOptions = () =>
@@ -245,6 +247,7 @@ export default function EnquiryFilterBar({
       </div>
       {!(orderTypeRequired && onlySpares) && multi("pumpType", "Pump type", PUMP_TYPE_LABELS)}
       {!(orderTypeRequired && !onlySpares) && multi("spareType", "Spare type", SPARE_TYPE_LABELS)}
+      {multi("category", "Enquiry category", CATEGORY_LABELS)}
       {multi("primaryRep", "Primary rep", opts?.primaryReps)}
       {multi("secondaryRep", "Secondary rep", opts?.secondaryReps)}
       {multi("zone", "Zone", opts?.zones)}

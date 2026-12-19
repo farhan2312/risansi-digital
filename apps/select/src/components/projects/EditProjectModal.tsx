@@ -18,9 +18,16 @@ import { todayYmd } from "./CreateProjectModal";
 import EnquiryVersionSection from "./EnquiryVersionSection";
 import type { ProjectRecord } from "../../services/projectService";
 import { ORDER_SUBTYPES, defaultSubtype, type OrderSubtype, type OrderType } from "../../lib/roles";
-import { enquiryCategoryFrom, type EnquiryCategory } from "../../lib/enquiry-fields";
+import { PROJECT_REMARKS_REQUIRED, enquiryCategoryFrom, type EnquiryCategory } from "../../lib/enquiry-fields";
 
-type StatusInput = { technicalStatus?: string; completedOn?: string; commercialStatus: string; commercialCompletedOn: string };
+type StatusInput = {
+  technicalStatus?: string;
+  completedOn?: string;
+  commercialStatus: string;
+  commercialCompletedOn: string;
+  /** A Project's details, when changed (user, 2026-12-19). */
+  remarks?: string;
+};
 
 type Props = {
   isOpen: boolean;
@@ -153,6 +160,8 @@ const EditProjectModal = ({ isOpen, project, statusOnly = false, isSaving, saveE
     status === "Completed" && (!day || (day !== saved && Boolean(enquiryDate && day < enquiryDate)));
   const isSpare = project.order_type === "spare";
   const remarksMissing = category === "project" && !remarks.trim();
+  /** Saved as a Project: a worker's form shows its details (the category is the User-Master's). */
+  const savedProject = categoryOf(project) === "project";
   const datesBad = (!isSpare && badDay(technicalStatus, completedOn, savedTechnicalDay)) || badDay(commercialStatus, commercialCompletedOn, savedCommercialDay);
 
   const savedType: OrderType = project.order_type === "spare" ? "spare" : "pump";
@@ -192,14 +201,15 @@ const EditProjectModal = ({ isOpen, project, statusOnly = false, isSaving, saveE
           <button
             type="button"
             className={btnPrimary}
-            disabled={isSaving || creatingVersion || datesBad || (!statusOnly && (!client.name.trim() || !newNo || remarksMissing))}
+            disabled={isSaving || creatingVersion || datesBad || remarksMissing || (!statusOnly && (!client.name.trim() || !newNo))}
             onClick={() =>
-              // A worker sends the statuses only.
+              // A worker sends the statuses, and a Project's details when changed.
               statusOnly
                 ? onSave({
                     ...(isSpare ? {} : { technicalStatus, completedOn: technicalStatus === "Completed" ? completedOn : "" }),
                     commercialStatus,
                     commercialCompletedOn: commercialStatus === "Completed" ? commercialCompletedOn : "",
+                    ...(savedProject && remarks.trim() !== (project.remarks ?? "").trim() ? { remarks: remarks.trim() } : {}),
                   })
                 : onSave({
                 ...(noChanged ? { projectCode: newNo } : {}),
@@ -222,7 +232,11 @@ const EditProjectModal = ({ isOpen, project, statusOnly = false, isSaving, saveE
       }
     >
       {statusOnly ? (
-        <Section step={1} title="Status" subtitle="You can change the status of the enquiries you work on. Other details are changed by the User-Master.">
+        <Section
+          step={1}
+          title={savedProject ? "Status and project details" : "Status"}
+          subtitle={`You can change the status${savedProject ? " and the project details" : ""} of the enquiries you work on. Other details are changed by the User-Master.`}
+        >
           {!isSpare && (
             <StatusField
               label="Technical status"
@@ -249,6 +263,20 @@ const EditProjectModal = ({ isOpen, project, statusOnly = false, isSaving, saveE
             }}
             onDay={setCommercialCompletedOn}
           />
+          {/* A Project's details: the assigned member edits them too (user, 2026-12-19). */}
+          {savedProject && (
+            <Field label="Project details" required wide hint={remarksMissing ? <span className="text-destructive">{PROJECT_REMARKS_REQUIRED}</span> : undefined}>
+              <textarea
+                rows={3}
+                maxLength={2000}
+                value={remarks}
+                aria-invalid={remarksMissing || undefined}
+                onChange={(e) => setRemarks(e.target.value)}
+                placeholder="About the project"
+                className={`${inputCls} h-auto min-h-[72px] py-2 ${remarksMissing ? "border-destructive" : ""}`}
+              />
+            </Field>
+          )}
         </Section>
       ) : (
       <>
