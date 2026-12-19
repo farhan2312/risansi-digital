@@ -125,6 +125,15 @@ export const CAPACITY_UNIT_OPTIONS = opts(["M³/hr", "LPH", "LPM", "GPM", "KLPD"
 export const HEAD_UNIT_OPTIONS = opts(["MWC", "MLC", "Bar", "Kg/cm²"]);
 export const MOTOR_RATING_UNIT_OPTIONS = opts(["KW", "HP"]);
 export const NAME_PLATE_GROUP = "Name Plate Details";
+// A pump's packing accessories, after its name plate: a list on the EC row
+// (order_items.packing_items; lib/order-validation cleanPackingRows).
+export const PACKING_ITEMS_TITLE = "Packing Accessories Details";
+export const PACKING_ITEM_FIELDS: OrderField[] = [
+  { column: "item_code", label: "Item Code", type: "text" },
+  { column: "description", label: "Item Description", type: "text" },
+  { column: "qty", label: "Qty", type: "number", min: 0 },
+  { column: "remarks", label: "Remarks", type: "text" },
+];
 export const NAME_PLATE_FIELDS: OrderField[] = [
   { column: "capacity", label: "Capacity", type: "number", min: 0, group: NAME_PLATE_GROUP },
   { column: "capacity_unit", label: "Capacity Unit", type: "select", options: CAPACITY_UNIT_OPTIONS, group: NAME_PLATE_GROUP },

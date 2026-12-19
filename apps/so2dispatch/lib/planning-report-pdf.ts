@@ -6,6 +6,7 @@ import type { ReadyLotEvent } from "@/lib/orders";
 import { PUMP_LIKE, pumpEcStatus } from "@/lib/order-schema";
 import { ecDone, pumpEcStage, pumpLotsFromEcs } from "@/lib/assembly";
 import { boiInHand } from "@/lib/dept-view";
+import { packingItemsOf } from "@/lib/order-validation";
 
 // Planning's queue on paper. Spare: one line per SO with where it stands — status,
 // readiness date, how late it is, its readiness lots — and a summary on top,
@@ -199,6 +200,20 @@ function pumpLotText(ecs: Row[]): string {
     .join("; ");
 }
 
+/**
+ * A pump EC's packing accessories: short, code ×qty (the PDF), or in full, a
+ * line each with description and remarks (the Excel).
+ */
+export function packingText(raw: unknown, full = false): string {
+  return packingItemsOf(raw)
+    .map((p) =>
+      full
+        ? [p.item_code, p.description, `Qty ${p.qty}`, p.remarks].filter(Boolean).join(" · ")
+        : `${p.item_code} ×${p.qty}`
+    )
+    .join(full ? "\n" : ", ");
+}
+
 /** A pump EC's bought-out items: how many are in hand, of how many. */
 function boiText(items: unknown): string {
   const list = Array.isArray(items) ? (items as Row[]) : [];
@@ -229,6 +244,7 @@ export type PumpLine = {
   ready: string;
   ecStatus: string;
   boi: string;
+  packing: string;
   /** The first EC line of its SO; the SO's own state, for the summary. */
   first: boolean;
   held: boolean;
@@ -289,6 +305,7 @@ export function pumpLines(rows: Row[], histories: Map<string, ReadyLotEvent[]>):
         ready: `${str(r.ready_qty) || "0"} / ${quantity || "—"}`,
         ecStatus: held ? "HOLD" : stage,
         boi: boiText(r.boi_items),
+        packing: packingText(ec.packing_items),
         first: k === 0,
         ecDone: /^fully/i.test(stage),
       };
@@ -329,19 +346,20 @@ export const PUMP_COLUMNS: Column<PumpLine>[] = [
   { label: "SO No.", width: 62, key: "so" },
   { label: "Dispatch target", width: 42, key: "dispatchTarget" },
   { label: "LD date", width: 32, key: "ld" },
-  { label: "SO status", width: 50, key: "soStatus" },
-  { label: "Readiness date", width: 48, key: "readiness" },
+  { label: "SO status", width: 44, key: "soStatus" },
+  { label: "Readiness date", width: 44, key: "readiness" },
   { label: "Overdue", width: 32, key: "overdue" },
-  { label: "Date moved", width: 52, key: "history" },
-  { label: "Lots", width: 82, key: "lots" },
-  { label: "Remarks", width: 56, key: "remarks" },
+  { label: "Date moved", width: 40, key: "history" },
+  { label: "Lots", width: 70, key: "lots" },
+  { label: "Remarks", width: 50, key: "remarks" },
   { label: "EC No.", width: 50, key: "ec" },
   { label: "Pump · Model / Internal · S / D", width: 60, key: "pump" },
   { label: "Qty", width: 22, key: "qty" },
   { label: "Ready", width: 28, key: "ready" },
   { label: "EC status", width: 50, key: "ecStatus" },
   { label: "BOI", width: 30, key: "boi" },
-  { label: "Dispatch", width: 52, key: "dispatch" },
+  { label: "Packing acc.", width: 46, key: "packing" },
+  { label: "Dispatch", width: 46, key: "dispatch" },
 ];
 /** The Pump report's SO columns: shown on an SO's first EC line only. */
 export const PUMP_SO_KEYS = new Set<string>(["sl", "so", "dispatchTarget", "ld", "soStatus", "readiness", "overdue", "history", "lots", "remarks", "dispatch"]);

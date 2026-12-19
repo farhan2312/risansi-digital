@@ -2,6 +2,7 @@ import "server-only";
 import {
   COLUMNS,
   cellText,
+  packingText,
   pumpSummary,
   pumpLines,
   soLines,
@@ -170,6 +171,7 @@ export function pumpSheet(
     C("Quantity", 9, "EC details", true),
     C("BOI", 7, "EC details"),
     C("BOI Items", 44, "EC details"),
+    C("Packing Accessories", 48, "EC details"),
     C("GAD", 22, "Drawing"),
     C("Part Drawing", 18, "Drawing"),
     C("Actual Pump Status", 18, "Planning (EC)"),
@@ -310,6 +312,7 @@ export function pumpSheet(
         [quantity || null, null],
         [str(ec.boi) || null, null],
         [boiText || null, null],
+        [packingText(ec.packing_items, true) || null, null],
         [gad, gadSt.tone === "done" ? "green" : gadSt.tone === "rework" ? "red" : gadSt.tone === "part" ? "blue" : "amber"],
         [partText, part ? (part.tone === "done" ? "green" : part.tone === "part" ? "blue" : "amber") : "muted"],
         [stage, statusTone(stage)],
