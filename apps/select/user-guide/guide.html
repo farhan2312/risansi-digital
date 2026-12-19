@@ -223,7 +223,7 @@
     <tr><td>Commercial / Techno-Commercial Offer</td><td>The price document per drive system / the TDS and the Commercial Offer in one document.</td></tr>
     <tr><td>Save Version Vn</td><td>Freezes a document as it is now. What is saved is what gets reviewed and sent.</td></tr>
     <tr><td>Send for mail</td><td>Hands the saved documents to Operation (Pump Docs / Spare Docs) to mail to the client.</td></tr>
-    <tr><td>Version (of an enquiry)</td><td>A new round when the client asks for changes. Technical and Commercial each have their own number.</td></tr>
+    <tr><td>Version (of an enquiry)</td><td>A new round when the client asks for changes. Technical and Commercial share one number.</td></tr>
     <tr><td>Status</td><td>A pump enquiry has a Technical and a Commercial status; a spare has one. See D2.</td></tr>
     <tr><td>Clearance</td><td>Clear (default) or Hold with a reason. See D3.</td></tr>
     <tr><td>TAT</td><td>Turnaround time from the day the enquiry is assigned to Send for mail. See D4.</td></tr>
@@ -304,7 +304,7 @@
 <p>Row button <span class="ui">Quotation</span>: one line per drive system.</p>
 <ul>
   <li><b>TSM</b> = the client's primary rep (locked); only a client without a rep gets a picked TSM.</li>
-  <li><b>Number</b> RIL/QT/&lt;TSM&gt;/&lt;FY&gt;/PCP/&lt;serial&gt;, shared by all drive systems. The <b>Quotation No. serial (ERP)</b> is typed by hand, <b>digits only</b>. The number stays the same on every version; the documents print the version in their own <b>Version</b> block, never in the number.</li>
+  <li><b>Number</b> RIL/QT/&lt;TSM&gt;/&lt;FY&gt;/PCP/&lt;serial&gt;, shared by all drive systems. The <b>Quotation No. serial (ERP)</b> is typed by hand, <b>digits only</b>. The number stays the same on every version; the documents print the version in their own <b>Version</b> block from V1 (the original, V0, has none), never in the number.</li>
   <li><b>Scope of supply / Out of scope</b>: two lists over one set of items, with defaults per drive system; items can be added by hand.</li>
   <li>Changes wait for the pop-up's <span class="ui">Save</span>.</li>
 </ul>
