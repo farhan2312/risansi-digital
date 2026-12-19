@@ -26,6 +26,8 @@ const stubs = {
   'next/link': `import React from 'react'; export default ({ href, children, ...p }) => React.createElement('a', { href, ...p }, children);`,
   'actions/risansi': `export const updateOpportunity = async () => ({ ok: true }); export const createPipelineOpportunity = async () => ({ ok: true, id: '1' }); export const deleteOpportunity = async () => ({ ok: true, data: null }); export const addSalesOrder = async () => ({ ok: true, data: null }); export const deleteSalesOrder = async () => ({ ok: true, data: null }); export const addPurchaseOrder = async () => ({ ok: true, data: null }); export const deletePurchaseOrder = async () => ({ ok: true, data: null }); export const listSalesOrders = async () => []; export const listPurchaseOrders = async () => []; export const saveQuotedDetails = async () => ({ ok: true, data: null }); export const updateWonFinalValue = async () => ({ ok: true, data: null }); export const quoteDefaults = async () => ({ market: null }); export const loadPurchaseOrders = async () => ({ rows: [], onOpportunity: null });`,
   'actions/risansi-opportunity-remarks': `export const addOpportunityRemark = async () => ({ ok: true }); export const listOpportunityRemarks = async () => [];`,
+  'actions/risansi-portal-quotations': `export const listPortalQuotations = async () => ({ ready: [], blocked: [], error: null }); export const portalQuotationDetail = async () => ({ ok: false, error: 'stub' });`,
+  'actions/risansi-opportunity-duplicate': `export const duplicateOpportunity = async () => ({ ok: true, data: { id: 1, stage: 'Prospect', quoteRef: null } });`,
 };
 
 const seen = new Map();

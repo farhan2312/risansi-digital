@@ -804,8 +804,9 @@ export const ERP_SERIAL_RULE = "Quotation No. serial: digits only (max 30). The 
  *  its own column). */
 export const withoutVersionSuffix = (line: string): string => line.replace(/_V\d+(?=\s*(,|$))/i, "");
 
-/** The Version block's text: "V2". */
-export const versionText = (version: number | null | undefined): string => `V${version ?? 0}`;
+/** The Version block's text: "V2". Empty for the original (V0), so the block is left out
+ *  and shows from V1 (user, 2026-12-19). */
+export const versionText = (version: number | null | undefined): string => (version ? `V${version}` : "");
 
 /** A quotation date as typed: yyyy-mm-dd and a real day, else null. */
 export function parseQuoteDate(raw: unknown): string | null {

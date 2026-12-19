@@ -7,6 +7,8 @@ import "server-only";
 // Spare's rows' quantities added — and each EC checked against its SO. An EC
 // already in the portal is compared with it: what the sheet changes is listed
 // (Quantity: 22 → 2), to be made on import; the same, it is skipped.
+// A pump's packing accessories come one a row (Item Code, Item Description,
+// Qty, Remarks, right of the EC's own columns): an EC's rows give its list.
 // Nothing is written here; the action creates (or updates) the ECs the preview passed.
 
 import ExcelJS from "exceljs";
@@ -14,6 +16,7 @@ import { query } from "@/lib/db";
 import { CLOSED_ORDER_STATUSES, orderStatusSql } from "@/lib/dept-view";
 import { ORDER_SECTIONS, PUMP_LIKE, PUMP_TYPE_OPTIONS } from "@/lib/order-schema";
 import type { NewItemInput } from "@/lib/orders";
+import { cleanPackingRows, packingItemsOf, type PackingItem } from "@/lib/order-validation";
 
 type Field = keyof NewItemInput | "so_no";
 
@@ -54,6 +57,20 @@ const HEADERS: Record<string, Field> = {
   boi: "boi",
   ecattachmentlink: "ec_link",
   ecattachment: "ec_link",
+};
+
+/**
+ * A packing accessory's columns. Read from the Item Code column rightwards, so
+ * the accessory's "Qty" there is not the EC's Quantity.
+ */
+const PACKING_HEADERS: Record<string, keyof PackingItem> = {
+  itemcode: "item_code",
+  itemdescription: "description",
+  description: "description",
+  qty: "qty",
+  quantity: "qty",
+  remarks: "remarks",
+  remark: "remarks",
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -138,6 +155,8 @@ export type ImportEc = {
   /** update: the EC in the portal, and what the sheet changes on it. */
   itemId?: string;
   changes?: EcChange[];
+  /** A pump's packing accessories, from its rows (none on a Spare). */
+  packing: PackingItem[];
 };
 
 /** An EC's fields as the EC form names them. */
@@ -197,19 +216,33 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
   const cols = new Map<number, Field>();
   const headers: string[] = [];
   const unmapped: string[] = [];
+  const packCols = new Map<number, keyof PackingItem>();
   for (let r = 1; r <= Math.min(10, ws.rowCount) && !headRow; r++) {
+    // The packing accessory's columns: Item Code and those right of it.
+    const pack = new Map<number, keyof PackingItem>();
+    let codeCol = 0;
+    ws.getRow(r).eachCell({ includeEmpty: false }, (cell, c) => {
+      if (!codeCol && PACKING_HEADERS[norm(cellText(cell.value))] === "item_code") codeCol = c;
+    });
+    if (codeCol) {
+      ws.getRow(r).eachCell({ includeEmpty: false }, (cell, c) => {
+        const k = PACKING_HEADERS[norm(cellText(cell.value))];
+        if (c >= codeCol && k && ![...pack.values()].includes(k)) pack.set(c, k);
+      });
+    }
     const found = new Map<number, Field>();
     ws.getRow(r).eachCell({ includeEmpty: false }, (cell, c) => {
       const f = HEADERS[norm(cellText(cell.value))];
-      if (f && ![...found.values()].includes(f)) found.set(c, f);
+      if (f && !pack.has(c) && ![...found.values()].includes(f)) found.set(c, f);
     });
     if ([...found.values()].includes("so_no") && [...found.values()].includes("ec_no")) {
       headRow = r;
       found.forEach((f, c) => cols.set(c, f));
+      pack.forEach((k, c) => packCols.set(c, k));
       ws.getRow(r).eachCell({ includeEmpty: false }, (cell, c) => {
         const h = cellText(cell.value).trim();
         headers.push(h);
-        if (!cols.has(c)) unmapped.push(h);
+        if (!cols.has(c) && !packCols.has(c)) unmapped.push(h);
       });
     }
   }
@@ -219,14 +252,18 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
 
   // Each row: its fields, read and checked.
   // given: the fields the sheet itself fills (not a default), the only ones an EC already in the portal is changed in.
-  type Read = { row: number; soNo: string; ecNo: string; input: NewItemInput; given: (keyof NewItemInput)[]; errors: string[]; warnings: string[] };
+  // packing: the row's packing accessory, and what is wrong with it (counted only on a pump).
+  type Read = { row: number; soNo: string; ecNo: string; input: NewItemInput; given: (keyof NewItemInput)[]; errors: string[]; warnings: string[]; packing: PackingItem | null; packingError: string | null; packingGiven: boolean };
   const read: Read[] = [];
   for (let r = headRow + 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
     const raw: Partial<Record<Field, ExcelJS.CellValue>> = {};
     cols.forEach((f, c) => (raw[f] = row.getCell(c).value));
     const text = (f: Field) => cellText(raw[f] ?? null).trim();
-    if (![...cols.values()].some((f) => text(f))) continue;
+    const packRaw: Partial<Record<keyof PackingItem, string>> = {};
+    packCols.forEach((k, c) => (packRaw[k] = cellText(row.getCell(c).value).trim()));
+    const packingGiven = Object.values(packRaw).some((v) => v);
+    if (![...cols.values()].some((f) => text(f)) && !packingGiven) continue;
     const errors: string[] = [];
     const warnings: string[] = [];
     const input: NewItemInput = {};
@@ -280,7 +317,11 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
     if (!yesNo(text("boi"))) defaulted.add("boi");
     if (!text("application")) defaulted.add("application");
     const given = (Object.keys(input) as (keyof NewItemInput)[]).filter((k) => !defaulted.has(k) && String(input[k] ?? "").trim() !== "");
-    read.push({ row: r, soNo, ecNo, input, given, errors, warnings });
+    // The row's packing accessory: its code, description and qty, remarks optional.
+    const packed = packingGiven ? cleanPackingRows([packRaw]) : null;
+    const packing = packed?.ok ? (packed.rows[0] ?? null) : null;
+    const packingError = packed && !packed.ok ? packed.error : null;
+    read.push({ row: r, soNo, ecNo, input, given, errors, warnings, packing, packingError, packingGiven });
   }
 
   // Rows sharing an EC No.: one EC; anything but the quantity that differs is an error.
@@ -293,6 +334,8 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
   const ecs: ImportEc[] = [];
   const rowQtys = new Map<ImportEc, number[]>();
   const givenOf = new Map<ImportEc, (keyof NewItemInput)[]>();
+  const packingErrorsOf = new Map<ImportEc, string[]>();
+  const packingGivenOf = new Map<ImportEc, boolean>();
   for (const group of byEc.values()) {
     const first = group[0];
     const errors = [...new Set(group.flatMap((g) => g.errors.map((e) => (group.length > 1 ? `Row ${g.row}: ${e}` : e))))];
@@ -313,8 +356,12 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
       status: "ok",
       errors,
       warnings,
+      // Its packing accessories, a row each, in the sheet's order.
+      packing: group.flatMap((g) => (g.packing ? [g.packing] : [])),
     };
     ecs.push(ec);
+    packingErrorsOf.set(ec, group.flatMap((g) => (g.packingError ? [group.length > 1 ? `Row ${g.row}: ${g.packingError}` : g.packingError] : [])));
+    packingGivenOf.set(ec, group.some((g) => g.packingGiven));
     rowQtys.set(ec, group.map((g) => Number(g.input.quantity) || 0));
     givenOf.set(ec, first.given);
   }
@@ -374,6 +421,17 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
     const isPump = PUMP_LIKE.includes(String(e.input.item_type ?? ""));
     // A Spare carries no pump details.
     if (!isPump) for (const f of PUMP_ONLY_FIELDS) delete e.input[f];
+    // A pump's packing accessories: each row filled in, and no more than an EC holds.
+    // A Spare has none: whatever its rows give is left out.
+    const packingErrors = isPump ? (packingErrorsOf.get(e) ?? []) : [];
+    if (isPump) {
+      e.errors.push(...packingErrors);
+      const all = cleanPackingRows(e.packing);
+      if (!all.ok) e.errors.push(all.error);
+    } else {
+      if (packingGivenOf.get(e)) e.warnings.push("Spare EC: packing accessories left out");
+      e.packing = [];
+    }
     // Already in the portal: what the sheet changes on it (only the fields the sheet fills), else skipped.
     const inPortal = e.ecNo ? (haveBy.get(e.ecNo.toUpperCase()) ?? []) : [];
     if (inPortal.length) {
@@ -390,6 +448,22 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
       const changes: EcChange[] = (givenOf.get(e) ?? [])
         .filter((f) => f in e.input && !sameValue(cur.item[f], e.input[f]))
         .map((f) => ({ field: f, label: EC_LABEL.get(f) ?? f, from: cur.item[f] == null ? "" : String(cur.item[f]), to: String(e.input[f] ?? "") }));
+      // Its packing accessories, when the sheet lists some: the whole list replaced.
+      // None listed leaves the saved ones as they are.
+      const saved = packingItemsOf(cur.item.packing_items);
+      if (isPump && e.packing.length && JSON.stringify(saved) !== JSON.stringify(e.packing)) {
+        const n = (k: number) => `${k} item${k === 1 ? "" : "s"}`;
+        changes.push({
+          field: "packing_items",
+          label: "Packing accessories",
+          from: saved.length ? n(saved.length) : "",
+          to: saved.length === e.packing.length ? `${n(e.packing.length)} (changed)` : n(e.packing.length),
+        });
+      }
+      if (!changes.length && packingErrors.length) {
+        e.status = "error";
+        continue;
+      }
       if (!changes.length) {
         e.warnings = [`Already in the portal${cur.so_no ? ` (on ${cur.so_no})` : ""}: no change`];
         continue;

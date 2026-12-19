@@ -36,6 +36,7 @@ const FILES = [
   'app/actions/risansi-exec-drilldown.ts',
   'app/actions/risansi-dashboard-drilldown.ts',
   'app/actions/risansi-audit-drilldown.ts',
+  'app/actions/risansi-portal-quotations.ts',
   'app/api/risansi/opportunities/export/route.ts',
   'lib/risansi-stage-rows.ts',
   'lib/risansi-sales-projection.ts',

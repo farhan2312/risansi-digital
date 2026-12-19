@@ -84,6 +84,62 @@ export function cleanBoiRows(
   return { ok: true, rows };
 }
 
+/** One packing accessory on a pump EC (order_items.packing_items). */
+export type PackingItem = {
+  item_code: string;
+  description: string;
+  qty: number;
+  remarks: string;
+};
+
+/** The most packing accessories one EC lists. */
+export const MAX_PACKING_ITEMS = 100;
+
+/**
+ * The packing accessories filed on a pump EC form, trimmed and checked. Blank
+ * rows are dropped; a row once started needs its item code, description and
+ * qty (remarks may stay blank).
+ */
+export function cleanPackingRows(
+  raw: unknown
+): { ok: true; rows: PackingItem[] } | { ok: false; error: string } {
+  if (raw == null) return { ok: true, rows: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: "Packing accessories are malformed." };
+  const rows: PackingItem[] = [];
+  for (const entry of raw) {
+    if (entry == null || typeof entry !== "object") continue;
+    const get = (k: string) => String((entry as Record<string, unknown>)[k] ?? "").trim().slice(0, 1000);
+    const code = get("item_code");
+    const description = get("description");
+    const qtyRaw = get("qty").replace(/,/g, "");
+    const remarks = get("remarks");
+    if (!code && !description && !qtyRaw && !remarks) continue;
+    const name = code || "each packing accessory";
+    if (!code) return { ok: false, error: "Enter the item code of each packing accessory." };
+    if (!description) return { ok: false, error: `Enter the description of ${name}.` };
+    const qty = qtyRaw === "" ? NaN : Number(qtyRaw);
+    if (!Number.isFinite(qty) || qty <= 0) return { ok: false, error: `Enter the qty of ${name}.` };
+    rows.push({ item_code: code, description, qty, remarks });
+  }
+  if (rows.length > MAX_PACKING_ITEMS) {
+    return { ok: false, error: `At most ${MAX_PACKING_ITEMS} packing accessories per EC.` };
+  }
+  return { ok: true, rows };
+}
+
+/** An EC's saved packing accessories (order_items.packing_items), as rows to show. */
+export function packingItemsOf(raw: unknown): PackingItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r): r is Record<string, unknown> => r != null && typeof r === "object")
+    .map((r) => ({
+      item_code: String(r.item_code ?? ""),
+      description: String(r.description ?? ""),
+      qty: Number(r.qty ?? 0),
+      remarks: String(r.remarks ?? ""),
+    }));
+}
+
 /** The GST rate when Accounts has not set one. */
 export const DEFAULT_GST_RATE = 18;
 

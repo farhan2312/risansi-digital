@@ -2,7 +2,8 @@
 
 // The EC import pop-up on Order Making: pick the ERP's EC export, see every
 // EC it makes (rows with the same EC No. as one: a Pump's quantity taken once, a Spare's added up),
-// what it changes on an EC already in the portal, and what the check found;
+// a pump's packing accessories (a row each), what it changes on an EC already
+// in the portal, and what the check found;
 // then import those that passed.
 
 import { useEffect, useRef, useState } from "react";
@@ -105,7 +106,7 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
           <div>
             <h2 className="text-lg font-semibold">Import ECs</h2>
             <p className="text-xs text-white/75">
-              The ERP&apos;s EC export, as it comes. Each EC goes on its SO (already in the portal); rows with the same EC No. become one EC — a Pump EC&apos;s quantity taken once, a Spare EC&apos;s quantities added up. An EC already in the portal shows what the sheet changes, made on import. Untick any EC not to import.
+              The ERP&apos;s EC export, as it comes. Each EC goes on its SO (already in the portal); rows with the same EC No. become one EC — a Pump EC&apos;s quantity taken once, a Spare EC&apos;s quantities added up; a Pump EC&apos;s packing accessories one a row (Item Code, Item Description, Qty, Remarks). An EC already in the portal shows what the sheet changes, made on import. Untick any EC not to import.
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white disabled:opacity-50">
@@ -183,7 +184,7 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
                       className="h-4 w-4 accent-[#2F5496]"
                     />
                   </th>
-                  {["Status", "SO No.", "EC No.", "EC Date", "Type", "Model No.", "Qty", "Rows", "Notes"].map((h) => (
+                  {["Status", "SO No.", "EC No.", "EC Date", "Type", "Model No.", "Qty", "Packing", "Rows", "Notes"].map((h) => (
                     <th key={h} className="px-3 py-2">
                       {h}
                     </th>
@@ -219,6 +220,25 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
                       <td className="px-3 py-2 text-muted">{e.input.item_type ?? "—"}</td>
                       <td className="px-3 py-2 text-foreground">{e.input.model_no ?? "—"}</td>
                       <td className="px-3 py-2 font-semibold tabular-nums text-foreground">{e.input.quantity ?? "—"}</td>
+                      <td className="px-3 py-2 text-xs">
+                        {e.packing.length ? (
+                          <details>
+                            <summary className="cursor-pointer whitespace-nowrap font-medium text-primary">
+                              {e.packing.length} item{e.packing.length === 1 ? "" : "s"}
+                            </summary>
+                            <ul className="mt-1 min-w-[16rem] space-y-0.5 text-muted">
+                              {e.packing.map((p, j) => (
+                                <li key={j}>
+                                  <span className="font-medium text-foreground">{p.item_code}</span> · {p.description} · {p.qty}
+                                  {p.remarks ? ` · ${p.remarks}` : ""}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
                       <td className="px-3 py-2 text-xs text-muted">{e.rows.length > 1 ? `${e.rows.length} rows (${e.rows.join(", ")})` : e.rows[0]}</td>
                       <td className="px-3 py-2 text-xs">
                         {e.changes?.map((c) => (

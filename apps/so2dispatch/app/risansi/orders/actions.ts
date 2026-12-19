@@ -186,6 +186,8 @@ const EC_LINK_BAD = "EC Attachment: each line must be a web link (the SharePoint
 import {
   checkFieldBounds,
   cleanBoiRows,
+  cleanPackingRows,
+  packingItemsOf,
 } from "@/lib/order-validation";
 import {
   childLabel,
@@ -432,6 +434,16 @@ export async function ecBoiListAction(itemId: string): Promise<Record<string, un
   return r.rows;
 }
 
+/** A pump EC's packing accessories, for the EC form when the row it opened from has none. */
+export async function ecPackingItemsAction(itemId: string): Promise<{ ok: true; rows: unknown } | { ok: false }> {
+  const user = await getCurrentUser();
+  if (!user || !UUID_RE_ACTION.test(itemId)) return { ok: false };
+  const r = await query<{ order_id: string; packing_items: unknown }>(`SELECT order_id, packing_items FROM order_items WHERE id = $1`, [itemId]);
+  const row = r.rows[0];
+  if (!row || !(await repMaySee(user, row.order_id))) return { ok: false };
+  return { ok: true, rows: row.packing_items };
+}
+
 /** The SO's core "Order details" row, for a read-only popup. Any signed-in
  *  user with a workspace can view it (billing/accounts "View order details"). */
 export async function getOrderCoreAction(
@@ -467,11 +479,13 @@ export type CreateItemResult =
  * Add an EC/pump item to an SO (the Add-On form). Central Visibility only.
  * `boi` are the bought-out items listed on the form: Central Visibility says
  * what is bought out, Purchase records what happens to each afterwards.
+ * `packing` are a pump's packing accessories (item code, description, qty, remarks).
  */
 export async function createItemAction(
   orderId: string,
   input: NewItemInput,
-  boi?: unknown
+  boi?: unknown,
+  packing?: unknown
 ): Promise<CreateItemResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
@@ -500,6 +514,11 @@ export async function createItemAction(
     itemInput as Record<string, unknown>
   );
   if (missing) return { ok: false, error: `${missing.label} is required.` };
+
+  // A pump's packing accessories, each row filled (remarks optional); a Spare has none.
+  const packingRows = cleanPackingRows(packing);
+  if (!packingRows.ok) return { ok: false, error: packingRows.error };
+  itemInput.packing_items = itemInput.item_type === "Spare" ? [] : packingRows.rows;
 
   // Each bought-out row filled in full (item, make, qty, description).
   const boiRows = cleanBoiRows(boi);
@@ -2661,6 +2680,52 @@ export async function saveEcBoiItemsAction(
   return { ok: true };
 }
 
+/**
+ * An existing pump EC's packing accessories as the EC form leaves them (the
+ * whole list replaced). Those who manage ECs only, as for its other fields.
+ */
+export async function saveEcPackingItemsAction(
+  itemId: string,
+  rows: unknown
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  const ec = await getItemDetail(itemId);
+  if (!ec) return { ok: false, error: "EC not found." };
+  const orderId = String(ec.order.id);
+  const denied = await ecDenied(user, orderId);
+  if (denied) return { ok: false, error: denied };
+  const clean = cleanPackingRows(rows);
+  if (!clean.ok) return { ok: false, error: clean.error };
+  if (String(ec.item.item_type ?? "") === "Spare" && clean.rows.length > 0) {
+    return { ok: false, error: "A Spare EC has no packing accessories." };
+  }
+  const was = packingItemsOf(ec.item.packing_items);
+  if (JSON.stringify(was) === JSON.stringify(clean.rows)) return { ok: true };
+  try {
+    await query(`UPDATE order_items SET packing_items = $2::jsonb, updated_at = now() WHERE id = $1`, [
+      itemId,
+      JSON.stringify(clean.rows),
+    ]);
+  } catch (error) {
+    console.error("saveEcPackingItemsAction failed:", error);
+    return { ok: false, error: "Could not save the packing accessories." };
+  }
+  const soLabel = String(ec.order.so_no ?? `#${ec.order.sl_no}`);
+  const ecLabel = String(ec.item.ec_no ?? "").trim();
+  const codes = (list: { item_code: string }[]) => list.map((r) => r.item_code).join(", ") || "none";
+  await logAudit({
+    actor: { id: user.id, email: user.email, role: user.role },
+    action: "order.update",
+    category: "activity",
+    target: ecLabel ? `${soLabel} · ${ecLabel}` : soLabel,
+    details: `Packing accessories on ${ecLabel || "the EC"}: ${codes(was)} → ${codes(clean.rows)}`,
+    subject: { orderId, itemId, soNo: soLabel, ecNo: ecLabel || null },
+  });
+  revalidatePath(`/risansi/orders/${orderId}`);
+  return { ok: true };
+}
+
 const MAX_PI_XLSX_BYTES = 5 * 1024 * 1024;
 
 export type ImportPiResult =
@@ -3428,7 +3493,8 @@ export async function importEcsAction(
   for (const e of todo) {
     const orderId = e.orderId!;
     try {
-      const { id: itemId } = await createItem(orderId, e.input);
+      // A pump's packing accessories with it (none on a Spare).
+      const { id: itemId } = await createItem(orderId, { ...e.input, packing_items: e.packing });
       if (e.input.boi === "Yes") {
         await query(`UPDATE orders SET boi = 'Yes', updated_at = now() WHERE id = $1 AND COALESCE(boi, '') <> 'Yes'`, [orderId]);
       }
@@ -3440,7 +3506,7 @@ export async function importEcsAction(
         action: "order.update",
         category: "activity",
         target: `${e.soNo} · ${e.ecNo}`,
-        details: `Added EC ${e.ecNo} to ${e.soNo} (EC import, ${f.name}, rows ${e.rows.join(", ")}, quantity ${e.input.quantity})`,
+        details: `Added EC ${e.ecNo} to ${e.soNo} (EC import, ${f.name}, rows ${e.rows.join(", ")}, quantity ${e.input.quantity}${e.packing.length ? `, ${e.packing.length} packing accessor${e.packing.length === 1 ? "y" : "ies"}` : ""})`,
         subject: { orderId, itemId, soNo: e.soNo, ecNo: e.ecNo },
       });
       const t = touched.get(orderId) ?? { label: e.soNo, versioned: false, ecs: [] };
@@ -3451,13 +3517,18 @@ export async function importEcsAction(
       failed.push({ ecNo: e.ecNo, error: "Could not be added" });
     }
   }
-  // ECs already in the portal the sheet changes: those fields, saved as the EC form saves them.
+  // ECs already in the portal the sheet changes: those fields, saved as the EC form saves them;
+  // its packing accessories, when changed, replaced as the EC form replaces them.
   let updated = 0;
   for (const e of preview.ecs.filter((x) => x.status === "update" && x.itemId && x.changes?.length && isPicked(x))) {
     try {
-      const r = await updateOrderSectionAction(e.itemId!, "order_items", Object.fromEntries(e.changes!.map((c) => [c.field, c.to])));
-      if (r.ok) updated++;
-      else failed.push({ ecNo: e.ecNo, error: r.error });
+      const fields = e.changes!.filter((c) => c.field !== "packing_items");
+      const r = fields.length
+        ? await updateOrderSectionAction(e.itemId!, "order_items", Object.fromEntries(fields.map((c) => [c.field, c.to])))
+        : ({ ok: true } as const);
+      const p = r.ok && e.changes!.some((c) => c.field === "packing_items") ? await saveEcPackingItemsAction(e.itemId!, e.packing) : r;
+      if (r.ok && p.ok) updated++;
+      else failed.push({ ecNo: e.ecNo, error: !r.ok ? r.error : !p.ok ? p.error : "Could not be updated" });
     } catch (error) {
       console.error("EC import: update failed:", error);
       failed.push({ ecNo: e.ecNo, error: "Could not be updated" });

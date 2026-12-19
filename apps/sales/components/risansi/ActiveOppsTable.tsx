@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { stageTone } from '@/lib/risansi-stage-tone';
 import { useRouter } from 'next/navigation';
 import { EditOppDrawer, type EditableOpp } from './EditOppDrawer';
+import { DuplicateOppModal } from './DuplicateOppModal';
 import { fmtUsdFromCr } from '@/lib/risansi-utils';
 import { ALL_STAGES } from '@/lib/risansi-opportunity-fields';
 import { pctForProbabilityCode, probabilityCodeDisplay } from '@/lib/risansi-probability-codes';
@@ -12,6 +13,17 @@ import { MobileSort } from './MobileSort';
 import type { SortableColumn } from '@/lib/risansi-table-sort';
 
 const PAGE_SIZE = 50;
+
+const BAR: CSSProperties = {
+  display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
+  margin: '0 0 8px', padding: '8px 12px', borderRadius: 8,
+  border: '1px solid var(--accent-line)', background: 'var(--accent-soft)',
+};
+const BAR_BTN: CSSProperties = {
+  padding: '6px 12px', fontSize: 12, fontWeight: 600, fontFamily: 'inherit',
+  border: '1px solid var(--line-strong)', borderRadius: 6,
+  background: 'var(--bg-paper)', color: 'var(--fg-2)', cursor: 'pointer',
+};
 
 // A Prospect or a Suspect has no quote date, and the column read "—" for every
 // one of them. It carries the enquiry date instead, marked as such, so the
@@ -44,6 +56,11 @@ export function ActiveOppsTable({ opps, usdRate }: { opps: EditableOpp[]; usdRat
   const router = useRouter();
   const [selectedOpp, setSelectedOpp] = useState<EditableOpp | null>(null);
   const [page, setPage] = useState(0);
+  // Ticked rows, by id. Kept across paging and sorting on purpose: a rep
+  // picking three plants out of 400 rows should not lose two of them to a
+  // column click.
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [duplicating, setDuplicating] = useState(false);
   // Every opportunity is already here; the pages below are slices of this
   // array, not of a query, so the sort belongs in memory and covers all of them.
   const { rows: sorted, sort, sortBy, mobile } = useTableSort(opps, COLS);
@@ -65,16 +82,58 @@ export function ActiveOppsTable({ opps, usdRate }: { opps: EditableOpp[]; usdRat
   const start     = safePage * PAGE_SIZE;
   const rows      = sorted.slice(start, start + PAGE_SIZE);
 
+  const toggle = (id: string) => setTicked(s => {
+    const next = new Set(s);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  // The header box acts on THIS page, not on all 400 rows — a select-all that
+  // silently ticks nine pages is how somebody duplicates the whole pipeline.
+  const allOnPageTicked = rows.length > 0 && rows.every(o => ticked.has(String(o.id)));
+  const togglePage = () => setTicked(s => {
+    const next = new Set(s);
+    if (allOnPageTicked) for (const o of rows) next.delete(String(o.id));
+    else for (const o of rows) next.add(String(o.id));
+    return next;
+  });
+  const chosen = opps.filter(o => ticked.has(String(o.id)));
+
   return (
     <>
       {/* Only shows on a phone, where the header row below is hidden. */}
       <div className="r-mobile-only" style={{ margin: '4px 0 8px' }}>
         <MobileSort {...mobile} />
       </div>
+
+      {chosen.length > 0 && (
+        <div style={BAR}>
+          <span style={{ fontSize: 12.5, fontWeight: 600 }}>
+            {chosen.length} selected
+          </span>
+          <button type="button" style={BAR_BTN} onClick={() => setDuplicating(true)}>
+            Duplicate
+          </button>
+          <button type="button" style={{ ...BAR_BTN, border: 'none', background: 'none', color: 'var(--brand-blue)', textDecoration: 'underline' }}
+                  onClick={() => setTicked(new Set())}>
+            Clear
+          </button>
+        </div>
+      )}
       <div style={{ overflowX: 'auto', marginTop: 4 }}>
         <table className="r-cards" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
           <thead>
             <tr style={{ background: 'var(--bg-elev)' }}>
+              {/* Not sortable: it is a control, not a value. */}
+              <th style={{ ...TH, width: 30, paddingRight: 0 }} className="r-no-card">
+                <input
+                  type="checkbox"
+                  aria-label={allOnPageTicked ? 'Clear this page' : 'Tick every row on this page'}
+                  checked={allOnPageTicked}
+                  onChange={() => togglePage()}
+                  onClick={e => e.stopPropagation()}
+                  style={{ cursor: 'pointer' }}
+                />
+              </th>
               <SortTH {...sortBy('date')}    style={TH}>Quote / Enquiry Date</SortTH>
               <SortTH {...sortBy('client')}  style={TH}>Client</SortTH>
               <SortTH {...sortBy('stage')}   style={TH}>Stage</SortTH>
@@ -95,6 +154,17 @@ export function ActiveOppsTable({ opps, usdRate }: { opps: EditableOpp[]; usdRat
                   onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-elev)')}
                   onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                 >
+                  {/* Its own cell, and its own click: ticking a row must not
+                      open the drawer behind the dialog. */}
+                  <td style={{ ...TD, width: 30, paddingRight: 0 }} className="r-no-card" onClick={e => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${opp.client_name ?? opp.id}`}
+                      checked={ticked.has(String(opp.id))}
+                      onChange={() => toggle(String(opp.id))}
+                      style={{ cursor: 'pointer' }}
+                    />
+                  </td>
                   <td data-label="Quote / Enquiry Date" style={{ ...TD, fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--fg-3)', whiteSpace: 'nowrap' }}>
                     {opp.quote_date ? opp.quote_date
                       : opp.enquiry_date ? (
@@ -188,6 +258,15 @@ export function ActiveOppsTable({ opps, usdRate }: { opps: EditableOpp[]; usdRat
           <PageBtn label="Next ›" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)} />
         </div>
       </div>
+
+      {duplicating && (
+        <DuplicateOppModal
+          opps={chosen.map(o => ({ id: o.id, stage: o.stage, client_id: o.client_id,
+                                   client_name: o.client_name, quote_ref: o.quote_ref }))}
+          onCancel={() => setDuplicating(false)}
+          onDone={() => { setDuplicating(false); setTicked(new Set()); router.refresh(); }}
+        />
+      )}
 
       {selectedOpp && (
         <EditOppDrawer

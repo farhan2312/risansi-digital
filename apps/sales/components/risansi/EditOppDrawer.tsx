@@ -27,6 +27,7 @@ import { QuotationLinkView } from './QuotationLinkView';
 import { ChangeOppClient } from './ChangeOppClient';
 import { OppRemarksLog } from './OppRemarksLog';
 import { OpportunityRemarks } from './OpportunityRemarks';
+import { DuplicateOppModal } from './DuplicateOppModal';
 import { useStateDraft } from './useFormDraft';
 import { SaveIndicator, DraftRestoredBanner } from './SaveIndicator';
 import { useCloseGuard, CloseX, CloseConfirm, KeepOpenHint } from './FormCloseGuard';
@@ -100,6 +101,7 @@ export function EditOppDrawer({ opp, onClose, canEdit = true, usdRate = 86 }: {
   const competitors = useCompetitors();
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
+  const [duplicating, setDuplicating] = useState(false);
   // The stage shown in the strip is always the record's own. Picking a
   // different one does not change it here: it opens the move form — the same
   // one a drag on the board opens — which asks for everything that stage needs,
@@ -546,7 +548,22 @@ export function EditOppDrawer({ opp, onClose, canEdit = true, usdRate = 86 }: {
             )}
 
             <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', paddingTop: 4 }}>
-              <DeleteOppButton oppId={Number(opp.id)} onDeleted={() => { draft.clear(); onClose(); router.refresh(); }} />
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <DeleteOppButton oppId={Number(opp.id)} onDeleted={() => { draft.clear(); onClose(); router.refresh(); }} />
+                {/* Beside Delete rather than beside Save: both act on the record
+                    as a whole rather than on what is typed in the form, and
+                    neither keeps unsaved edits. */}
+                <button
+                  type="button"
+                  onClick={() => setDuplicating(true)}
+                  style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid var(--line-strong)',
+                           background: 'var(--bg-paper)', color: 'var(--fg-2)', cursor: 'pointer',
+                           fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit' }}
+                  title="Make a copy of this opportunity"
+                >
+                  Duplicate
+                </button>
+              </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" onClick={guard.requestClose} style={{ padding: '8px 16px', borderRadius: 6, border: '1px solid var(--line-strong)', background: 'white', cursor: 'pointer', fontSize: 13, fontFamily: 'inherit' }}>
                   Cancel
@@ -560,6 +577,15 @@ export function EditOppDrawer({ opp, onClose, canEdit = true, usdRate = 86 }: {
         </form>
         )}
       </div>
+
+      {duplicating && (
+        <DuplicateOppModal
+          opps={[{ id: opp.id, stage: opp.stage, client_id: opp.client_id,
+                   client_name: opp.client_name, quote_ref: opp.quote_ref }]}
+          onCancel={() => setDuplicating(false)}
+          onDone={() => { setDuplicating(false); onClose(); router.refresh(); }}
+        />
+      )}
 
       {/* The move form, the same one a drag on the board opens. It sits above
           the drawer (higher z-index) and, when the move lands, closes both —
