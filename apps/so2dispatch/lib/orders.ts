@@ -5944,7 +5944,8 @@ export async function listOrdersForOrderMaking(opts: {
                         'head_unit', i.head_unit, 'drive_motor_rating', i.drive_motor_rating,
                         'drive_motor_rating_unit', i.drive_motor_rating_unit,
                         'drive_motor_speed', i.drive_motor_speed, 'pump_speed', i.pump_speed,
-                        'liquid', i.liquid, 'tag_no', i.tag_no, 'boi', i.boi)
+                        'liquid', i.liquid, 'tag_no', i.tag_no, 'boi', i.boi,
+                        'item_type', i.item_type, 'packing_items', i.packing_items)
                         ORDER BY i.ec_no)
                         FROM order_items i WHERE i.order_id = o.id), '[]'::jsonb) AS items
        FROM orders o

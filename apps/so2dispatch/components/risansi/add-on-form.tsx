@@ -6,6 +6,7 @@ import { Loader2, Plus, Trash2, X } from "lucide-react";
 import {
   saveEcBoiItemsAction,
   saveEcPackingItemsAction,
+  ecPackingItemsAction,
   boiItemsAction,
   createItemAction,
   createSpareItemAction,
@@ -42,6 +43,7 @@ type BoiRow = {
 // One packing accessory as the form holds it (order_items.packing_items).
 type PackingRow = { item_code: string; description: string; qty: string; remarks: string };
 const blankPackingRow = (): PackingRow => ({ item_code: "", description: "", qty: "", remarks: "" });
+const toPackingRows = (raw: unknown): PackingRow[] => packingItemsOf(raw).map((r) => ({ ...r, qty: String(r.qty) }));
 
 const blankBoiRow = (): BoiRow => ({
   boi_item: "",
@@ -93,10 +95,25 @@ export function AddOnForm({
     return start;
   });
   const [boi, setBoi] = useState<BoiRow[]>([]);
-  // A pump's packing accessories: its saved list when editing.
-  const [packing, setPacking] = useState<PackingRow[]>(() =>
-    packingItemsOf(item?.packing_items).map((r) => ({ ...r, qty: String(r.qty) }))
-  );
+  // A pump's packing accessories: its saved list when editing. A row opened
+  // without the list has it read first; until then the saved list is not
+  // touched on Save (never replaced by an empty one).
+  const [packing, setPacking] = useState<PackingRow[]>(() => toPackingRows(item?.packing_items));
+  const packingInRow = !item || "packing_items" in item;
+  const packingItemId = item ? String(item.id) : null;
+  const [packingLoaded, setPackingLoaded] = useState(packingInRow);
+  useEffect(() => {
+    if (packingInRow || !packingItemId || isSpare) return;
+    let live = true;
+    ecPackingItemsAction(packingItemId).then((res) => {
+      if (!live || !res.ok) return;
+      setPacking((rows) => [...toPackingRows(res.rows), ...rows]);
+      setPackingLoaded(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [packingInRow, packingItemId, isSpare]);
   // A pump's BOI Yes opens its bought-out item list — adding the EC, or
   // editing one (its saved items load as rows to change or remove).
   const listsBoi = !isSpare && values.boi === "Yes";
@@ -180,8 +197,8 @@ export function AddOnForm({
       );
       ok = res.ok;
       err = res.ok ? undefined : res.error;
-      // Its packing accessories as the form leaves them.
-      if (ok && !isSpare) {
+      // Its packing accessories as the form leaves them (once its saved list was read).
+      if (ok && !isSpare && packingLoaded) {
         const saved = await saveEcPackingItemsAction(String(item.id), packed.rows);
         ok = saved.ok;
         err = saved.ok ? undefined : saved.error;

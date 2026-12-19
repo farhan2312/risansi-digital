@@ -434,6 +434,16 @@ export async function ecBoiListAction(itemId: string): Promise<Record<string, un
   return r.rows;
 }
 
+/** A pump EC's packing accessories, for the EC form when the row it opened from has none. */
+export async function ecPackingItemsAction(itemId: string): Promise<{ ok: true; rows: unknown } | { ok: false }> {
+  const user = await getCurrentUser();
+  if (!user || !UUID_RE_ACTION.test(itemId)) return { ok: false };
+  const r = await query<{ order_id: string; packing_items: unknown }>(`SELECT order_id, packing_items FROM order_items WHERE id = $1`, [itemId]);
+  const row = r.rows[0];
+  if (!row || !(await repMaySee(user, row.order_id))) return { ok: false };
+  return { ok: true, rows: row.packing_items };
+}
+
 /** The SO's core "Order details" row, for a read-only popup. Any signed-in
  *  user with a workspace can view it (billing/accounts "View order details"). */
 export async function getOrderCoreAction(

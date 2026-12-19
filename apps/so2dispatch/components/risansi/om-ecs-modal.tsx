@@ -213,7 +213,7 @@ export function OmEcsModal({
                   </Fragment>
                 ))}
               </dl>
-              {PUMP_LIKE.includes(str(current.item_type)) && <EcPackingList raw={current.packing_items} />}
+              {(str(current.item_type) ? PUMP_LIKE.includes(str(current.item_type)) : !isSpare) && <EcPackingList raw={current.packing_items} />}
               {str(current.boi) === "Yes" && <EcBoiList itemId={str(current.id)} />}
             </section>
           </>
