@@ -3483,7 +3483,8 @@ export async function importEcsAction(
   for (const e of todo) {
     const orderId = e.orderId!;
     try {
-      const { id: itemId } = await createItem(orderId, e.input);
+      // A pump's packing accessories with it (none on a Spare).
+      const { id: itemId } = await createItem(orderId, { ...e.input, packing_items: e.packing });
       if (e.input.boi === "Yes") {
         await query(`UPDATE orders SET boi = 'Yes', updated_at = now() WHERE id = $1 AND COALESCE(boi, '') <> 'Yes'`, [orderId]);
       }
@@ -3495,7 +3496,7 @@ export async function importEcsAction(
         action: "order.update",
         category: "activity",
         target: `${e.soNo} · ${e.ecNo}`,
-        details: `Added EC ${e.ecNo} to ${e.soNo} (EC import, ${f.name}, rows ${e.rows.join(", ")}, quantity ${e.input.quantity})`,
+        details: `Added EC ${e.ecNo} to ${e.soNo} (EC import, ${f.name}, rows ${e.rows.join(", ")}, quantity ${e.input.quantity}${e.packing.length ? `, ${e.packing.length} packing accessor${e.packing.length === 1 ? "y" : "ies"}` : ""})`,
         subject: { orderId, itemId, soNo: e.soNo, ecNo: e.ecNo },
       });
       const t = touched.get(orderId) ?? { label: e.soNo, versioned: false, ecs: [] };
@@ -3506,13 +3507,18 @@ export async function importEcsAction(
       failed.push({ ecNo: e.ecNo, error: "Could not be added" });
     }
   }
-  // ECs already in the portal the sheet changes: those fields, saved as the EC form saves them.
+  // ECs already in the portal the sheet changes: those fields, saved as the EC form saves them;
+  // its packing accessories, when changed, replaced as the EC form replaces them.
   let updated = 0;
   for (const e of preview.ecs.filter((x) => x.status === "update" && x.itemId && x.changes?.length && isPicked(x))) {
     try {
-      const r = await updateOrderSectionAction(e.itemId!, "order_items", Object.fromEntries(e.changes!.map((c) => [c.field, c.to])));
-      if (r.ok) updated++;
-      else failed.push({ ecNo: e.ecNo, error: r.error });
+      const fields = e.changes!.filter((c) => c.field !== "packing_items");
+      const r = fields.length
+        ? await updateOrderSectionAction(e.itemId!, "order_items", Object.fromEntries(fields.map((c) => [c.field, c.to])))
+        : ({ ok: true } as const);
+      const p = r.ok && e.changes!.some((c) => c.field === "packing_items") ? await saveEcPackingItemsAction(e.itemId!, e.packing) : r;
+      if (r.ok && p.ok) updated++;
+      else failed.push({ ecNo: e.ecNo, error: !r.ok ? r.error : !p.ok ? p.error : "Could not be updated" });
     } catch (error) {
       console.error("EC import: update failed:", error);
       failed.push({ ecNo: e.ecNo, error: "Could not be updated" });
