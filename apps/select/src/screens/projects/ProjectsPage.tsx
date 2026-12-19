@@ -1247,7 +1247,7 @@ const ProjectsPage = () => {
                                     setEditing(project);
                                   }}
                                 >
-                                  <Pencil /> Edit enquiry (status)
+                                  <Pencil /> {project.enquiry_category === "project" ? "Edit enquiry (status, project details)" : "Edit enquiry (status)"}
                                 </DropdownMenuItem>
                               </>
                             )}

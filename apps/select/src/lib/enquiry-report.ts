@@ -23,6 +23,8 @@ export type EnquiryReportRow = {
   category: string;
   /** Regular / Project (projects.enquiry_category). */
   enqCategory: string;
+  /** A Project's details (projects.remarks), under "Project" (user, 2026-12-19); "" otherwise. */
+  projectDetails: string;
   enquiryNo: string;
   assignee: string;
   /** When it was (re)assigned, dd.mm.yyyy in IST; "" when not known. */
@@ -49,11 +51,11 @@ export const REPORT_COLUMNS: { key: ColumnKey; label: string; pct: number; width
   { key: "status", label: "ENQUIRY STATUS", pct: 13, width: 24 },
   { key: "date", label: "ENQUIRY DATE", pct: 7, width: 12 },
   { key: "category", label: "TYPE", pct: 6, width: 11 },
-  { key: "enqCategory", label: "ENQ. CATEGORY", pct: 7, width: 13 },
+  { key: "enqCategory", label: "ENQ. CATEGORY", pct: 9, width: 30 },
   { key: "enquiryNo", label: "ENQ. NO.", pct: 11, width: 22 },
   { key: "assignee", label: "ASSIGNED TO", pct: 9, width: 18 },
   { key: "tat", label: "TAT", pct: 8, width: 18 },
-  { key: "remark", label: "REMARKS", pct: 10, width: 40 },
+  { key: "remark", label: "REMARKS", pct: 8, width: 40 },
 ];
 
 const ZONE_CODES: Record<string, string> = { north: "NI", south: "SI", east: "EI", west: "WI", central: "CI", export: "EX" };
@@ -100,6 +102,7 @@ export function enquiryReportRows(projects: ProjectRecord[], reps: TsmOption[], 
     const c = p.clearance;
     const onHold = c?.status === "Hold";
     const spare = p.order_type === "spare";
+    const isProject = p.enquiry_category === "project";
     return {
       id: p.id,
       rilRep: rilRep(p, reps),
@@ -116,7 +119,8 @@ export function enquiryReportRows(projects: ProjectRecord[], reps: TsmOption[], 
       sortDate: p.enquiry_date ?? "",
       // A retrofit spare says so; a plain spare and every pump keep Spare / Pump.
       category: spare && p.order_subtype === "retrofit_spare" ? orderSubtypeLabel(p.order_subtype) : orderTypeLabel(p.order_type),
-      enqCategory: p.enquiry_category === "project" ? "Project" : "Regular",
+      enqCategory: isProject ? "Project" : "Regular",
+      projectDetails: isProject ? (p.remarks ?? "").trim() : "",
       enquiryNo: p.project_code,
       assignee: p.assigned_to_name ?? "",
       // The (re)assigned date under the name, as on the Enquiries list (user, 2026-11-12).
@@ -126,7 +130,8 @@ export function enquiryReportRows(projects: ProjectRecord[], reps: TsmOption[], 
         onHold ? `Hold: ${holdReasonText(c?.group, c?.reason) || "no reason given"}` : null,
         c?.remarks,
         p.revision_note ? `Revision: ${p.revision_note}` : null,
-        p.remarks,
+        // A Project's details are under Project, in Enq. Category.
+        isProject ? null : p.remarks,
       ]
         .map((x) => x?.trim())
         .filter(Boolean)
@@ -165,6 +170,8 @@ export function sortReportRows(rows: EnquiryReportRow[], sort: ReportSort): Enqu
 export const reportCell = (r: EnquiryReportRow, key: ColumnKey): string =>
   key === "tat"
     ? [...(r.tat ? [r.tat.label, `Due ${r.tat.due} · ${r.tat.hours}`, r.tat.reason] : ["-"]), r.assignDelay].filter(Boolean).join("\n")
+    : key === "enqCategory"
+    ? [r.enqCategory, r.projectDetails].filter(Boolean).join("\n")
     : key === "status"
     ? r.statuses.map((s) => (s.label ? `${s.label}: ${s.value}` : s.value)).join("\n")
     : key === "assignee"
@@ -200,6 +207,7 @@ export function buildEnquiryReportHtml(rows: EnquiryReportRow[], sort?: ReportSo
           : "-"
       }${r.assignDelay ? `<span class="on">${esc(r.assignDelay)}</span>` : ""}`;
     if (key === "client") return `<b>${esc(r.client)}</b>`;
+    if (key === "enqCategory" && r.projectDetails) return `<b>${esc(r.enqCategory)}</b><span class="on">${esc(r.projectDetails)}</span>`;
     if (key === "enquiryNo") return `<span class="no">${esc(r.enquiryNo)}</span>`;
     if (key === "rilRep") return `<b class="rep">${esc(r.rilRep) || "-"}</b>`;
     if (key === "assignee" && (r.assignedOn || r.assignHistory.length))

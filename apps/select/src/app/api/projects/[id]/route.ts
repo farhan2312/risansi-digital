@@ -87,7 +87,8 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  // Managers edit everything; a worker only the statuses of an enquiry they work on.
+  // Managers edit everything; a worker only the statuses of an enquiry they work on, and
+  // a Project enquiry's details.
   const { denied } = await guard(req, requireEnquiryManager);
   let statusOnly = false;
   if (denied) {
@@ -110,8 +111,13 @@ export async function PATCH(
   if (statusOnly) {
     const noWork = await workDenied(req, { projectId: id });
     if (noWork) return noWork;
-    const other = Object.keys(body).filter((k) => !(STATUS_ONLY_FIELDS as readonly string[]).includes(k));
+    // A Project's details too (user, 2026-12-19); its category stays the User-Master's.
+    const other = Object.keys(body).filter((k) => !(STATUS_ONLY_FIELDS as readonly string[]).includes(k) && k !== "remarks");
     if (other.length > 0) return error("You can change only the status of an enquiry.", 403);
+    if ("remarks" in body) {
+      const [cur] = await db.select({ category: projects.enquiryCategory }).from(projects).where(eq(projects.id, id)).limit(1);
+      if (cur && cur.category !== "project") return error("You can change only the status of an enquiry.", 403);
+    }
   }
 
   const patch: Partial<typeof projects.$inferInsert> = {};

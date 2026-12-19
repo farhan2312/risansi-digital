@@ -35,6 +35,8 @@ export type EnquiryFilters = {
   tat?: string[];
   /** Client's own format ticked on Review, or not (user, 2026-12-17): CLIENT_FORMAT_STATES. */
   clientFormat?: string[];
+  /** Enquiry category (user, 2026-12-19): "Regular" / "Project" (lib/enquiry-fields ENQUIRY_CATEGORIES). */
+  category?: string[];
 };
 
 /** The Sent to operation filter's values: sent, or not sent yet (no review step since 2026-11-25). */
@@ -59,7 +61,7 @@ export type EnquiryKpis = {
 /** The filters the KPI cards set: the status and Sent to operation ones. */
 export const KPI_FILTER_KEYS = ["status", "commercialStatus", "statusMatch", "spareStatus", "operation"] as const;
 
-export const MULTI_FILTER_KEYS =["orderType", "pumpType", "spareType", "primaryRep", "secondaryRep", "zone", "market", "industry", "status", "commercialStatus", "spareStatus", "assignee", "operation", "tat", "clientFormat"] as const;
+export const MULTI_FILTER_KEYS =["orderType", "pumpType", "spareType", "primaryRep", "secondaryRep", "zone", "market", "industry", "status", "commercialStatus", "spareStatus", "assignee", "operation", "tat", "clientFormat", "category"] as const;
 export type MultiFilterKey = (typeof MULTI_FILTER_KEYS)[number];
 
 /** Not Quoted, Regret and Sent to client are only ever picked by hand on the Edit form

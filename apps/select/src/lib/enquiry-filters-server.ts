@@ -161,6 +161,8 @@ export function enquiryFilterSql(f: EnquiryFilters): SQL[] {
   };
   const fmt = (f.clientFormat ?? []).map((v) => CLIENT_FORMAT_SQL[v]).filter(Boolean);
   if (fmt.length) out.push(sql`(${sql.join(fmt, sql` OR `)})`);
+  // Enquiry category (user, 2026-12-19): Regular / Project, as projects.enquiry_category.
+  push(anyOf(projects.enquiryCategory, f.category ?? []));
   // Pumps and spares filter by status independently (user, 2026-11-06): Technical and
   // Commercial pick pumps, Spare status picks spares. Once any is picked, a type with
   // none of its own picked is left off.
