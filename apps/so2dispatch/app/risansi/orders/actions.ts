@@ -186,6 +186,8 @@ const EC_LINK_BAD = "EC Attachment: each line must be a web link (the SharePoint
 import {
   checkFieldBounds,
   cleanBoiRows,
+  cleanPackingRows,
+  packingItemsOf,
 } from "@/lib/order-validation";
 import {
   childLabel,
@@ -467,11 +469,13 @@ export type CreateItemResult =
  * Add an EC/pump item to an SO (the Add-On form). Central Visibility only.
  * `boi` are the bought-out items listed on the form: Central Visibility says
  * what is bought out, Purchase records what happens to each afterwards.
+ * `packing` are a pump's packing accessories (item code, description, qty, remarks).
  */
 export async function createItemAction(
   orderId: string,
   input: NewItemInput,
-  boi?: unknown
+  boi?: unknown,
+  packing?: unknown
 ): Promise<CreateItemResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
@@ -500,6 +504,11 @@ export async function createItemAction(
     itemInput as Record<string, unknown>
   );
   if (missing) return { ok: false, error: `${missing.label} is required.` };
+
+  // A pump's packing accessories, each row filled (remarks optional); a Spare has none.
+  const packingRows = cleanPackingRows(packing);
+  if (!packingRows.ok) return { ok: false, error: packingRows.error };
+  itemInput.packing_items = itemInput.item_type === "Spare" ? [] : packingRows.rows;
 
   // Each bought-out row filled in full (item, make, qty, description).
   const boiRows = cleanBoiRows(boi);
@@ -2657,6 +2666,52 @@ export async function saveEcBoiItemsAction(
       message: `Bought-out items updated — ${label} · ${parts.join("; ")}`,
     }),
   ]);
+  revalidatePath(`/risansi/orders/${orderId}`);
+  return { ok: true };
+}
+
+/**
+ * An existing pump EC's packing accessories as the EC form leaves them (the
+ * whole list replaced). Those who manage ECs only, as for its other fields.
+ */
+export async function saveEcPackingItemsAction(
+  itemId: string,
+  rows: unknown
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  const ec = await getItemDetail(itemId);
+  if (!ec) return { ok: false, error: "EC not found." };
+  const orderId = String(ec.order.id);
+  const denied = await ecDenied(user, orderId);
+  if (denied) return { ok: false, error: denied };
+  const clean = cleanPackingRows(rows);
+  if (!clean.ok) return { ok: false, error: clean.error };
+  if (String(ec.item.item_type ?? "") === "Spare" && clean.rows.length > 0) {
+    return { ok: false, error: "A Spare EC has no packing accessories." };
+  }
+  const was = packingItemsOf(ec.item.packing_items);
+  if (JSON.stringify(was) === JSON.stringify(clean.rows)) return { ok: true };
+  try {
+    await query(`UPDATE order_items SET packing_items = $2::jsonb, updated_at = now() WHERE id = $1`, [
+      itemId,
+      JSON.stringify(clean.rows),
+    ]);
+  } catch (error) {
+    console.error("saveEcPackingItemsAction failed:", error);
+    return { ok: false, error: "Could not save the packing accessories." };
+  }
+  const soLabel = String(ec.order.so_no ?? `#${ec.order.sl_no}`);
+  const ecLabel = String(ec.item.ec_no ?? "").trim();
+  const codes = (list: { item_code: string }[]) => list.map((r) => r.item_code).join(", ") || "none";
+  await logAudit({
+    actor: { id: user.id, email: user.email, role: user.role },
+    action: "order.update",
+    category: "activity",
+    target: ecLabel ? `${soLabel} · ${ecLabel}` : soLabel,
+    details: `Packing accessories on ${ecLabel || "the EC"}: ${codes(was)} → ${codes(clean.rows)}`,
+    subject: { orderId, itemId, soNo: soLabel, ecNo: ecLabel || null },
+  });
   revalidatePath(`/risansi/orders/${orderId}`);
   return { ok: true };
 }

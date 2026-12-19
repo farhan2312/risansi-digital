@@ -25,7 +25,7 @@ import {
 } from "@/lib/dept-view";
 import { autoTargets, spareDeliveryDate } from "@/lib/target-rules";
 import { TEST_SL_NO_BASE } from "@/lib/test-orders-shared";
-import { DEFAULT_GST_RATE } from "@/lib/order-validation";
+import { DEFAULT_GST_RATE, type PackingItem } from "@/lib/order-validation";
 import { PLANNING_DATE_MET_SQL } from "@/lib/reminders";
 import type { LockFacts } from "@/lib/order-lock";
 import type { SoLot } from "@/lib/ready-lots";
@@ -344,6 +344,8 @@ export type NewItemInput = {
   base_plate?: string;
   /** This pump's own BOI, Yes or No. */
   boi?: string;
+  /** A pump's packing accessories, checked (lib/order-validation cleanPackingRows). */
+  packing_items?: PackingItem[];
 };
 
 function nullify(value?: string): string | null {
@@ -594,11 +596,11 @@ export async function createItem(
         quantity, orientation, suction, delivery, pump_sno, application, version,
         capacity, capacity_unit, head, head_unit, drive_motor_rating, drive_motor_rating_unit,
         drive_motor_speed, pump_speed, liquid, tag_no, boi, base_plate, ec_link,
-        stator_model, joint, flange_std
+        stator_model, joint, flange_std, packing_items
      ) VALUES (
         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
         $15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,
-        $28,$29,$30
+        $28,$29,$30,$31::jsonb
      )
      RETURNING id, seq::int AS seq`,
     [
@@ -635,6 +637,8 @@ export async function createItem(
       input.item_type === "Spare" ? null : nullify(input.stator_model),
       input.item_type === "Spare" ? null : nullify(input.joint),
       input.item_type === "Spare" ? null : nullify(input.flange_std),
+      // A pump's packing accessories; a Spare has none.
+      JSON.stringify(input.item_type === "Spare" ? [] : (input.packing_items ?? [])),
     ]
   );
   return result.rows[0];

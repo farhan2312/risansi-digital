@@ -7,7 +7,8 @@ import { Ban, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { cancelEcAction, ecBoiListAction, ecCancelCheckAction, listEcCancellationsAction } from "@/app/risansi/orders/actions";
 import type { EcCancellation } from "@/lib/ec-cancel";
 import { BoiStatusTag } from "./boi-detail-modal";
-import { addOnFieldsFor, isOnlyBilling } from "@/lib/order-schema";
+import { addOnFieldsFor, isOnlyBilling, PACKING_ITEMS_TITLE, PUMP_LIKE } from "@/lib/order-schema";
+import { packingItemsOf } from "@/lib/order-validation";
 import { formatDisplay } from "./editable-section";
 import { amendmentLabel } from "@/lib/amendments-shared";
 
@@ -212,6 +213,7 @@ export function OmEcsModal({
                   </Fragment>
                 ))}
               </dl>
+              {PUMP_LIKE.includes(str(current.item_type)) && <EcPackingList raw={current.packing_items} />}
               {str(current.boi) === "Yes" && <EcBoiList itemId={str(current.id)} />}
             </section>
           </>
@@ -231,6 +233,44 @@ export function OmEcsModal({
           />
         )}
       </div>
+    </div>
+  );
+}
+
+/** A pump EC's packing accessories, a row each. */
+function EcPackingList({ raw }: { raw: unknown }) {
+  const rows = packingItemsOf(raw);
+  return (
+    <div className="border-t border-card-border px-4 py-3">
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {PACKING_ITEMS_TITLE}{rows.length ? ` · ${rows.length}` : ""}
+      </h3>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted">No packing accessories listed.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead>
+              <tr className="text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <th className="py-1.5 pr-3">Item Code</th>
+                <th className="py-1.5 pr-3">Item Description</th>
+                <th className="py-1.5 pr-3">Qty</th>
+                <th className="py-1.5">Remarks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p, i) => (
+                <tr key={i} className="border-t border-card-border align-top text-foreground">
+                  <td className="py-1.5 pr-3 font-medium">{p.item_code || "—"}</td>
+                  <td className="py-1.5 pr-3">{p.description || "—"}</td>
+                  <td className="py-1.5 pr-3 tabular-nums">{p.qty}</td>
+                  <td className="py-1.5 text-muted">{p.remarks || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

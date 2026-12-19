@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
 import {
   saveEcBoiItemsAction,
+  saveEcPackingItemsAction,
   boiItemsAction,
   createItemAction,
   createSpareItemAction,
@@ -20,7 +21,7 @@ import {
   ecNoPrefix,
   numberFormatNote,
 } from "@/lib/order-schema";
-import { cleanBoiRows } from "@/lib/order-validation";
+import { cleanBoiRows, cleanPackingRows, packingItemsOf, MAX_PACKING_ITEMS } from "@/lib/order-validation";
 import type { NewItemInput } from "@/lib/orders";
 
 const inputClass =
@@ -37,6 +38,10 @@ type BoiRow = {
   boi_qty: string;
   boi_description: string;
 };
+
+// One packing accessory as the form holds it (order_items.packing_items).
+type PackingRow = { item_code: string; description: string; qty: string; remarks: string };
+const blankPackingRow = (): PackingRow => ({ item_code: "", description: "", qty: "", remarks: "" });
 
 const blankBoiRow = (): BoiRow => ({
   boi_item: "",
@@ -88,6 +93,10 @@ export function AddOnForm({
     return start;
   });
   const [boi, setBoi] = useState<BoiRow[]>([]);
+  // A pump's packing accessories: its saved list when editing.
+  const [packing, setPacking] = useState<PackingRow[]>(() =>
+    packingItemsOf(item?.packing_items).map((r) => ({ ...r, qty: String(r.qty) }))
+  );
   // A pump's BOI Yes opens its bought-out item list — adding the EC, or
   // editing one (its saved items load as rows to change or remove).
   const listsBoi = !isSpare && values.boi === "Yes";
@@ -131,6 +140,13 @@ export function AddOnForm({
       return;
     }
 
+    // Packing accessories: each row started needs its code, description and qty.
+    const packed = cleanPackingRows(isSpare ? [] : packing);
+    if (!packed.ok) {
+      setError(packed.error);
+      return;
+    }
+
     // The same check the action runs, so a bad row is caught before the EC
     // is created rather than after.
     const rows = cleanBoiRows(listsBoi ? boi : []);
@@ -164,6 +180,12 @@ export function AddOnForm({
       );
       ok = res.ok;
       err = res.ok ? undefined : res.error;
+      // Its packing accessories as the form leaves them.
+      if (ok && !isSpare) {
+        const saved = await saveEcPackingItemsAction(String(item.id), packed.rows);
+        ok = saved.ok;
+        err = saved.ok ? undefined : saved.error;
+      }
       // Then its bought-out items as the form leaves them: changed, added,
       // removed — all of them gone when BOI is now No.
       if (ok && !isSpare && (listsBoi || hadItems)) {
@@ -183,7 +205,8 @@ export function AddOnForm({
       const res = await createItemAction(
         orderId,
         values as NewItemInput,
-        rows.rows
+        rows.rows,
+        packed.rows
       );
       ok = res.ok;
       err = res.ok ? undefined : res.error;
@@ -234,6 +257,10 @@ export function AddOnForm({
           <div className={`grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2 ${isSpare ? "" : "lg:grid-cols-3 xl:grid-cols-4"}`}>
             {fields.map((field, i) => (
               <Fragment key={field.column}>
+              {/* A pump's packing accessories, right after its name plate. */}
+              {!isSpare && field.column === "base_plate" && (
+                <PackingSection rows={packing} setRows={setPacking} />
+              )}
               {/* A pump's name plate, under its own heading. */}
               {field.group && field.group !== fields[i - 1]?.group && (
                 <h3 className="col-span-full mt-2 border-t border-card-border pt-4 text-sm font-semibold text-foreground">
@@ -473,6 +500,105 @@ export function AddOnForm({
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+/** A pump's packing accessories: as many rows as needed, each an item code, description, qty and remarks. */
+function PackingSection({
+  rows,
+  setRows,
+}: {
+  rows: PackingRow[];
+  setRows: (update: (rows: PackingRow[]) => PackingRow[]) => void;
+}) {
+  const set = (i: number, patch: Partial<PackingRow>) =>
+    setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const label = "mb-1.5 block text-[12px] font-medium text-brand-label";
+  return (
+    <div className="col-span-full mt-2 border-t border-card-border pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-foreground">Packing Accessories Details</h3>
+        <button
+          type="button"
+          onClick={() => setRows((r) => [...r, blankPackingRow()])}
+          disabled={rows.length >= MAX_PACKING_ITEMS}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-input-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-background disabled:opacity-50"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add item
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-xs text-muted">No packing accessories added.</p>
+      ) : (
+        <div className="mt-3 space-y-3">
+          {rows.map((row, i) => (
+            <div key={i} className="flex items-start gap-2 rounded-[10px] border border-card-border bg-surface/60 p-3">
+              <div className="grid flex-1 grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,0.6fr)_minmax(0,1.5fr)]">
+                <div>
+                  <label htmlFor={`packing-code-${i}`} className={label}>
+                    Item Code <span className="text-danger">*</span>
+                  </label>
+                  <input
+                    id={`packing-code-${i}`}
+                    type="text"
+                    value={row.item_code}
+                    onChange={(e) => set(i, { item_code: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`packing-desc-${i}`} className={label}>
+                    Item Description <span className="text-danger">*</span>
+                  </label>
+                  <input
+                    id={`packing-desc-${i}`}
+                    type="text"
+                    value={row.description}
+                    onChange={(e) => set(i, { description: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`packing-qty-${i}`} className={label}>
+                    Qty <span className="text-danger">*</span>
+                  </label>
+                  <input
+                    id={`packing-qty-${i}`}
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={row.qty}
+                    onChange={(e) => set(i, { qty: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`packing-remarks-${i}`} className={label}>
+                    Remarks
+                  </label>
+                  <input
+                    id={`packing-remarks-${i}`}
+                    type="text"
+                    value={row.remarks}
+                    onChange={(e) => set(i, { remarks: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
+                aria-label="Remove this packing accessory"
+                className="mt-7 shrink-0 rounded-lg border border-input-border p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-danger"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
