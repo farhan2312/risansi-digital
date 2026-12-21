@@ -140,6 +140,66 @@ export function packingItemsOf(raw: unknown): PackingItem[] {
     }));
 }
 
+/** One part on a Spare EC (order_items.part_items): what it is, its unit and the qty asked for. */
+export type PartItem = {
+  item_code: string;
+  description: string;
+  uom: string;
+  req_qty: number;
+  remarks: string;
+};
+
+/** The most parts one Spare EC lists. */
+export const MAX_PART_ITEMS = 200;
+
+/**
+ * The part details filed on a Spare EC form, trimmed and checked. Blank rows
+ * are dropped; a row once started needs its item code, description, UOM and
+ * req qty (remarks may stay blank).
+ */
+export function cleanPartRows(
+  raw: unknown
+): { ok: true; rows: PartItem[] } | { ok: false; error: string } {
+  if (raw == null) return { ok: true, rows: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: "Part details are malformed." };
+  const rows: PartItem[] = [];
+  for (const entry of raw) {
+    if (entry == null || typeof entry !== "object") continue;
+    const get = (k: string) => String((entry as Record<string, unknown>)[k] ?? "").trim().slice(0, 1000);
+    const code = get("item_code");
+    const description = get("description");
+    const uom = get("uom").slice(0, 30);
+    const qtyRaw = get("req_qty").replace(/,/g, "");
+    const remarks = get("remarks");
+    if (!code && !description && !uom && !qtyRaw && !remarks) continue;
+    const name = code || "each part";
+    if (!code) return { ok: false, error: "Enter the item code of each part." };
+    if (!description) return { ok: false, error: `Enter the description of ${name}.` };
+    if (!uom) return { ok: false, error: `Enter the UOM of ${name}.` };
+    const qty = qtyRaw === "" ? NaN : Number(qtyRaw);
+    if (!Number.isFinite(qty) || qty <= 0) return { ok: false, error: `Enter the req qty of ${name}.` };
+    rows.push({ item_code: code, description, uom, req_qty: qty, remarks });
+  }
+  if (rows.length > MAX_PART_ITEMS) {
+    return { ok: false, error: `At most ${MAX_PART_ITEMS} parts per EC.` };
+  }
+  return { ok: true, rows };
+}
+
+/** A Spare EC's saved part details (order_items.part_items), as rows to show. */
+export function partItemsOf(raw: unknown): PartItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r): r is Record<string, unknown> => r != null && typeof r === "object")
+    .map((r) => ({
+      item_code: String(r.item_code ?? ""),
+      description: String(r.description ?? ""),
+      uom: String(r.uom ?? ""),
+      req_qty: Number(r.req_qty ?? 0),
+      remarks: String(r.remarks ?? ""),
+    }));
+}
+
 /** The GST rate when Accounts has not set one. */
 export const DEFAULT_GST_RATE = 18;
 

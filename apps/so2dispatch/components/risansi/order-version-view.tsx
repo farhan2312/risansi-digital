@@ -12,6 +12,8 @@ import {
   ORDER_SECTIONS,
   PACKING_ITEM_FIELDS,
   PACKING_ITEMS_TITLE,
+  PART_ITEM_FIELDS,
+  PART_ITEMS_TITLE,
   PUMP_LIKE,
   PUMP_SO_PLANNING_FIELDS,
   canonicalSelectValue,
@@ -23,7 +25,7 @@ import {
 import type { EcCancelled, VersionSnapshot, VersionsData } from "@/lib/order-versions";
 import { CHOICE_DEPTS, CHOICE_LABEL } from "@/lib/version-dept-choice";
 import { requesterLabel, amendmentLabel } from "@/lib/amendments-shared";
-import { packingItemsOf } from "@/lib/order-validation";
+import { packingItemsOf, partItemsOf } from "@/lib/order-validation";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -290,6 +292,11 @@ export function OrderVersionView({ snap, only }: { snap: VersionSnapshot; only?:
             {pump && packingItemsOf(it.packing_items).length > 0 && (
               <Sub title={PACKING_ITEMS_TITLE}>
                 <FieldTable fields={PACKING_ITEM_FIELDS} rows={packingItemsOf(it.packing_items)} />
+              </Sub>
+            )}
+            {str(it.item_type) === "Spare" && partItemsOf(it.part_items).length > 0 && (
+              <Sub title={PART_ITEMS_TITLE}>
+                <FieldTable fields={PART_ITEM_FIELDS} rows={partItemsOf(it.part_items)} />
               </Sub>
             )}
             {ORDER_SECTIONS.filter((s) => s.scope === "item" && s.table !== "order_items").map((s) => {
@@ -560,6 +567,13 @@ export function diffVersions(a: VersionSnapshot, b: VersionSnapshot, cancelled: 
           .join("\n");
       const from = packing(aItems.get(id)!), to = packing(r);
       if (from !== to) out.push({ where: ecName(r), field: "Packing accessories", from: from || "—", to: to || "—" });
+      // A Spare's part details, likewise.
+      const partList = (x: Row) =>
+        partItemsOf(x.part_items)
+          .map((p) => PART_ITEM_FIELDS.map((f) => showField(f, p[f.column as keyof typeof p])).filter(Boolean).join(" · "))
+          .join("\n");
+      const pFrom = partList(aItems.get(id)!), pTo = partList(r);
+      if (pFrom !== pTo) out.push({ where: ecName(r), field: "Part details", from: pFrom || "—", to: pTo || "—" });
     }
   }
   const why = new Map(cancelled.map((c) => [str(c.item_id), c]));

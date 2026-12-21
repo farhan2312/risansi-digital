@@ -7,6 +7,8 @@ import {
   saveEcBoiItemsAction,
   saveEcPackingItemsAction,
   ecPackingItemsAction,
+  saveEcPartItemsAction,
+  ecPartItemsAction,
   boiItemsAction,
   createItemAction,
   createSpareItemAction,
@@ -22,7 +24,15 @@ import {
   ecNoPrefix,
   numberFormatNote,
 } from "@/lib/order-schema";
-import { cleanBoiRows, cleanPackingRows, packingItemsOf, MAX_PACKING_ITEMS } from "@/lib/order-validation";
+import {
+  cleanBoiRows,
+  cleanPackingRows,
+  cleanPartRows,
+  packingItemsOf,
+  partItemsOf,
+  MAX_PACKING_ITEMS,
+  MAX_PART_ITEMS,
+} from "@/lib/order-validation";
 import type { NewItemInput } from "@/lib/orders";
 
 const inputClass =
@@ -44,6 +54,11 @@ type BoiRow = {
 type PackingRow = { item_code: string; description: string; qty: string; remarks: string };
 const blankPackingRow = (): PackingRow => ({ item_code: "", description: "", qty: "", remarks: "" });
 const toPackingRows = (raw: unknown): PackingRow[] => packingItemsOf(raw).map((r) => ({ ...r, qty: String(r.qty) }));
+
+// One part on a Spare EC as the form holds it (order_items.part_items).
+type PartRow = { item_code: string; description: string; uom: string; req_qty: string; remarks: string };
+const blankPartRow = (): PartRow => ({ item_code: "", description: "", uom: "", req_qty: "", remarks: "" });
+const toPartRows = (raw: unknown): PartRow[] => partItemsOf(raw).map((r) => ({ ...r, req_qty: String(r.req_qty) }));
 
 const blankBoiRow = (): BoiRow => ({
   boi_item: "",
@@ -114,6 +129,22 @@ export function AddOnForm({
       live = false;
     };
   }, [packingInRow, packingItemId, isSpare]);
+  // A Spare's part details, the same way: read first when the row has none.
+  const [parts, setParts] = useState<PartRow[]>(() => toPartRows(item?.part_items));
+  const partsInRow = !item || "part_items" in item;
+  const [partsLoaded, setPartsLoaded] = useState(partsInRow);
+  useEffect(() => {
+    if (partsInRow || !packingItemId || !isSpare) return;
+    let live = true;
+    ecPartItemsAction(packingItemId).then((res) => {
+      if (!live || !res.ok) return;
+      setParts((rows) => [...toPartRows(res.rows), ...rows]);
+      setPartsLoaded(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [partsInRow, packingItemId, isSpare]);
   // A pump's BOI Yes opens its bought-out item list — adding the EC, or
   // editing one (its saved items load as rows to change or remove).
   const listsBoi = !isSpare && values.boi === "Yes";
@@ -171,6 +202,13 @@ export function AddOnForm({
       return;
     }
 
+    // Part details: each row started needs its code, description, UOM and req qty.
+    const partsClean = cleanPartRows(isSpare ? parts : []);
+    if (!partsClean.ok) {
+      setError(partsClean.error);
+      return;
+    }
+
     if (item && !isSpare && boiLoadError) {
       setError(`Its bought-out items could not be read (${boiLoadError}), so they can't be saved from here.`);
       return;
@@ -215,6 +253,12 @@ export function AddOnForm({
         ok = saved.ok;
         err = saved.ok ? undefined : saved.error;
       }
+      // A Spare's part details as the form leaves them (once its saved list was read).
+      if (ok && isSpare && partsLoaded) {
+        const saved = await saveEcPartItemsAction(String(item.id), partsClean.rows);
+        ok = saved.ok;
+        err = saved.ok ? undefined : saved.error;
+      }
       // Then its bought-out items as the form leaves them: changed, added,
       // removed — all of them gone when BOI is now No.
       if (ok && !isSpare && (listsBoi || hadItems)) {
@@ -227,6 +271,7 @@ export function AddOnForm({
       for (const f of ADD_ON_SPARE_FIELDS) fd.append(f.column, values[f.column] ?? "");
       // FormData carries only strings, so the rows travel as JSON.
       if (rows.rows.length > 0) fd.append("boi", JSON.stringify(rows.rows));
+      if (partsClean.rows.length > 0) fd.append("parts", JSON.stringify(partsClean.rows));
       const res = await createSpareItemAction(orderId, fd);
       ok = res.ok;
       err = res.ok ? undefined : res.error;
@@ -260,7 +305,7 @@ export function AddOnForm({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden />
       {/* A pump has many fields (name plate, BOI): a wide form, several to a row. */}
-      <div className={`relative max-h-[92vh] w-full ${isSpare ? "max-w-2xl" : "max-w-6xl"} overflow-y-auto rounded-t-2xl border border-card-border bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:p-6 sm:pb-6`}>
+      <div className={`relative max-h-[92vh] w-full ${isSpare ? "max-w-4xl" : "max-w-6xl"} overflow-y-auto rounded-t-2xl border border-card-border bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl sm:p-6 sm:pb-6`}>
         <button
           type="button"
           onClick={onClose}
@@ -363,6 +408,9 @@ export function AddOnForm({
               </Fragment>
             ))}
           </div>
+
+          {/* A Spare's parts, under their own heading after its fields. */}
+          {isSpare && <PartSection rows={parts} setRows={setParts} />}
 
           {/* Bought-out items: optional, and the only part of this form that
               is a list rather than one value per EC. Offered only on an SO
@@ -529,6 +577,77 @@ export function AddOnForm({
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+/** A Spare's part details: as many rows as needed, each an item code, description, UOM, req qty and remarks. */
+function PartSection({
+  rows,
+  setRows,
+}: {
+  rows: PartRow[];
+  setRows: (update: (rows: PartRow[]) => PartRow[]) => void;
+}) {
+  const set = (i: number, patch: Partial<PartRow>) =>
+    setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const label = "mb-1.5 block text-[12px] font-medium text-brand-label";
+  const cell = (i: number, key: keyof PartRow, text: string, required: boolean, type: "text" | "number" = "text") => (
+    <div>
+      <label htmlFor={`part-${key}-${i}`} className={label}>
+        {text}
+        {required && <span className="text-danger"> *</span>}
+      </label>
+      <input
+        id={`part-${key}-${i}`}
+        type={type}
+        min={type === "number" ? 0 : undefined}
+        step={type === "number" ? "any" : undefined}
+        value={rows[i][key]}
+        onChange={(e) => set(i, { [key]: e.target.value })}
+        className={inputClass}
+      />
+    </div>
+  );
+  return (
+    <div className="mt-6 border-t border-card-border pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-foreground">Part Details</h3>
+        <button
+          type="button"
+          onClick={() => setRows((r) => [...r, blankPartRow()])}
+          disabled={rows.length >= MAX_PART_ITEMS}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-input-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-background disabled:opacity-50"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add item
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-xs text-muted">No parts added.</p>
+      ) : (
+        <div className="mt-3 space-y-3">
+          {rows.map((_, i) => (
+            <div key={i} className="flex items-start gap-2 rounded-[10px] border border-card-border bg-surface/60 p-3">
+              <div className="grid flex-1 grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)_minmax(0,0.6fr)_minmax(0,0.7fr)_minmax(0,1.3fr)]">
+                {cell(i, "item_code", "Item Code", true)}
+                {cell(i, "description", "Description", true)}
+                {cell(i, "uom", "UOM", true)}
+                {cell(i, "req_qty", "Req Qty", true, "number")}
+                {cell(i, "remarks", "Remarks", false)}
+              </div>
+              <button
+                type="button"
+                onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
+                aria-label="Remove this part"
+                className="mt-7 shrink-0 rounded-lg border border-input-border p-1.5 text-muted-foreground transition-colors hover:bg-background hover:text-danger"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

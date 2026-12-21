@@ -25,7 +25,7 @@ import {
 } from "@/lib/dept-view";
 import { autoTargets, spareDeliveryDate } from "@/lib/target-rules";
 import { TEST_SL_NO_BASE } from "@/lib/test-orders-shared";
-import { DEFAULT_GST_RATE, type PackingItem } from "@/lib/order-validation";
+import { DEFAULT_GST_RATE, type PackingItem, type PartItem } from "@/lib/order-validation";
 import { PLANNING_DATE_MET_SQL } from "@/lib/reminders";
 import type { LockFacts } from "@/lib/order-lock";
 import type { SoLot } from "@/lib/ready-lots";
@@ -346,6 +346,8 @@ export type NewItemInput = {
   boi?: string;
   /** A pump's packing accessories, checked (lib/order-validation cleanPackingRows). */
   packing_items?: PackingItem[];
+  /** A Spare's part details, checked (lib/order-validation cleanPartRows). */
+  part_items?: PartItem[];
 };
 
 function nullify(value?: string): string | null {
@@ -596,11 +598,11 @@ export async function createItem(
         quantity, orientation, suction, delivery, pump_sno, application, version,
         capacity, capacity_unit, head, head_unit, drive_motor_rating, drive_motor_rating_unit,
         drive_motor_speed, pump_speed, liquid, tag_no, boi, base_plate, ec_link,
-        stator_model, joint, flange_std, packing_items
+        stator_model, joint, flange_std, packing_items, part_items
      ) VALUES (
         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
         $15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,
-        $28,$29,$30,$31::jsonb
+        $28,$29,$30,$31::jsonb,$32::jsonb
      )
      RETURNING id, seq::int AS seq`,
     [
@@ -639,6 +641,8 @@ export async function createItem(
       input.item_type === "Spare" ? null : nullify(input.flange_std),
       // A pump's packing accessories; a Spare has none.
       JSON.stringify(input.item_type === "Spare" ? [] : (input.packing_items ?? [])),
+      // A Spare's part details; a pump has none.
+      JSON.stringify(input.item_type === "Spare" ? (input.part_items ?? []) : []),
     ]
   );
   return result.rows[0];
@@ -5945,7 +5949,7 @@ export async function listOrdersForOrderMaking(opts: {
                         'drive_motor_rating_unit', i.drive_motor_rating_unit,
                         'drive_motor_speed', i.drive_motor_speed, 'pump_speed', i.pump_speed,
                         'liquid', i.liquid, 'tag_no', i.tag_no, 'boi', i.boi,
-                        'item_type', i.item_type, 'packing_items', i.packing_items)
+                        'item_type', i.item_type, 'packing_items', i.packing_items, 'part_items', i.part_items)
                         ORDER BY i.ec_no)
                         FROM order_items i WHERE i.order_id = o.id), '[]'::jsonb) AS items
        FROM orders o

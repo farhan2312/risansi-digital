@@ -134,6 +134,15 @@ export const PACKING_ITEM_FIELDS: OrderField[] = [
   { column: "qty", label: "Qty", type: "number", min: 0 },
   { column: "remarks", label: "Remarks", type: "text" },
 ];
+/** A Spare EC's parts, listed on its form after its own fields (order_items.part_items). */
+export const PART_ITEMS_TITLE = "Part Details";
+export const PART_ITEM_FIELDS: OrderField[] = [
+  { column: "item_code", label: "Item Code", type: "text" },
+  { column: "description", label: "Description", type: "text" },
+  { column: "uom", label: "UOM", type: "text" },
+  { column: "req_qty", label: "Req Qty", type: "number", min: 0 },
+  { column: "remarks", label: "Remarks", type: "text" },
+];
 export const NAME_PLATE_FIELDS: OrderField[] = [
   { column: "capacity", label: "Capacity", type: "number", min: 0, group: NAME_PLATE_GROUP },
   { column: "capacity_unit", label: "Capacity Unit", type: "select", options: CAPACITY_UNIT_OPTIONS, group: NAME_PLATE_GROUP },

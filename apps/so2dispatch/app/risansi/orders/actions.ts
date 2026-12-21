@@ -187,7 +187,9 @@ import {
   checkFieldBounds,
   cleanBoiRows,
   cleanPackingRows,
+  cleanPartRows,
   packingItemsOf,
+  partItemsOf,
 } from "@/lib/order-validation";
 import {
   childLabel,
@@ -438,6 +440,16 @@ export async function ecBoiListAction(itemId: string): Promise<Record<string, un
   return r.rows;
 }
 
+/** A Spare EC's part details, for the EC form when the row it opened from has none. */
+export async function ecPartItemsAction(itemId: string): Promise<{ ok: true; rows: unknown } | { ok: false }> {
+  const user = await getCurrentUser();
+  if (!user || !UUID_RE_ACTION.test(itemId)) return { ok: false };
+  const r = await query<{ order_id: string; part_items: unknown }>(`SELECT order_id, part_items FROM order_items WHERE id = $1`, [itemId]);
+  const row = r.rows[0];
+  if (!row || !(await repMaySee(user, row.order_id))) return { ok: false };
+  return { ok: true, rows: row.part_items };
+}
+
 /** A pump EC's packing accessories, for the EC form when the row it opened from has none. */
 export async function ecPackingItemsAction(itemId: string): Promise<{ ok: true; rows: unknown } | { ok: false }> {
   const user = await getCurrentUser();
@@ -483,13 +495,15 @@ export type CreateItemResult =
  * Add an EC/pump item to an SO (the Add-On form). Central Visibility only.
  * `boi` are the bought-out items listed on the form: Central Visibility says
  * what is bought out, Purchase records what happens to each afterwards.
- * `packing` are a pump's packing accessories (item code, description, qty, remarks).
+ * `packing` are a pump's packing accessories (item code, description, qty, remarks);
+ * `parts` a Spare's part details (item code, description, UOM, req qty, remarks).
  */
 export async function createItemAction(
   orderId: string,
   input: NewItemInput,
   boi?: unknown,
-  packing?: unknown
+  packing?: unknown,
+  parts?: unknown
 ): Promise<CreateItemResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
@@ -523,6 +537,10 @@ export async function createItemAction(
   const packingRows = cleanPackingRows(packing);
   if (!packingRows.ok) return { ok: false, error: packingRows.error };
   itemInput.packing_items = itemInput.item_type === "Spare" ? [] : packingRows.rows;
+  // A Spare's part details, each row filled (remarks optional); a pump has none.
+  const partRows = cleanPartRows(parts);
+  if (!partRows.ok) return { ok: false, error: partRows.error };
+  itemInput.part_items = itemInput.item_type === "Spare" ? partRows.rows : [];
 
   // Each bought-out row filled in full (item, make, qty, description).
   const boiRows = cleanBoiRows(boi);
@@ -563,7 +581,9 @@ export async function createItemAction(
         action: "order.update",
         category: "activity",
         target: label,
-        details: ecLabel ? `Added EC ${ecLabel} to ${soLabel}` : `Added an EC to ${soLabel}`,
+        details: `${ecLabel ? `Added EC ${ecLabel} to ${soLabel}` : `Added an EC to ${soLabel}`}${
+          itemInput.part_items?.length ? ` with ${itemInput.part_items.length} part(s): ${itemInput.part_items.map((p) => p.item_code).join(", ")}` : ""
+        }`,
         subject: { orderId, itemId, soNo: soLabel, ecNo: ecLabel || null },
       }),
       // A new EC can settle Drawing's target: its quantity may be the one the
@@ -666,7 +686,18 @@ export async function createSpareItemAction(
     }
   }
 
-  return createItemAction(orderId, input, boi);
+  // Its part details likewise.
+  let parts: unknown = [];
+  const partsRaw = formData.get("parts");
+  if (typeof partsRaw === "string" && partsRaw.trim() !== "") {
+    try {
+      parts = JSON.parse(partsRaw);
+    } catch {
+      return { ok: false, error: "Part details are malformed." };
+    }
+  }
+
+  return createItemAction(orderId, input, boi, [], parts);
 }
 
 export type DeleteItemResult = { ok: true } | { ok: false; error: string };
@@ -2726,6 +2757,52 @@ export async function saveEcPackingItemsAction(
     category: "activity",
     target: ecLabel ? `${soLabel} · ${ecLabel}` : soLabel,
     details: `Packing accessories on ${ecLabel || "the EC"}: ${codes(was)} → ${codes(clean.rows)}`,
+    subject: { orderId, itemId, soNo: soLabel, ecNo: ecLabel || null },
+  });
+  revalidatePath(`/risansi/orders/${orderId}`);
+  return { ok: true };
+}
+
+/**
+ * An existing Spare EC's part details as the EC form leaves them (the whole
+ * list replaced). Those who manage ECs only, as for its other fields.
+ */
+export async function saveEcPartItemsAction(
+  itemId: string,
+  rows: unknown
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "You are not signed in." };
+  const ec = await getItemDetail(itemId);
+  if (!ec) return { ok: false, error: "EC not found." };
+  const orderId = String(ec.order.id);
+  const denied = await ecDenied(user, orderId);
+  if (denied) return { ok: false, error: denied };
+  const clean = cleanPartRows(rows);
+  if (!clean.ok) return { ok: false, error: clean.error };
+  if (String(ec.item.item_type ?? "") !== "Spare" && clean.rows.length > 0) {
+    return { ok: false, error: "Only a Spare EC lists part details." };
+  }
+  const was = partItemsOf(ec.item.part_items);
+  if (JSON.stringify(was) === JSON.stringify(clean.rows)) return { ok: true };
+  try {
+    await query(`UPDATE order_items SET part_items = $2::jsonb, updated_at = now() WHERE id = $1`, [
+      itemId,
+      JSON.stringify(clean.rows),
+    ]);
+  } catch (error) {
+    console.error("saveEcPartItemsAction failed:", error);
+    return { ok: false, error: "Could not save the part details." };
+  }
+  const soLabel = String(ec.order.so_no ?? `#${ec.order.sl_no}`);
+  const ecLabel = String(ec.item.ec_no ?? "").trim();
+  const codes = (list: { item_code: string }[]) => list.map((r) => r.item_code).join(", ") || "none";
+  await logAudit({
+    actor: { id: user.id, email: user.email, role: user.role },
+    action: "order.update",
+    category: "activity",
+    target: ecLabel ? `${soLabel} · ${ecLabel}` : soLabel,
+    details: `Part details on ${ecLabel || "the EC"}: ${codes(was)} → ${codes(clean.rows)}`,
     subject: { orderId, itemId, soNo: soLabel, ecNo: ecLabel || null },
   });
   revalidatePath(`/risansi/orders/${orderId}`);
