@@ -1,5 +1,6 @@
 import apiClient from "./apiClient";
 import type { PumpStatFilter } from "@/lib/reportVerdict";
+import type { DataSource } from "@/lib/dataSource";
 import type {
   ActionRegistryEntry,
   ArchiveListResult,
@@ -184,8 +185,11 @@ export const getOverview = async (range?: {
   category?: string;
   model?: string;
   status?: string;
+  source?: DataSource;
 }): Promise<PortalOverview> => {
-  const { data } = await apiClient.get<PortalOverview>("/overview", { params: { ...range, mine: range?.mine ? 1 : undefined } });
+  const { data } = await apiClient.get<PortalOverview>("/overview", {
+    params: { ...range, mine: range?.mine ? 1 : undefined, source: range?.source && range.source !== "all" ? range.source : undefined },
+  });
   return data;
 };
 
@@ -206,7 +210,7 @@ export const listReports = async (model?: string): Promise<ArchiveReportSummary[
 export const listGroupedReports = async (
   page = 1,
   search?: string,
-  range?: { from?: string; to?: string; category?: string; report_result?: "green" | "red" }
+  range?: { from?: string; to?: string; category?: string; report_result?: "green" | "red"; source?: DataSource }
 ): Promise<ArchiveListResult> => {
   const { data } = await apiClient.get<ArchiveListResult>("/reports/grouped", {
     params: {
@@ -216,6 +220,7 @@ export const listGroupedReports = async (
       ...(range?.to ? { to: range.to } : {}),
       ...(range?.category ? { category: range.category } : {}),
       ...(range?.report_result ? { report_result: range.report_result } : {}),
+      ...(range?.source && range.source !== "all" ? { source: range.source } : {}),
     },
   });
   return data;
@@ -225,7 +230,7 @@ export const listGroupedReports = async (
  * wherever the point is a straight list of individual reports, e.g. the Overview's Met/Missed drill-down. */
 export const listReportsFlat = async (
   page = 1,
-  range?: { from?: string; to?: string; category?: string; report_result?: "green" | "red"; model?: string; status?: string }
+  range?: { from?: string; to?: string; category?: string; report_result?: "green" | "red"; model?: string; status?: string; source?: DataSource }
 ): Promise<FlatReportListResult> => {
   const { data } = await apiClient.get<FlatReportListResult>("/reports/list", {
     params: {
@@ -236,6 +241,7 @@ export const listReportsFlat = async (
       ...(range?.report_result ? { report_result: range.report_result } : {}),
       ...(range?.model ? { model: range.model } : {}),
       ...(range?.status ? { status: range.status } : {}),
+      ...(range?.source && range.source !== "all" ? { source: range.source } : {}),
     },
   });
   return data;

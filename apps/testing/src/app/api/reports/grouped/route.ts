@@ -7,6 +7,7 @@ import { pumpTestReports } from "@/lib/db/schema";
 import { modelDisplayLabel, normalizeModelKey } from "@/lib/modelKey";
 import { isReportCategoryKey } from "@/lib/reportCategory";
 import { enrichReports } from "@/lib/reportEnrichment";
+import { parseDataSource, reportInDataSource } from "@/lib/dataSource";
 
 export const dynamic = "force-dynamic";
 
@@ -57,9 +58,12 @@ export async function GET(req: Request) {
   // to judge (has_target), split on whether every judged field was met.
   const reportResultParam = searchParams.get("report_result");
   const reportResultFilter = reportResultParam === "green" || reportResultParam === "red" ? reportResultParam : null;
+  // Portal data / Legacy data / All data, as on the Dashboard that links here (lib/dataSource.ts).
+  const dataSource = parseDataSource(searchParams.get("source"));
   const enriched = enrichedAll
     .filter(
       (r) =>
+        reportInDataSource(r.prepared_by, dataSource) &&
         (!fromDay || reportDay(r) >= fromDay) &&
         (!toDay || reportDay(r) <= toDay) &&
         (!categoryFilter || r.report_category === categoryFilter) &&

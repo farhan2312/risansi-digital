@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/shadcn/input";
 import { StatusBadge } from "@/screens/overview/parts/badges";
 import type { ArchiveReportSummary, RequisitionStatus, TestRequisition } from "@/types/testing";
+import { DATA_SOURCE_LABELS, parseDataSource, requisitionsInDataSource } from "@/lib/dataSource";
 
 interface DrillDownModalProps {
   /** The same "/testing-summary?..." or "/reports?..." link the Overview card used to navigate to. */
@@ -29,6 +30,8 @@ const SCOPE_LABELS: Record<string, string> = { open: "Open", overdue: "Overdue",
 /** The card's filters, in words: "Pending · Overdue · Category: X". */
 const describe = (params: URLSearchParams, kind: "requisitions" | "reports"): string => {
   const parts: string[] = [];
+  const source = parseDataSource(params.get("source"));
+  if (source !== "all") parts.push(DATA_SOURCE_LABELS[source]);
   const status = params.get("status");
   if (params.get("view") === "completed") parts.push("Closed requisitions + filed reports");
   else if (status) parts.push(status);
@@ -89,9 +92,21 @@ const DrillDownModal = ({ href, onClose }: DrillDownModalProps) => {
       if (!cancelled) setError("Could not load the list. Please try again.");
     };
 
+    const source = parseDataSource(params.get("source"));
+    if (kind === "requisitions" && !requisitionsInDataSource(source)) {
+      // Legacy data is only the imported old reports -- there are no requisitions to list.
+      setReqs([]);
+      setTotal(0);
+      done();
+      return () => {
+        cancelled = true;
+      };
+    }
+
     if (kind === "reports") {
       const result = params.get("report_result");
       listReportsFlat(page, {
+        source,
         from: params.get("from") || undefined,
         to: params.get("to") || undefined,
         category: params.get("category") || undefined,

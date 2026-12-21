@@ -42,6 +42,7 @@ import DashboardSkeleton from "./parts/DashboardSkeleton";
 import FilterToolbar from "./parts/FilterToolbar";
 import StatGroupCard from "./parts/StatGroupCard";
 import { DeadlineBadge, ResultBadge, StatusBadge } from "./parts/badges";
+import type { DataSource } from "@/lib/dataSource";
 
 const STATUS_OPTIONS: RequisitionStatus[] = ["Pending", "In Testing", "Retest Needed", "Closed"];
 
@@ -124,6 +125,8 @@ const OverviewPage = () => {
 
   const [range, setRange] = useState<DateRangeValue>(() => presetValue("all"));
   const [mine, setMine] = useState(false);
+  // Portal data / Legacy data / All data (lib/dataSource.ts): narrows every figure, and every list a card opens.
+  const [dataSource, setDataSource] = useState<DataSource>("all");
   // Category / model / status narrow every card, chart and list below; "" = no filter.
   const [category, setCategory] = useState("");
   const [model, setModel] = useState("");
@@ -165,6 +168,7 @@ const OverviewPage = () => {
       from: range.from || undefined,
       to: range.to || undefined,
       mine,
+      source: dataSource,
       category: category || undefined,
       model: model || undefined,
       status: status || undefined,
@@ -181,7 +185,7 @@ const OverviewPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [range.from, range.to, mine, category, model, status, improvementMode]);
+  }, [range.from, range.to, mine, dataSource, category, model, status, improvementMode]);
 
   // Every drill-down carries the dashboard's current window with it.
   const summaryHref = useMemo(
@@ -192,11 +196,12 @@ const OverviewPage = () => {
       if (category) params.set("category", category);
       if (model) params.set("model", model);
       if (status) params.set("status", status);
+      if (dataSource !== "all") params.set("source", dataSource);
       for (const [k, v] of Object.entries(extra)) params.set(k, v);
       const qs = params.toString();
       return `/testing-summary${qs ? `?${qs}` : ""}`;
     },
-    [range.from, range.to, category, model, status]
+    [range.from, range.to, category, model, status, dataSource]
   );
 
   // Report Archive, narrowed to reports tested inside the same window.
@@ -208,11 +213,12 @@ const OverviewPage = () => {
       if (category) params.set("category", category);
       if (model) params.set("model", model);
       if (status) params.set("status", status);
+      if (dataSource !== "all") params.set("source", dataSource);
       for (const [k, v] of Object.entries(extra)) params.set(k, v);
       const qs = params.toString();
       return `/reports${qs ? `?${qs}` : ""}`;
     },
-    [range.from, range.to, category, model, status]
+    [range.from, range.to, category, model, status, dataSource]
   );
 
   if (isLoading && !data && !improvementMode) return <DashboardSkeleton />;
@@ -254,6 +260,12 @@ const OverviewPage = () => {
   const toolbar = (
     <FilterToolbar
       presets={OVERVIEW_PRESETS}
+      dataSource={dataSource}
+      onDataSourceChange={(v) => {
+        setDataSource(v);
+        // Legacy reports were never raised by anyone here, so "Created by me" has nothing to show.
+        if (v === "legacy") setMine(false);
+      }}
       range={range}
       onRangeChange={setRange}
       mine={mine}

@@ -12,6 +12,7 @@ import { normalizeCategory } from "@/types/testing";
 import { normalizeModelKey } from "@/lib/modelKey";
 import { enrichReports } from "@/lib/reportEnrichment";
 import { computeRequirementStatus } from "@/lib/requirementCheck";
+import { LEGACY_IMPORT_PREPARED_BY, parseDataSource } from "@/lib/dataSource";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +81,9 @@ export async function GET(req: Request) {
   const to = searchParams.get("to") || undefined;
   // "Created by me" toggle: only the requisitions I raised, and the reports on them (or that I prepared).
   const mine = searchParams.get("mine") === "1";
+  // Portal data / Legacy data / All data (lib/dataSource.ts). Legacy is only the imported old
+  // reports, which never had a requisition -- so no requisition counts at all there.
+  const dataSource = parseDataSource(searchParams.get("source"));
 
   const categoryParam = searchParams.get("category") || undefined;
   const modelParam = searchParams.get("model")?.trim() || undefined;
@@ -103,6 +107,7 @@ export async function GET(req: Request) {
   if (statusParam) reqFilters.push(sql`${testRequisitions.status} = ${statusParam}`);
   if (categoryParam) reqFilters.push(requisitionCategoryCondition(categoryParam));
   if (modelParam) reqFilters.push(sql`${modelKeySql(sql`${testRequisitions.model}`)} = ${normalizeModelKey(modelParam)}`);
+  if (dataSource === "legacy") reqFilters.push(sql`false`);
   const ownOnly = reqFilters.length ? sql.join(reqFilters, sql` and `) : sql`true`;
   const reqDateCondition = sql`${dateRange(reqDateCol, from, to)} and ${ownOnly}`;
   // A report's category is derived (remarks / EC no. / linked requisition), not a column, so the matching
@@ -122,6 +127,8 @@ export async function GET(req: Request) {
     );
   }
   if (statusParam && statusParam !== "Closed") reportFilters.push(sql`false`);
+  if (dataSource === "portal") reportFilters.push(sql`${pumpTestReports.preparedBy} is distinct from ${LEGACY_IMPORT_PREPARED_BY}`);
+  if (dataSource === "legacy") reportFilters.push(sql`${pumpTestReports.preparedBy} = ${LEGACY_IMPORT_PREPARED_BY}`);
   if (modelParam) reportFilters.push(sql`${modelKeySql(sql`${pumpTestReports.model}`)} = ${normalizeModelKey(modelParam)}`);
   if (categoryReportIds) {
     reportFilters.push(categoryReportIds.length ? sql`${pumpTestReports.id} in (${sql.join(categoryReportIds.map((id) => sql`${id}`), sql`, `)})` : sql`false`);
