@@ -64,7 +64,7 @@ const StatGroupCard = ({ title, icon: Icon, tint, tiles, className }: StatGroupC
         <Icon className="size-4" />
       </span>
     </div>
-    <div className="grid grid-cols-2 divide-x divide-border">
+    <div className={cn("grid divide-x divide-border", tiles.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
       {tiles.map((tile) => {
         const cls = "group/stat flex min-w-0 flex-col gap-1.5 px-4 pt-2 pb-4 outline-none transition-colors";
         const body = tile.href ? (
