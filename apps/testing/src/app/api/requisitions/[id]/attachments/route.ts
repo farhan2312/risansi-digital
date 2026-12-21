@@ -74,7 +74,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const requisition = await findRequisitionByIdOrNo(idOrNo);
   if (!requisition) return error("Requisition not found", 404);
   if (!canManageAttachments(claims.role, requisition.createdBy, claims.sub)) {
-    return error("You don't have permission to attach files to this testing summary.", 403);
+    return error("You don't have permission to attach files to this requisition.", 403);
   }
   const id = requisition.id;
 

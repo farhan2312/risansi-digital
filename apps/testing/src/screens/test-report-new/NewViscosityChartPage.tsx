@@ -10,7 +10,7 @@ const NewViscosityChartPage = () => {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace("/testing-summary");
+    router.replace("/requisitions");
   }, [router]);
 
   return null;

@@ -16,7 +16,7 @@ import type { ArchiveReportSummary, RequisitionStatus, TestRequisition } from "@
 import { DATA_SOURCE_LABELS, parseDataSource, requisitionsInDataSource } from "@/lib/dataSource";
 
 interface DrillDownModalProps {
-  /** The same "/testing-summary?..." or "/reports?..." link the Overview card used to navigate to. */
+  /** The same "/requisitions?..." or "/reports?..." link the Overview card used to navigate to. */
   href: string;
   onClose: () => void;
 }

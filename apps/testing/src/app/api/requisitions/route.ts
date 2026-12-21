@@ -132,7 +132,7 @@ function dictify(
   }));
 }
 
-/** Server-paginated, 25/page, with the Testing Summary filter bar's full
+/** Server-paginated, 25/page, with the All Requisitions filter bar's full
  * filter set applied as SQL WHERE clauses. The one exception is
  * `report_result` (Green/Met vs Red/Not-Met) -- it depends on a computed
  * aggregate (see reportStatusFor above), not a plain column, so it can't be

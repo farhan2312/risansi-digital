@@ -37,8 +37,8 @@ RISANSI_SESSION_SECRET=... # MUST match the hub's exactly (32+ chars)
 src/app/(dashboard)/...        thin page.tsx wrappers, each just re-exports a screen:
                                   export { default } from "@/screens/xxx/XxxPage";
   dashboard/                    Dashboard (screens/overview; was /overview, which now redirects here)
-  testing-summary/              Testing Summary, the requisitions list (screens/dashboard; was /dashboard)
-  requisitions/new, [id], [id]/edit, [id]/report
+  requisitions/                 All Requisitions, the requisitions list (screens/dashboard; was Testing Summary at /testing-summary, which now redirects here)
+  requisitions/new (opens the New Requisition pop-up, components/requisition/NewRequisitionDialog), [id], [id]/edit, [id]/report
   reports/new, [id], [id]/edit
   admin/access-requests, admin/users
 src/app/api/...                 route handlers (the actual backend)

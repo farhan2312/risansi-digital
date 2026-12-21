@@ -167,7 +167,7 @@ const PumpIndexPage = () => {
   const [assignRetestTarget, setAssignRetestTarget] = useState<ArchiveReportSummary | null>(null);
   const [assignedRetestByReport, setAssignedRetestByReport] = useState<Record<string, string>>({});
 
-  // Same requisition-level filters as the Testing Summary page, applied here
+  // Same requisition-level filters as the All Requisitions page, applied here
   // so a pump only shows up if it has a requisition matching every active
   // one -- lets you narrow the Pump Dashboard the same way, e.g. "which
   // pumps has Research raised in August".

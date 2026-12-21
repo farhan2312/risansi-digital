@@ -1,18 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, ClipboardList, FilePlus2, FlaskConical, Gauge, Loader2, Paperclip, Send, TriangleAlert } from "lucide-react";
+import { ClipboardList, FlaskConical, Gauge, Loader2, Paperclip, Send, TriangleAlert } from "lucide-react";
 import { normalizeModelOnChange, formatNumber } from "@/lib/formUtils";
 import { capacityToM3hr, headToKgcm2 } from "@/lib/unitConversion";
 import { convertPower, POWER_UNITS, powerFieldsFromInput } from "@/lib/requirementCheck";
 import { autoResponsiblePerson } from "@/lib/requisitionAssignment";
 import { createRequisition, listPumpModels, uploadAttachment } from "@/services/testingService";
-import ScreenHeader from "@/components/ui/ScreenHeader";
 import NativeSelect from "@/components/ui/NativeSelect";
 import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
@@ -30,6 +27,7 @@ import {
   REQUISITION_CATEGORIES,
   RESPONSIBLE_PERSONS,
   SOURCE_TEAMS,
+  type TestRequisition,
 } from "@/types/testing";
 
 /** A number with its unit picked beside it: the input and the select read as one control. */
@@ -41,11 +39,6 @@ const TEXTAREA =
 
 const FormSkeleton = () => (
   <div className="flex w-full flex-col gap-5" aria-hidden="true">
-    <div className="flex flex-col gap-2">
-      <Skeleton className="h-3.5 w-32" />
-      <Skeleton className="h-7 w-64" />
-      <Skeleton className="h-4 w-80" />
-    </div>
     {[0, 1].map((i) => (
       <Card key={i} className="gap-4 p-5">
         <Skeleton className="h-5 w-48" />
@@ -99,8 +92,18 @@ const schema = z.object({
 
 type FormValues = z.input<typeof schema>;
 
-const NewRequisitionPage = () => {
-  const router = useRouter();
+/**
+ * The New Requisition form. Shown in a wide pop-up (NewRequisitionDialog) opened from the Dashboard,
+ * All Requisitions and anywhere else that offers "New Requisition" -- there is no separate page.
+ */
+const NewRequisitionForm = ({
+  onCreated,
+  onCancel,
+}: {
+  /** The requisition was created (attachments, if any, already uploaded). */
+  onCreated: (requisition: TestRequisition) => void;
+  onCancel: () => void;
+}) => {
   const [submitError, setSubmitError] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [pumpModels, setPumpModels] = useState<string[]>([]);
@@ -177,9 +180,9 @@ const NewRequisitionPage = () => {
         // attachment that fails here can be re-added from Edit.
         await Promise.allSettled(pendingFiles.map((f) => uploadAttachment(requisition.id, f)));
       }
-      router.push(`/requisitions/${requisition.requisition_no ?? requisition.id}`);
+      onCreated(requisition);
     } catch {
-      setSubmitError("Could not create testing summary. Please try again.");
+      setSubmitError("Could not create requisition. Please try again.");
     }
   };
 
@@ -190,20 +193,6 @@ const NewRequisitionPage = () => {
 
   return (
     <div className="tw-reset tw-links flex w-full flex-col gap-5">
-      <ScreenHeader
-        eyebrow="Requisitions"
-        eyebrowIcon={FilePlus2}
-        title="New Requisition"
-        subtitle="Log a testing request as received from the source team."
-        actions={
-          <Button asChild variant="outline" className="bg-card">
-            <Link href="/testing-summary">
-              <ArrowLeft />
-              Testing Summary
-            </Link>
-          </Button>
-        }
-      />
 
       {submitError && (
         <div role="alert" className="flex items-center gap-2 rounded-xl border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong">
@@ -459,14 +448,14 @@ const NewRequisitionPage = () => {
           <AttachmentDropzone files={pendingFiles} onChange={setPendingFiles} />
         </FormSection>
 
-        {/* Stays in view at the bottom of the screen while the form scrolls. */}
-        <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/90 px-4 py-3 shadow-[0_-8px_24px_-16px_rgba(10,22,40,0.35)] backdrop-blur">
+        {/* Stays in view at the bottom of the pop-up while the form scrolls. */}
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/90 px-4 py-3 shadow-[0_-8px_24px_-16px_rgba(10,22,40,0.35)] backdrop-blur">
           <span className="text-xs text-muted-foreground">
             Fields marked <span className="font-semibold text-neg">*</span> are required.
             {pendingFiles.length > 0 && ` ${pendingFiles.length} file${pendingFiles.length === 1 ? "" : "s"} will upload after submitting.`}
           </span>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" className="bg-card" onClick={() => router.push("/testing-summary")}>
+            <Button type="button" variant="outline" className="bg-card" onClick={onCancel}>
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>
@@ -480,4 +469,4 @@ const NewRequisitionPage = () => {
   );
 };
 
-export default NewRequisitionPage;
+export default NewRequisitionForm;

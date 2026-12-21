@@ -1,6 +1,6 @@
 import { requisitionCategoryMatches } from "@/lib/categoryGroups";
 
-/** Shared requisition-attribute filter predicate -- Testing Summary applies
+/** Shared requisition-attribute filter predicate -- All Requisitions applies
  * these as SQL WHERE clauses (see /api/requisitions), but Report
  * Compilation needs the exact same rule applied in memory, per-requisition,
  * against a pump's own (already-fetched) requisition list, both server-side

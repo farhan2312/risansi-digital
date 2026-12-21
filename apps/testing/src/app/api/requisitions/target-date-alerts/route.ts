@@ -31,7 +31,7 @@ export async function GET(req: Request) {
   const name = (caller?.name ?? "").trim().toLowerCase();
   if (!name) return json({ count: 0, items: [] });
 
-  // Same effective target date the Testing Summary shows (formUtils.ts
+  // Same effective target date the All Requisitions shows (formUtils.ts
   // targetDateFor): explicit target_date only exists for R&D Trials, every
   // other requisition's target is date of requisition + 7 days.
   const effTarget = sql`coalesce(${testRequisitions.targetDate}, coalesce(${testRequisitions.dateOfRequisition}, ${testRequisitions.createdAt}::date) + 7)`;
