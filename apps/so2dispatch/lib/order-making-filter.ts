@@ -5,7 +5,7 @@
 // Plain module (no server imports): the page, the filter bar and the query
 // read one definition.
 
-import { BILL_TYPE_OPTIONS } from "@/lib/order-schema";
+import { BILL_TYPE_OPTIONS, SPARE_TYPE_OPTIONS } from "@/lib/order-schema";
 import { pickedCard } from "@/lib/kpis";
 import { HOLD_BY, type HoldBy } from "@/lib/dept-status";
 import { CHECKLIST_STATES, type ChecklistState } from "@/lib/so-checklist";
@@ -20,6 +20,9 @@ import {
 export const BILL_TYPE_FILTER_OPTIONS = [...BILL_TYPE_OPTIONS.map((o) => o.value), NOT_SET];
 export { BILL_MODE_FILTER_OPTIONS };
 export { SO_CATEGORY_FILTER_OPTIONS };
+
+/** A Spare SO's Spare type: Spare or Retrofit Spare (URL `sptype`). */
+export const SPARE_TYPE_FILTER_OPTIONS = SPARE_TYPE_OPTIONS.map((o) => o.value);
 
 // PO receiving date first: the default.
 export const OM_DATE_FIELDS = [
@@ -66,6 +69,8 @@ export type OrderMakingFilter = {
   billTypes: string[];
   /** SO Category: Project / Regular order (NOT_SET: none chosen). */
   categories: string[];
+  /** Spare SOs of these Spare types only: Spare / Retrofit Spare. */
+  spareTypes: string[];
   dateField: OmDateField;
   from: string | null;
   to: string | null;
@@ -98,7 +103,7 @@ export const UNASSIGNED = "none";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Every parameter the filter owns — what "Clear all" empties. */
-export const OM_FILTER_KEYS = ["zone", "rep", "market", "type", "bmode", "btype", "socat", "datefield", "from", "to", "missing", "asg", "sos", "omhold", "sops", "ppc", "ver", "ckl", "omtat", "clear", "ahold"];
+export const OM_FILTER_KEYS = ["zone", "rep", "market", "type", "bmode", "btype", "socat", "sptype", "datefield", "from", "to", "missing", "asg", "sos", "omhold", "sops", "ppc", "ver", "ckl", "omtat", "clear", "ahold"];
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const list = (v: string | undefined) => [...new Set((v ?? "").split(",").map((x) => x.trim()).filter(Boolean))];
@@ -118,6 +123,7 @@ export function parseOrderMakingFilter(get: (key: string) => string | undefined)
     billModes: list(get("bmode")).filter((v) => BILL_MODE_FILTER_OPTIONS.includes(v)),
     billTypes: list(get("btype")).filter((v) => BILL_TYPE_FILTER_OPTIONS.includes(v)),
     categories: list(get("socat")).filter((v) => SO_CATEGORY_FILTER_OPTIONS.includes(v)),
+    spareTypes: list(get("sptype")).filter((v) => SPARE_TYPE_FILTER_OPTIONS.includes(v)),
     dateField: OM_DATE_FIELDS.find((d) => d.value === get("datefield"))?.value ?? "po_date",
     from,
     to,
@@ -145,6 +151,7 @@ export function isOrderMakingFiltered(f: OrderMakingFilter): boolean {
     f.billModes.length ||
     f.billTypes.length ||
     f.categories.length ||
+    f.spareTypes.length ||
     f.from ||
     f.to ||
     f.missingOnly ||

@@ -5890,6 +5890,12 @@ export async function listOrdersForOrderMaking(opts: {
       if (ff.categories.includes(NOT_SET)) any.push(`NULLIF(TRIM(o.so_category), '') IS NULL`);
       clauses.push(`(${any.join(" OR ")})`);
     }
+    // Spare type: Spare SOs only, a blank one read as a plain Spare.
+    if (ff.spareTypes.length) {
+      clauses.push(
+        `(TRIM(COALESCE(o.order_type, '')) = 'Spare' AND COALESCE(NULLIF(TRIM(o.spare_type), ''), 'Spare') IN (${ff.spareTypes.map(lit).join(", ")}))`
+      );
+    }
     // Purchase order date: the date on the customer's PO.
     if (ff.dateField === "cpo_date") {
       if (ff.from) clauses.push(`o.customer_po_date >= ${lit(ff.from)}::date`);

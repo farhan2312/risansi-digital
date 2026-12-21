@@ -29,6 +29,7 @@ import { CLEARANCE_FILTER_OPTIONS, NOT_SET } from "@/lib/order-list-filter";
 import {
   BILL_MODE_FILTER_OPTIONS,
   SO_CATEGORY_FILTER_OPTIONS,
+  SPARE_TYPE_FILTER_OPTIONS,
   OM_DATE_FIELDS,
   OM_FILTER_KEYS,
   OM_TAT_FILTERS,
@@ -828,6 +829,16 @@ export function OrderMakingWorkspace({
           selected={filter.categories}
           onChange={(next) => setParams({ socat: next })}
         />
+        {/* Spare type: not on the Pump tab, where no SO has one. */}
+        {!/pump/i.test(filter.types.join(",")) && (
+          <MultiSelectFilter
+            label="Spare type"
+            allLabel="Any spare type"
+            options={SPARE_TYPE_FILTER_OPTIONS}
+            selected={filter.spareTypes}
+            onChange={(next) => setParams({ sptype: next, page: null })}
+          />
+        )}
         {(canAssign || mode === "so") && (
           // Any of several members (and/or Unassigned): the filter lists names, the URL their ids.
           <MultiSelectFilter
