@@ -897,8 +897,9 @@ export interface ImprovementModelsResult {
   not_listed: string[];
 }
 
-/** A Test must be linked to a requisition; a Meeting or Calibration is not a test. */
-export const CALENDAR_EVENT_TYPES = ["Test", "Meeting", "Calibration"] as const;
+/** The Testing Calendar holds tests only, each linked to a requisition. Meeting and Calibration were
+ * dropped (Dec 2026); no event ever used them. */
+export const CALENDAR_EVENT_TYPES = ["Test"] as const;
 export type CalendarEventType = (typeof CALENDAR_EVENT_TYPES)[number];
 
 /** "Failed" needs a failure reason (CalendarEvent.failure_reason) -- enforced by the API and the form. */

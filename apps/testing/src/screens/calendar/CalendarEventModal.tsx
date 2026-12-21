@@ -18,7 +18,6 @@ import {
   type CalendarEcOption,
   type CalendarEvent,
   type CalendarEventStatus,
-  CALENDAR_EVENT_TYPES,
   type CalendarEventType,
   type CalendarRequisitionOption,
   type TestRequisition,
@@ -110,8 +109,8 @@ const CalendarEventModal = ({ event, defaultDate, canManage, onClose, onSaved, o
   const [ecNo, setEcNo] = useState(event?.ec_quotation_no ?? "");
   const [person, setPerson] = useState<string>(event?.responsible_person ?? RESPONSIBLE_PERSONS[0]);
   const [status, setStatus] = useState<CalendarEventStatus>(event?.status ?? "Planned");
-  // Every event is a Test (linked to a requisition) unless it is marked a Meeting or Calibration.
-  const [eventType, setEventType] = useState<CalendarEventType>(event?.event_type ?? "Test");
+  // Every calendar event is a Test, linked to a requisition (CALENDAR_EVENT_TYPES).
+  const eventType: CalendarEventType = "Test";
   const isTest = eventType === "Test";
   const [eventDate, setEventDate] = useState(event?.event_date ?? defaultDate ?? "");
   const [startTime, setStartTime] = useState(event?.start_time ?? "");
@@ -214,7 +213,7 @@ const CalendarEventModal = ({ event, defaultDate, canManage, onClose, onSaved, o
       return;
     }
     if (isTest && !linkedNo) {
-      setFormError("Pick the requisition this test is for (Requisition No.), or change the event type to Meeting or Calibration.");
+      setFormError("Pick the requisition this test is for (Requisition No.).");
       return;
     }
     if (needsReport) {
@@ -265,7 +264,7 @@ const CalendarEventModal = ({ event, defaultDate, canManage, onClose, onSaved, o
             {heading}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {canManage ? "Tests need a requisition; meetings and calibrations don't." : "View only -- the testing team and admins maintain this calendar."}
+            {canManage ? "A scheduled test, linked to its requisition." : "View only -- the testing team and admins maintain this calendar."}
           </DialogDescription>
         </DialogHeader>
 
@@ -276,16 +275,6 @@ const CalendarEventModal = ({ event, defaultDate, canManage, onClose, onSaved, o
               {formError}
             </div>
           )}
-
-          <Field label="Event type" htmlFor="cal-event-type">
-            <NativeSelect id="cal-event-type" value={eventType} onChange={(e) => setEventType(e.target.value as CalendarEventType)} disabled={!canManage}>
-              {CALENDAR_EVENT_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {t === "Test" ? "Test (needs a requisition)" : t}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
 
           {canManage && isTest && (
             <Field label="Requisition No." htmlFor="cal-event-req" required>

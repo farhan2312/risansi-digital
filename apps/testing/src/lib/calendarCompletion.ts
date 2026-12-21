@@ -20,7 +20,7 @@ export class CalendarRuleError extends Error {
 }
 
 export const MISSING_LINK_MESSAGE =
-  "Pick the requisition this test is for, or mark the event as a Meeting or Calibration if it is not a test.";
+  "Pick the requisition this test is for.";
 
 /** The canonical REQ-number for whatever the caller typed (a number or the uuid), or null for blank. */
 export async function resolveLinkedRequisition(raw: unknown): Promise<{ id: string; requisitionNo: string } | null> {
