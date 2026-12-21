@@ -358,19 +358,6 @@ const OverviewPage = () => {
                   "Click to open the reports.",
                 ],
               },
-              {
-                // Requisitions still waiting to start (status Pending) -- not In Testing or Retest. "Open now" (below) is
-                // the wider count: everything not Closed yet.
-                label: "Waiting to start",
-                value: (byStatus.Pending ?? 0).toLocaleString(),
-                sub: "requisitions pending",
-                href: summaryHref({ status: "Pending" }),
-                hint: [
-                  "Requisitions that have not started testing yet: status Pending.",
-                  "In Testing and Retest Needed are not counted here (see Open now for everything not closed).",
-                  "Click to open them.",
-                ],
-              },
             ]}
           />
           <StatGroupCard className="lg:col-span-2 min-[1700px]:col-span-1"
