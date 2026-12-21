@@ -9,9 +9,12 @@ import { PACKING_ITEM_FIELDS, PART_ITEM_FIELDS } from "@/lib/order-schema";
 /** The Order details pop-up's groups that are the portal's own workflow, never sent. */
 const WORKFLOW_GROUPS = new Set(["Clearance", "Order Making Hold", "Handover", "Target Dates"]);
 
+/** Of the workflow groups' fields, the ones sent anyway: SO Sent to PPC Date. */
+const SENT_WORKFLOW_FIELDS = new Set(["so_handover_date"]);
+
 /** The SO's own fields. `payment_terms` is the array of rows, sent after them. */
 export const WEBHOOK_SO_FIELDS: ErpField[] = ERP_SO_FIELDS.filter(
-  (f) => !(f.group && WORKFLOW_GROUPS.has(f.group)) && f.name !== "payment_terms"
+  (f) => (!(f.group && WORKFLOW_GROUPS.has(f.group)) || SENT_WORKFLOW_FIELDS.has(f.name)) && f.name !== "payment_terms"
 );
 export const WEBHOOK_TERM_FIELDS = ERP_TERM_FIELDS;
 export const WEBHOOK_EC_FIELDS = ERP_EC_FIELDS;
