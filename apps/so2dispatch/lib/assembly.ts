@@ -317,12 +317,18 @@ export function soStageStatus(ecStatuses: string[], stage: Stage): string {
   return pending;
 }
 
-/** The SO's two statuses from its ECs (each with its quantity) and lots. */
-export function soStatuses(ecs: { id: string; quantity: number }[], lots: PumpLot[]): { assembly: string; packing: string } {
+/** The SO's two statuses from its ECs (each with its quantity) and lots, and how many of its pumps are assembled. */
+export function soStatuses(
+  ecs: { id: string; quantity: number }[],
+  lots: PumpLot[]
+): { assembly: string; packing: string; pumps: number; assembled: number } {
   const per = ecs.map((e) => ({ e, d: ecDone(lots, e.id) }));
   return {
     assembly: soStageStatus(per.map(({ e, d }) => ecStageStatus(d.assembled, e.quantity, "assembly")), "assembly"),
     packing: soStageStatus(per.map(({ e, d }) => ecStageStatus(d.packed, e.quantity, "packing")), "packing"),
+    pumps: per.reduce((t, { e }) => t + Math.max(e.quantity, 0), 0),
+    // No EC counts more assembled than its quantity.
+    assembled: per.reduce((t, { e, d }) => t + Math.min(d.assembled, Math.max(e.quantity, 0)), 0),
   };
 }
 
@@ -450,6 +456,49 @@ export function lotStagesError(
 }
 
 // ---- SQL: the SO's status in a stage over an SO alias, for the filters.
+
+/** The SO's (alias o) pumps: its Pump / ROLB ECs' quantity. */
+export function soPumpQtySql(o = "o"): string {
+  return `(SELECT COALESCE(sum(GREATEST(COALESCE(s.quantity, 0), 0)), 0) FROM order_items s
+           WHERE s.order_id = ${o}.id AND s.item_type IN ('Pump', 'ROLB'))`;
+}
+
+/** Of the SO's (alias o) pumps, how many are assembled — no EC more than its quantity. */
+export function soPumpsAssembledSql(o = "o"): string {
+  return `(SELECT COALESCE(sum(LEAST(GREATEST(COALESCE(s.quantity, 0), 0),
+             (SELECT COALESCE(sum(la.qty), 0) FROM order_lot_assembly la
+               WHERE la.item_id = s.id AND la.assembled_date IS NOT NULL))), 0)
+           FROM order_items s WHERE s.order_id = ${o}.id AND s.item_type IN ('Pump', 'ROLB'))`;
+}
+
+/** Of the SO's (alias o) pumps, how many are packed: its packed lots' shares, no EC more than its quantity. */
+export function soPumpsPackedSql(o = "o"): string {
+  return `(SELECT COALESCE(sum(LEAST(GREATEST(COALESCE(s.quantity, 0), 0),
+             (SELECT COALESCE(sum(rl.qty), 0) FROM order_ready_lots rl
+               WHERE rl.item_id = s.id AND rl.packed_date IS NOT NULL))), 0)
+           FROM order_items s WHERE s.order_id = ${o}.id AND s.item_type IN ('Pump', 'ROLB'))`;
+}
+
+/** Of the SO's (alias o) pumps, how many Planning has ready: each EC's Ready Qty, no more than its quantity. */
+export function soPumpsReadySql(o = "o"): string {
+  return `(SELECT COALESCE(sum(LEAST(GREATEST(COALESCE(s.quantity, 0), 0), GREATEST(COALESCE(pl.ready_qty, 0), 0))), 0)
+           FROM order_items s LEFT JOIN order_planning pl ON pl.item_id = s.id
+          WHERE s.order_id = ${o}.id AND s.item_type IN ('Pump', 'ROLB'))`;
+}
+
+/** A part-way card's pumps in two: those done (SQL over o), and the rest of its pumps. */
+export type PumpSplit = { done: { label: string; measure: string }; pending: { label: string; measure: string } };
+export function pumpSplit(done: string, doneLabel: string, pendingLabel = "pending", o = "o"): PumpSplit {
+  return {
+    done: { label: doneLabel, measure: done },
+    pending: { label: pendingLabel, measure: `GREATEST(${soPumpQtySql(o)} - ${done}, 0)` },
+  };
+}
+
+/** Partial assembled's split: its SOs' pumps assembled, and still to assemble. */
+export function assembledSplit(o = "o"): PumpSplit {
+  return pumpSplit(soPumpsAssembledSql(o), "assembled", "pending", o);
+}
 
 export function soStageStatusSql(stage: Stage, o = "o"): string {
   const [pending, partial, full] = STAGE_WORDS[stage].so;

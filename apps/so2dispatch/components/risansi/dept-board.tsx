@@ -255,6 +255,14 @@ function Metric({ card, base, href, group, value }: { card: KpiCard; base: numbe
           </span>
         )}
       </div>
+      {/* Partial assembled: its SOs' pumps assembled, and pending. */}
+      {card.split && (
+        <p className="ml-4 mt-0.5 text-[10.5px] font-semibold tabular-nums">
+          <span className="text-emerald-700 dark:text-emerald-400">{nf.format(card.split.done.count)} {card.split.done.label}</span>
+          <span className="text-muted"> · </span>
+          <span className="text-amber-700 dark:text-amber-400">{nf.format(card.split.pending.count)} {card.split.pending.label}</span>
+        </p>
+      )}
       <div className="ml-4 mt-1 flex items-center gap-2">
         <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--viz-grid)]">
         <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(100, (card.count / base) * 100)}%`, background: tone.color }} />

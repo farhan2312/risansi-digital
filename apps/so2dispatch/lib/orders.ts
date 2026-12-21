@@ -69,7 +69,7 @@ import { workdaysBetweenSql } from "@/lib/workdays";
 import { ecQcOverdueSql, ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
 import { qapPendingSql } from "@/lib/qap";
 import { QC_SUBMITTED as QC_FULLY_SUBMITTED } from "@/lib/qc-docs";
-import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
+import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, assembledSplit, pumpSplit, soPumpQtySql, soPumpsPackedSql, soPumpsReadySql, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
 import { listTeams } from "@/lib/market-intell";
 import { assignableSql } from "@/lib/so-assignment";
 import { pickedValue, toneFor, type KpiCard, type KpiCardDef, type KpiRequest } from "@/lib/kpis";
@@ -5035,29 +5035,63 @@ async function countKpis(
   const where = `WHERE ${req.restrict} AND NOT ${TEST_SO_SQL("o")}
         ${base.clauses.map((c) => `AND ${c}`).join("\n        ")}
         AND (${own}::text IS NULL OR ${searchable(own)})`;
-  const cols = req.cards.flatMap((c, i) => [
-    c.measure
-      ? `COALESCE(round(sum(${c.measure})), 0)::${c.money ? "bigint" : "int"} AS k${i}`
-      : c.sql
-        ? `count(*) FILTER (WHERE ${c.sql})::int AS k${i}`
-        : `count(*)::int AS k${i}`,
-    // The card's second figure, summed over the same SOs.
-    ...(c.also ? [`COALESCE(round(sum(${c.also.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}), 0)::${c.also.money ? "bigint" : "int"} AS a${i}`] : []),
-    ...(c.also2 ? [`COALESCE(round(sum(${c.also2.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}), 0)::${c.also2.money ? "bigint" : "int"} AS b${i}`] : []),
-    // How many of the card's SOs Central Visibility holds (still counted in it: the hold is a badge).
-    ...(c.held
-      ? [
-          c.measure
-            ? // A sum card (ECs, BOI items): those of the held SOs.
-              `COALESCE(sum(${c.measure}) FILTER (WHERE ${c.held}), 0)::int AS h${i}`
-            : `count(*) FILTER (WHERE (${c.sql ?? "TRUE"}) AND (${c.held}))::int AS h${i}`,
-        ]
-      : []),
-    // How many of the card's ECs / pumps are overdue.
-    ...(c.late ? [`COALESCE(sum(${c.late})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}, 0)::int AS l${i}`] : []),
-  ]);
+  // Worked out once per SO in a fenced subquery (OFFSET 0), not again in
+  // every figure that needs it: a card's rule its other figures filter on
+  // too, and a figure many cards share (the pumps on their SOs). One only
+  // two cards use stays in them: worked out just for their own SOs.
+  const uses = new Map<string, number>();
+  for (const c of req.cards) {
+    for (const x of [c.also?.measure, c.also2?.measure, c.split?.done.measure, c.split?.pending.measure]) {
+      if (x) uses.set(x, (uses.get(x) ?? 0) + 1);
+    }
+  }
+  const inner: string[] = [];
+  const named = new Map<string, string>();
+  const once = (x: string, prefix: string) => {
+    if (!named.has(x)) {
+      named.set(x, `${prefix}${named.size}`);
+      inner.push(`(${x}) AS ${named.get(x)}`);
+    }
+    return `o.${named.get(x)}`;
+  };
+  for (const [x, n] of uses) if (n > 2) once(x, "__m");
+  const m = (x: string) => (named.has(x) ? `o.${named.get(x)}` : x);
+  const many = (c: KpiCardDef) => !!(c.also || c.also2 || c.split || c.held || c.late);
+  // A card's rule: once, when its other figures filter on it as well.
+  const rule = req.cards.map((c) => (c.sql && !c.measure && many(c) ? once(c.sql, "__f") : c.sql));
+  const from = inner.length ? `(SELECT o.*, ${inner.join(", ")} FROM orders o ${where} OFFSET 0) o` : `orders o ${where}`;
+  const cols = req.cards.flatMap((c0, i) => {
+    const c = { ...c0, sql: rule[i] };
+    return [
+      c.measure
+        ? `COALESCE(round(sum(${c.measure})), 0)::${c.money ? "bigint" : "int"} AS k${i}`
+        : c.sql
+          ? `count(*) FILTER (WHERE ${c.sql})::int AS k${i}`
+          : `count(*)::int AS k${i}`,
+      // The card's second figure, summed over the same SOs.
+      ...(c.also ? [`COALESCE(round(sum(${m(c.also.measure)})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}), 0)::${c.also.money ? "bigint" : "int"} AS a${i}`] : []),
+      ...(c.also2 ? [`COALESCE(round(sum(${m(c.also2.measure)})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}), 0)::${c.also2.money ? "bigint" : "int"} AS b${i}`] : []),
+      // Its SOs' pumps split in two (Partial assembled: assembled, pending).
+      ...(c.split
+        ? [c.split.done, c.split.pending].map(
+            (s, j) => `COALESCE(sum(${m(s.measure)})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}, 0)::int AS s${j}_${i}`
+          )
+        : []),
+      // How many of the card's SOs Central Visibility holds (still counted in it: the hold is a badge).
+      ...(c.held
+        ? [
+            c.measure
+              ? // A sum card (ECs, BOI items): those of the held SOs.
+                `COALESCE(sum(${c.measure}) FILTER (WHERE ${c.held}), 0)::int AS h${i}`
+              : `count(*) FILTER (WHERE (${c.sql ?? "TRUE"}) AND (${c.held}))::int AS h${i}`,
+          ]
+        : []),
+      // How many of the card's ECs / pumps are overdue.
+      ...(c.late ? [`COALESCE(sum(${c.late})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}, 0)::int AS l${i}`] : []),
+    ];
+  });
   try {
-    const r = await query<Record<string, number>>(`SELECT ${cols.join(", ")} FROM orders o ${where}`, [...base.params, search]);
+    const r = await query<Record<string, number>>(`SELECT ${cols.join(", ")} FROM ${from}`, [...base.params, search]);
     const row = r.rows[0] ?? {};
     return req.cards.map((c, i) => ({
       key: c.key,
@@ -5070,6 +5104,14 @@ async function countKpis(
       count: Number(row[`k${i}`] ?? 0),
       ...(c.also ? { also: { label: c.also.label, count: Number(row[`a${i}`] ?? 0), ...(c.also.under ? { under: true } : {}), ...(c.also.money ? { money: true } : {}) } } : {}),
       ...(c.also2 ? { also2: { label: c.also2.label, count: Number(row[`b${i}`] ?? 0), ...(c.also2.money ? { money: true } : {}) } } : {}),
+      ...(c.split
+        ? {
+            split: {
+              done: { label: c.split.done.label, count: Number(row[`s0_${i}`] ?? 0) },
+              pending: { label: c.split.pending.label, count: Number(row[`s1_${i}`] ?? 0) },
+            },
+          }
+        : {}),
       ...(c.note ? { note: c.note } : {}),
       ...(c.held ? { heldCount: Number(row[`h${i}`] ?? 0) } : {}),
       ...(c.late ? { lateCount: Number(row[`l${i}`] ?? 0) } : {}),
@@ -5126,7 +5168,7 @@ export function pumpOrderCards(): KpiCardDef[] {
   });
   const [asmPending, asmPart, asmFull] = SO_ASSEMBLY_STATUSES;
   const [, pkgPart, pkgFull] = SO_PACKING_STATUSES;
-  return [
+  const cards: KpiCardDef[] = [
     { key: "all", label: "SOs", group: "Orders", sql: null, params: { ...clear }, tone: "neutral" },
     {
       key: "ecs",
@@ -5163,7 +5205,7 @@ export function pumpOrderCards(): KpiCardDef[] {
     card("Quality", "qc_qap", "QAP docs pending", qapPendingSql("o"), "danger"),
     card("Planning", "pl_awaited", "Date awaited", `${SO_PLANNING_STATUS} = 'Date awaited'`, "pending"),
     card("Planning", "pl_plan", "In plan", `${SO_PLANNING_STATUS} = 'In plan'`, "part"),
-    card("Planning", "pl_partial", "Partial ready", `${SO_PLANNING_STATUS} = 'Partial ready'`, "part"),
+    { ...card("Planning", "pl_partial", "Partial ready", `${SO_PLANNING_STATUS} = 'Partial ready'`, "part"), split: pumpSplit(soPumpsReadySql("o"), "ready", "not ready") },
     // Fully ready, split by what Assembly & Packing has done with it since.
     card(
       "Planning",
@@ -5184,7 +5226,7 @@ export function pumpOrderCards(): KpiCardDef[] {
     card("Planning", "pl_hold", "Planning hold", `${SO_PLANNING_STATUS} = 'Hold'`, "danger"),
     // Assembly and Packing, a group each (one team works both).
     card("Assembly", "asm_pending", "Assembly pending", `${soStageStatusSql("assembly", "o")} = '${asmPending}'`, "pending"),
-    card("Assembly", "asm_part", "Partial assembled", `${soStageStatusSql("assembly", "o")} = '${asmPart}'`, "part"),
+    { ...card("Assembly", "asm_part", "Partial assembled", `${soStageStatusSql("assembly", "o")} = '${asmPart}'`, "part"), split: assembledSplit("o") },
     card("Assembly", "asm_full", "Fully assembled", `${soStageStatusSql("assembly", "o")} = '${asmFull}'`, "done"),
     // Assembled (some or all), nothing packed yet.
     card(
@@ -5194,14 +5236,21 @@ export function pumpOrderCards(): KpiCardDef[] {
       `${soStageStatusSql("assembly", "o")} <> '${asmPending}' AND ${soStageStatusSql("packing", "o")} = 'Packing pending'`,
       "pending"
     ),
-    card("Packing", "pkg_part", "Partially packed", `${soStageStatusSql("packing", "o")} = '${pkgPart}'`, "part"),
+    { ...card("Packing", "pkg_part", "Partially packed", `${soStageStatusSql("packing", "o")} = '${pkgPart}'`, "part"), split: pumpSplit(soPumpsPackedSql("o"), "packed") },
     card("Packing", "pkg_full", "Fully packed", `${soStageStatusSql("packing", "o")} = '${pkgFull}'`, "done"),
     card("Dispatch", "dsp_pending", "Pending", deptStatusPredicate("dispatch", PENDING), "pending"),
-    card("Dispatch", "dsp_lot", "LOT dispatch", deptStatusPredicate("dispatch", "LOT dispatch"), "part"),
-    card("Dispatch", "dsp_final", LOT_DISPATCH_PENDING, deptStatusPredicate("dispatch", LOT_DISPATCH_PENDING), "part"),
+    { ...card("Dispatch", "dsp_lot", "LOT dispatch", deptStatusPredicate("dispatch", "LOT dispatch"), "part"), split: pumpSplit(soPumpsDispatchedSql("o"), "dispatched") },
+    {
+      ...card("Dispatch", "dsp_final", LOT_DISPATCH_PENDING, deptStatusPredicate("dispatch", LOT_DISPATCH_PENDING), "part"),
+      split: pumpSplit(soPumpsDispatchedSql("o"), "dispatched"),
+    },
     card("Dispatch", "dsp_full", "Fully dispatch", deptStatusPredicate("dispatch", "Fully dispatch"), "done"),
     card("Dispatch", "dsp_hold", "Dispatch hold", deptStatusPredicate("dispatch", "Hold"), "danger"),
   ];
+  return cards.map((c) =>
+    // Under every card that picks SOs, the pumps on them (the Orders group's own figures excepted).
+    c.measure || !c.sql ? c : { ...c, also: { label: "Pumps", measure: soPumpQtySql("o"), under: true } }
+  );
 }
 
 /**
@@ -6781,6 +6830,28 @@ export const PACKED_LOT_WITHOUT_SLIP_SQL = (o: string) => `SELECT 1 FROM order_r
 const SENT_SLIPS_SQL = (o: string) => `SELECT 1 FROM order_invoice_slips l
       JOIN order_invoices si ON si.id = l.invoice_id
      WHERE si.order_id = ${o}.id AND ${DISPATCHED("si")}`;
+
+/**
+ * Of the SO's (alias o) pumps, how many have gone out, never more than its
+ * pumps: with packing slips, its pump lots on slips a sent dispatch carries
+ * (lot n is each EC's nth lot); without, its sent dispatches' quantity.
+ */
+export function soPumpsDispatchedSql(o: string): string {
+  return `LEAST(${soPumpQtySql(o)}, CASE
+      WHEN EXISTS (SELECT 1 FROM order_packing_slips ds WHERE ds.order_id = ${o}.id AND ds.kind = 'actual') THEN
+        (SELECT COALESCE(sum(x.qty), 0) FROM (
+            SELECT dl.qty, row_number() OVER (PARTITION BY dl.item_id ORDER BY dl.seq) AS n
+              FROM order_ready_lots dl JOIN order_items di ON di.id = dl.item_id
+             WHERE di.order_id = ${o}.id AND di.item_type IN ('Pump', 'ROLB')) x
+          WHERE EXISTS (SELECT 1 FROM order_packing_slips ps
+                          JOIN order_invoice_slips dsl ON dsl.packing_slip_id = ps.id
+                          JOIN order_invoices dsi ON dsi.id = dsl.invoice_id
+                         WHERE ps.order_id = ${o}.id AND ps.kind = 'actual' AND ${DISPATCHED("dsi")}
+                           AND x.n = ANY(ps.lot_nos)))
+      ELSE (SELECT COALESCE(sum(COALESCE(iv.invoice_quantity, iv.challan_quantity, iv.packing_quantity, 0)), 0)
+              FROM order_invoices iv WHERE iv.order_id = ${o}.id AND ${DISPATCHED("iv")})
+    END)`;
+}
 
 /** Every EC of the SO is packed (a Spare's last lot Fully packed sets its date too). */
 const SO_FULLY_PACKED_SQL = (o: string) => `(EXISTS (SELECT 1 FROM order_items fi WHERE fi.order_id = ${o}.id)

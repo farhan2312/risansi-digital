@@ -8,7 +8,9 @@ import { ADD_ON_PUMP_FIELDS, PUMP_LIKE, READY_LOT_LIMIT, lotNotReady } from "@/l
 import {
   ALIGNMENT_ITEMS,
   ASSEMBLY_SHIFTS,
+  EC_ASSEMBLY_STATUSES,
   PDI_CHOICES,
+  SO_ASSEMBLY_STATUSES,
   alignmentItemsOf,
   alignmentLotText,
   alignmentNeeded,
@@ -36,7 +38,7 @@ import { PackingSlipsInline } from "./packing-slips-inline";
 import { AlignmentLotsForm, AlignmentValue } from "./alignment-cell";
 import { AlignDays } from "./pump-dept-cells";
 import { dispatchRowTone } from "@/lib/dept-view";
-import { Chip, LatestLot, LotCell } from "./lot-cell";
+import { AssemblyCounts, Chip, LatestLot, LotCell } from "./lot-cell";
 import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { DispatchStatusWithReason, NotAtDispatch } from "./dispatch-status-pill";
@@ -373,6 +375,7 @@ export function AssemblyPumpTable({
       cell: (g) => (
         <>
           <Chip label={g.so.assembly} />
+          {g.so.assembly === SO_ASSEMBLY_STATUSES[1] && <AssemblyCounts assembled={g.so.assembled} qty={g.so.pumps} />}
           <PendingRemarks lots={g.lots} stage="assembly" />
         </>
       ),
@@ -545,7 +548,19 @@ export function AssemblyPumpTable({
     { key: "qty", label: "Qty", tdClass: "tabular-nums", cell: ({ e }) => e.quantity || "—" },
     { key: "ready", label: "Ready", tdClass: "tabular-nums", cell: ({ e }) => e.ready },
     { key: "assembled", label: "Assembled", tdClass: "tabular-nums", cell: ({ d }) => d.assembled },
-    { key: "assembly", label: "Assembly", cell: ({ e, d }) => <Chip label={ecStageStatus(d.assembled, e.quantity, "assembly")} /> },
+    {
+      key: "assembly",
+      label: "Assembly",
+      cell: ({ e, d }) => {
+        const label = ecStageStatus(d.assembled, e.quantity, "assembly");
+        return (
+          <>
+            <Chip label={label} />
+            {label === EC_ASSEMBLY_STATUSES[1] && <AssemblyCounts assembled={d.assembled} qty={e.quantity} />}
+          </>
+        );
+      },
+    },
     // Its alignment, the EC's own status from the lots it has a share in.
     {
       key: "alignment",
@@ -964,7 +979,12 @@ function LotStagesModal({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {stage !== "packing" && <Chip label={so.assembly} />}
+            {stage !== "packing" && (
+              <span className="flex flex-col items-end">
+                <Chip label={so.assembly} />
+                {so.assembly === SO_ASSEMBLY_STATUSES[1] && <AssemblyCounts assembled={so.assembled} qty={so.pumps} />}
+              </span>
+            )}
             {stage !== "assembly" && <Chip label={so.packing} />}
             <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted hover:bg-background hover:text-foreground">
               <X className="h-4 w-4" />

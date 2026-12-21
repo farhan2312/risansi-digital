@@ -594,6 +594,14 @@ function Tile({ card, href, value, share }: { card: KpiCard; href: string | null
         {share !== null ? `${share}% of SOs` : card.also ? `${nf.format(card.also.count)} ${card.also.label}` : card.measure ? "a total, not a filter" : "every SO in view"}
         {card.heldCount ? ` · ${card.heldCount} on CV hold` : ""}
       </p>
+      {/* Partial assembled: its SOs' pumps assembled, and pending. */}
+      {card.split && (
+        <p className="mt-0.5 text-[11px] font-semibold tabular-nums">
+          <span className="text-emerald-700 dark:text-emerald-400">{nf.format(card.split.done.count)} {card.split.done.label}</span>
+          <span className="text-muted"> · </span>
+          <span className="text-amber-700 dark:text-amber-400">{nf.format(card.split.pending.count)} {card.split.pending.label}</span>
+        </p>
+      )}
       {href && <ArrowUpRight className="absolute right-3 top-3 h-3.5 w-3.5 text-muted" />}
     </>
   );
