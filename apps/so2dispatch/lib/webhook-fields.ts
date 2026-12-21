@@ -61,8 +61,19 @@ export const WEBHOOK_WATCHED: Record<"orders" | "order_items" | "order_boi_items
   order_payment_terms: ["order_id", ...names(WEBHOOK_TERM_FIELDS, [])],
 };
 
-export type WebhookScope = "test" | "all";
-export const WEBHOOK_SCOPE_LABELS: Record<WebhookScope, string> = {
-  test: "Test SOs only",
-  all: "All SOs",
+/**
+ * The two receivers (migration 0061): test SOs (orders.is_test, made by 360°
+ * View) go to the Test receiver only, every other SO to the Live receiver
+ * only. Each has its own address, secret, Authorization and switch.
+ */
+export type WebhookTarget = "test" | "live";
+export const WEBHOOK_TARGETS: WebhookTarget[] = ["live", "test"];
+export const WEBHOOK_TARGET_LABELS: Record<WebhookTarget, string> = {
+  test: "Test receiver",
+  live: "Live receiver",
+};
+/** Each receiver's environment variables (server-only, never NEXT_PUBLIC). */
+export const WEBHOOK_ENV: Record<WebhookTarget, { url: string; secret: string; authorization: string }> = {
+  live: { url: "WEBHOOK_URL", secret: "WEBHOOK_SECRET", authorization: "WEBHOOK_AUTHORIZATION" },
+  test: { url: "WEBHOOK_TEST_URL", secret: "WEBHOOK_TEST_SECRET", authorization: "WEBHOOK_TEST_AUTHORIZATION" },
 };

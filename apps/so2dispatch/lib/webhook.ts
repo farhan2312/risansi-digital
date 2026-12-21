@@ -6,12 +6,24 @@ import { query, withTransaction } from "@/lib/db";
 import { erpOrders } from "@/lib/erp-api";
 import { erpPick } from "@/lib/erp-fields";
 import { packingItemsOf, partItemsOf } from "@/lib/order-validation";
-import { WEBHOOK_PACKING_FIELDS, WEBHOOK_PART_FIELDS, WEBHOOK_SO_FIELDS, WEBHOOK_WATCHED, type WebhookScope } from "@/lib/webhook-fields";
+import {
+  WEBHOOK_ENV,
+  WEBHOOK_PACKING_FIELDS,
+  WEBHOOK_PART_FIELDS,
+  WEBHOOK_SO_FIELDS,
+  WEBHOOK_TARGETS,
+  WEBHOOK_WATCHED,
+  type WebhookTarget,
+} from "@/lib/webhook-fields";
 
 /**
  * The order webhook (docs/so2dispatch-order-payload.md): SO to Dispatch tells
  * another system about each SO it makes or changes, by POSTing the SO's full
- * snapshot to WEBHOOK_URL, signed with WEBHOOK_SECRET.
+ * snapshot to a receiver, signed with that receiver's secret. Two receivers
+ * (migration 0061): test SOs go to the Test receiver (WEBHOOK_TEST_URL /
+ * _SECRET / _AUTHORIZATION), every other SO to the Live receiver
+ * (WEBHOOK_URL / WEBHOOK_SECRET / WEBHOOK_AUTHORIZATION). An SO goes to one
+ * receiver only, so its source_revision runs on as before.
  *
  * ── How a change gets out ───────────────────────────────────────
  *
@@ -29,9 +41,10 @@ import { WEBHOOK_PACKING_FIELDS, WEBHOOK_PART_FIELDS, WEBHOOK_SO_FIELDS, WEBHOOK
  *    waiting, the older ones are skipped (superseded): each is a full
  *    snapshot.
  *
- * Nothing runs unless WEBHOOK_URL and WEBHOOK_SECRET are set here AND an admin
- * has switched it on (webhook.settings, Admin > Webhooks). The switch's scope
- * can limit it to test SOs.
+ * A receiver gets nothing unless an admin has switched it on (webhook.settings,
+ * Admin > Webhooks) AND its URL and secret are set on the server sending.
+ * The database is shared, so any server may turn a change into an event; only
+ * a server with that receiver's settings sends it.
  */
 
 type Row = Record<string, unknown>;
@@ -43,17 +56,18 @@ const TIMEOUT_MS = 10_000;
 /** In one run, wait for a retry due within this long (the 5 s and 15 s ones). */
 const QUICK_RETRY_WINDOW_MS = 40_000;
 
-export type WebhookConfig = { url: string; secret: string; authorization: string | null };
+export type WebhookConfig = { target: WebhookTarget; url: string; secret: string; authorization: string | null };
 
 /**
- * WEBHOOK_URL and WEBHOOK_SECRET, or null when either is missing (then nothing
- * is ever sent from here). WEBHOOK_AUTHORIZATION, when set, is sent whole as
- * the Authorization header — the receiver's own credential (e.g. "token
- * <api key>:<api secret>"). Server-only, like the secret: never NEXT_PUBLIC.
+ * A receiver's URL and secret (lib/webhook-fields WEBHOOK_ENV), or null when
+ * either is missing (then nothing is sent to it from here). Its Authorization,
+ * when set, is sent whole as the Authorization header — the receiver's own
+ * credential (e.g. "token <api key>:<api secret>"). Server-only: never NEXT_PUBLIC.
  */
-export function webhookConfig(): WebhookConfig | null {
-  const url = process.env.WEBHOOK_URL?.trim();
-  const secret = process.env.WEBHOOK_SECRET?.trim();
+export function webhookConfig(target: WebhookTarget): WebhookConfig | null {
+  const env = WEBHOOK_ENV[target];
+  const url = process.env[env.url]?.trim();
+  const secret = process.env[env.secret]?.trim();
   if (!url || !secret) return null;
   try {
     const u = new URL(url);
@@ -61,19 +75,17 @@ export function webhookConfig(): WebhookConfig | null {
   } catch {
     return null;
   }
-  const authorization = process.env.WEBHOOK_AUTHORIZATION?.trim() || null;
-  return { url, secret, authorization };
+  const authorization = process.env[env.authorization]?.trim() || null;
+  return { target, url, secret, authorization };
 }
 
-/** Whether the receiver's Authorization header is set (never its value). */
-export function webhookHasAuthorization(): boolean {
-  return !!webhookConfig()?.authorization;
+/** The receivers set on this server. */
+export function webhookConfigs(): WebhookConfig[] {
+  return WEBHOOK_TARGETS.map(webhookConfig).filter((c): c is WebhookConfig => c !== null);
 }
 
-/** The receiver's address without any path or query (shown on the Webhooks page). */
-export function webhookTarget(): string | null {
-  const cfg = webhookConfig();
-  if (!cfg) return null;
+/** A receiver's address without any query (shown on the Webhooks page). */
+function addressOf(cfg: WebhookConfig): string {
   const u = new URL(cfg.url);
   return `${u.protocol}//${u.host}${u.pathname}`;
 }
@@ -81,39 +93,44 @@ export function webhookTarget(): string | null {
 /** The webhook's schema is not there (migration 0055 not applied). */
 function missingSchema(e: unknown): boolean {
   const code = (e as { code?: string } | null)?.code;
-  return code === "3F000" || code === "42P01" || code === "42883";
+  return code === "3F000" || code === "42P01" || code === "42883" || code === "42703";
 }
 
 // ── Settings ──────────────────────────────────────────────────────
 
 export type WebhookSettings = {
-  enabled: boolean;
-  scope: WebhookScope;
+  /** Each receiver's switch. */
+  on: Record<WebhookTarget, boolean>;
   updatedAt: string | null;
   updatedBy: string | null;
 };
 
-/** The switch, or null when the webhook's tables are not there yet. */
+/** The switches, or null when the webhook's tables (0055, 0061) are not there yet. */
 export async function getWebhookSettings(): Promise<WebhookSettings | null> {
   try {
-    const r = await query<{ enabled: boolean; scope: WebhookScope; updated_at: Date; updated_by: string | null }>(
-      `SELECT enabled, scope, updated_at, updated_by FROM webhook.settings WHERE id = 1`
+    const r = await query<{ test_enabled: boolean; live_enabled: boolean; updated_at: Date; updated_by: string | null }>(
+      `SELECT test_enabled, live_enabled, updated_at, updated_by FROM webhook.settings WHERE id = 1`
     );
     const s = r.rows[0];
     if (!s) return null;
-    return { enabled: s.enabled, scope: s.scope, updatedAt: s.updated_at?.toISOString() ?? null, updatedBy: s.updated_by };
+    return {
+      on: { test: s.test_enabled, live: s.live_enabled },
+      updatedAt: s.updated_at?.toISOString() ?? null,
+      updatedBy: s.updated_by,
+    };
   } catch (e) {
     if (missingSchema(e)) return null;
     throw e;
   }
 }
 
-export async function setWebhookSettings(patch: { enabled?: boolean; scope?: WebhookScope }, by: string): Promise<void> {
+/** Switch one receiver on or off. */
+export async function setWebhookSwitch(target: WebhookTarget, on: boolean, by: string): Promise<void> {
   await query(
     `UPDATE webhook.settings
-        SET enabled = COALESCE($1, enabled), scope = COALESCE($2, scope), updated_at = now(), updated_by = $3
+        SET ${target === "test" ? "test_enabled" : "live_enabled"} = $1, updated_at = now(), updated_by = $2
       WHERE id = 1`,
-    [patch.enabled ?? null, patch.scope ?? null, by]
+    [on, by]
   );
 }
 
@@ -165,13 +182,14 @@ export function signBody(body: string, secret: string): string {
   return "sha256=" + createHmac("sha256", secret).update(body, "utf8").digest("hex");
 }
 
-type OrderState = { revision: number; payload_hash: string | null; is_deleted: boolean; so_no: string | null };
+type OrderState = { revision: number; payload_hash: string | null; is_deleted: boolean; so_no: string | null; target: WebhookTarget };
 
 /** Queue one event and move the SO's state on, in the caller's transaction. */
 async function queueEvent(
   c: PoolClient,
   e: {
     orderId: string;
+    target: WebhookTarget;
     type: "order.created" | "order.updated" | "order.deleted";
     revision: number;
     data: Row;
@@ -190,17 +208,17 @@ async function queueEvent(
     data: e.data,
   });
   await c.query(
-    `INSERT INTO webhook.events (event_id, event_type, order_id, so_no, revision, body, resent_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [eventId, e.type, e.orderId, soNo, e.revision, body, e.resentBy ?? null]
+    `INSERT INTO webhook.events (event_id, event_type, order_id, so_no, revision, body, resent_by, target)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [eventId, e.type, e.orderId, soNo, e.revision, body, e.resentBy ?? null, e.target]
   );
   await c.query(
-    `INSERT INTO webhook.order_state AS s (order_id, so_no, revision, payload_hash, is_deleted)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO webhook.order_state AS s (order_id, so_no, revision, payload_hash, is_deleted, target)
+     VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (order_id) DO UPDATE
         SET so_no = excluded.so_no, revision = excluded.revision, payload_hash = excluded.payload_hash,
-            is_deleted = excluded.is_deleted, updated_at = now()`,
-    [e.orderId, soNo, e.revision, e.hash, e.type === "order.deleted"]
+            is_deleted = excluded.is_deleted, target = excluded.target, updated_at = now()`,
+    [e.orderId, soNo, e.revision, e.hash, e.type === "order.deleted", e.target]
   );
   return eventId;
 }
@@ -212,14 +230,14 @@ async function lockOrder(c: PoolClient, orderId: string): Promise<void> {
 
 async function stateOf(c: PoolClient, orderId: string): Promise<OrderState | null> {
   const r = await c.query<OrderState>(
-    `SELECT revision, payload_hash, is_deleted, so_no FROM webhook.order_state WHERE order_id = $1`,
+    `SELECT revision, payload_hash, is_deleted, so_no, target FROM webhook.order_state WHERE order_id = $1`,
     [orderId]
   );
   return r.rows[0] ?? null;
 }
 
-/** Turn an SO's change notes into an event, if its payload really changed. */
-async function processOrder(orderId: string, scope: WebhookScope): Promise<void> {
+/** Turn an SO's change notes into an event for its receiver, if that is on and the payload really changed. */
+async function processOrder(orderId: string, on: Record<WebhookTarget, boolean>): Promise<void> {
   await withTransaction(async (c) => {
     await lockOrder(c, orderId);
     const p = (
@@ -237,10 +255,11 @@ async function processOrder(orderId: string, scope: WebhookScope): Promise<void>
     const built = await buildWebhookData(orderId);
     const st = await stateOf(c, orderId);
     if (!built) {
-      // Deleted: the receiver hears of it only if it had the SO.
-      if (st && !st.is_deleted) {
+      // Deleted: the receiver hears of it only if it had the SO (the one it went to).
+      if (st && !st.is_deleted && on[st.target]) {
         await queueEvent(c, {
           orderId,
+          target: st.target,
           type: "order.deleted",
           revision: st.revision + 1,
           data: { id: orderId, so_no: st.so_no ?? p.so_no },
@@ -248,12 +267,14 @@ async function processOrder(orderId: string, scope: WebhookScope): Promise<void>
           occurredAt,
         });
       }
-    } else if ((scope === "all" || built.isTest) && built.data.so_no) {
-      // Nothing is sent before the SO has its SO No.
+    } else if (on[built.isTest ? "test" : "live"] && built.data.so_no) {
+      // A test SO to the Test receiver, any other to the Live one. Nothing is
+      // sent before the SO has its SO No.
       const hash = fingerprint(built.data);
       if (!st || st.is_deleted || st.payload_hash !== hash) {
         await queueEvent(c, {
           orderId,
+          target: built.isTest ? "test" : "live",
           type: st ? "order.updated" : "order.created",
           revision: (st?.revision ?? 0) + 1,
           data: built.data,
@@ -269,7 +290,15 @@ async function processOrder(orderId: string, scope: WebhookScope): Promise<void>
 
 // ── Delivery ──────────────────────────────────────────────────────
 
-type DueEvent = { event_id: string; order_id: string; revision: number; event_type: string; body: string; attempts: number };
+type DueEvent = {
+  event_id: string;
+  order_id: string;
+  revision: number;
+  event_type: string;
+  body: string;
+  attempts: number;
+  target: WebhookTarget;
+};
 
 function errorText(e: unknown): string {
   if (e instanceof Error) {
@@ -344,8 +373,14 @@ async function deliverOne(cfg: WebhookConfig, ev: DueEvent): Promise<void> {
   }
 }
 
-/** Send what is due. Each is claimed first, so two server instances never send one twice at once. */
-async function deliverDue(cfg: WebhookConfig): Promise<void> {
+/**
+ * Send what is due to the receivers given (switched on and set here). Each is
+ * claimed first, so two server instances never send one twice at once.
+ */
+async function deliverDue(cfgs: WebhookConfig[]): Promise<void> {
+  if (cfgs.length === 0) return;
+  const cfgOf = new Map(cfgs.map((c) => [c.target, c]));
+  const targets = cfgs.map((c) => c.target);
   // An SO's older waiting events: its newer snapshot covers them.
   await query(
     `UPDATE webhook.events e
@@ -360,25 +395,27 @@ async function deliverDue(cfg: WebhookConfig): Promise<void> {
           SET status = 'sending', locked_until = clock_timestamp() + interval '2 minutes'
         WHERE event_id IN (
               SELECT event_id FROM webhook.events
-               WHERE (status = 'pending' AND next_attempt_at <= clock_timestamp())
-                  OR (status = 'sending' AND locked_until < clock_timestamp())
+               WHERE target = ANY($1::text[])
+                 AND ((status = 'pending' AND next_attempt_at <= clock_timestamp())
+                   OR (status = 'sending' AND locked_until < clock_timestamp()))
                ORDER BY created_at
                LIMIT 20
                FOR UPDATE SKIP LOCKED)
-        RETURNING event_id, order_id, revision, event_type, body, attempts`
+        RETURNING event_id, order_id, revision, event_type, body, attempts, target`,
+      [targets]
     );
     if (due.rows.length === 0) return;
     // Oldest first, so an SO's events reach the receiver in order.
-    for (const ev of due.rows.sort((a, b) => a.revision - b.revision)) await deliverOne(cfg, ev);
+    for (const ev of due.rows.sort((a, b) => a.revision - b.revision)) await deliverOne(cfgOf.get(ev.target)!, ev);
     if (due.rows.length < 20) return;
   }
 }
 
 /** One pass: changes into events, then deliveries. Returns seconds until the next retry is due, if any. */
-async function runOnce(cfg: WebhookConfig): Promise<number | null> {
+async function runOnce(cfgs: WebhookConfig[]): Promise<number | null> {
   const s = (
-    await query<{ enabled: boolean; scope: WebhookScope; has_work: boolean }>(
-      `SELECT s.enabled, s.scope,
+    await query<{ test_enabled: boolean; live_enabled: boolean; has_work: boolean }>(
+      `SELECT s.test_enabled, s.live_enabled,
               EXISTS (SELECT 1 FROM webhook.pending)
               OR EXISTS (SELECT 1 FROM webhook.events
                           WHERE (status = 'pending' AND next_attempt_at <= clock_timestamp())
@@ -386,7 +423,10 @@ async function runOnce(cfg: WebhookConfig): Promise<number | null> {
          FROM webhook.settings s WHERE s.id = 1`
     )
   ).rows[0];
-  if (!s?.enabled || !s.has_work) return null;
+  if (!s || (!s.test_enabled && !s.live_enabled) || !s.has_work) return null;
+  const on: Record<WebhookTarget, boolean> = { test: s.test_enabled, live: s.live_enabled };
+  // The receivers this server sends to: switched on and set here.
+  const sending = cfgs.filter((c) => on[c.target]);
 
   for (let round = 0; round < 10; round++) {
     const ids = await query<{ order_id: string }>(
@@ -394,7 +434,7 @@ async function runOnce(cfg: WebhookConfig): Promise<number | null> {
     );
     for (const { order_id } of ids.rows) {
       try {
-        await processOrder(order_id, s.scope);
+        await processOrder(order_id, on);
       } catch (e) {
         console.error(`[webhook] could not process SO ${order_id}:`, e);
       }
@@ -402,9 +442,12 @@ async function runOnce(cfg: WebhookConfig): Promise<number | null> {
     if (ids.rows.length < 25) break;
   }
 
-  await deliverDue(cfg);
+  await deliverDue(sending);
+  if (sending.length === 0) return null;
   const next = await query<{ secs: number | null }>(
-    `SELECT extract(epoch FROM min(next_attempt_at) - clock_timestamp())::float8 AS secs FROM webhook.events WHERE status = 'pending'`
+    `SELECT extract(epoch FROM min(next_attempt_at) - clock_timestamp())::float8 AS secs
+       FROM webhook.events WHERE status = 'pending' AND target = ANY($1::text[])`,
+    [sending.map((c) => c.target)]
   );
   return next.rows[0]?.secs ?? null;
 }
@@ -418,14 +461,14 @@ export function runWebhooks(): Promise<void> {
     again = true;
     return running;
   }
-  const cfg = webhookConfig();
-  if (!cfg) return Promise.resolve();
+  const cfgs = webhookConfigs();
+  if (cfgs.length === 0) return Promise.resolve();
   running = (async () => {
     const until = Date.now() + QUICK_RETRY_WINDOW_MS;
     try {
       for (;;) {
         again = false;
-        const soonest = await runOnce(cfg);
+        const soonest = await runOnce(cfgs);
         if (again) continue;
         if (soonest === null) break;
         const waitMs = Math.max(1000, soonest * 1000 + 250);
@@ -446,10 +489,10 @@ let lastKick = 0;
 /**
  * Run the webhook after this request's response (Next's after()). Called by
  * the SO saves and, at most every `minGapMs`, by the app's layout — which also
- * picks up the later retries. Does nothing without WEBHOOK_URL/WEBHOOK_SECRET.
+ * picks up the later retries. Does nothing on a server with no receiver set.
  */
 export function kickWebhooks(opts?: { minGapMs?: number }): void {
-  if (!webhookConfig()) return;
+  if (webhookConfigs().length === 0) return;
   const now = Date.now();
   if (opts?.minGapMs && now - lastKick < opts.minGapMs) return;
   lastKick = now;
@@ -466,6 +509,7 @@ export type WebhookEventStatus = "pending" | "sending" | "delivered" | "failed" 
 
 export type WebhookEventRow = {
   eventId: string;
+  target: WebhookTarget;
   eventType: string;
   orderId: string;
   soNo: string | null;
@@ -482,26 +526,41 @@ export type WebhookEventRow = {
   tries: { at: string; httpStatus: number | null; error: string | null; ms: number | null }[];
 };
 
+export type WebhookReceiver = {
+  /** Its address as set on this server, or null when its URL or secret is not set here. */
+  address: string | null;
+  /** Its Authorization header is set here (never its value). */
+  authorization: boolean;
+  on: boolean;
+  counts: Record<WebhookEventStatus, number>;
+  /** SOs sent to it so far. */
+  sentSos: number;
+};
+
 export type WebhookOverview = {
   settings: WebhookSettings;
-  target: string | null;
-  /** The receiver's Authorization header is set (WEBHOOK_AUTHORIZATION). */
-  authorization: boolean;
-  counts: Record<WebhookEventStatus, number>;
+  receivers: Record<WebhookTarget, WebhookReceiver>;
   pendingSos: number;
-  sentSos: number;
   /** Payload columns a trigger does not watch (or a missing trigger): edits to them would not send an event. */
   drift: string[];
   events: WebhookEventRow[];
 };
 
 /** The Webhooks page: the switch, counts, trigger check and the latest events. Null when migration 0055 is missing. */
-export async function getWebhookOverview(filter: { status?: WebhookEventStatus | null; soNo?: string | null }): Promise<WebhookOverview | null> {
+export async function getWebhookOverview(filter: {
+  status?: WebhookEventStatus | null;
+  soNo?: string | null;
+  target?: WebhookTarget | null;
+}): Promise<WebhookOverview | null> {
   const settings = await getWebhookSettings();
   if (!settings) return null;
 
   const where: string[] = [];
   const params: unknown[] = [];
+  if (filter.target) {
+    params.push(filter.target);
+    where.push(`e.target = $${params.length}`);
+  }
   if (filter.status) {
     params.push(filter.status);
     where.push(`e.status = $${params.length}`);
@@ -512,10 +571,13 @@ export async function getWebhookOverview(filter: { status?: WebhookEventStatus |
   }
 
   const [counts, sos, trig, events] = await Promise.all([
-    query<{ status: WebhookEventStatus; n: number }>(`SELECT status, count(*)::int AS n FROM webhook.events GROUP BY status`),
-    query<{ pending: number; sent: number }>(
+    query<{ target: WebhookTarget; status: WebhookEventStatus; n: number }>(
+      `SELECT target, status, count(*)::int AS n FROM webhook.events GROUP BY target, status`
+    ),
+    query<{ pending: number; sent_test: number; sent_live: number }>(
       `SELECT (SELECT count(DISTINCT order_id) FROM webhook.pending)::int AS pending,
-              (SELECT count(*) FROM webhook.order_state)::int AS sent`
+              (SELECT count(*) FROM webhook.order_state WHERE target = 'test')::int AS sent_test,
+              (SELECT count(*) FROM webhook.order_state WHERE target = 'live')::int AS sent_live`
     ),
     query<{ table_name: string; args: Buffer }>(
       `SELECT c.relname AS table_name, t.tgargs AS args
@@ -523,12 +585,12 @@ export async function getWebhookOverview(filter: { status?: WebhookEventStatus |
         WHERE t.tgname = 'webhook_mark' AND n.nspname = 'public'`
     ),
     query<{
-      event_id: string; event_type: string; order_id: string; so_no: string | null; revision: number;
+      event_id: string; target: WebhookTarget; event_type: string; order_id: string; so_no: string | null; revision: number;
       status: WebhookEventStatus; attempts: number; last_status: number | null; last_error: string | null;
       next_attempt_at: Date | null; created_at: Date; delivered_at: Date | null; resent_by: string | null; body: string;
       tries: { at: string; http_status: number | null; error: string | null; ms: number | null }[] | null;
     }>(
-      `SELECT e.event_id, e.event_type, e.order_id, e.so_no, e.revision, e.status, e.attempts, e.last_status,
+      `SELECT e.event_id, e.target, e.event_type, e.order_id, e.so_no, e.revision, e.status, e.attempts, e.last_status,
               e.last_error, e.next_attempt_at, e.created_at, e.delivered_at, e.resent_by, e.body,
               (SELECT json_agg(json_build_object('at', a.attempted_at, 'http_status', a.http_status,
                                                  'error', a.error, 'ms', a.duration_ms) ORDER BY a.attempted_at)
@@ -553,23 +615,31 @@ export async function getWebhookOverview(filter: { status?: WebhookEventStatus |
     if (missing.length) drift.push(`${table}: ${missing.join(", ")}`);
   }
 
-  const count = (s: WebhookEventStatus) => counts.rows.find((r) => r.status === s)?.n ?? 0;
+  const receiver = (t: WebhookTarget): WebhookReceiver => {
+    const count = (s: WebhookEventStatus) => counts.rows.find((r) => r.target === t && r.status === s)?.n ?? 0;
+    const cfg = webhookConfig(t);
+    return {
+      address: cfg ? addressOf(cfg) : null,
+      authorization: !!cfg?.authorization,
+      on: settings.on[t],
+      counts: {
+        pending: count("pending"),
+        sending: count("sending"),
+        delivered: count("delivered"),
+        failed: count("failed"),
+        superseded: count("superseded"),
+      },
+      sentSos: (t === "test" ? sos.rows[0]?.sent_test : sos.rows[0]?.sent_live) ?? 0,
+    };
+  };
   return {
     settings,
-    target: webhookTarget(),
-    authorization: webhookHasAuthorization(),
-    counts: {
-      pending: count("pending"),
-      sending: count("sending"),
-      delivered: count("delivered"),
-      failed: count("failed"),
-      superseded: count("superseded"),
-    },
+    receivers: { test: receiver("test"), live: receiver("live") },
     pendingSos: sos.rows[0]?.pending ?? 0,
-    sentSos: sos.rows[0]?.sent ?? 0,
     drift,
     events: events.rows.map((e) => ({
       eventId: e.event_id,
+      target: e.target,
       eventType: e.event_type,
       orderId: e.order_id,
       soNo: e.so_no,
@@ -601,12 +671,13 @@ export async function retryWebhookEvent(eventId: string): Promise<boolean> {
 
 /**
  * Send an SO's current snapshot as a new event, changed or not — for a
- * receiver that missed it or was reset. Within the switch's scope only.
+ * receiver that missed it or was reset. To its receiver (Test for a test SO,
+ * Live for any other), when that one is switched on.
  */
 export async function resendWebhookOrder(
   soNo: string,
   by: string
-): Promise<{ ok: true; soNo: string; type: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; soNo: string; type: string; target: WebhookTarget } | { ok: false; error: string }> {
   const settings = await getWebhookSettings();
   if (!settings) return { ok: false, error: "The webhook is not set up in the database (migration 0055)." };
   const wanted = soNo.trim();
@@ -618,8 +689,12 @@ export async function resendWebhookOrder(
   if (found.rows.length === 0) return { ok: false, error: `No SO ${wanted}.` };
   if (found.rows.length > 1) return { ok: false, error: `${found.rows.length} SOs have SO No. ${wanted}.` };
   const o = found.rows[0];
-  if (settings.scope === "test" && !o.is_test) {
-    return { ok: false, error: `${o.so_no} is a real SO, and the webhook is set to test SOs only.` };
+  const target: WebhookTarget = o.is_test ? "test" : "live";
+  if (!settings.on[target]) {
+    return {
+      ok: false,
+      error: `${o.so_no} is a ${o.is_test ? "test" : "real"} SO and goes to the ${target === "test" ? "Test" : "Live"} receiver, which is switched off.`,
+    };
   }
   const type = await withTransaction(async (c) => {
     await lockOrder(c, o.id);
@@ -629,6 +704,7 @@ export async function resendWebhookOrder(
     const t = st ? "order.updated" : "order.created";
     await queueEvent(c, {
       orderId: o.id,
+      target,
       type: t,
       revision: (st?.revision ?? 0) + 1,
       data: built.data,
@@ -639,5 +715,5 @@ export async function resendWebhookOrder(
     return t;
   });
   if (!type) return { ok: false, error: "SO not found." };
-  return { ok: true, soNo: o.so_no, type };
+  return { ok: true, soNo: o.so_no, type, target };
 }

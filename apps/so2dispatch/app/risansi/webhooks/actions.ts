@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
-import { kickWebhooks, resendWebhookOrder, retryWebhookEvent, setWebhookSettings } from "@/lib/webhook";
-import { WEBHOOK_SCOPE_LABELS, type WebhookScope } from "@/lib/webhook-fields";
+import { kickWebhooks, resendWebhookOrder, retryWebhookEvent, setWebhookSwitch } from "@/lib/webhook";
+import { WEBHOOK_TARGET_LABELS, type WebhookTarget } from "@/lib/webhook-fields";
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -17,28 +17,22 @@ async function adminOrError(): Promise<{ user: Admin; error?: undefined } | { us
   return { user };
 }
 
-/** Switch the webhook on or off, and/or set which SOs it sends. Admin only. */
-export async function setWebhookSettingsAction(patch: { enabled?: boolean; scope?: WebhookScope }): Promise<Result> {
+/** Switch one receiver (Test or Live) on or off. Admin only. */
+export async function setWebhookSwitchAction(target: WebhookTarget, on: boolean): Promise<Result> {
   const a = await adminOrError();
   if (!a.user) return { ok: false, error: a.error };
-  if (patch.scope !== undefined && patch.scope !== "test" && patch.scope !== "all") return { ok: false, error: "Unknown scope." };
-  if (patch.enabled !== undefined && typeof patch.enabled !== "boolean") return { ok: false, error: "Bad switch value." };
+  if (target !== "test" && target !== "live") return { ok: false, error: "Unknown receiver." };
+  if (typeof on !== "boolean") return { ok: false, error: "Bad switch value." };
   try {
-    await setWebhookSettings(patch, a.user.full_name || a.user.email);
-    const said = [
-      patch.enabled !== undefined ? `switched ${patch.enabled ? "on" : "off"}` : null,
-      patch.scope ? `scope: ${WEBHOOK_SCOPE_LABELS[patch.scope]}` : null,
-    ]
-      .filter(Boolean)
-      .join(", ");
+    await setWebhookSwitch(target, on, a.user.full_name || a.user.email);
     await logAudit({
       actor: { id: a.user.id, email: a.user.email, role: a.user.role },
       action: "settings.update",
       category: "activity",
       target: "Order webhook",
-      details: `Order webhook ${said}`,
+      details: `Order webhook: ${WEBHOOK_TARGET_LABELS[target]} switched ${on ? "on" : "off"}`,
     });
-    if (patch.enabled) kickWebhooks();
+    if (on) kickWebhooks();
     revalidatePath("/risansi/webhooks");
     return { ok: true };
   } catch (e) {
@@ -77,11 +71,11 @@ export async function resendWebhookOrderAction(soNo: string): Promise<Result> {
       action: "settings.update",
       category: "activity",
       target: "Order webhook",
-      details: `Order webhook: ${r.soNo} resent (${r.type})`,
+      details: `Order webhook: ${r.soNo} resent (${r.type}) to the ${WEBHOOK_TARGET_LABELS[r.target]}`,
     });
     kickWebhooks();
     revalidatePath("/risansi/webhooks");
-    return { ok: true, message: `${r.soNo} queued as ${r.type}.` };
+    return { ok: true, message: `${r.soNo} queued as ${r.type} for the ${WEBHOOK_TARGET_LABELS[r.target]}.` };
   } catch (e) {
     console.error("resendWebhookOrderAction", e);
     return { ok: false, error: "Could not queue the SO." };
