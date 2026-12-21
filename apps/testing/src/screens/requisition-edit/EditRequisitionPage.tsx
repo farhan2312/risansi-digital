@@ -41,7 +41,8 @@ const optionalNumber = <T extends z.ZodTypeAny>(inner: T) =>
   z.preprocess((v) => (v === "" || v === undefined || v === null ? undefined : v), inner.optional());
 
 const schema = z.object({
-  model: z.string().min(1, "Model is required"),
+  model: z.string().min(1, "Stator Model is required"),
+  model_no: z.string().optional(),
   category: z.string().min(1, "Category is required"),
   ec_quotation_no: z.string().optional(),
   offer_date: z.string().optional(),
@@ -124,6 +125,7 @@ const EditRequisitionPage = () => {
         setExistingAttachments(r.attachments ?? []);
         reset({
           model: r.model,
+          model_no: r.model_no ?? "",
           category: normalizeCategory(r.category) ?? CFT_CATEGORY,
           ec_quotation_no: r.ec_quotation_no ?? "",
           offer_date: r.offer_date ?? "",
@@ -191,7 +193,7 @@ const EditRequisitionPage = () => {
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="model">Model *</label>
+            <label htmlFor="model">Stator Model *</label>
             {isCustomModel ? (
               <input
                 id="model"
@@ -200,7 +202,7 @@ const EditRequisitionPage = () => {
                   normalizeModelOnChange(e);
                   modelReg.onChange(e);
                 }}
-                placeholder="Enter new model"
+                placeholder="Enter new stator model"
                 autoFocus
               />
             ) : (
@@ -221,7 +223,7 @@ const EditRequisitionPage = () => {
                     {m}
                   </option>
                 ))}
-                <option value={ADD_NEW_MODEL}>+ Add New Model...</option>
+                <option value={ADD_NEW_MODEL}>+ Add New Stator Model...</option>
               </select>
             )}
             {isCustomModel && (
@@ -237,6 +239,11 @@ const EditRequisitionPage = () => {
               </button>
             )}
             {errors.model && <span className="field-error">{errors.model.message}</span>}
+          </div>
+
+          <div className="field">
+            <label htmlFor="model_no">Model No.</label>
+            <input id="model_no" {...register("model_no")} />
           </div>
 
           <div className="field">

@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
 
 const dayParam = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
-/** Testing Calendar: pump-testing-related events (a scheduled test, calibration, a team meeting),
- * not tied to any requisition/report. Everyone signed in can view it; the Testing Team and Admin
+/** Testing Calendar: scheduled pump tests, each linked to its requisition.
+ * Everyone signed in can view it; the Testing Team and Admin
  * can create, update and delete (see PATCH/DELETE on /api/calendar-events/[id]). */
 export async function GET(req: Request) {
   try {
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
   const failureReason = status === "Failed" && typeof body.failure_reason === "string" ? body.failure_reason.trim() : "";
   if (status === "Failed" && !failureReason) return error("Enter the failure reason for a Failed event.", 400);
 
-  // Every event is a Test unless marked a Meeting / Calibration. A Test must name its requisition, and can
+  // Every event is a Test (the only CALENDAR_EVENT_TYPES entry). It must name its requisition, and can
   // only be created already Completed if that requisition's report is filed.
   const eventType = body.event_type === undefined || body.event_type === "" ? "Test" : String(body.event_type);
   if (!(CALENDAR_EVENT_TYPES as readonly string[]).includes(eventType)) {

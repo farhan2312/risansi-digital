@@ -81,7 +81,10 @@ export interface TestRequisition {
   /** Human-readable sequential number ("REQ-000123") -- shown in the URL
    * and UI instead of id. */
   requisition_no: string | null;
+  /** Shown on the requisition form as "Stator Model". */
   model: string;
+  /** Free-text Model No. typed on the requisition form. */
+  model_no: string | null;
   category: string | null;
   ec_quotation_no: string | null;
   offer_date: string | null;
@@ -197,6 +200,7 @@ export interface RequisitionAttachment {
 
 export interface NewRequisitionInput {
   model: string;
+  model_no?: string;
   category: string;
   ec_quotation_no?: string;
   offer_date?: string;
@@ -893,8 +897,9 @@ export interface ImprovementModelsResult {
   not_listed: string[];
 }
 
-/** A Test must be linked to a requisition; a Meeting or Calibration is not a test. */
-export const CALENDAR_EVENT_TYPES = ["Test", "Meeting", "Calibration"] as const;
+/** The Testing Calendar holds tests only, each linked to a requisition. Meeting and Calibration were
+ * dropped (Dec 2026); no event ever used them. */
+export const CALENDAR_EVENT_TYPES = ["Test"] as const;
 export type CalendarEventType = (typeof CALENDAR_EVENT_TYPES)[number];
 
 /** "Failed" needs a failure reason (CalendarEvent.failure_reason) -- enforced by the API and the form. */

@@ -17,6 +17,7 @@ export const dynamic = "force-dynamic";
 
 const CAMEL_BY_SNAKE = {
   model: "model",
+  model_no: "modelNo",
   category: "category",
   ec_quotation_no: "ecQuotationNo",
   offer_date: "offerDate",
