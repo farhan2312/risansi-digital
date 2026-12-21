@@ -127,6 +127,14 @@ export function WebhooksView({
                 </span>
               )}
             </dd>
+            {overview.target && (
+              <>
+                <dt className="text-muted-foreground">Authorization</dt>
+                <dd className="text-foreground">
+                  {overview.authorization ? "Sent (WEBHOOK_AUTHORIZATION)" : <span className="text-muted-foreground">Not set</span>}
+                </dd>
+              </>
+            )}
             <dt className="text-muted-foreground">Sends</dt>
             <dd>
               <div className="inline-flex rounded-lg border border-card-border p-0.5">

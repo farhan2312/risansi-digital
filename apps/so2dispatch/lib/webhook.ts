@@ -43,9 +43,14 @@ const TIMEOUT_MS = 10_000;
 /** In one run, wait for a retry due within this long (the 5 s and 15 s ones). */
 const QUICK_RETRY_WINDOW_MS = 40_000;
 
-export type WebhookConfig = { url: string; secret: string };
+export type WebhookConfig = { url: string; secret: string; authorization: string | null };
 
-/** WEBHOOK_URL and WEBHOOK_SECRET, or null when either is missing (then nothing is ever sent from here). */
+/**
+ * WEBHOOK_URL and WEBHOOK_SECRET, or null when either is missing (then nothing
+ * is ever sent from here). WEBHOOK_AUTHORIZATION, when set, is sent whole as
+ * the Authorization header — the receiver's own credential (e.g. "token
+ * <api key>:<api secret>"). Server-only, like the secret: never NEXT_PUBLIC.
+ */
 export function webhookConfig(): WebhookConfig | null {
   const url = process.env.WEBHOOK_URL?.trim();
   const secret = process.env.WEBHOOK_SECRET?.trim();
@@ -56,7 +61,13 @@ export function webhookConfig(): WebhookConfig | null {
   } catch {
     return null;
   }
-  return { url, secret };
+  const authorization = process.env.WEBHOOK_AUTHORIZATION?.trim() || null;
+  return { url, secret, authorization };
+}
+
+/** Whether the receiver's Authorization header is set (never its value). */
+export function webhookHasAuthorization(): boolean {
+  return !!webhookConfig()?.authorization;
 }
 
 /** The receiver's address without any path or query (shown on the Webhooks page). */
@@ -282,6 +293,7 @@ async function deliverOne(cfg: WebhookConfig, ev: DueEvent): Promise<void> {
         "X-SO2D-Event": ev.event_type,
         "X-SO2D-Event-Id": ev.event_id,
         "X-SO2D-Signature": signBody(ev.body, cfg.secret),
+        ...(cfg.authorization ? { Authorization: cfg.authorization } : {}),
       },
       body: ev.body,
       redirect: "manual",
@@ -473,6 +485,8 @@ export type WebhookEventRow = {
 export type WebhookOverview = {
   settings: WebhookSettings;
   target: string | null;
+  /** The receiver's Authorization header is set (WEBHOOK_AUTHORIZATION). */
+  authorization: boolean;
   counts: Record<WebhookEventStatus, number>;
   pendingSos: number;
   sentSos: number;
@@ -543,6 +557,7 @@ export async function getWebhookOverview(filter: { status?: WebhookEventStatus |
   return {
     settings,
     target: webhookTarget(),
+    authorization: webhookHasAuthorization(),
     counts: {
       pending: count("pending"),
       sending: count("sending"),
