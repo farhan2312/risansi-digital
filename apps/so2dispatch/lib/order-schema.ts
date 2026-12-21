@@ -1757,6 +1757,7 @@ export const PAYMENT_TERM_OPTIONS = opts([
   "After Receipt",
   "Payment Against Documents",
   "Cheque on Delivery",
+  "COD",
   "Letter of Credit",
 ]);
 
