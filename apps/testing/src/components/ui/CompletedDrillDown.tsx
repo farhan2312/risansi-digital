@@ -6,6 +6,7 @@ import Link from "next/link";
 import { listReportsFlat, listRequisitions, type RequisitionFilters } from "@/services/testingService";
 import { formatDate } from "@/lib/formUtils";
 import type { ArchiveReportSummary, TestRequisition } from "@/types/testing";
+import { parseDataSource, requisitionsInDataSource } from "@/lib/dataSource";
 
 /** A server-paginated list that grows with "Load more". */
 const usePagedList = <T,>(load: (page: number) => Promise<{ entries: T[]; total: number }>) => {
@@ -78,7 +79,10 @@ const CompletedDrillDown = ({
   /** Reports the combined count (closed requisitions + reports) up to the modal header. */
   onTotal: (n: number) => void;
 }) => {
+  const source = parseDataSource(params.get("source"));
   const requisitions = usePagedList<TestRequisition>((page) => {
+    // Legacy data is only the imported old reports -- no requisitions.
+    if (!requisitionsInDataSource(source)) return Promise.resolve({ entries: [] as TestRequisition[], total: 0 });
     const filters: RequisitionFilters = {
       model: params.get("model") || undefined,
       category: params.get("category") || undefined,
@@ -91,6 +95,7 @@ const CompletedDrillDown = ({
   });
   const reports = usePagedList<ArchiveReportSummary>((page) =>
     listReportsFlat(page, {
+      source,
       from: params.get("from") || undefined,
       to: params.get("to") || undefined,
       category: params.get("category") || undefined,

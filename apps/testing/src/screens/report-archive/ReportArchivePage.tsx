@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { isReportCategoryKey, reportCategoryLabel } from "@/lib/reportCategory";
 import { veMeAcceptanceFor } from "@/lib/veMeAcceptance";
 import { cn } from "@/lib/utils";
+import { DATA_SOURCE_LABELS, parseDataSource } from "@/lib/dataSource";
 
 const PAGE_SIZE = 50;
 
@@ -82,7 +83,9 @@ const ReportArchivePage = () => {
   // rated target and either met every one of it (green) or missed at least one (red).
   const reportResultParam = searchParams.get("report_result");
   const reportResult = reportResultParam === "green" || reportResultParam === "red" ? reportResultParam : "";
-  const hasRange = Boolean(dateFrom || dateTo || category || reportResult);
+  // ?source= (the Dashboard's Portal data / Legacy data switch): only portal-filed or only imported reports.
+  const dataSource = parseDataSource(searchParams.get("source"));
+  const hasRange = Boolean(dateFrom || dateTo || category || reportResult || dataSource !== "all");
   // Met/Missed is a straight list of individual reports (50/page), not the usual grouped-by-pump
   // view -- a single category can hold 300+ reports on one pump, which would defeat "50 at a time"
   // if it only paginated pumps. Search doesn't apply here yet (see the disabled search box below).
@@ -108,7 +111,7 @@ const ReportArchivePage = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [search, dateFrom, dateTo, category, reportResult]);
+  }, [search, dateFrom, dateTo, category, reportResult, dataSource]);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,6 +123,7 @@ const ReportArchivePage = () => {
       to: dateTo || undefined,
       category: category || undefined,
       report_result: reportResult || (undefined as "green" | "red" | undefined),
+      source: dataSource,
     };
 
     const load = isFlatMode
@@ -146,7 +150,7 @@ const ReportArchivePage = () => {
     return () => {
       cancelled = true;
     };
-  }, [page, search, dateFrom, dateTo, category, reportResult, isFlatMode]);
+  }, [page, search, dateFrom, dateTo, category, reportResult, isFlatMode, dataSource]);
 
   // With a range or a search active the point is to see the matching reports,
   // so every pump on the page opens instead of needing a click each.
@@ -203,6 +207,11 @@ const ReportArchivePage = () => {
             <CalendarRange className="size-4" />
           </span>
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm text-foreground">
+            {dataSource !== "all" && (
+              <Badge variant="secondary" className="rounded-full border-transparent bg-card font-semibold text-text-h">
+                {DATA_SOURCE_LABELS[dataSource]}
+              </Badge>
+            )}
             {category && (
               <Badge variant="secondary" className="rounded-full border-transparent bg-card font-semibold text-text-h">
                 {reportCategoryLabel(category)}

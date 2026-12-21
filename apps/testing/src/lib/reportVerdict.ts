@@ -1,3 +1,5 @@
+import { LEGACY_IMPORT_PREPARED_BY } from "./dataSource";
+
 /**
  * One definition of "how did this report do against its rated requirement",
  * shared by the Report Compilation tiles (server counts + client list) so the
@@ -29,7 +31,7 @@ export const isPumpStatFilter = (v: unknown): v is PumpStatFilter =>
   typeof v === "string" && (PUMP_STAT_FILTERS as readonly string[]).includes(v);
 
 /** Imported old reports -- prepared_by is stamped by the legacy import script. */
-export const isHistoricalReport = (r: { prepared_by: string | null }): boolean => r.prepared_by === "Legacy Import";
+export const isHistoricalReport = (r: { prepared_by: string | null }): boolean => r.prepared_by === LEGACY_IMPORT_PREPARED_BY;
 
 /** Does this single report belong under the given tile? ("all" and "reports" accept every report.) */
 export const reportMatchesStat = (r: VerdictInputs & { prepared_by: string | null }, filter: PumpStatFilter): boolean => {

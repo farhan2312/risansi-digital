@@ -8,6 +8,7 @@ import { normalizeModelKey } from "@/lib/modelKey";
 import { CFT_GROUP_REPORT_KEYS, isCftGroup } from "@/lib/categoryGroups";
 import { isReportCategoryKey } from "@/lib/reportCategory";
 import { enrichReports } from "@/lib/reportEnrichment";
+import { parseDataSource, reportInDataSource } from "@/lib/dataSource";
 
 export const dynamic = "force-dynamic";
 
@@ -56,9 +57,12 @@ export async function GET(req: Request) {
   const enrichedAll = await enrichReports(rows);
   const reportDay = (r: (typeof enrichedAll)[number]) => r.test_date ?? r.created_at?.toISOString().slice(0, 10) ?? "";
 
+  // Portal data / Legacy data / All data, as on the Dashboard that links here (lib/dataSource.ts).
+  const dataSource = parseDataSource(searchParams.get("source"));
   const enriched = enrichedAll
     .filter(
       (r) =>
+        reportInDataSource(r.prepared_by, dataSource) &&
         (!fromDay || reportDay(r) >= fromDay) &&
         (!toDay || reportDay(r) <= toDay) &&
         (!categoryFilter || categoryFilter.includes(r.report_category)) &&

@@ -9,9 +9,12 @@ import { SEGMENT, SEGMENTED } from "@/components/filters/segmented";
 import { Separator } from "@/components/shadcn/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/shadcn/toggle-group";
 import { presetLabel, presetValue, type DateRangeValue, type PresetKey } from "@/lib/dateRangePresets";
+import { DATA_SOURCE_LABELS, DATA_SOURCES, type DataSource } from "@/lib/dataSource";
 
 interface FilterToolbarProps {
   presets: Exclude<PresetKey, "custom">[];
+  dataSource: DataSource;
+  onDataSourceChange: (v: DataSource) => void;
   range: DateRangeValue;
   onRangeChange: (next: DateRangeValue) => void;
   mine: boolean;
@@ -29,7 +32,8 @@ interface FilterToolbarProps {
   isLoading: boolean;
 }
 
-/** Every filter that narrows the dashboard, on one card: whose requisitions, the date window, and category / model / status. */
+/** Every filter that narrows the dashboard, on one card: which data (portal / legacy / all), whose requisitions,
+ * the date window, and category / model / status. */
 const FilterToolbar = (p: FilterToolbarProps) => {
   const filtersActive = !!(p.category || p.model || p.status);
   return (
@@ -37,7 +41,35 @@ const FilterToolbar = (p: FilterToolbarProps) => {
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <ToggleGroup
           type="single"
+          value={p.dataSource}
+          onValueChange={(v) => v && p.onDataSourceChange(v as DataSource)}
+          className={SEGMENTED}
+          aria-label="Which data"
+        >
+          {DATA_SOURCES.map((s) => (
+            <ToggleGroupItem
+              key={s}
+              value={s}
+              className={SEGMENT}
+              title={
+                s === "portal"
+                  ? "Requisitions and reports filed through this portal"
+                  : s === "legacy"
+                    ? "Only the old reports imported from Excel/PDF files"
+                    : "Portal and legacy data together"
+              }
+            >
+              {DATA_SOURCE_LABELS[s]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+
+        <Separator orientation="vertical" className="hidden data-[orientation=vertical]:h-6 md:block" />
+
+        <ToggleGroup
+          type="single"
           value={p.mine ? "mine" : "all"}
+          disabled={p.dataSource === "legacy"}
           onValueChange={(v) => v && p.onMineChange(v === "mine")}
           className={SEGMENTED}
           aria-label="Which requisitions"
