@@ -69,7 +69,7 @@ import { workdaysBetweenSql } from "@/lib/workdays";
 import { ecQcOverdueSql, ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
 import { qapPendingSql } from "@/lib/qap";
 import { QC_SUBMITTED as QC_FULLY_SUBMITTED } from "@/lib/qc-docs";
-import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
+import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, assembledSplit, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
 import { listTeams } from "@/lib/market-intell";
 import { assignableSql } from "@/lib/so-assignment";
 import { pickedValue, toneFor, type KpiCard, type KpiCardDef, type KpiRequest } from "@/lib/kpis";
@@ -5044,6 +5044,12 @@ async function countKpis(
     // The card's second figure, summed over the same SOs.
     ...(c.also ? [`COALESCE(round(sum(${c.also.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}), 0)::${c.also.money ? "bigint" : "int"} AS a${i}`] : []),
     ...(c.also2 ? [`COALESCE(round(sum(${c.also2.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}), 0)::${c.also2.money ? "bigint" : "int"} AS b${i}`] : []),
+    // Its SOs' pumps split in two (Partial assembled: assembled, pending).
+    ...(c.split
+      ? [c.split.done, c.split.pending].map(
+          (s, j) => `COALESCE(sum(${s.measure})${c.sql ? ` FILTER (WHERE ${c.sql})` : ""}, 0)::int AS s${j}_${i}`
+        )
+      : []),
     // How many of the card's SOs Central Visibility holds (still counted in it: the hold is a badge).
     ...(c.held
       ? [
@@ -5070,6 +5076,14 @@ async function countKpis(
       count: Number(row[`k${i}`] ?? 0),
       ...(c.also ? { also: { label: c.also.label, count: Number(row[`a${i}`] ?? 0), ...(c.also.under ? { under: true } : {}), ...(c.also.money ? { money: true } : {}) } } : {}),
       ...(c.also2 ? { also2: { label: c.also2.label, count: Number(row[`b${i}`] ?? 0), ...(c.also2.money ? { money: true } : {}) } } : {}),
+      ...(c.split
+        ? {
+            split: {
+              done: { label: c.split.done.label, count: Number(row[`s0_${i}`] ?? 0) },
+              pending: { label: c.split.pending.label, count: Number(row[`s1_${i}`] ?? 0) },
+            },
+          }
+        : {}),
       ...(c.note ? { note: c.note } : {}),
       ...(c.held ? { heldCount: Number(row[`h${i}`] ?? 0) } : {}),
       ...(c.late ? { lateCount: Number(row[`l${i}`] ?? 0) } : {}),
@@ -5184,7 +5198,7 @@ export function pumpOrderCards(): KpiCardDef[] {
     card("Planning", "pl_hold", "Planning hold", `${SO_PLANNING_STATUS} = 'Hold'`, "danger"),
     // Assembly and Packing, a group each (one team works both).
     card("Assembly", "asm_pending", "Assembly pending", `${soStageStatusSql("assembly", "o")} = '${asmPending}'`, "pending"),
-    card("Assembly", "asm_part", "Partial assembled", `${soStageStatusSql("assembly", "o")} = '${asmPart}'`, "part"),
+    { ...card("Assembly", "asm_part", "Partial assembled", `${soStageStatusSql("assembly", "o")} = '${asmPart}'`, "part"), split: assembledSplit("o") },
     card("Assembly", "asm_full", "Fully assembled", `${soStageStatusSql("assembly", "o")} = '${asmFull}'`, "done"),
     // Assembled (some or all), nothing packed yet.
     card(

@@ -21,6 +21,18 @@ export function Chip({ label }: { label: string }) {
   return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>{label}</span>;
 }
 
+/** How many are assembled and how many still pending, under a part-way assembly chip. */
+export function AssemblyCounts({ assembled, qty }: { assembled: number; qty: number }) {
+  const done = Math.min(Math.max(assembled, 0), Math.max(qty, 0));
+  return (
+    <span className="mt-0.5 block whitespace-nowrap text-[11px] font-semibold tabular-nums">
+      <span className="text-emerald-700 dark:text-emerald-400">{done} assembled</span>
+      <span className="text-muted"> · </span>
+      <span className="text-amber-700 dark:text-amber-400">{Math.max(qty - done, 0)} pending</span>
+    </span>
+  );
+}
+
 /**
  * One lot's work, read-only: where it stands, how many of it are assembled
  * and packed, and the days — assembled (or planned) and packed (or planned).

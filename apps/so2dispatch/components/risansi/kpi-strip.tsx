@@ -20,6 +20,14 @@ function Count({ c, className, reserve = false }: { c: KpiCard; className: strin
   return (
     <span className="flex flex-col items-start">
       <CountFigures c={c} className={className} />
+      {/* Its SOs' pumps split in two (Partial assembled: assembled, pending). */}
+      {c.split ? (
+        <span className="mt-0.5 block whitespace-nowrap text-[10px] font-semibold leading-tight">
+          <span className="text-emerald-700 dark:text-emerald-400">{c.split.done.count} {c.split.done.label}</span>
+          <span className="text-muted"> · </span>
+          <span className="text-amber-700 dark:text-amber-400">{c.split.pending.count} {c.split.pending.label}</span>
+        </span>
+      ) : null}
       {/* Of them, past their target (Quality's Pending / Partially submitted). */}
       {c.lateCount ? (
         <span className="mt-0.5 block text-[10px] font-bold leading-tight text-rose-600 dark:text-rose-400">{c.lateCount} overdue</span>

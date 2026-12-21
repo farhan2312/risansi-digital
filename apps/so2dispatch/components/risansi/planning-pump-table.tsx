@@ -17,6 +17,7 @@ import { OmEcsModal } from "./om-ecs-modal";
 import { PumpAfterPlanningCells, pumpAfterPlanningParts } from "./pump-dept-cells";
 import { EcFocus, PanelSection, Portrait, SplitShell, type SplitCol } from "./split-view";
 import { HoldBadge } from "./hold-badge";
+import { AssemblyCounts } from "./lot-cell";
 import { VersionTag } from "./version-tag";
 import { SortHeader } from "./sort-header";
 import type { PumpSummary } from "@/lib/pump-summary";
@@ -505,7 +506,17 @@ export function PlanningPumpTable({
             <span className="text-muted">—</span>
           ) : f.column === "actual_pump_status" ? (
             // Ready Qty against the EC's quantity, then how far Assembly & Packing has got (shown only).
-            <PumpStatus status={pumpEcStage(pumpEcStatus(r.ready_qty, ec.quantity), Number(ec.quantity ?? 0) || 0, ecDone(g.lots, str(r.id)))} />
+            (() => {
+              const qty = Number(ec.quantity ?? 0) || 0;
+              const done = ecDone(g.lots, str(r.id));
+              const status = pumpEcStage(pumpEcStatus(r.ready_qty, ec.quantity), qty, done);
+              return (
+                <>
+                  <PumpStatus status={status} />
+                  {status === "Partially assembled" && <AssemblyCounts assembled={done.assembled} qty={qty} />}
+                </>
+              );
+            })()
           ) : f.column === "ready_qty" ? (
             `${str(r.ready_qty) || "0"} / ${str(ec.quantity) || "—"}`
 

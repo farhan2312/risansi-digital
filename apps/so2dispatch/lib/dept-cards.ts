@@ -10,7 +10,7 @@ import { CURVE_STATUSES, drawingFilterSql, ecStatusCountSql, GAD_STATUSES, NOT_R
 import { BOI_STATUSES, PURCHASE_STATES, boiCountSql, ecCountSql, purchaseFilterSql } from "@/lib/purchase-filter";
 import { QC_EC_STATUSES, QC_PUMP_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql, qcOverdueEcCountSql, qcPumpQtySql } from "@/lib/qc-filter";
 import { QC_AWAITING, QC_PARTIAL, QC_SUBMITTED } from "@/lib/qc-docs";
-import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, soStageStatusSql } from "@/lib/assembly";
+import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, assembledSplit, soStageStatusSql } from "@/lib/assembly";
 
 /** Central Visibility holds the SO (alias o): its cards say how many, the hold a badge. */
 const CV_HELD = "COALESCE(o.clearance_status, '') = 'Hold'";
@@ -259,6 +259,8 @@ export function assemblyPumpCards(stage?: "assembly" | "packing"): KpiCardDef[] 
       tone: toneFor(st),
       // How many of them Central Visibility holds (a badge: they count here).
       held: "COALESCE(o.clearance_status, '') = 'Hold'",
+      // Partial assembled: its pumps assembled, and still to assemble.
+      ...(st === SO_ASSEMBLY_STATUSES[1] ? { split: assembledSplit("o") } : {}),
     })),
     // Assembly: of the Fully assembled, those with nothing packed yet.
     ...(stage === "packing"
