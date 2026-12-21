@@ -146,7 +146,7 @@ const EditRequisitionPage = () => {
           general_remarks: r.general_remarks ?? "",
         });
       })
-      .catch(() => setSubmitError("Could not load testing summary."))
+      .catch(() => setSubmitError("Could not load requisition."))
       .finally(() => setIsLoading(false));
   }, [id, reset]);
 
@@ -162,7 +162,7 @@ const EditRequisitionPage = () => {
       }
       router.push(`/requisitions/${id}`);
     } catch {
-      setSubmitError("Could not update testing summary. Please try again.");
+      setSubmitError("Could not update requisition. Please try again.");
     }
   };
 
@@ -184,7 +184,7 @@ const EditRequisitionPage = () => {
 
   return (
     <div className="requisition-form-page">
-      <PageHeader icon="✏️" title="Edit Testing Summary" subtitle="Correct the intake details for this testing summary." />
+      <PageHeader icon="✏️" title="Edit Requisition" subtitle="Correct the intake details for this requisition." />
 
       {submitError && <div className="form-error-banner">{submitError}</div>}
 

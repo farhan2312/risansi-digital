@@ -78,7 +78,7 @@ export async function DELETE(
   const requisition = await findRequisitionByIdOrNo(idOrNo);
   if (!requisition) return error("Requisition not found", 404);
   if (!canManageAttachments(claims.role, requisition.createdBy, claims.sub)) {
-    return error("You don't have permission to remove attachments from this testing summary.", 403);
+    return error("You don't have permission to remove attachments from this requisition.", 403);
   }
   const id = requisition.id;
 

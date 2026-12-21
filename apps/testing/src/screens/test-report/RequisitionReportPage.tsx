@@ -51,7 +51,7 @@ const RequisitionReportPage = ({ format }: { format: ReportFormat }) => {
         setRequisition(r);
         setActivePump(initialPump(pumpCount(r.test_qty), r.reports ?? [], format));
       })
-      .catch(() => setError("Could not load testing summary."));
+      .catch(() => setError("Could not load requisition."));
   }, [id, load, format]);
 
   if (error) return <div className="form-error-banner">{error}</div>;
@@ -74,10 +74,10 @@ const RequisitionReportPage = ({ format }: { format: ReportFormat }) => {
   // The format is the header's eyebrow; the title is the pump being tested.
   const heading = multi ? `${requisition.model} · Pump ${activePump} of ${count}` : requisition.model;
   const subheading = isClosed
-    ? `Testing summary ${reqLabel} is closed — this adds ${multi ? `Pump ${activePump}'s` : "its"} ${formatLabel}.`
+    ? `Requisition ${reqLabel} is closed — this adds ${multi ? `Pump ${activePump}'s` : "its"} ${formatLabel}.`
     : willClose
-      ? `Submitting this report will close testing summary ${reqLabel}.`
-      : `Testing summary ${reqLabel} tests ${count} pumps. It closes once every pump has a report — ${otherPumpsMissing.length} other pump${otherPumpsMissing.length === 1 ? "" : "s"} still to go.`;
+      ? `Submitting this report will close requisition ${reqLabel}.`
+      : `Requisition ${reqLabel} tests ${count} pumps. It closes once every pump has a report — ${otherPumpsMissing.length} other pump${otherPumpsMissing.length === 1 ? "" : "s"} still to go.`;
   const submitLabel = willClose ? "Submit Report & Close Requisition" : multi ? `Submit Pump ${activePump} Report` : "Submit Report";
 
   const selectPump = (n: number) => {
@@ -137,7 +137,7 @@ const RequisitionReportPage = ({ format }: { format: ReportFormat }) => {
   if (submittedHere) {
     const nextMissing = missingPumps(count, reports, format).find((n) => n !== activePump);
     return (
-      <ReportFormShell eyebrow={formatLabel} heading={heading} subheading={`Testing summary ${reqLabel}`} beforeForm={tabs}>
+      <ReportFormShell eyebrow={formatLabel} heading={heading} subheading={`Requisition ${reqLabel}`} beforeForm={tabs}>
         <div className="flex flex-col items-start gap-3 rounded-xl border border-border bg-card px-5 py-5">
           <p className="m-0 flex items-center gap-2 text-sm font-semibold text-text-h">
             <CircleCheck className="size-4 text-pos" aria-hidden="true" />
@@ -158,7 +158,7 @@ const RequisitionReportPage = ({ format }: { format: ReportFormat }) => {
               </Button>
             )}
             <Button asChild variant="outline" className="bg-card">
-              <Link href={`/requisitions/${id}`}>Back to testing summary</Link>
+              <Link href={`/requisitions/${id}`}>Back to requisition</Link>
             </Button>
           </div>
         </div>

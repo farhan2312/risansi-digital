@@ -77,7 +77,7 @@ export async function POST(req: Request) {
     const pumps = pumpCount(requisition.testQty);
     pumpNo = body.pump_no === undefined || body.pump_no === null || body.pump_no === "" ? 1 : Number(body.pump_no);
     if (!Number.isInteger(pumpNo) || pumpNo < 1 || pumpNo > pumps) {
-      return error(`Pump ${String(body.pump_no)} is not part of this testing summary (it tests ${pumps} pump${pumps === 1 ? "" : "s"}).`, 400);
+      return error(`Pump ${String(body.pump_no)} is not part of this requisition (it tests ${pumps} pump${pumps === 1 ? "" : "s"}).`, 400);
     }
 
     const format = reportFormatOf({ report_format: typeof body.report_format === "string" ? body.report_format : null });

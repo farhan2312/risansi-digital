@@ -18,7 +18,7 @@ interface PumpTabsProps {
 const PumpTabs = ({ count, active, done, onSelect }: PumpTabsProps) => (
   <div className="tw-reset flex flex-col gap-2">
     <div className="flex items-center justify-between gap-3">
-      <p className="m-0 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Pumps in this testing summary</p>
+      <p className="m-0 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Pumps in this requisition</p>
       <p className="m-0 text-xs font-medium text-muted-foreground tabular-nums">
         {done.size} of {count} submitted
       </p>

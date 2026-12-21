@@ -302,7 +302,7 @@ export async function GET(req: Request) {
     db.select({ n: sql<number>`count(*)::int` }).from(pumpTestReports).where(reportScope),
   ]);
 
-  // ---- Pass/fail -- same rule as the Testing Summary's Green/Red filter, run over EVERY report in
+  // ---- Pass/fail -- same rule as the All Requisitions's Green/Red filter, run over EVERY report in
   // range, not just ones tied to a requisition that reached Closed. Most reports (the bulk-imported
   // historical ones) have no linked requisition at all, so scoping this to "Closed and joined" left
   // Pass Rate judged against a handful of requisitions while the report archive held hundreds --

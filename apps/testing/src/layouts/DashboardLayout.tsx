@@ -33,6 +33,7 @@ import {
 import "./DashboardLayout.css";
 import "@/styles/polish.css"; // shared visual polish for every signed-in screen
 import { useAuth } from "@/contexts/AuthContext";
+import { useNewRequisition } from "@/components/requisition/NewRequisitionDialog";
 import { useTheme } from "@/contexts/ThemeContext";
 import EditPasswordModal from "@/components/ui/EditPasswordModal";
 import ReportBugModal from "@/components/ui/ReportBugModal";
@@ -90,12 +91,14 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   hideFor?: string[];
+  opensPopup?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/requisitions/new", label: "New Requisition", icon: FilePlus2, hideFor: ["view_360"] },
-  { href: "/testing-summary", label: "Testing Summary", icon: ClipboardList },
+  // Not a page: opens the New Requisition pop-up (components/requisition/NewRequisitionDialog).
+  { href: "/requisitions/new", label: "New Requisition", icon: FilePlus2, hideFor: ["view_360"], opensPopup: true },
+  { href: "/requisitions", label: "All Requisitions", icon: ClipboardList },
   { href: "/pumps", label: "Report Compilation", icon: Layers },
   { href: "/reports", label: "Report Archive", icon: Archive },
   { href: "/performance", label: "VE & ME Performance", icon: Gauge },
@@ -134,7 +137,7 @@ interface Crumb {
  * crumb from anywhere was the Dashboard link itself. */
 const pageTrail = (pathname: string): Crumb[] => {
   if (pathname === "/dashboard") return [{ label: "Dashboard" }];
-  if (pathname === "/testing-summary") return [{ label: "Testing Summary" }];
+  if (pathname === "/requisitions") return [{ label: "All Requisitions" }];
   if (pathname === "/pumps") return [{ label: "Report Compilation" }];
   if (pathname.startsWith("/pumps/")) {
     return [{ label: "Report Compilation", href: "/pumps" }, { label: "Pump Detail" }];
@@ -174,7 +177,7 @@ const pageTrail = (pathname: string): Crumb[] => {
   m = pathname.match(/^\/requisitions\/([^/]+)\/edit$/);
   if (m) {
     return [
-      { label: "Testing Summary", href: "/testing-summary" },
+      { label: "All Requisitions", href: "/requisitions" },
       { label: "Requisition Detail", href: `/requisitions/${m[1]}` },
       { label: "Edit Requisition" },
     ];
@@ -182,7 +185,7 @@ const pageTrail = (pathname: string): Crumb[] => {
   m = pathname.match(/^\/requisitions\/([^/]+)\/report\/observation$/);
   if (m) {
     return [
-      { label: "Testing Summary", href: "/testing-summary" },
+      { label: "All Requisitions", href: "/requisitions" },
       { label: "Requisition Detail", href: `/requisitions/${m[1]}` },
       { label: "Fill Observation Sheet" },
     ];
@@ -190,7 +193,7 @@ const pageTrail = (pathname: string): Crumb[] => {
   m = pathname.match(/^\/requisitions\/([^/]+)\/report\/viscosity-chart$/);
   if (m) {
     return [
-      { label: "Testing Summary", href: "/testing-summary" },
+      { label: "All Requisitions", href: "/requisitions" },
       { label: "Requisition Detail", href: `/requisitions/${m[1]}` },
       { label: "Fill Viscosity Correction Chart" },
     ];
@@ -198,13 +201,13 @@ const pageTrail = (pathname: string): Crumb[] => {
   m = pathname.match(/^\/requisitions\/([^/]+)\/report$/);
   if (m) {
     return [
-      { label: "Testing Summary", href: "/testing-summary" },
+      { label: "All Requisitions", href: "/requisitions" },
       { label: "Requisition Detail", href: `/requisitions/${m[1]}` },
       { label: "Fill Test Report" },
     ];
   }
   if (/^\/requisitions\/[^/]+$/.test(pathname)) {
-    return [{ label: "Testing Summary", href: "/testing-summary" }, { label: "Requisition Detail" }];
+    return [{ label: "All Requisitions", href: "/requisitions" }, { label: "Requisition Detail" }];
   }
   if (pathname === "/admin/users") return [{ label: "Users & Access" }];
   if (pathname === "/admin/bug-reports") return [{ label: "Bug Reports" }];
@@ -450,6 +453,17 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const initial = displayName.charAt(0).toUpperCase();
   const roleLabel = ROLE_LABELS[user?.role ?? "testing"] ?? "Tester";
 
+  const { openNewRequisition } = useNewRequisition();
+
+  const popupNavButton = (key: string, label: string, Icon: LucideIcon) => (
+    <SidebarMenuItem key={key}>
+      <SidebarMenuButton type="button" onClick={openNewRequisition} tooltip={label} className="h-9">
+        <Icon />
+        <span>{label}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+
   const navLink = (href: string, label: string, Icon: LucideIcon, badge?: number) => (
     <SidebarMenuItem key={href}>
       <SidebarMenuButton
@@ -491,7 +505,9 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
             </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {navItems.map((item) => navLink(item.href, item.label, item.icon))}
+                {navItems.map((item) =>
+                  item.opensPopup ? popupNavButton(item.href, item.label, item.icon) : navLink(item.href, item.label, item.icon)
+                )}
                 {/* Lives in the Testing group, not Admin -- Action Registry entries
                  * come out of Testing's own Assign Retest flow, and Central Admin
                  * (who doesn't get the rest of the Admin section, see CLAUDE.md)

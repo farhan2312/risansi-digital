@@ -258,7 +258,7 @@ const ReportDetailSections = ({ report }: { report: PumpTestReport }) => {
               <td className="highlight">{fmtNum(report.vnotch_baseline)}</td>
             </tr>
             <tr>
-              <th>Linked Testing Summary</th>
+              <th>Linked Requisition</th>
               <td colSpan={5}>
                 {report.requisition_id ? (
                   <Link href={`/requisitions/${report.requisition_no ?? report.requisition_id}`}>

@@ -147,7 +147,7 @@ export interface TestRequisition {
 }
 
 /** GET /api/requisitions's response -- a paginated page of rows, the
- * Testing Summary filter bar's full filter set applied server-side, plus
+ * All Requisitions filter bar's full filter set applied server-side, plus
  * `report_result_counts` (Green/Met vs Red/Not-Met, only computed once a
  * Category filter narrows the scope -- see that route for why). */
 export interface RequisitionListResult extends PaginatedResult<TestRequisition> {
@@ -174,7 +174,7 @@ export interface TargetDateAlertResult {
 /** GET /api/requisitions/filter-options's response -- every distinct
  * Model / Submitted By / calendar-month value in the current status tab
  * (and, for the "source" role, only that user's own requisitions), backing
- * the Testing Summary filter bar's dropdowns. Computed server-side since
+ * the All Requisitions filter bar's dropdowns. Computed server-side since
  * the row list itself is now paginated and can't be used to derive them. */
 export interface RequisitionFilterOptions {
   models: string[];

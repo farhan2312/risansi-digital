@@ -145,7 +145,7 @@ const RequisitionDetailPage = () => {
       dedupResult.priorReports = dedupResult.priorReports.filter((r) => r.requisition_id !== id);
       setDedup(dedupResult);
     } catch {
-      setError("Could not load testing summary.");
+      setError("Could not load requisition.");
     } finally {
       setIsLoading(false);
     }
@@ -166,7 +166,7 @@ const RequisitionDetailPage = () => {
       });
       setRequisition(updated);
     } catch {
-      setError("Could not update testing summary.");
+      setError("Could not update requisition.");
     } finally {
       setIsSaving(false);
     }
@@ -179,7 +179,7 @@ const RequisitionDetailPage = () => {
       const updated = await updateRequisition(id, { status: "In Testing" });
       setRequisition(updated);
     } catch {
-      setError("Could not update testing summary.");
+      setError("Could not update requisition.");
     } finally {
       setIsSaving(false);
     }
@@ -196,7 +196,7 @@ const RequisitionDetailPage = () => {
   if (!requisition)
     return (
       <Card className="tw-reset items-center gap-2 border-dashed px-6 py-14 text-center shadow-none">
-        <p className="m-0 text-sm font-medium text-text-h">Testing summary not found.</p>
+        <p className="m-0 text-sm font-medium text-text-h">Requisition not found.</p>
       </Card>
     );
 
@@ -277,7 +277,7 @@ const RequisitionDetailPage = () => {
   return (
     <div className="tw-reset tw-links flex w-full flex-col gap-5">
       <ScreenHeader
-        eyebrow="Testing Summary"
+        eyebrow="Requisition"
         eyebrowIcon={ClipboardList}
         title={requisition.model}
         subtitle={
@@ -298,16 +298,16 @@ const RequisitionDetailPage = () => {
               </Button>
             )}
             <Button asChild variant="outline" className="bg-card">
-              <Link href="/testing-summary">
+              <Link href="/requisitions">
                 <ArrowLeft />
-                Back to testing summaries
+                Back to all requisitions
               </Link>
             </Button>
           </>
         }
       />
 
-      <Section icon={ClipboardList} title="Testing Summary Details">
+      <Section icon={ClipboardList} title="Requisition Details">
         <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-5 px-5 py-5 md:grid-cols-3 xl:grid-cols-5">
           <Detail label="Category">{requisition.category ?? "-"}</Detail>
           <Detail label={ecQuotationLabel(requisition.category)}>
@@ -462,8 +462,8 @@ const RequisitionDetailPage = () => {
           title="Test Report"
           description={
             multiPump
-              ? `This testing summary tests ${pumps} pumps. Fill a report for each pump — it closes once every pump has one.`
-              : "Once physical testing is complete, submit the test report below. This will close the testing summary."
+              ? `This requisition tests ${pumps} pumps. Fill a report for each pump — it closes once every pump has one.`
+              : "Once physical testing is complete, submit the test report below. This will close the requisition."
           }
         >
           {multiPump && (
@@ -508,7 +508,7 @@ const RequisitionDetailPage = () => {
           tint="var(--pos)"
           description={
             <>
-              This testing summary is closed.
+              This requisition is closed.
               {submittedReport && (
                 <>
                   {" "}

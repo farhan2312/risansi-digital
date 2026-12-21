@@ -2,7 +2,7 @@ import { AlarmClock, CircleAlert, CircleCheck, CircleX } from "lucide-react";
 import { Badge } from "@/components/shadcn/badge";
 import { cn } from "@/lib/utils";
 
-/** Same colours as the Testing Summary's status pills (DashboardPage.css), as a shadcn Badge. */
+/** Same colours as the All Requisitions's status pills (DashboardPage.css), as a shadcn Badge. */
 const STATUS_TONES: Record<string, string> = {
   Pending: "bg-warn-soft text-warn",
   "In Testing": "bg-info-soft text-info",

@@ -43,6 +43,7 @@ import FilterToolbar from "./parts/FilterToolbar";
 import StatGroupCard from "./parts/StatGroupCard";
 import { DeadlineBadge, ResultBadge, StatusBadge } from "./parts/badges";
 import type { DataSource } from "@/lib/dataSource";
+import { useNewRequisition } from "@/components/requisition/NewRequisitionDialog";
 
 const STATUS_OPTIONS: RequisitionStatus[] = ["Pending", "In Testing", "Retest Needed", "Closed"];
 
@@ -119,6 +120,7 @@ const CountLink = ({ href, value, tone, title }: { href: string; value: number; 
 
 const OverviewPage = () => {
   const { user, isView360 } = useAuth();
+  const { openNewRequisition } = useNewRequisition();
   const [data, setData] = useState<PortalOverview | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -142,11 +144,11 @@ const OverviewPage = () => {
   const [drillHref, setDrillHref] = useState<string | null>(null);
   const openDrillDown = (e: React.MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    // Clicks inside the drill-down itself (its "Open full page" link is a /testing-summary? link too) are real
+    // Clicks inside the drill-down itself (its "Open full page" link is a /requisitions? link too) are real
     // navigation -- React bubbles them up here through the dialog's portal, so they are let through by hand.
     if ((e.target as HTMLElement).closest('[role="dialog"]')) return;
     const target = (e.target as HTMLElement).closest("a")?.getAttribute("href");
-    if (!target || !/^\/(testing-summary|reports)\?/.test(target)) return;
+    if (!target || !/^\/(requisitions|reports)\?/.test(target)) return;
     // Runs in the capture phase (see onClickCapture below): next/link's own click handler would otherwise
     // fire first and navigate away, so this has to stop the click before it reaches the link.
     e.preventDefault();
@@ -199,7 +201,7 @@ const OverviewPage = () => {
       if (dataSource !== "all") params.set("source", dataSource);
       for (const [k, v] of Object.entries(extra)) params.set(k, v);
       const qs = params.toString();
-      return `/testing-summary${qs ? `?${qs}` : ""}`;
+      return `/requisitions${qs ? `?${qs}` : ""}`;
     },
     [range.from, range.to, category, model, status, dataSource]
   );
@@ -240,17 +242,15 @@ const OverviewPage = () => {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild variant="outline" className="bg-card">
-          <Link href="/testing-summary">
+          <Link href="/requisitions">
             <ClipboardList />
-            Testing Summary
+            All Requisitions
           </Link>
         </Button>
         {!isView360 && (
-          <Button asChild>
-            <Link href="/requisitions/new">
-              <Plus />
-              New Requisition
-            </Link>
+          <Button type="button" onClick={openNewRequisition}>
+            <Plus />
+            New Requisition
           </Button>
         )}
       </div>
@@ -809,7 +809,7 @@ const OverviewPage = () => {
               if (category === "Uncategorised") return null;
               const { from, to } = monthRange(month);
               const params = new URLSearchParams({ category, from, to });
-              return `/testing-summary?${params.toString()}`;
+              return `/requisitions?${params.toString()}`;
             }}
           />
         </DashCard>
@@ -848,7 +848,7 @@ const OverviewPage = () => {
                     <TableCell>
                       {d.ec_quotation_no ? (
                         <Link
-                          href={`/testing-summary?${new URLSearchParams({ ec: d.ec_quotation_no }).toString()}`}
+                          href={`/requisitions?${new URLSearchParams({ ec: d.ec_quotation_no }).toString()}`}
                           className="text-[13px] text-foreground hover:text-accent hover:underline"
                           title="Show every requisition with this EC / Quotation No."
                         >

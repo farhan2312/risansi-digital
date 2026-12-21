@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarDays, ChartSpline, ClipboardList, FileBarChart2, FileText, Inbox, Loader2, Plus, Search, Trash2, TriangleAlert, X } from "lucide-react";
+import { CalendarDays, ChartSpline, ClipboardList, FileBarChart2, FileText, Inbox, Loader2, Pencil, Plus, Search, Trash2, TriangleAlert, X } from "lucide-react";
 import { formatDate, targetDateFor } from "@/lib/formUtils";
 import { deleteRequisition, getRequisitionFilterOptions, listRequisitions, updateRequisition } from "@/services/testingService";
 import { canDeleteRequisition } from "@/lib/requisitionPermissions";
@@ -24,6 +24,7 @@ import { StatusBadge } from "@/screens/overview/parts/badges";
 import { localIsoDay, rangeFor } from "@/lib/dateRangePresets";
 import { RAISED_BY_GROUPS, RAISED_BY_LABELS, RAISED_BY_SHORT } from "@/lib/raisedBy";
 import { cn } from "@/lib/utils";
+import { useNewRequisition } from "@/components/requisition/NewRequisitionDialog";
 import {
   REQUISITION_CATEGORIES,
   RESPONSIBLE_PERSONS,
@@ -96,7 +97,7 @@ const DashboardPage = () => {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [reportResultCounts, setReportResultCounts] = useState({ green: 0, red: 0 });
-  // Lets a link like /testing-summary?status=Pending (the Overview page's
+  // Lets a link like /requisitions?status=Pending (the Overview page's
   // Requisitions by Status card) land here pre-filtered, instead of always
   // opening on "All" and making the user click the tab themselves.
   const [activeStatus, setActiveStatus] = useState<RequisitionStatus | "All">(() => {
@@ -107,8 +108,13 @@ const DashboardPage = () => {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const { user: loggedInUser, isView360 } = useAuth();
+  const { openNewRequisition } = useNewRequisition();
   const canReassign = loggedInUser?.role === "testing";
   const canDelete = canDeleteRequisition(loggedInUser?.role);
+  // Same rule as PATCH /api/requisitions/[id]: the Source Team edits only what it raised; 360° View edits nothing.
+  const canEditRow = (r: TestRequisition) =>
+    !isView360 && !!loggedInUser && (loggedInUser.role !== "source" || r.created_by === loggedInUser.id);
+  const showActions = canDelete || !isView360;
   // Admin-only delete: the row awaiting confirmation.
   const [deleteTarget, setDeleteTarget] = useState<TestRequisition | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -121,7 +127,7 @@ const DashboardPage = () => {
   const [ecFilter, setEcFilter] = useState(() => (searchParams.get("ec") ?? "").trim());
   // "Open" / "Overdue" / "Due in 5 days" -- Overview KPI drill-downs.
   const [scopeFilter, setScopeFilter] = useState(() => fromQuery(searchParams.get("scope"), SCOPE_OPTIONS.map((o) => o.value)));
-  // Overview drill-downs (/testing-summary?category=...&from=...&to=...) land here
+  // Overview drill-downs (/requisitions?category=...&from=...&to=...) land here
   // pre-filtered. Only values the dropdowns actually offer are accepted, so a
   // stale or hand-edited link can never leave a select showing a blank value.
   const [categoryFilter, setCategoryFilter] = useState(() =>
@@ -281,7 +287,7 @@ const DashboardPage = () => {
         if (result.report_result_counts) setReportResultCounts(result.report_result_counts);
       })
       .catch(() => {
-        if (!cancelled) setError("Could not load testing summaries.");
+        if (!cancelled) setError("Could not load requisitions.");
       })
       .finally(() => {
         if (cancelled) return;
@@ -336,8 +342,8 @@ const DashboardPage = () => {
   };
 
   const emptyMessage = hasActiveFilters
-    ? "No testing summaries match these filters."
-    : "No testing summaries in this status.";
+    ? "No requisitions match these filters."
+    : "No requisitions in this status.";
 
   // Scroll pagination: load the next 25 automatically once the sentinel row at the bottom of the
   // table scrolls into view, instead of Prev/Next page buttons. Guards against firing while a page
@@ -363,7 +369,7 @@ const DashboardPage = () => {
     return () => observer.disconnect();
   }, [handleIntersect, requisitions.length]);
 
-  const columns = canDelete ? 11 : 10;
+  const columns = showActions ? 11 : 10;
   const datePreset = DATE_PRESETS.find((p) => {
     const r = p.range();
     return r.from === dateFrom && r.to === dateTo;
@@ -377,7 +383,7 @@ const DashboardPage = () => {
       <ScreenHeader
         eyebrow="Requisitions"
         eyebrowIcon={ClipboardList}
-        title="Testing Summary"
+        title="All Requisitions"
         subtitle={
           isLoading && requisitions.length === 0
             ? "Loading requisitions…"
@@ -386,11 +392,9 @@ const DashboardPage = () => {
         actions={
           // 360° View raises nothing.
           isView360 ? undefined : (
-            <Button asChild>
-              <Link href="/requisitions/new">
-                <Plus />
-                New Requisition
-              </Link>
+            <Button type="button" onClick={openNewRequisition}>
+              <Plus />
+              New Requisition
             </Button>
           )
         }
@@ -628,7 +632,7 @@ const DashboardPage = () => {
                     {h}
                   </TableHead>
                 ))}
-                {canDelete && (
+                {showActions && (
                   <TableHead className={cn(STICKY_END, "h-10 bg-secondary px-2 pr-4 text-right text-[11px] font-semibold tracking-wide text-muted-foreground uppercase")}>
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -739,18 +743,35 @@ const DashboardPage = () => {
                           <StatusBadge status={r.status} />
                         )}
                       </TableCell>
-                      {canDelete && (
+                      {showActions && (
                         <TableCell className={cn(STICKY_END, "bg-card px-2 pr-4 text-right group-hover:bg-muted")}>
-                          <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={() => setDeleteTarget(r)}
-                            title={`Delete ${r.requisition_no ?? r.model}`}
-                            aria-label={`Delete ${r.requisition_no ?? r.model}`}
-                            className="size-7 border-neg/30 bg-card text-neg-strong hover:border-neg hover:bg-neg hover:text-white"
-                          >
-                            <Trash2 />
-                          </Button>
+                          <div className="flex items-center justify-end gap-1.5">
+                            {canEditRow(r) && (
+                              <Button
+                                asChild
+                                variant="outline"
+                                size="icon"
+                                title={`Edit ${r.requisition_no ?? r.model}`}
+                                className="size-7 bg-card text-muted-foreground hover:border-accent hover:bg-accent hover:text-white"
+                              >
+                                <Link href={`/requisitions/${r.requisition_no ?? r.id}/edit`} aria-label={`Edit ${r.requisition_no ?? r.model}`}>
+                                  <Pencil />
+                                </Link>
+                              </Button>
+                            )}
+                            {canDelete && (
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                onClick={() => setDeleteTarget(r)}
+                                title={`Delete ${r.requisition_no ?? r.model}`}
+                                aria-label={`Delete ${r.requisition_no ?? r.model}`}
+                                className="size-7 border-neg/30 bg-card text-neg-strong hover:border-neg hover:bg-neg hover:text-white"
+                              >
+                                <Trash2 />
+                              </Button>
+                            )}
+                          </div>
                         </TableCell>
                       )}
                     </TableRow>

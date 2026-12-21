@@ -29,7 +29,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   const points = await db.select().from(pumpTestReportPoints).where(eq(pumpTestReportPoints.reportId, report.id));
 
-  // The "Linked Testing Summary" cell shows this instead of the requisition's
+  // The "Linked Requisition" cell shows this instead of the requisition's
   // raw uuid -- a report only ever carries the FK, never the pretty number.
   const requisitionNo = await requisitionNoFor(report.requisitionId);
 

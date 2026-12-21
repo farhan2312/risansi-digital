@@ -88,7 +88,7 @@ const BrandingPanel = () => {
         </h1>
 
         <p>
-          Testing summary intake, dedup checks against prior test reports, and test report submission for the R&amp;D /
+          Requisition intake, dedup checks against prior test reports, and test report submission for the R&amp;D /
           production testing team.
         </p>
 
