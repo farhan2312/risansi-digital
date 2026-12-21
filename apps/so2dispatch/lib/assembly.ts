@@ -471,12 +471,33 @@ export function soPumpsAssembledSql(o = "o"): string {
            FROM order_items s WHERE s.order_id = ${o}.id AND s.item_type IN ('Pump', 'ROLB'))`;
 }
 
-/** Partial assembled's split: its SOs' pumps assembled, and still to assemble. */
-export function assembledSplit(o = "o"): { done: { label: string; measure: string }; pending: { label: string; measure: string } } {
+/** Of the SO's (alias o) pumps, how many are packed: its packed lots' shares, no EC more than its quantity. */
+export function soPumpsPackedSql(o = "o"): string {
+  return `(SELECT COALESCE(sum(LEAST(GREATEST(COALESCE(s.quantity, 0), 0),
+             (SELECT COALESCE(sum(rl.qty), 0) FROM order_ready_lots rl
+               WHERE rl.item_id = s.id AND rl.packed_date IS NOT NULL))), 0)
+           FROM order_items s WHERE s.order_id = ${o}.id AND s.item_type IN ('Pump', 'ROLB'))`;
+}
+
+/** Of the SO's (alias o) pumps, how many Planning has ready: each EC's Ready Qty, no more than its quantity. */
+export function soPumpsReadySql(o = "o"): string {
+  return `(SELECT COALESCE(sum(LEAST(GREATEST(COALESCE(s.quantity, 0), 0), GREATEST(COALESCE(pl.ready_qty, 0), 0))), 0)
+           FROM order_items s LEFT JOIN order_planning pl ON pl.item_id = s.id
+          WHERE s.order_id = ${o}.id AND s.item_type IN ('Pump', 'ROLB'))`;
+}
+
+/** A part-way card's pumps in two: those done (SQL over o), and the rest of its pumps. */
+export type PumpSplit = { done: { label: string; measure: string }; pending: { label: string; measure: string } };
+export function pumpSplit(done: string, doneLabel: string, pendingLabel = "pending", o = "o"): PumpSplit {
   return {
-    done: { label: "assembled", measure: soPumpsAssembledSql(o) },
-    pending: { label: "pending", measure: `(${soPumpQtySql(o)} - ${soPumpsAssembledSql(o)})` },
+    done: { label: doneLabel, measure: done },
+    pending: { label: pendingLabel, measure: `GREATEST(${soPumpQtySql(o)} - ${done}, 0)` },
   };
+}
+
+/** Partial assembled's split: its SOs' pumps assembled, and still to assemble. */
+export function assembledSplit(o = "o"): PumpSplit {
+  return pumpSplit(soPumpsAssembledSql(o), "assembled", "pending", o);
 }
 
 export function soStageStatusSql(stage: Stage, o = "o"): string {

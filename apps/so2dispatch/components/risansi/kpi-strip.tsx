@@ -22,10 +22,10 @@ function Count({ c, className, reserve = false }: { c: KpiCard; className: strin
       <CountFigures c={c} className={className} />
       {/* Its SOs' pumps split in two (Partial assembled: assembled, pending). */}
       {c.split ? (
-        <span className="mt-0.5 block whitespace-nowrap text-[10px] font-semibold leading-tight">
-          <span className="text-emerald-700 dark:text-emerald-400">{c.split.done.count} {c.split.done.label}</span>
-          <span className="text-muted"> · </span>
-          <span className="text-amber-700 dark:text-amber-400">{c.split.pending.count} {c.split.pending.label}</span>
+        // Wraps onto two lines on a narrow card rather than being cut.
+        <span className="mt-0.5 flex flex-wrap gap-x-1.5 text-[10px] font-semibold leading-tight tabular-nums">
+          <span className="whitespace-nowrap text-emerald-700 dark:text-emerald-400">{c.split.done.count.toLocaleString("en-IN")} {c.split.done.label}</span>
+          <span className="whitespace-nowrap text-amber-700 dark:text-amber-400">{c.split.pending.count.toLocaleString("en-IN")} {c.split.pending.label}</span>
         </span>
       ) : null}
       {/* Of them, past their target (Quality's Pending / Partially submitted). */}
