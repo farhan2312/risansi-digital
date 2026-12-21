@@ -4,7 +4,7 @@
 // the sender and the Admin Webhooks page both read it.
 
 import { ERP_BOI_FIELDS, ERP_EC_FIELDS, ERP_SO_FIELDS, ERP_TERM_FIELDS, type ErpField } from "@/lib/erp-fields";
-import { PACKING_ITEM_FIELDS } from "@/lib/order-schema";
+import { PACKING_ITEM_FIELDS, PART_ITEM_FIELDS } from "@/lib/order-schema";
 
 /** The Order details pop-up's groups that are the portal's own workflow, never sent. */
 const WORKFLOW_GROUPS = new Set(["Clearance", "Order Making Hold", "Handover", "Target Dates"]);
@@ -27,6 +27,17 @@ export const WEBHOOK_PACKING_FIELDS: ErpField[] = PACKING_ITEM_FIELDS.map((f) =>
   type: f.type === "number" ? "number" : "text",
 }));
 
+/**
+ * A Spare EC's part details (order_items.part_items), sent on each EC after
+ * packing_items as part_items, in the order entered; none on a pump EC.
+ * Not in the ERP API (yet).
+ */
+export const WEBHOOK_PART_FIELDS: ErpField[] = PART_ITEM_FIELDS.map((f) => ({
+  name: f.column,
+  label: f.label,
+  type: f.type === "number" ? "number" : "text",
+}));
+
 const names = (fields: ErpField[], skip: string[]) => fields.map((f) => f.name).filter((n) => !skip.includes(n));
 
 /**
@@ -42,7 +53,7 @@ const names = (fields: ErpField[], skip: string[]) => fields.map((f) => f.name).
  */
 export const WEBHOOK_WATCHED: Record<"orders" | "order_items" | "order_boi_items" | "order_payment_terms", string[]> = {
   orders: names(WEBHOOK_SO_FIELDS, ["id", "sl_no", "created_at", "updated_at"]),
-  order_items: ["order_id", ...names(WEBHOOK_EC_FIELDS, ["id"]), "packing_items"],
+  order_items: ["order_id", ...names(WEBHOOK_EC_FIELDS, ["id"]), "packing_items", "part_items"],
   order_boi_items: ["item_id", ...names(WEBHOOK_BOI_FIELDS, ["id", "seq"])],
   order_payment_terms: ["order_id", ...names(WEBHOOK_TERM_FIELDS, [])],
 };

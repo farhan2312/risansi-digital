@@ -5,8 +5,8 @@ import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
 import { erpOrders } from "@/lib/erp-api";
 import { erpPick } from "@/lib/erp-fields";
-import { packingItemsOf } from "@/lib/order-validation";
-import { WEBHOOK_PACKING_FIELDS, WEBHOOK_SO_FIELDS, WEBHOOK_WATCHED, type WebhookScope } from "@/lib/webhook-fields";
+import { packingItemsOf, partItemsOf } from "@/lib/order-validation";
+import { WEBHOOK_PACKING_FIELDS, WEBHOOK_PART_FIELDS, WEBHOOK_SO_FIELDS, WEBHOOK_WATCHED, type WebhookScope } from "@/lib/webhook-fields";
 
 /**
  * The order webhook (docs/so2dispatch-order-payload.md): SO to Dispatch tells
@@ -113,25 +113,33 @@ export async function buildWebhookData(orderId: string): Promise<{ data: Row; is
   const [[erp], t, packs] = await Promise.all([
     erpOrders([orderId]),
     query<{ is_test: boolean }>(`SELECT is_test FROM orders WHERE id = $1`, [orderId]),
-    query<{ id: string; packing_items: unknown }>(`SELECT id::text, packing_items FROM order_items WHERE order_id = $1`, [orderId]),
+    query<{ id: string; packing_items: unknown; part_items: unknown }>(
+      `SELECT id::text, packing_items, part_items FROM order_items WHERE order_id = $1`,
+      [orderId]
+    ),
   ]);
   if (!erp || !t.rows[0]) return null;
   const data: Row = {};
   for (const f of WEBHOOK_SO_FIELDS) data[f.name] = erp[f.name] ?? null;
   data.payment_terms = erp.payment_terms ?? [];
-  // Each EC with its packing accessories after tag_no (blank remarks null; none on a Spare EC).
-  const packOf = new Map(packs.rows.map((r) => [r.id, r.packing_items]));
+  // Each EC with, after tag_no, a pump's packing accessories and then a
+  // Spare's part details (blank remarks null; each list empty on the other type).
+  const rowOf = new Map(packs.rows.map((r) => [r.id, r]));
   data.ecs = ((erp.ecs ?? []) as Row[]).map((ec) => {
-    const packing =
-      String(ec.item_type ?? "") === "Spare"
-        ? []
-        : packingItemsOf(packOf.get(String(ec.id))).map((p) => erpPick(WEBHOOK_PACKING_FIELDS, p));
+    const spare = String(ec.item_type ?? "") === "Spare";
+    const row = rowOf.get(String(ec.id));
+    const packing = spare ? [] : packingItemsOf(row?.packing_items).map((p) => erpPick(WEBHOOK_PACKING_FIELDS, p));
+    const parts = spare ? partItemsOf(row?.part_items).map((p) => erpPick(WEBHOOK_PART_FIELDS, p)) : [];
     const out: Row = {};
     for (const [k, v] of Object.entries(ec)) {
       out[k] = v;
-      if (k === "tag_no") out.packing_items = packing;
+      if (k === "tag_no") {
+        out.packing_items = packing;
+        out.part_items = parts;
+      }
     }
     if (!("packing_items" in out)) out.packing_items = packing;
+    if (!("part_items" in out)) out.part_items = parts;
     return out;
   });
   return { data, isTest: !!t.rows[0].is_test };
