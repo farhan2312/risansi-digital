@@ -24,6 +24,16 @@ export const pumpCount = (testQty: number | string | null | undefined): number =
   return Number.isFinite(n) && n >= 1 ? n : 1;
 };
 
+/** A Test Qty a requisition may be saved with: a whole number, 1 or more. Required on every new
+ * requisition, and an edit may change it but never clear it. */
+export const isValidTestQty = (value: unknown): boolean => {
+  if (value === null || value === undefined || value === "") return false;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1;
+};
+
+export const TEST_QTY_REQUIRED_MESSAGE = "Test Qty is required: how many pumps to test (a whole number, 1 or more).";
+
 /** 1..count. */
 export const pumpNumbers = (count: number): number[] => Array.from({ length: count }, (_, i) => i + 1);
 

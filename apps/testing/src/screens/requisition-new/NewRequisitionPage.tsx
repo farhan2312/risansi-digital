@@ -72,7 +72,14 @@ const schema = z.object({
   responsible_person: z.string().min(1, "Responsible person (RES.) is required"),
   source_team: z.string().min(1, "Source team is required"),
   date_of_requisition: z.string().optional(),
-  test_qty: optionalNumber(z.coerce.number().int().positive()),
+  // Required: how many pumps are tested -- each gets its own Pump 1/2/3 tab on the report form.
+  test_qty: z.preprocess(
+    (v) => (v === "" || v === undefined || v === null ? undefined : Number(v)),
+    z
+      .number({ error: (iss) => (iss.input === undefined ? "Test Qty is required" : "Enter a number") })
+      .int("Test Qty must be a whole number")
+      .min(1, "Test Qty must be at least 1")
+  ),
   qth: optionalNumber(z.coerce.number()),
   specific_gravity: optionalNumber(z.coerce.number()),
   // Power is typed in HP or KW; it is saved in the unit picked (see powerFieldsFromInput).
@@ -341,8 +348,8 @@ const NewRequisitionPage = () => {
           description="Rated duty to test against. Values in other units are converted for you."
           tint="var(--info)"
         >
-          <Field label="Test Qty" htmlFor="test_qty">
-            <Input id="test_qty" type="number" {...register("test_qty")} className="bg-card" />
+          <Field label="Test Qty" htmlFor="test_qty" required error={errors.test_qty?.message} hint="Number of pumps to test">
+            <Input id="test_qty" type="number" min={1} step={1} {...register("test_qty")} aria-invalid={!!errors.test_qty} className="bg-card" />
           </Field>
 
           <Field label="QTH" htmlFor="qth">

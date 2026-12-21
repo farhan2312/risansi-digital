@@ -11,6 +11,7 @@ import { isRaisedByGroup, raisedByGroup } from "@/lib/raisedBy";
 import { autoResponsiblePerson } from "@/lib/requisitionAssignment";
 import { RESPONSIBLE_PERSONS } from "@/types/testing";
 import { computeRequirementStatus, unmetRequirementLabels } from "@/lib/requirementCheck";
+import { isValidTestQty, TEST_QTY_REQUIRED_MESSAGE } from "@/lib/pumpProgress";
 
 export const dynamic = "force-dynamic";
 
@@ -294,6 +295,9 @@ export async function POST(req: Request) {
 
   if (!body.model) {
     return error("'model' is required", 400);
+  }
+  if (!isValidTestQty(body.test_qty)) {
+    return error(TEST_QTY_REQUIRED_MESSAGE, 400);
   }
 
   const values: Record<string, unknown> = {};

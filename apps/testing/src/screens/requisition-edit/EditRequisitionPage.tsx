@@ -48,7 +48,14 @@ const schema = z.object({
   responsible_person: z.string().min(1, "Responsible person (RES.) is required"),
   source_team: z.string().min(1, "Source team is required"),
   date_of_requisition: z.string().optional(),
-  test_qty: optionalNumber(z.coerce.number().int().positive()),
+  // Required: how many pumps are tested -- each gets its own Pump 1/2/3 tab on the report form.
+  test_qty: z.preprocess(
+    (v) => (v === "" || v === undefined || v === null ? undefined : Number(v)),
+    z
+      .number({ error: (iss) => (iss.input === undefined ? "Test Qty is required" : "Enter a number") })
+      .int("Test Qty must be a whole number")
+      .min(1, "Test Qty must be at least 1")
+  ),
   qth: optionalNumber(z.coerce.number()),
   specific_gravity: optionalNumber(z.coerce.number()),
   // Power is typed in HP or KW; it is saved in the unit picked (see powerFieldsFromInput).
@@ -291,8 +298,9 @@ const EditRequisitionPage = () => {
           </div>
 
           <div className="field">
-            <label htmlFor="test_qty">Test Qty</label>
-            <input id="test_qty" type="number" {...register("test_qty")} />
+            <label htmlFor="test_qty">Test Qty *</label>
+            <input id="test_qty" type="number" min={1} step={1} {...register("test_qty")} />
+            {errors.test_qty && <span className="field-error">{errors.test_qty.message}</span>}
           </div>
 
           <div className="field">

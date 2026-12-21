@@ -6,6 +6,7 @@ import { AuthError, decodeToken, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { auditLogs, pumpTestReportPoints, pumpTestReports, requisitionAttachments, testRequisitions } from "@/lib/db/schema";
 import { findRequisitionByIdOrNo } from "@/lib/requisitionLookup";
+import { isValidTestQty, TEST_QTY_REQUIRED_MESSAGE } from "@/lib/pumpProgress";
 
 
 export const dynamic = "force-dynamic";
@@ -181,6 +182,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     body = await req.json();
   } catch {
     return error("Request body must be JSON", 400);
+  }
+  // Test Qty can be changed on edit but never cleared (lib/pumpProgress.ts).
+  if (body.test_qty !== undefined && !isValidTestQty(body.test_qty)) {
+    return error(TEST_QTY_REQUIRED_MESSAGE, 400);
   }
 
   const values: Record<string, unknown> = {};
