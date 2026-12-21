@@ -45,6 +45,7 @@ export function requisitionToDict(r: RequisitionRow) {
     id: r.id,
     requisition_no: r.requisitionNo,
     model: r.model,
+    model_no: r.modelNo,
     // A retired category reads as CFT, the one it was merged into (types/testing.ts).
     category: normalizeCategory(r.category),
     ec_quotation_no: r.ecQuotationNo,

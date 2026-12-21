@@ -309,6 +309,8 @@ const RequisitionDetailPage = () => {
 
       <Section icon={ClipboardList} title="Requisition Details">
         <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-5 px-5 py-5 md:grid-cols-3 xl:grid-cols-5">
+          <Detail label="Stator Model">{requisition.model}</Detail>
+          <Detail label="Model No.">{requisition.model_no ?? "-"}</Detail>
           <Detail label="Category">{requisition.category ?? "-"}</Detail>
           <Detail label={ecQuotationLabel(requisition.category)}>
             <span className="font-mono text-[13px]">{requisition.ec_quotation_no ?? "-"}</span>

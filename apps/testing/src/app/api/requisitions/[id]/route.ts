@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 
 const PATCH_FIELD_MAP: Record<string, string> = {
   model: "model",
+  model_no: "modelNo",
   category: "category",
   ec_quotation_no: "ecQuotationNo",
   offer_date: "offerDate",
@@ -58,6 +59,7 @@ const PATCH_FIELD_MAP: Record<string, string> = {
 // flags, observation/results, etc.), which stay testing-team-only.
 const SOURCE_EDITABLE_FIELDS = new Set([
   "model",
+  "model_no",
   "category",
   "ec_quotation_no",
   "offer_date",

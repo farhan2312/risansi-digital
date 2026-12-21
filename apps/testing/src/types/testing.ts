@@ -81,7 +81,10 @@ export interface TestRequisition {
   /** Human-readable sequential number ("REQ-000123") -- shown in the URL
    * and UI instead of id. */
   requisition_no: string | null;
+  /** Shown on the requisition form as "Stator Model". */
   model: string;
+  /** Free-text Model No. typed on the requisition form. */
+  model_no: string | null;
   category: string | null;
   ec_quotation_no: string | null;
   offer_date: string | null;
@@ -197,6 +200,7 @@ export interface RequisitionAttachment {
 
 export interface NewRequisitionInput {
   model: string;
+  model_no?: string;
   category: string;
   ec_quotation_no?: string;
   offer_date?: string;

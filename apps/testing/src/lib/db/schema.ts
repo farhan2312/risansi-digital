@@ -63,6 +63,8 @@ export const testRequisitions = pgTable("test_requisitions", {
   requisitionNo: varchar("requisition_no", { length: 20 }),
 
   model: varchar("model", { length: 100 }).notNull(),
+  // Free-text Model No., typed beside the model (the form calls that one "Stator Model").
+  modelNo: varchar("model_no", { length: 100 }),
   category: varchar("category", { length: 100 }),
   ecQuotationNo: varchar("ec_quotation_no", { length: 100 }),
   offerDate: date("offer_date"),

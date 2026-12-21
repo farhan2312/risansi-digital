@@ -58,7 +58,8 @@ const optionalNumber = <T extends z.ZodTypeAny>(inner: T) =>
   z.preprocess((v) => (v === "" || v === undefined ? undefined : v), inner.optional());
 
 const schema = z.object({
-  model: z.string().min(1, "Model is required"),
+  model: z.string().min(1, "Stator Model is required"),
+  model_no: z.string().optional(),
   category: z.string().min(1, "Category is required"),
   ec_quotation_no: z.string().optional(),
   offer_date: z.string().optional(),
@@ -203,7 +204,7 @@ const NewRequisitionForm = ({
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
         <FormSection icon={ClipboardList} title="Request details" description="What is being tested, for whom, and who picks it up.">
-          <Field label="Model" htmlFor="model" required error={errors.model?.message}>
+          <Field label="Stator Model" htmlFor="model" required error={errors.model?.message}>
             {isCustomModel ? (
               <Input
                 id="model"
@@ -212,7 +213,7 @@ const NewRequisitionForm = ({
                   normalizeModelOnChange(e);
                   modelReg.onChange(e);
                 }}
-                placeholder="Enter new model"
+                placeholder="Enter new stator model"
                 aria-invalid={!!errors.model}
                 className="bg-card"
                 autoFocus
@@ -236,7 +237,7 @@ const NewRequisitionForm = ({
                     {m}
                   </option>
                 ))}
-                <option value={ADD_NEW_MODEL}>+ Add New Model...</option>
+                <option value={ADD_NEW_MODEL}>+ Add New Stator Model...</option>
               </NativeSelect>
             )}
             {isCustomModel && (
@@ -251,6 +252,10 @@ const NewRequisitionForm = ({
                 Choose from list instead
               </button>
             )}
+          </Field>
+
+          <Field label="Model No." htmlFor="model_no">
+            <Input id="model_no" {...register("model_no")} className="bg-card" />
           </Field>
 
           <Field label="Category" htmlFor="category" required>
