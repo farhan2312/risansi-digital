@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/shadcn/button";
 
 import PrintPageSizeSelect, { usePrintPageSize } from "../../components/reports/PrintPageSize";
 import TechDocEditor, { DocHeaderEditor, DocScopeEditor, DocTagPicker } from "../../components/reports/TechDocEditor";
+import DocLayoutEditor from "../../components/reports/DocLayoutEditor";
 import RichTextButtons from "../../components/reports/RichTextButtons";
 import { DRIVE_GROUP_LABEL, versionText, type DriveGroup, type QuoteFx } from "../../lib/commercial";
 import {
@@ -81,7 +82,9 @@ export default function TechnoCommercialModal({
   const [techConfig, setTechConfig] = useState<TechDocConfig>(EMPTY_TECH_DOC_CONFIG);
   const [offerConfig, setOfferConfig] = useState<OfferConfig>(EMPTY_OFFER_CONFIG);
   const [loadError, setLoadError] = useState("");
-  const [mode, setMode] = useState<"preview" | "edit">("preview");
+  // Layout (user, 2026-12-22): the sliders above the live sheet; this sheet's own, kept
+  // with the Commercial Offer's settings (OfferConfig.technoLayout).
+  const [mode, setMode] = useState<"preview" | "edit" | "layout">("preview");
   const [showPicker, setShowPicker] = useState(false);
   const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
   const [printing, setPrinting] = useState(false);
@@ -204,7 +207,8 @@ export default function TechnoCommercialModal({
     hiddenTags.length > 0 ||
     (offerConfig.headerHidden?.length ?? 0) > 0;
   const resetAll = () => {
-    updateTech({ ...EMPTY_TECH_DOC_CONFIG, extras: techConfig.extras });
+    // Each sheet's layout has its own Reset (on Layout).
+    updateTech({ ...EMPTY_TECH_DOC_CONFIG, extras: techConfig.extras, ...(techConfig.layout ? { layout: techConfig.layout } : {}) });
     // The picked scope items are kept; typed scope lines go.
     updateOffer({
       ...offerConfig,
@@ -272,7 +276,7 @@ export default function TechnoCommercialModal({
 
               <div className={`flex flex-wrap items-center gap-2 ${readOnly ? "hidden" : ""}`}>
                 <div className="inline-flex h-8 items-center rounded-md bg-muted p-0.5 ring-1 ring-border ring-inset" role="tablist">
-                  {(["preview", "edit"] as const).map((m) => (
+                  {(["preview", "edit", "layout"] as const).map((m) => (
                     <button
                       key={m}
                       type="button"
@@ -283,7 +287,7 @@ export default function TechnoCommercialModal({
                         mode === m ? "bg-card text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.1)]" : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      {m === "preview" ? "Preview" : "Edit rows"}
+                      {m === "preview" ? "Preview" : m === "edit" ? "Edit rows" : "Layout"}
                     </button>
                   ))}
                 </div>
@@ -419,7 +423,12 @@ export default function TechnoCommercialModal({
                   />
                 </div>
               ) : (
-                <iframe title={TECHNO_COMMERCIAL_TITLE} srcDoc={html} className="min-h-[62vh] w-full flex-1 rounded-md border border-border bg-white" />
+                <>
+                  {mode === "layout" && !readOnly && (
+                    <DocLayoutEditor layout={offerConfig.technoLayout} onChange={(l) => updateOffer({ ...offerConfig, technoLayout: l })} />
+                  )}
+                  <iframe title={TECHNO_COMMERCIAL_TITLE} srcDoc={html} className="min-h-[62vh] w-full flex-1 rounded-md border border-border bg-white" />
+                </>
               )}
             </>
           )}

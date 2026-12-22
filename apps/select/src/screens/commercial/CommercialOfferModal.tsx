@@ -5,6 +5,7 @@ import { FileSpreadsheet, Printer, X } from "lucide-react";
 import { buttonVariants } from "@/components/shadcn/button";
 
 import TechDocEditor, { DocHeaderEditor, DocScopeEditor, DocTagPicker } from "../../components/reports/TechDocEditor";
+import DocLayoutEditor from "../../components/reports/DocLayoutEditor";
 import RichTextButtons from "../../components/reports/RichTextButtons";
 import { visibleTags } from "../../lib/tech-doc";
 import { DRIVE_GROUP_LABEL, versionText, type DriveGroup, type QuoteFx } from "../../lib/commercial";
@@ -68,7 +69,8 @@ export default function CommercialOfferModal({
   const [data, setData] = useState<CommercialOfferData | null>(null);
   const [loadError, setLoadError] = useState("");
   const [config, setConfig] = useState<OfferConfig>(version?.config ?? EMPTY_OFFER_CONFIG);
-  const [mode, setMode] = useState<"preview" | "edit">("preview");
+  // Layout (user, 2026-12-22): the sliders above the live sheet.
+  const [mode, setMode] = useState<"preview" | "edit" | "layout">("preview");
   const [showPicker, setShowPicker] = useState(false);
   const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
   const [printing, setPrinting] = useState(false);
@@ -216,7 +218,7 @@ export default function CommercialOfferModal({
               {editable && (
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="inline-flex h-8 items-center rounded-md bg-muted p-0.5 ring-1 ring-border ring-inset" role="tablist">
-                    {(["preview", "edit"] as const).map((m) => (
+                    {(["preview", "edit", "layout"] as const).map((m) => (
                       <button
                         key={m}
                         type="button"
@@ -227,7 +229,7 @@ export default function CommercialOfferModal({
                           mode === m ? "bg-card text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.1)]" : "text-muted-foreground hover:text-foreground"
                         }`}
                       >
-                        {m === "preview" ? "Preview" : "Edit rows"}
+                        {m === "preview" ? "Preview" : m === "edit" ? "Edit rows" : "Layout"}
                       </button>
                     ))}
                   </div>
@@ -241,7 +243,13 @@ export default function CommercialOfferModal({
                   {customised && (
                     <button
                       type="button"
-                      onClick={() => update({ ...EMPTY_OFFER_CONFIG, extras: config.extras, ...discountFields(discountOf(config)) })}
+                      onClick={() => update({
+                          ...EMPTY_OFFER_CONFIG,
+                          extras: config.extras,
+                          ...discountFields(discountOf(config)),
+                          ...(config.layout ? { layout: config.layout } : {}),
+                          ...(config.technoLayout ? { technoLayout: config.technoLayout } : {}),
+                        })}
                       className={buttonVariants({ variant: "ghost-destructive", size: "sm" })}
                       title="Undo every removal, rename, edited value, manual row and scope change"
                     >
@@ -328,7 +336,10 @@ export default function CommercialOfferModal({
                   />
                 </div>
               ) : (
-                <iframe title="Commercial Offer" srcDoc={html} className="min-h-[62vh] w-full flex-1 rounded-md border border-border bg-white" />
+                <>
+                  {editable && mode === "layout" && <DocLayoutEditor layout={config.layout} onChange={(l) => update({ ...config, layout: l })} />}
+                  <iframe title="Commercial Offer" srcDoc={html} className="min-h-[62vh] w-full flex-1 rounded-md border border-border bg-white" />
+                </>
               )}
             </>
           )}

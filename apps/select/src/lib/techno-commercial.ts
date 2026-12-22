@@ -11,6 +11,7 @@ import { BAND, ROW_LABEL, sheetHeaderRows } from "./tech-doc-excel";
 import { SCOPE_CSS, buildTechDoc, cellHtml, esc, scopeRowsHtml, sheetFileStem, sheetHtml, type TechDocHeader, type TechDocSheet } from "./tech-doc";
 import { downloadXlsx, type XlsxCell } from "./xlsx";
 import { withoutVersionSuffix } from "./commercial";
+import { excelAlign, headerSpanFor, labelSheetWidths } from "./doc-layout";
 
 export const TECHNO_COMMERCIAL_TITLE = "Techno-Commercial Offer";
 
@@ -101,6 +102,7 @@ export function buildTechnoCommercialHtml(tech: TechDocSheet, offer: OfferSheet,
     body,
     logoUrl,
     css: SCOPE_CSS,
+    layout: offer.config.technoLayout,
   });
 }
 
@@ -108,14 +110,17 @@ export function downloadTechnoCommercialExcel(tech: TechDocSheet, offer: OfferSh
   const tc = technoCommercial(tech, offer);
   const n = Math.max(tc.columns.length, 1);
   const width = n + 1;
-  const rows: XlsxCell[][] = sheetHeaderRows(TECHNO_COMMERCIAL_TITLE, technoHeader(tech, offer), tc.columns.length);
+  const layout = offer.config.technoLayout;
+  const widths = labelSheetWidths(40, 26, n, layout);
+  const value = excelAlign(layout?.valueAlign, "center");
+  const rows: XlsxCell[][] = sheetHeaderRows(TECHNO_COMMERCIAL_TITLE, technoHeader(tech, offer), tc.columns.length, headerSpanFor(widths, layout));
   for (const s of tc.sections) {
     rows.push([{ value: s.title, colSpan: width, ...BAND }]);
     for (const r of s.rows)
       rows.push(
         r.span
-          ? [{ value: r.label, ...ROW_LABEL }, { value: r.values[0] || "-", bold: true, align: "center", colSpan: n }]
-          : [{ value: r.label, ...ROW_LABEL, wrap: true }, ...r.values.map((v) => ({ value: v || "-", align: "center", wrap: true }) as XlsxCell)],
+          ? [{ value: r.label, ...ROW_LABEL, align: layout?.labelAlign }, { value: r.values[0] || "-", bold: true, align: value, colSpan: n }]
+          : [{ value: r.label, ...ROW_LABEL, align: layout?.labelAlign, wrap: true }, ...r.values.map((v) => ({ value: v || "-", align: value, wrap: true }) as XlsxCell)],
       );
   }
   if (tc.scope.scope)
@@ -123,6 +128,6 @@ export function downloadTechnoCommercialExcel(tech: TechDocSheet, offer: OfferSh
   if (tc.scope.out) rows.push([{ value: `Out Of Scope :- ${tc.scope.out}`, colSpan: width, align: "center", wrap: true }]);
 
   const filename = `${sheetFileStem("Techno-Commercial-Offer", offer)}.xlsx`;
-  downloadXlsx(filename, [{ name: TECHNO_COMMERCIAL_TITLE, columnWidths: [40, ...Array.from({ length: n }, () => 26)], rows }]);
+  downloadXlsx(filename, [{ name: TECHNO_COMMERCIAL_TITLE, columnWidths: widths, rows }]);
   return filename;
 }
