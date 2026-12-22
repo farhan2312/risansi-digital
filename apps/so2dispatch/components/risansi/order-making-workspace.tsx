@@ -501,9 +501,15 @@ export function OrderMakingWorkspace({
             {row.so_assigned_at && <span className="text-[11px] text-muted">since {formatDisplay(field("so_date"), row.so_assigned_at)}</span>}
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1">
-            <span className="text-xs text-foreground">{row.so_assignee_name ?? "—"}</span>
-            {historyButton(row)}
+          // Read-only (an SO member, or a closed SO): who has it, and since when.
+          <span className="inline-flex flex-col gap-0.5">
+            <span className="inline-flex items-center gap-1">
+              <span className="text-xs text-foreground">{row.so_assignee_name ?? "—"}</span>
+              {historyButton(row)}
+            </span>
+            {row.so_assignee_id && row.so_assigned_at && (
+              <span className="text-[11px] text-muted">since {formatDisplay(field("so_date"), row.so_assigned_at)}</span>
+            )}
           </span>
         ),
     },
