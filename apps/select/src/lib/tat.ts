@@ -18,7 +18,7 @@ export const TAT_SPARE_DAYS = 1;
 export const TAT_SPARE_BIG_DAYS = 2;
 export const TAT_SPARE_QTY = 25;
 /** The rule in words, for headings and hints. */
-export const TAT_RULE = "Turnaround time: assigned date to Send for mail, Sundays not counted. Pump 48 h; spare 24 h, or 48 h from 25 parts.";
+export const TAT_RULE = "Turnaround time: assigned date to Send for mail, Sundays not counted. Pump 48 h; spare 24 h, or 48 h from 25 parts. Paused while on Hold: the due day moves on by the days held.";
 /** Enquiries (versions) entered from this day (IST) have a TAT. */
 export const TAT_FROM = "2026-12-11";
 

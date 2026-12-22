@@ -29,11 +29,26 @@ const startDaySql = sql`(projects.assigned_at at time zone 'Asia/Kolkata')::date
 /** The start day as YYYY-MM-DD, or null - for the Dashboard's average days. */
 export const tatStartSql = sql<string | null>`to_char(${startDaySql}, 'YYYY-MM-DD')`;
 
-/** The due day (a date), or null: not assigned, Not Quoted / Regret, or entered before
- *  TAT_FROM. n working days after the assigned day: n days, one more when a Sunday falls in
- *  them (n is at most 6, so at most one does). The first Sunday after day d is 7 - (isodow % 7)
- *  days on. */
-export const tatDueDateSql = sql`(CASE
+const todaySql = sql`(now() at time zone 'Asia/Kolkata')::date`;
+// TAT stops at the first send for mail: a Reopen and sending again don't move it (user, 2026-12-18).
+const sentDaySql = sql`(projects.first_sent_for_mail_at at time zone 'Asia/Kolkata')::date`;
+
+/** Working days the TAT was paused on Hold (user, 2026-12-22): each day after the hold began
+ *  (and after the assigned day) up to the day of the next Clear - today while still on Hold -
+ *  and no later than the first send; Sundays not counted. Held and cleared the same day
+ *  pauses nothing. Hold rows one after another (a new reason) run on as one hold. */
+export const tatPausedSql = sql<number>`(SELECT count(DISTINCT d)::int FROM (
+    SELECT c.status, (c.created_at at time zone 'Asia/Kolkata')::date AS lo,
+      coalesce((lead(c.created_at) OVER (ORDER BY c.created_at) at time zone 'Asia/Kolkata')::date, ${todaySql}) AS hi
+    FROM enquiry_clearance c WHERE c.project_id = projects.id
+  ) h, generate_series(greatest(h.lo, ${startDaySql}) + 1, least(h.hi, coalesce(${sentDaySql}, ${todaySql})), interval '1 day') d
+  WHERE h.status = 'Hold' AND extract(isodow from d) <> 7)`;
+
+/** The due day without Hold (a date), or null: not assigned, Not Quoted / Regret, or entered
+ *  before TAT_FROM. n working days after the assigned day: n days, one more when a Sunday falls
+ *  in them (n is at most 6, so at most one does). The first Sunday after day d is 7 - (isodow % 7)
+ *  days on. Never a Sunday. */
+const baseDueDateSql = sql`(CASE
   WHEN projects.assigned_at IS NULL
     OR coalesce(projects.technical_status_override, '') IN ('Not Quoted', 'Regret')
     OR coalesce(projects.commercial_status_override, '') IN ('Not Quoted', 'Regret')
@@ -42,12 +57,13 @@ export const tatDueDateSql = sql`(CASE
     + (CASE WHEN 7 - (extract(isodow from ${startDaySql})::int % 7) <= ${tatDaysSql} THEN 1 ELSE 0 END)
 END)`;
 
+/** The due day (a date), or null: moved on by the working days paused on Hold (p): p days, and
+ *  a day more for each Sunday they cross - (Mon = 0 .. Sat = 5) + p, over 6. */
+export const tatDueDateSql = sql`(SELECT x.b + x.p + ((extract(isodow from x.b)::int - 1 + x.p) / 6)
+  FROM (SELECT ${baseDueDateSql} AS b, ${tatPausedSql} AS p) x)`;
+
 /** The due day as YYYY-MM-DD (text, so it isn't read back as a time), or null. */
 export const tatDueSql = sql<string | null>`to_char(${tatDueDateSql}, 'YYYY-MM-DD')`;
-
-const todaySql = sql`(now() at time zone 'Asia/Kolkata')::date`;
-// TAT stops at the first send for mail: a Reopen and sending again don't move it (user, 2026-12-18).
-const sentDaySql = sql`(projects.first_sent_for_mail_at at time zone 'Asia/Kolkata')::date`;
 
 /** Past the due day, by working days: after it, but not just the Sunday after it. */
 const lateOn = (day: SQL) => sql`(${day} > ${tatDueDateSql} AND NOT (${day} = ${tatDueDateSql} + 1 AND extract(isodow from ${day}) = 7))`;

@@ -1709,7 +1709,11 @@ const TatCell = ({ project }: { project: ProjectRecord }) => {
   }
   // Stops at the first send for mail (user, 2026-12-18).
   const { state, late } = tatState(project.tat_due, project.first_sent_for_mail_at);
-  const label = state === "Overdue" ? `Overdue ${daysText(late)}` : state === "Sent late" ? `Late ${daysText(late)}` : state;
+  // On Hold, not sent: the TAT is paused and its due day moves on each day held (user, 2026-12-22).
+  const paused = !project.first_sent_for_mail_at && project.clearance?.status === "Hold";
+  const label = paused
+    ? state === "Overdue" ? `Paused · ${daysText(late)} late` : "Paused (on Hold)"
+    : state === "Overdue" ? `Overdue ${daysText(late)}` : state === "Sent late" ? `Late ${daysText(late)}` : state;
   // Only when late: a reason given on a later send (after a Reopen) doesn't count.
   const reason = project.tat_late_at && state === "Sent late" ? holdReasonText(project.tat_late_reason_group, project.tat_late_reason) : "";
   return (
@@ -1717,12 +1721,15 @@ const TatCell = ({ project }: { project: ProjectRecord }) => {
       className="flex min-w-0 flex-col items-start gap-1"
       title={reason ? [`Late: ${reason}`, project.tat_late_remarks].filter(Boolean).join(" · ") : undefined}
     >
-      <Badge tone={TAT_TONE[state]} dot>
+      <Badge tone={paused ? "hold" : TAT_TONE[state]} dot>
         {label}
       </Badge>
       {/* Wraps inside the column rather than running into Assigned To. */}
-      <span className="flex max-w-full flex-wrap gap-x-1 text-[11px] leading-tight text-muted-foreground" title={`Due ${shortDay(`${project.tat_due}T00:00:00`)}`}>
-        <span className="whitespace-nowrap">Due {dayMonth(`${project.tat_due}T00:00:00`)}</span>
+      <span
+        className="flex max-w-full flex-wrap gap-x-1 text-[11px] leading-tight text-muted-foreground"
+        title={paused ? "On Hold: the due day moves on each working day it stays on Hold" : `Due ${shortDay(`${project.tat_due}T00:00:00`)}`}
+      >
+        <span className="whitespace-nowrap">{paused ? "Due moves on" : `Due ${dayMonth(`${project.tat_due}T00:00:00`)}`}</span>
         <span className="whitespace-nowrap">· {tatHours(project.tat_days ?? 2)}</span>
       </span>
       {reason && <span className="line-clamp-2 text-[11px] text-muted-foreground">{reason}</span>}
