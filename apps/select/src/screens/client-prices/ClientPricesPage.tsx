@@ -19,6 +19,9 @@ import {
   type QuotationVersionInfo,
 } from "../../lib/commercial";
 import { discountOf } from "../../lib/commercial-offer";
+import { clientSpareRefFileName, clientSpareRefSheet } from "../../lib/client-spare-ref-excel";
+import { clientPumpRefFileName, clientPumpRefSheet } from "../../lib/client-pump-ref-excel";
+import { downloadXlsx } from "../../lib/xlsx";
 import type { ClientQuoteHistory, ClientQuoteHit } from "../../lib/client-quotes";
 import { getClientQuotes, searchClientQuotes } from "../../services/clientQuotesService";
 // shadcn/ui (user, 2026-11-13: the new look, branch select-shadcn).
@@ -260,6 +263,10 @@ function History({
 }) {
   const quotations = history.quotations.filter((q) => (q.info.driveGroup === SPARE_GROUP) === spare);
   const files = spare ? history.spareFiles : history.files;
+  // Export Excel in the SharePoint price sheets' layout (user, 2026-12-22): a spare's by part,
+  // model and year; a pump's a row per tag of each saved version.
+  const exportSheet = useMemo(() => (spare ? clientSpareRefSheet(history) : clientPumpRefSheet(history)), [history, spare]);
+  const exportName = spare ? clientSpareRefFileName : clientPumpRefFileName;
   return (
     <>
       <Card className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -271,15 +278,32 @@ function History({
               .join(" · ")}
           </p>
         </div>
-        <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-foreground select-none">
-          <input
-            type="checkbox"
-            checked={sentOnly}
-            onChange={(e) => onSentOnly(e.target.checked)}
-            className="size-3.5 rounded border-input accent-[var(--sc-primary)]"
-          />
-          Saved versions only
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-foreground select-none">
+            <input
+              type="checkbox"
+              checked={sentOnly}
+              onChange={(e) => onSentOnly(e.target.checked)}
+              className="size-3.5 rounded border-input accent-[var(--sc-primary)]"
+            />
+            Saved versions only
+          </label>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!exportSheet}
+            title={
+              !exportSheet
+                ? `No saved ${spare ? "spare" : "pump"} version to export`
+                : spare
+                  ? "Parts by model and year (QUOT. = the latest saved version's unit price; ORDER left blank to fill in)"
+                  : "A row per tag of each saved version, oldest first"
+            }
+            onClick={() => exportSheet && downloadXlsx(exportName(history.client.name), [exportSheet])}
+          >
+            <FileSpreadsheet /> Export Excel
+          </Button>
+        </div>
       </Card>
 
       {/* Portal quotations */}
@@ -314,7 +338,7 @@ function History({
               ) : (
                 <div className="flex flex-col divide-y divide-border">
                   {versions.map((v) => (
-                    <VersionRow key={v.id} v={v} />
+                    <VersionRow key={v.id} v={v} spare={spare} />
                   ))}
                 </div>
               )}
@@ -392,14 +416,20 @@ function History({
   );
 }
 
-/** One quotation version: badge, date, total; expands to its per-tag prices. */
-function VersionRow({ v }: { v: QuotationVersionInfo }) {
+/** One quotation version: badge, date, total; expands to its per-tag prices - a spare's,
+ *  per part, with the spare quotation's columns (user, 2026-12-22): a spare's row holds the
+ *  part (Part No. · Description), its model and the unit price, no P&A / BOI. */
+function VersionRow({ v, spare }: { v: QuotationVersionInfo; spare: boolean }) {
   const [open, setOpen] = useState(false);
   const sent = v.track === "client";
   const tags = useMemo(() => v.snapshot.tags ?? [], [v]);
   // The version's discount: P&A / BOI shown after it, like its unit price and sub-total.
   const discount = discountOf(v.snapshot.offer);
   const th = "py-2 pr-2 font-medium";
+  const money = snapshotMoney(v.snapshot);
+  // A spare's discount and packing are on the whole quote, so they show under the parts.
+  const spareQuote = spare ? (v.snapshot.spare?.quote as { discountPct?: number | null; packing?: true } | undefined) : undefined;
+  const spareExtras = [spareQuote?.discountPct ? `Discount ${spareQuote.discountPct}%` : "", spareQuote?.packing ? "Packing 5%" : ""].filter(Boolean);
   return (
     <div className="px-4 py-2.5">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full flex-wrap items-center gap-2 text-left">
@@ -408,13 +438,41 @@ function VersionRow({ v }: { v: QuotationVersionInfo }) {
         </Badge>
         <span className="text-[12px] text-muted-foreground">{fmtDate(v.createdAt)}</span>
         <span className="text-[12px] text-muted-foreground">
-          · {tags.length} tag{tags.length === 1 ? "" : "s"}
+          · {tags.length} {spare ? "part" : "tag"}{tags.length === 1 ? "" : "s"}
         </span>
         <span className="ml-auto font-mono text-[13px] font-semibold text-foreground tabular-nums">{snapshotMoney(v.snapshot)(v.snapshot.grandTotal)}</span>
         <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden="true" />
       </button>
       {open && (
         <div className="mt-2 overflow-x-auto rounded-md border border-border">
+          {spare ? (
+            <table className="w-full min-w-[560px] text-[12.5px]">
+              <thead>
+                <tr className="border-b border-border bg-muted/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+                  <th className={cn(th, "pl-3")}>Part No. · Description</th>
+                  <th className={th}>Model</th>
+                  <th className={cn(th, "text-right")}>Qty</th>
+                  <th className={cn(th, "text-right")}>Unit cost</th>
+                  <th className="py-2 pr-3 text-right font-medium">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {tags.map((t, i) => {
+                  // Priced NA: no unit price, left out of the totals.
+                  const na = t.prices.paPrice === null;
+                  return (
+                    <tr key={i} className="transition-colors hover:bg-muted/40">
+                      <td className="py-1.5 pr-2 pl-3 font-medium text-foreground">{t.tagName || "—"}</td>
+                      <td className="py-1.5 pr-2 font-mono text-[11.5px] text-muted-foreground">{t.model ?? t.productCode ?? "—"}</td>
+                      <td className="py-1.5 pr-2 text-right font-mono tabular-nums">{t.quantity ?? "—"}</td>
+                      <td className="py-1.5 pr-2 text-right font-mono tabular-nums">{na ? "NA" : money(t.unit)}</td>
+                      <td className="py-1.5 pr-3 text-right font-mono font-semibold tabular-nums">{na ? "NA" : money(t.sub)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
           <table className="w-full min-w-[640px] text-[12.5px]">
             <thead>
               <tr className="border-b border-border bg-muted/60 text-left text-[11px] tracking-wide text-muted-foreground uppercase">
@@ -455,6 +513,10 @@ function VersionRow({ v }: { v: QuotationVersionInfo }) {
               ))}
             </tbody>
           </table>
+          )}
+          {spareExtras.length > 0 && (
+            <p className="border-t border-border px-3 py-1.5 text-[12px] text-muted-foreground">{spareExtras.join(" · ")} - in the total</p>
+          )}
           {v.note && <p className="border-t border-border px-3 py-1.5 text-[12px] text-muted-foreground">Asked for: {v.note}</p>}
         </div>
       )}
