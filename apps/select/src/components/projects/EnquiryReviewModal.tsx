@@ -46,7 +46,7 @@ export default function EnquiryReviewModal({
   onClose,
 }: {
   project: ProjectRecord;
-  onChanged: (patch: Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at"> & Partial<Pick<ProjectRecord, "first_sent_for_mail_at"> & TatLateFields>) => void;
+  onChanged: (patch: Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at"> & Partial<Pick<ProjectRecord, "first_sent_for_mail_at" | "clearance"> & TatLateFields>) => void;
   onClose: () => void;
 }) {
   // TAT: where it stands; sending now after the due day needs the late reason.
@@ -153,6 +153,8 @@ export default function EnquiryReviewModal({
               tat_late_at: r.tat_late_at ?? null,
             }
           : {}),
+        // Sent while on Hold: the hold is cleared (user, 2026-12-22).
+        ...(r.clearance ? { clearance: r.clearance } : {}),
       });
       if (r.operation_docs) setPicked(r.operation_docs);
     } catch (e) {
@@ -326,6 +328,9 @@ export default function EnquiryReviewModal({
             <>
               {docs && (missing || noLink || (docs.links && quoteProblem)) && (
                 <span className="text-[12.5px] font-medium text-warning">{missing || noLink || quoteProblem}</span>
+              )}
+              {project.clearance?.status === "Hold" && (
+                <span className="text-[12.5px] text-muted-foreground">On Hold: sending clears the hold.</span>
               )}
               <Button
                 disabled={busy || !docs || Boolean(missing) || Boolean(noLink) || Boolean(docs.links && quoteProblem) || (isPump && pickedDocs.length === 0) || lateMissing}

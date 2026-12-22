@@ -1,7 +1,8 @@
 // One KPI card per person enquiries are assigned to (GET
 // /api/projects/assignee-stats). Client-safe.
 
-export type StatusCounts = { total: number; pending: number; inProgress: number; completed: number; notQuoted: number; regret: number; sentToClient: number };
+/** hold: on Hold in place of Pending / In Progress / Completed (user, 2026-12-22). */
+export type StatusCounts = { total: number; pending: number; inProgress: number; hold: number; completed: number; notQuoted: number; regret: number; sentToClient: number };
 
 export type AssigneeStats = {
   userId: string;

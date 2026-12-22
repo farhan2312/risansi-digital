@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { enquiryTags, generalInfoInput, projects, stepApproval, users } from "@/lib/db/schema";
 import type { DashboardListPage, DashboardListQuery } from "@/lib/dashboard-shared";
 import type { EnquiryFilters } from "@/lib/enquiry-filters";
-import { commercialStatusSql, enquiryFilterSql, enquiryStatusSql } from "@/lib/enquiry-filters-server";
+import { commercialStatusShownSql, enquiryFilterSql, enquiryStatusShownSql } from "@/lib/enquiry-filters-server";
 
 // The lists behind the Dashboard's KPI cards (GET /api/dashboard/list). Same
 // filters as getDashboardData, so a list always adds up to its card:
@@ -48,7 +48,8 @@ export async function getDashboardList({
   const words = (q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 6);
   const like = (w: string) => `%${w.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
 
-  const rollup = side === "commercial" ? commercialStatusSql : enquiryStatusSql;
+  // With Hold (user, 2026-12-22), as the Dashboard counts.
+  const rollup = side === "commercial" ? commercialStatusShownSql : enquiryStatusShownSql;
 
   if (kind === "enquiries") {
     const where = and(

@@ -28,6 +28,7 @@ const STATUS = [
   { key: "pending", label: "Pending", color: "var(--sc-warning)" },
   { key: "inProgress", label: "In progress", color: "var(--sc-info)" },
   { key: "completed", label: "Completed", color: "var(--sc-success)" },
+  { key: "hold", label: "On hold", color: "var(--chart-hold)" },
   { key: "sentToClient", label: "Sent to client", color: "var(--sc-primary)" },
   { key: "notQuoted", label: "Not quoted", color: "var(--sc-muted-foreground)" },
   { key: "regret", label: "Regret", color: "var(--sc-destructive)" },

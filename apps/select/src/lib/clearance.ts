@@ -45,6 +45,12 @@ export type ClearanceNow = {
   at: string;
 };
 
+/** Sent for mail: no Hold until it is reopened (user, 2026-12-22). */
+export const NO_HOLD_WHEN_SENT = "Already sent for mail: Reopen it first to put it on Hold.";
+
+/** The remarks on the Clear that Send for mail adds to an enquiry on Hold (user, 2026-12-22). */
+export const CLEARED_ON_SEND = "Cleared on Send for mail";
+
 /** One change in the history. */
 export type ClearanceEntry = {
   id: string;

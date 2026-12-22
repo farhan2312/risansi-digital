@@ -14,6 +14,8 @@ const badgeVariants = cva(
         success: "bg-success/10 text-success ring-success/25",
         warning: "bg-warning/10 text-warning ring-warning/25",
         danger: "bg-destructive/10 text-destructive ring-destructive/25",
+        // An enquiry on Hold (user, 2026-12-22).
+        hold: "bg-(--chart-hold)/10 text-(--chart-hold) ring-(--chart-hold)/25",
         outline: "bg-transparent text-foreground ring-border",
       },
     },

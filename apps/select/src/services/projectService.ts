@@ -327,7 +327,10 @@ export const reviewEnquiry = async (
   action: "reviewed" | "send" | "reopen",
   docs?: SavedDocKind[],
   tatLate?: TatLateInput,
-): Promise<Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at" | "first_sent_for_mail_at"> & Partial<TatLateFields> & { operation_docs: SavedDocKind[] | null }> => {
+): Promise<
+  Pick<ProjectRecord, "reviewed_at" | "released_to_operation_at" | "first_sent_for_mail_at"> &
+    Partial<TatLateFields> & { operation_docs: SavedDocKind[] | null; /** Sent while on Hold: the Clear it added. */ clearance?: ProjectRecord["clearance"] }
+> => {
   const { data } = await apiClient.post(`/projects/${projectId}/review`, { action, ...(docs ? { docs } : {}), ...(tatLate ? { tatLate } : {}) });
   return data;
 };

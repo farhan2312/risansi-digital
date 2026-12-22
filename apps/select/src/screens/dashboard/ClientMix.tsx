@@ -14,6 +14,7 @@ import type { DashboardData } from "../../services/dashboardService";
 const STATUS = [
   { key: "pending", label: "Pending", color: "var(--chart-pending)" },
   { key: "inProgress", label: "In progress", color: "var(--chart-progress)" },
+  { key: "hold", label: "On hold", color: "var(--chart-hold)" },
   { key: "completed", label: "Completed", color: "var(--chart-done)" },
   { key: "sentToClient", label: "Sent to client", color: "var(--chart-sent)" },
   { key: "notQuoted", label: "Not quoted", color: "var(--chart-none)" },

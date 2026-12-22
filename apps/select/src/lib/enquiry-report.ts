@@ -1,6 +1,7 @@
 // The Enquiries page's report for the User Master (user, 2026-11-04): one row per
 // enquiry, in the user's column order, as a sheet to print or as an Excel. Client-safe.
 import { holdReasonText } from "./clearance";
+import { heldStatus } from "./enquiry-filters";
 import { assignDelayDays, assignDelayText, daysText, tatHours, tatState, type TatState } from "./tat";
 import type { TsmOption } from "./commercial";
 import { orderSubtypeLabel, orderTypeLabel } from "./roles";
@@ -109,11 +110,12 @@ export function enquiryReportRows(projects: ProjectRecord[], reps: TsmOption[], 
       client: p.name ?? "",
       type: p.client_market_type?.trim() ?? "",
       // With the version, as on the Enquiries list (user, 2026-11-12): Technical V1 / Commercial V0.
+      // Hold in place of Pending / In Progress / Completed while on Hold (user, 2026-12-22).
       statuses: spare
-        ? [{ label: `V${p.commercial_version_no ?? 0}`, value: p.status ?? "Pending" }]
+        ? [{ label: `V${p.commercial_version_no ?? 0}`, value: heldStatus(p.status ?? "Pending", onHold) ?? "Pending" }]
         : [
-            { label: `Technical V${p.technical_version_no ?? p.version_no ?? 0}`, value: p.status ?? "Pending" },
-            { label: `Commercial V${p.commercial_version_no ?? 0}`, value: p.commercial_status ?? "Pending" },
+            { label: `Technical V${p.technical_version_no ?? p.version_no ?? 0}`, value: heldStatus(p.status ?? "Pending", onHold) ?? "Pending" },
+            { label: `Commercial V${p.commercial_version_no ?? 0}`, value: heldStatus(p.commercial_status ?? "Pending", onHold) ?? "Pending" },
           ],
       date: dotDate(p.enquiry_date),
       sortDate: p.enquiry_date ?? "",
@@ -182,7 +184,8 @@ const todayIst = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/
 
 const TAT_CLASS: Record<TatState, string> = { "On track": "going", "Due today": "waiting", Overdue: "regret", "Sent on time": "done", "Sent late": "regret" };
 
-const statusClass = (s: string) => (s === "Completed" || s === "Sent to client" ? "done" : s === "In Progress" ? "going" : s === "Not Quoted" ? "closed" : s === "Regret" ? "regret" : "waiting");
+const statusClass = (s: string) =>
+  s === "Completed" || s === "Sent to client" ? "done" : s === "In Progress" ? "going" : s === "Hold" ? "hold" : s === "Not Quoted" ? "closed" : s === "Regret" ? "regret" : "waiting";
 
 /** The printed report: a title band (styled like the Order Making report), then the
  *  table, its heading repeated on every page. On screen (`sort` given) the sortable
@@ -249,6 +252,7 @@ export function buildEnquiryReportHtml(rows: EnquiryReportRow[], sort?: ReportSo
   .waiting { background: #fdf0d5; color: #9a6400; }
   .closed { background: #e9edf2; color: #4b5a6b; }
   .regret { background: #fde4e4; color: #b42318; }
+  .hold { background: #fde8dc; color: #b8430f; }
   .on { display: block; margin-top: 1px; font-size: 6.8pt; color: #6b7a8c; }
   .hist { display: block; margin-top: 4px; padding-top: 3px; border-top: 1px dashed #d9dfe7; font-size: 6.5pt; line-height: 1.35; color: #4b5a6b; white-space: normal; }
   .hist b { display: block; font-size: 6.5pt; color: #6b7a8c; }

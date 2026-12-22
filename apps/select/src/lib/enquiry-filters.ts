@@ -68,6 +68,18 @@ export type MultiFilterKey = (typeof MULTI_FILTER_KEYS)[number];
  *  (Regret: user, 2026-11-07). */
 export const ENQUIRY_STATUSES = ["Pending", "In Progress", "Completed", "Not Quoted", "Regret", "Sent to client"] as const;
 
+/** Hold (user, 2026-12-22): shown while the enquiry is on Hold (its latest Clear / Hold),
+ *  in place of Pending, In Progress or Completed (Completed too: user, 2026-12-22); Sent to client,
+ *  Not Quoted and Regret stay. Never picked on the Edit form, never stored: Clear brings back
+ *  the status underneath. */
+export const HOLD_STATUS = "Hold";
+export const HOLDABLE = ["Pending", "In Progress", "Completed"] as const;
+/** The status shown for one that is worked out without Hold. */
+export const heldStatus = (status: string | null | undefined, onHold: boolean): string | null | undefined =>
+  onHold && (HOLDABLE as readonly string[]).includes(status ?? "Pending") ? HOLD_STATUS : status;
+/** The status filters' values: the statuses and Hold. */
+export const STATUS_FILTER_VALUES = ["Pending", "In Progress", HOLD_STATUS, "Completed", "Not Quoted", "Regret", "Sent to client"] as const;
+
 /** A new version can be made from this "status" (Technical, or a spare's one status):
  *  the work is done, and Sent to client comes after Completed. */
 export const versionReady = (status: string | null | undefined): boolean => status === "Completed" || status === "Sent to client";

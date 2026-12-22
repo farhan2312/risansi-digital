@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, ArrowRight, ChartBar, CircleAlert, CircleCheck, Clock, FileText, FolderOpen, ShieldCheck, Tag as TagIcon, Timer } from "lucide-react";
+import { Activity, ArrowRight, ChartBar, CircleAlert, CircleCheck, CirclePause, Clock, FileText, FolderOpen, ShieldCheck, Tag as TagIcon, Timer } from "lucide-react";
 
 import { DonutChart, fmtDay, fmtNum, TrendChart, type TrendSeries } from "../../components/charts/charts";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
@@ -27,13 +27,15 @@ import { Card } from "@/components/shadcn/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 import { cn } from "@/lib/utils";
 
-type Tone = "warning" | "info" | "success" | "neutral" | "danger" | "primary";
+type Tone = "warning" | "info" | "success" | "neutral" | "danger" | "primary" | "hold";
 
 /** A status as the badges and the charts mean it (index.css --chart-* are validated for
  *  colour-blind separation). */
 const STATUS: Record<string, { tone: Tone; color: string }> = {
   Pending: { tone: "warning", color: "var(--chart-pending)" },
   "In Progress": { tone: "info", color: "var(--chart-progress)" },
+  // On Hold, in place of Pending / In Progress / Completed (user, 2026-12-22).
+  Hold: { tone: "hold", color: "var(--chart-hold)" },
   Completed: { tone: "success", color: "var(--chart-done)" },
   "Sent to client": { tone: "primary", color: "var(--chart-sent)" },
   "Not Quoted": { tone: "neutral", color: "var(--chart-none)" },
@@ -56,6 +58,7 @@ const TONE_CHIP: Record<Tone, string> = {
   neutral: "bg-muted text-muted-foreground",
   danger: "bg-destructive/10 text-destructive",
   primary: "bg-primary/8 text-primary",
+  hold: "bg-(--chart-hold)/10 text-(--chart-hold)",
 };
 
 /** Approval cards and figures are hidden on the Dashboard (user, 2026-12-15); true brings them back. */
@@ -600,7 +603,7 @@ const DashboardPage = () => {
         k &&
         (isSpare ? (
           // A spare: its one status (no Technical / Commercial), and Sent to operation.
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-7">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <KpiSplit
               label="Enquiries"
               cells={[{ label: "Enquiries", value: fmtNum(k.enquiries), sub: windowLabel, onClick: openList("enquiries", "all", "All spare enquiries"), hint: "Show the enquiries" }]}
@@ -611,6 +614,7 @@ const DashboardPage = () => {
               [
                 ["Pending", "Pending", <Clock key="i" />],
                 ["In progress", "In Progress", <Activity key="i" />],
+                ["On hold", "Hold", <CirclePause key="i" />],
                 ["Completed", "Completed", <CircleCheck key="i" />],
               ] as const
             ).map(([label, status, icon]) => (
@@ -736,7 +740,7 @@ const DashboardPage = () => {
               />
               )}
             </div>
-            <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-3">
+            <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-4">
               {(
                 [
                   ["Pending", "Pending", k.pending, <Clock key="i" />],
@@ -777,6 +781,26 @@ const DashboardPage = () => {
                   tone={statusOf(status).tone}
                 />
               ))}
+              <KpiSplit
+                label="On hold"
+                cells={(
+                  [
+                    ["Technical", undefined],
+                    ["Commercial", "commercial"],
+                  ] as const
+                ).map(([side, key]) => {
+                  const n = key ? comCount("Hold") : enqCount("Hold");
+                  return {
+                    label: side,
+                    value: fmtNum(n),
+                    sub: `${enqPct(n)}% of enquiries`,
+                    onClick: openList("enquiries", "Hold", `On hold enquiries · ${side} status`, key),
+                    hint: `Show the enquiries on Hold (${side} status)`,
+                  };
+                })}
+                icon={<CirclePause />}
+                tone="hold"
+              />
             </div>
           </>
         ))

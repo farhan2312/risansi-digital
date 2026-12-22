@@ -4,6 +4,7 @@
 export const LIFECYCLE_STYLE: Record<string, { pill: string; dot: string; color: string }> = {
   pending: { pill: "bg-[var(--warn-soft)] text-warn", dot: "bg-warn", color: "var(--warn)" },
   "in progress": { pill: "bg-accent-soft text-accent", dot: "bg-[var(--brand-blue)]", color: "var(--brand-blue)" },
+  hold: { pill: "bg-(--chart-hold)/10 text-(--chart-hold)", dot: "bg-(--chart-hold)", color: "var(--chart-hold)" },
   completed: { pill: "bg-[var(--pos-soft)] text-pos", dot: "bg-pos", color: "var(--pos)" },
   "not quoted": { pill: "bg-sunk text-fg-2", dot: "bg-fg-4", color: "var(--fg-4)" },
   regret: { pill: "bg-[var(--neg-soft)] text-neg", dot: "bg-neg", color: "var(--neg)" },

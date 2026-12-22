@@ -60,7 +60,7 @@ export interface DashboardData {
     markets: { label: string; count: number }[];
     zones: { label: string; count: number }[];
     /** Primary reps, busiest first, with their enquiries' rolled-up status. */
-    reps: { label: string; total: number; pending: number; inProgress: number; completed: number; notQuoted: number; regret: number; sentToClient: number }[];
+    reps: { label: string; total: number; pending: number; inProgress: number; hold: number; completed: number; notQuoted: number; regret: number; sentToClient: number }[];
     /** Primary rep x zone counts (the reps above, the zones above). */
     repZone: { rep: string; zone: string; count: number }[];
   };
@@ -96,7 +96,7 @@ export interface DashboardTat extends DashboardTatCounts {
 export type DashboardListKind = "enquiries" | "tags";
 /** Enquiry (rolled-up) or tag status; "awaiting" = tags with a step awaiting approval;
  *  "operation" = enquiries released to Operation. */
-export type DashboardListStatus = "all" | "Pending" | "In Progress" | "Completed" | "Not Quoted" | "Regret" | "Sent to client" | "awaiting" | "operation";
+export type DashboardListStatus = "all" | "Pending" | "In Progress" | "Hold" | "Completed" | "Not Quoted" | "Regret" | "Sent to client" | "awaiting" | "operation";
 
 export interface DashboardListQuery {
   kind: DashboardListKind;

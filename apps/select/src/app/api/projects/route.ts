@@ -9,7 +9,7 @@ import { projects, quotation, users } from "@/lib/db/schema";
 import { findAssignee } from "@/lib/enquiry-access";
 import type { ClearanceNow } from "@/lib/clearance";
 import { KPI_FILTER_KEYS, filtersFromParams, sortFromParam, type EnquiryKpis, type EnquirySortKey } from "@/lib/enquiry-filters";
-import { commercialStatusSql, enquiryFilterSql, enquiryStatusColumns, enquiryStatusFields, enquiryStatusSql } from "@/lib/enquiry-filters-server";
+import { commercialStatusShownSql, enquiryFilterSql, enquiryStatusColumns, enquiryStatusFields, enquiryStatusShownSql } from "@/lib/enquiry-filters-server";
 import { repScope } from "@/lib/rep-scope";
 import { tatDaysSql, tatDueDateSql, tatDueSql } from "@/lib/tat-server";
 import { orderSubtypeLabel, orderTypeLabel } from "@/lib/roles";
@@ -167,8 +167,8 @@ export async function GET(req: Request) {
       SELECT spare, technical, commercial, count(*)::int AS n, count(*) FILTER (WHERE op)::int AS op
       FROM (
         SELECT coalesce(projects.order_type = 'spare', false) AS spare,
-               ${enquiryStatusSql} AS technical,
-               ${commercialStatusSql} AS commercial,
+               ${enquiryStatusShownSql} AS technical,
+               ${commercialStatusShownSql} AS commercial,
                projects.released_to_operation_at IS NOT NULL AS op
         FROM ${projects} WHERE ${kpiWhere}
       ) per
