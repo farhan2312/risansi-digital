@@ -353,7 +353,7 @@
   <li>Row menu &gt; <span class="ui">Send for mail</span> opens the <b>Review</b> window with the saved documents exactly as saved.</li>
   <li>Tick what goes: <b>Technical</b>, <b>Commercial</b>, <b>Techno-Commercial</b> (a spare: its quotation). Only the ticked documents need their Save Version; Techno-Commercial needs both.</li>
   <li><b>Past the TAT?</b> The window asks for the <b>reason it is late</b> (the Hold reasons list) and <b>remarks</b> before it lets you send.</li>
-  <li><span class="ui">Send for mail</span>. The row now shows <span class="tag t-green">Sent for mail &lt;date&gt;</span> and the TAT stops.</li>
+  <li><span class="ui">Send for mail</span>. The row now shows <span class="tag t-green">Sent for mail &lt;date&gt;</span> and the TAT stops. An enquiry on <b>Hold</b> is cleared by the send (D3).</li>
   <li>Need to change something? <span class="ui">Reopen</span> takes it back from Operation's list; change, Save Version, send again. <b>The TAT counts only the first send</b>: sending again after a Reopen doesn't move it or ask for a late reason again. The row keeps showing the first date; the <span class="ui">History</span> link beside <b>Sent for mail</b> lists every send and reopen of that version, with who and when.</li>
 </ol>
 <div class="note"><b>Client's own format:</b> instead of the generated documents you can add SharePoint links per document (up to 10 each); then only the links are shared.</div>
@@ -411,8 +411,8 @@
 <ul>
   <li><b>All enquiries / Assigned to me</b> (reps get a rep picker instead), <b>Client name</b> and <b>Enquiry no.</b> search.</li>
   <li><b>Date filter</b>: pick the date first - <b>Enquiry date</b>, <b>Assigned date</b> or <b>TAT due date</b> - then a quick range or From / To. Example: TAT due date = today shows everything due today.</li>
-  <li><b>Filters</b> row: Pump / Spare, pump type, spare type, <b>Enquiry category</b> (Regular / Project), primary rep, secondary rep, zone, market, industry, assigned to, <b>Sent for mail</b> (Sent for mail / Not sent), <b>TAT</b> (On track, Due today, Overdue, Sent on time, Sent late), Technical status, Commercial status, Spare status. With both statuses picked, <b>Match Both / Either</b>.</li>
-  <li><b>KPI cards</b> at the top count enquiries across every page the filters match; click a figure to filter the list by it.</li>
+  <li><b>Filters</b> row: Pump / Spare, pump type, spare type, <b>Enquiry category</b> (Regular / Project), primary rep, secondary rep, zone, market, industry, assigned to, <b>Sent for mail</b> (Sent for mail / Not sent), <b>TAT</b> (On track, Due today, Overdue, Sent on time, Sent late), Technical status, Commercial status, Spare status (each with <b>Hold</b>). With both statuses picked, <b>Match Both / Either</b>.</li>
+  <li><b>KPI cards</b> at the top count enquiries across every page the filters match (Pending, In progress, <b>On hold</b>, Completed...); click a figure to filter the list by it.</li>
   <li><b>Sorting</b>: click Enquiry No./Date, Client/Code, Reps/Zone or Assigned To (several at once, in click order).</li>
 </ul>
 <h3>What a row shows</h3>
@@ -446,11 +446,12 @@
     <tr><td>Commercial: Pending / In Progress</td><td>In Progress once any tag has saved prices; otherwise Pending.</td></tr>
     <tr><td>Spare status</td><td>Completed when its quotation is saved; In Progress once generated; else Pending.</td></tr>
     <tr><td>Hand-picked</td><td><b>Not Quoted</b>, <b>Regret</b> and <b>Sent to client</b> are only picked on the Edit form. Picking the automatic value again returns to automatic.</td></tr>
+    <tr><td>Hold</td><td>While the enquiry is on <b>Hold</b> (D3), a Pending, In Progress or Completed status shows <b>Hold</b>, on Technical, Commercial and a spare's one status (a Completed one still shows its completed date). Sent to client, Not Quoted and Regret stay. <b>Clear</b> brings back the status underneath. Not picked on the Edit form.</td></tr>
   </tbody>
 </table>
 
 <h2 id="d3"><span class="n">D3</span>Clearance: Clear or Hold</h2>
-<p>Every enquiry is <span class="tag t-green">Clear</span> until someone puts it on <span class="tag t-amber">Hold</span>. Click the Clearance badge on the row to change it. <b>Hold needs a reason</b>; remarks are optional; every change is kept as history.</p>
+<p>Every enquiry is <span class="tag t-green">Clear</span> until someone puts it on <span class="tag t-amber">Hold</span>. Click the Clearance badge on the row to change it. <b>Hold needs a reason</b>; remarks are optional; every change is kept as history. On Hold, the enquiry's Pending / In Progress / Completed statuses show <b>Hold</b> (D2) and it counts under the <b>On hold</b> KPI card. <b>Send for mail clears the hold</b> by itself: a Clear ("Cleared on Send for mail") is added to its history. Once sent for mail it <b>can't be put on Hold</b>; Reopen it first.</p>
 <table class="plain">
   <thead><tr><th style="width:38%">Reason group</th><th>Choices</th></tr></thead>
   <tbody>
@@ -486,7 +487,7 @@
 <h2 id="d5"><span class="n">D5</span>Dashboard</h2>
 <ul>
   <li><b>Pump dashboard / Spare dashboard</b> switch, <b>All enquiries / Assigned to me</b>, a date range, and the same filters as the Enquiries page.</li>
-  <li><b>KPI cards</b>: enquiries and tags, Sent for mail, Not quoted / Regret, and each status (a pump by Technical, Commercial and tags; a spare by its one status). Click a figure for its list.</li>
+  <li><b>KPI cards</b>: enquiries and tags, Sent for mail, Not quoted / Regret, <b>On hold</b> (Technical / Commercial; spares: its one status), and each status (a pump by Technical, Commercial and tags; a spare by its one status). Click a figure for its list.</li>
   <li><b>TAT</b> section: on-time rate, average working days to send, the five TAT states (click for the list), a table <b>by assigned person</b> (open, overdue, on time, late, on-time rate, average days - click a number for those enquiries) and <b>why they were late</b>.</li>
   <li>Enquiries and tags over time, tag status, client mix (market, zone, primary reps, reps x zone), recent enquiries and enquiries by industry.</li>
 </ul>

@@ -32,9 +32,10 @@ const BATCH = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 
 /** A status as a soft badge, coloured by what it means (as on the Enquiries page). */
-const STATUS_TONE: Record<string, "warning" | "info" | "success" | "neutral" | "danger" | "primary"> = {
+const STATUS_TONE: Record<string, "warning" | "info" | "success" | "neutral" | "danger" | "primary" | "hold"> = {
   pending: "warning",
   "in progress": "info",
+  hold: "hold",
   completed: "success",
   "not quoted": "neutral",
   regret: "danger",

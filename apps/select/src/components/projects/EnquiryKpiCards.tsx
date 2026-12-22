@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Activity, CircleAlert, CircleCheck, Clock, FileText, FolderOpen } from "lucide-react";
+import { Activity, CircleAlert, CircleCheck, CirclePause, Clock, FileText, FolderOpen } from "lucide-react";
 
 import { KPI_FILTER_KEYS, type EnquiryFilters, type EnquiryKpis } from "../../lib/enquiry-filters";
 import { Card } from "@/components/shadcn/card";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 // status ones), so picking a figure filters the list and the cards keep theirs;
 // picking it again takes the filter off.
 
-type Tone = "warning" | "info" | "success" | "danger" | "primary";
+type Tone = "warning" | "info" | "success" | "danger" | "primary" | "hold";
 
 const TONE_CHIP: Record<Tone, string> = {
   warning: "bg-warning/10 text-warning",
@@ -21,6 +21,7 @@ const TONE_CHIP: Record<Tone, string> = {
   success: "bg-success/10 text-success",
   danger: "bg-destructive/10 text-destructive",
   primary: "bg-primary/8 text-primary",
+  hold: "bg-(--chart-hold)/10 text-(--chart-hold)",
 };
 
 type Cell = { label: string; value: number; sub?: string; filter?: EnquiryFilters; hint?: string };
@@ -106,12 +107,13 @@ export default function EnquiryKpiCards({
   const showPump = types.length === 0 || types.includes("pump");
   const showSpare = types.length === 0 || types.includes("spare");
   const both = showPump && showSpare;
-  const grid = cn("mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3", !both && "2xl:grid-cols-6");
+  // Seven cards with On hold (user, 2026-12-22): four a row once there is room.
+  const grid = cn("mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2", both ? "lg:grid-cols-3 xl:grid-cols-4" : "lg:grid-cols-4 2xl:grid-cols-7");
 
   if (!kpis) {
     return (
       <div className={grid} aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
+        {Array.from({ length: 7 }, (_, i) => (
           <div key={i} className="h-[92px] animate-pulse rounded-lg border border-border bg-card" />
         ))}
       </div>
@@ -189,6 +191,8 @@ export default function EnquiryKpiCards({
       />
       <KpiCard {...card} label="Pending" icon={<Clock />} tone="warning" cells={statusCells("Pending", "Pending")} />
       <KpiCard {...card} label="In progress" icon={<Activity />} tone="info" cells={statusCells("In Progress", "In progress")} />
+      {/* On Hold (user, 2026-12-22): Hold in place of Pending / In Progress / Completed while on Hold. */}
+      <KpiCard {...card} label="On hold" icon={<CirclePause />} tone="hold" cells={statusCells("Hold", "On hold")} />
       <KpiCard {...card} label="Completed" icon={<CircleCheck />} tone="success" cells={statusCells("Completed", "Completed")} />
       <KpiCard
         {...card}

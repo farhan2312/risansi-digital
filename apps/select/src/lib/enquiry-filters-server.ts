@@ -5,7 +5,7 @@ import { sql, type AnyColumn, type SQL } from "drizzle-orm";
 
 import { db } from "./db";
 import { commercialTagPrice, enquiryTags, projects, quotation, users } from "./db/schema";
-import { filterKey, type EnquiryFilterOptions, type EnquiryFilters } from "./enquiry-filters";
+import { HOLDABLE, HOLD_STATUS, filterKey, type EnquiryFilterOptions, type EnquiryFilters } from "./enquiry-filters";
 import { tatFilterSql } from "./tat-server";
 
 const esc = (v: string) => v.replace(/([\\%_])/g, "\\$1");
@@ -63,6 +63,19 @@ export const commercialStatusAutoSql = sql<string>`(
 /** The status shown: what was picked on the Edit form, else the automatic one. Not Quoted
  *  and Sent to client are only ever picked, never automatic. */
 export const commercialStatusSql = sql<string>`coalesce(projects.commercial_status_override, ${commercialStatusAutoSql})`;
+
+/** On Hold (user, 2026-12-22): the enquiry's latest Clear / Hold (enquiry_clearance) is Hold. */
+export const onHoldSql = sql<boolean>`coalesce((SELECT c.status = 'Hold' FROM enquiry_clearance c WHERE c.project_id = projects.id ORDER BY c.created_at DESC LIMIT 1), false)`;
+/** A status as listed and counted: Hold while the enquiry is on Hold and the status is
+ *  Pending, In Progress or Completed; Sent to client, Not Quoted and Regret stay (lib/enquiry-filters
+ *  heldStatus). The status is worked out once. */
+const held = (status: SQL) =>
+  sql<string>`(SELECT CASE WHEN x.s IN (${sql.join(HOLDABLE.map((h) => sql`${h}`), sql`, `)}) AND ${onHoldSql} THEN ${HOLD_STATUS} ELSE x.s END FROM (SELECT ${status} AS s) x)`;
+/** The Technical status (a spare's one status) with Hold: the lists, filters and counts go by it.
+ *  enquiryStatusSql stays without it, for what decides on Completed. */
+export const enquiryStatusShownSql = held(enquiryStatusSql);
+/** The Commercial status with Hold. */
+export const commercialStatusShownSql = held(commercialStatusSql);
 
 /** The automatic completion day (YYYY-MM-DD, IST): when the sheets went to
  *  operation, and when the quotations went to the client. */
@@ -167,13 +180,14 @@ export function enquiryFilterSql(f: EnquiryFilters): SQL[] {
   // Commercial pick pumps, Spare status picks spares. Once any is picked, a type with
   // none of its own picked is left off.
   const pump: SQL[] = [];
-  if (f.status?.length) pump.push(sql`${enquiryStatusSql} IN (${list(f.status)})`);
-  if (f.commercialStatus?.length) pump.push(sql`${commercialStatusSql} IN (${list(f.commercialStatus)})`);
+  // With Hold (user, 2026-12-22): Pending no longer finds an enquiry on Hold, Hold does.
+  if (f.status?.length) pump.push(sql`${enquiryStatusShownSql} IN (${list(f.status)})`);
+  if (f.commercialStatus?.length) pump.push(sql`${commercialStatusShownSql} IN (${list(f.commercialStatus)})`);
   const byType: SQL[] = [];
   // Both picked: both must match, or either one with the Match switch on Either.
   const join = f.statusMatch === "any" ? sql` OR ` : sql` AND `;
   if (pump.length) byType.push(sql`(projects.order_type IS DISTINCT FROM 'spare' AND (${sql.join(pump, join)}))`);
-  if (f.spareStatus?.length) byType.push(sql`(projects.order_type = 'spare' AND ${commercialStatusSql} IN (${list(f.spareStatus)}))`);
+  if (f.spareStatus?.length) byType.push(sql`(projects.order_type = 'spare' AND ${commercialStatusShownSql} IN (${list(f.spareStatus)}))`);
   if (byType.length) out.push(sql`(${sql.join(byType, sql` OR `)})`);
   return out;
 }

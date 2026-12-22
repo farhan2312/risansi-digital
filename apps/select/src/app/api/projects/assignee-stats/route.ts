@@ -5,7 +5,7 @@ import { AuthError, decodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { projects, users } from "@/lib/db/schema";
 import { listAssignees } from "@/lib/enquiry-access";
-import { commercialStatusSql, enquiryStatusSql } from "@/lib/enquiry-filters-server";
+import { commercialStatusShownSql, enquiryStatusShownSql } from "@/lib/enquiry-filters-server";
 import type { AssigneeStats } from "@/lib/assignee-stats";
 import { ASSIGNABLE_ROLES, canManageEnquiries, isRepRole } from "@/lib/roles";
 
@@ -46,7 +46,7 @@ export async function GET(req: Request) {
   const where = and(...window);
 
   const [enquiryRows, people] = await Promise.all([
-    db.select({ who: projects.assignedTo, orderType: projects.orderType, status: enquiryStatusSql, commercial: commercialStatusSql }).from(projects).where(where),
+    db.select({ who: projects.assignedTo, orderType: projects.orderType, status: enquiryStatusShownSql, commercial: commercialStatusShownSql }).from(projects).where(where),
     listAssignees(claims.sub),
   ]);
 
@@ -54,7 +54,7 @@ export async function GET(req: Request) {
   const card = (id: string): AssigneeStats => {
     let c = cards.get(id);
     if (!c) {
-      const zero = () => ({ total: 0, pending: 0, inProgress: 0, completed: 0, notQuoted: 0, regret: 0, sentToClient: 0 });
+      const zero = () => ({ total: 0, pending: 0, inProgress: 0, hold: 0, completed: 0, notQuoted: 0, regret: 0, sentToClient: 0 });
       c = {
         userId: id,
         name: null,
@@ -72,6 +72,7 @@ export async function GET(req: Request) {
     b.total += n;
     if (status === "Completed") b.completed += n;
     else if (status === "In Progress") b.inProgress += n;
+    else if (status === "Hold") b.hold += n;
     else if (status === "Not Quoted") b.notQuoted += n;
     else if (status === "Regret") b.regret += n;
     else if (status === "Sent to client") b.sentToClient += n;

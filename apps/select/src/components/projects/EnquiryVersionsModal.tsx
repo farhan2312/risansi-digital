@@ -15,9 +15,10 @@ const fmtDay = (ymd: string | null) =>
   ymd ? new Date(`${ymd}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
 /** A status as a soft badge, coloured by what it means (as on the Enquiries list). */
-const STATUS_TONE: Record<string, "warning" | "info" | "success" | "neutral" | "danger" | "primary"> = {
+const STATUS_TONE: Record<string, "warning" | "info" | "success" | "neutral" | "danger" | "primary" | "hold"> = {
   pending: "warning",
   "in progress": "info",
+  hold: "hold",
   completed: "success",
   "not quoted": "neutral",
   regret: "danger",

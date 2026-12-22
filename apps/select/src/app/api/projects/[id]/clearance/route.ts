@@ -3,7 +3,7 @@ import { asc, desc, eq, or, sql } from "drizzle-orm";
 import { error, json } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
 import { AuthError, decodeToken } from "@/lib/auth";
-import { CLEARANCE_STATUSES, HOLD_REASONS, OTHER_REASON_GROUP, holdReasonText, type ClearanceEntry, type ClearanceStatus } from "@/lib/clearance";
+import { CLEARANCE_STATUSES, HOLD_REASONS, NO_HOLD_WHEN_SENT, OTHER_REASON_GROUP, holdReasonText, type ClearanceEntry, type ClearanceStatus } from "@/lib/clearance";
 import { db } from "@/lib/db";
 import { clearanceReason, enquiryClearance, projects, users } from "@/lib/db/schema";
 import { viewDenied, workDenied } from "@/lib/enquiry-access";
@@ -57,7 +57,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 }
 
 // POST {status, group?, reason?, remarks?} — adds to the history, for whoever can
-// work on the enquiry. Hold needs its reason. Audited.
+// work on the enquiry. Hold needs its reason, and not once sent for mail (Reopen first; user,
+// 2026-12-22 - Send for mail clears a hold). Audited.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let claims;
   try {
@@ -96,8 +97,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
   }
 
-  const [p] = await db.select({ code: projects.projectCode }).from(projects).where(eq(projects.id, id)).limit(1);
+  const [p] = await db.select({ code: projects.projectCode, sentAt: projects.releasedToOperationAt }).from(projects).where(eq(projects.id, id)).limit(1);
   if (!p) return error("Project not found", 404);
+  if (status === "Hold" && p.sentAt) return error(NO_HOLD_WHEN_SENT, 409);
   const [row] = await db
     .insert(enquiryClearance)
     .values({ projectId: id, status, reasonGroup: group, reason, remarks: remarks || null, createdBy: claims.sub })

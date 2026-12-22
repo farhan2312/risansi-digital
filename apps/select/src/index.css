@@ -84,6 +84,7 @@
   --chart-1: #2a78d6;
   --chart-2: #eb6834;
   --chart-pending: #d98a00;
+  --chart-hold: #eb6834;
   --chart-progress: #2a78d6;
   --chart-done: #1f9d55;
   --chart-sent: #6250d6;
@@ -120,6 +121,7 @@
   --chart-1: #3987e5;
   --chart-2: #d95926;
   --chart-pending: #c98500;
+  --chart-hold: #d95926;
   --chart-progress: #3987e5;
   --chart-done: #199e70;
   --chart-sent: #9085e9;

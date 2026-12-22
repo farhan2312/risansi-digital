@@ -6,7 +6,7 @@ import { ChevronDown, Filter, Search } from "lucide-react";
 import apiClient from "../../services/apiClient";
 import { ORDER_SUBTYPES, ORDER_TYPES } from "../../lib/roles";
 import {
-  ENQUIRY_STATUSES,
+  STATUS_FILTER_VALUES,
   OPERATION_STATES,
   CLIENT_FORMAT_STATES,
   filterKey,
@@ -258,8 +258,8 @@ export default function EnquiryFilterBar({
       {multi("tat", "TAT", TAT_STATES)}
       {multi("clientFormat", "Client's own format", CLIENT_FORMAT_STATES)}
       {/* Pumps and spares filter by status independently. */}
-      {!onlySpares && multi("status", "Technical status", ENQUIRY_STATUSES)}
-      {!onlySpares && multi("commercialStatus", "Commercial status", ENQUIRY_STATUSES)}
+      {!onlySpares && multi("status", "Technical status", STATUS_FILTER_VALUES)}
+      {!onlySpares && multi("commercialStatus", "Commercial status", STATUS_FILTER_VALUES)}
       {/* Both statuses picked: must both match, or either one (user, 2026-11-25). */}
       {!onlySpares && Boolean(value.status?.length) && Boolean(value.commercialStatus?.length) && (
         <div
@@ -286,7 +286,7 @@ export default function EnquiryFilterBar({
           })}
         </div>
       )}
-      {!onlyPumps && multi("spareStatus", onlySpares ? "Status" : "Spare status", ENQUIRY_STATUSES)}
+      {!onlyPumps && multi("spareStatus", onlySpares ? "Status" : "Spare status", STATUS_FILTER_VALUES)}
       {hasEnquiryFilters({ ...value, orderType: orderTypeRequired ? undefined : value.orderType }) && (
         <button
           type="button"

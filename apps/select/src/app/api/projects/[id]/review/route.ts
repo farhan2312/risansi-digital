@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
@@ -6,8 +6,8 @@ import { AuthError, decodeToken } from "@/lib/auth";
 import { DRIVE_GROUP_LABEL, NO_DRIVE_GROUP, SPARE_GROUP } from "@/lib/commercial";
 import { projectDriveGroups } from "@/lib/commercial-server";
 import { db } from "@/lib/db";
-import { clearanceReason, projects, quotation, quotationVersion, techDocVersion } from "@/lib/db/schema";
-import { holdReasonText, knownHoldReason } from "@/lib/clearance";
+import { clearanceReason, enquiryClearance, projects, quotation, quotationVersion, techDocVersion } from "@/lib/db/schema";
+import { CLEARED_ON_SEND, holdReasonText, knownHoldReason, type ClearanceNow } from "@/lib/clearance";
 import { daysText, istDay, tatHours, workingDaysLate } from "@/lib/tat";
 import { tatNowColumns } from "@/lib/tat-server";
 import { viewDenied, workDenied } from "@/lib/enquiry-access";
@@ -199,6 +199,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // Sent: the TAT late reason saved with it (all null when in time), and for the audit.
   let sentLate: TatLateSet | null = null;
   let lateText = "";
+  // On Hold when sent: Send for mail clears it (user, 2026-12-22).
+  let cleared: ClearanceNow | null = null;
   if (action === "reviewed") {
     if (p.reviewedAt) return error("This version is already reviewed.", 409);
     await db.update(projects).set({ reviewedAt: now, reviewedBy: who, ...pickedSet }).where(eq(projects.id, id));
@@ -239,6 +241,28 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       .where(eq(projects.id, id));
     sentLate = again ? null : late;
     if (again) lateText = " — sent again after a reopen (TAT as on the first send)";
+    // On Hold: going to the client ends the hold (user, 2026-12-22) - a Clear in its history,
+    // so the Hold KPI and its status (Hold in place of Pending / In Progress / Completed) let go of it.
+    const [hold] = await db
+      .select({ status: enquiryClearance.status, group: enquiryClearance.reasonGroup, reason: enquiryClearance.reason })
+      .from(enquiryClearance)
+      .where(eq(enquiryClearance.projectId, id))
+      .orderBy(desc(enquiryClearance.createdAt))
+      .limit(1);
+    if (hold?.status === "Hold") {
+      const [row] = await db
+        .insert(enquiryClearance)
+        .values({ projectId: id, status: "Clear", reasonGroup: null, reason: null, remarks: CLEARED_ON_SEND, createdBy: who })
+        .returning({ at: enquiryClearance.createdAt });
+      cleared = { status: "Clear", group: null, reason: null, remarks: CLEARED_ON_SEND, at: row.at.toISOString() };
+      const was = holdReasonText(hold.group, hold.reason);
+      await logAudit(req, {
+        action: "enquiry.clearance",
+        entity: "projects",
+        entityId: id,
+        detail: `${p.code}: Clear - on Send for mail${was ? ` (was on Hold: ${was})` : " (was on Hold)"}`,
+      });
+    }
   }
   await logAudit(req, {
     action: action === "reviewed" ? "enquiry.reviewed" : "enquiry.sent_to_operation",
@@ -251,6 +275,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     released_to_operation_at: action === "send" ? now : null,
     first_sent_for_mail_at: action === "send" ? (p.firstSentAt ?? now) : p.firstSentAt,
     operation_docs: picked,
+    ...(cleared ? { clearance: cleared } : {}),
     ...(sentLate
       ? {
           tat_late_reason_group: sentLate.tatLateReasonGroup,

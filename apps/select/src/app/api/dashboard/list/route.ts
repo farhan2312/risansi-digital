@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 //   from / to, mine=1 : same meaning as GET /api/dashboard
 
 const KINDS = new Set(["enquiries", "tags"]);
-const STATUSES = new Set(["all", "Pending", "In Progress", "Completed", "Not Quoted", "Regret", "Sent to client", "awaiting", "operation"]);
+const STATUSES = new Set(["all", "Pending", "In Progress", "Hold", "Completed", "Not Quoted", "Regret", "Sent to client", "awaiting", "operation"]);
 
 const parseInstant = (v: string | null): Date | null => {
   if (!v) return null;
@@ -37,7 +37,7 @@ export async function GET(req: Request) {
   const kind = p.get("kind") ?? "";
   const status = p.get("status") ?? "all";
   if (!KINDS.has(kind)) return error("'kind' must be enquiries or tags", 400);
-  if (!STATUSES.has(status) || (status === "awaiting" && kind !== "tags") || (status === "operation" && kind !== "enquiries")) return error("invalid 'status'", 400);
+  if (!STATUSES.has(status) || (status === "awaiting" && kind !== "tags") || ((status === "operation" || status === "Hold") && kind !== "enquiries")) return error("invalid 'status'", 400);
 
   return json(
     await getDashboardList({

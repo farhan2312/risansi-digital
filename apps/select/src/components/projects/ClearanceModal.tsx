@@ -8,7 +8,7 @@ import { Button } from "@/components/shadcn/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import { Alert, Field, Textarea } from "@/components/shadcn/field";
 import { Input, NativeSelect } from "@/components/shadcn/input";
-import { CLEARANCE_STATUSES, HOLD_REASONS, OTHER_REASON_GROUP, holdReasonText, type ClearanceEntry, type ClearanceNow, type ClearanceStatus } from "../../lib/clearance";
+import { CLEARANCE_STATUSES, HOLD_REASONS, NO_HOLD_WHEN_SENT, OTHER_REASON_GROUP, holdReasonText, type ClearanceEntry, type ClearanceNow, type ClearanceStatus } from "../../lib/clearance";
 import { addClearanceReason, getClearance, saveClearance } from "../../services/clearanceService";
 
 const ADD = "__add__";
@@ -26,12 +26,14 @@ export default function ClearanceModal({
   onClose,
   onSaved,
 }: {
-  project: { id: string; project_code: string; name: string | null; clearance?: ClearanceNow | null };
+  project: { id: string; project_code: string; name: string | null; clearance?: ClearanceNow | null; released_to_operation_at?: string | null };
   canEdit: boolean;
   onClose: () => void;
   onSaved: (now: ClearanceNow) => void;
 }) {
   const now = project.clearance ?? null;
+  // Sent for mail: no Hold until it is reopened (user, 2026-12-22).
+  const sent = Boolean(project.released_to_operation_at);
   // An enquiry is Clear until someone holds it.
   const [status, setStatus] = useState<ClearanceStatus>(now?.status ?? "Clear");
   const [pick, setPick] = useState(now?.status === "Hold" && now.group ? `${now.group}${SEP}${now.reason ?? ""}` : "");
@@ -112,17 +114,20 @@ export default function ClearanceModal({
                     type="button"
                     role="radio"
                     aria-checked={status === s}
+                    disabled={s === "Hold" && sent && status !== "Hold"}
+                    title={s === "Hold" && sent ? NO_HOLD_WHEN_SENT : undefined}
                     onClick={() => setStatus(s)}
                     className={`rounded-[5px] px-3 py-1.5 text-[13px] font-medium transition-[color,background-color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 ${
                       status === s
                         ? `bg-card shadow-[0_1px_2px_rgba(15,23,42,0.1)] ${s === "Clear" ? "text-success" : "text-warning"}`
-                        : "text-muted-foreground hover:text-foreground"
+                        : "text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted-foreground"
                     }`}
                   >
                     {s}
                   </button>
                 ))}
               </div>
+              {sent && <p className="text-[12.5px] text-muted-foreground">{NO_HOLD_WHEN_SENT}</p>}
 
               {status === "Hold" && (
                 <Field label="Reason for the hold">

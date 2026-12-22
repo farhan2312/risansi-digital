@@ -11,7 +11,7 @@ import {
 } from "@/lib/db/schema";
 import { IST_OFFSET_MS } from "@/lib/ist";
 import type { EnquiryFilters } from "@/lib/enquiry-filters";
-import { commercialStatusSql, enquiryFilterSql, enquiryStatusSql } from "@/lib/enquiry-filters-server";
+import { commercialStatusShownSql, enquiryFilterSql, enquiryStatusShownSql } from "@/lib/enquiry-filters-server";
 import { filterKey } from "@/lib/enquiry-filters";
 import type { DashboardData, DashboardEnquiry, DashboardTat, DashboardTatCounts } from "@/lib/dashboard-shared";
 import { holdReasonText } from "@/lib/clearance";
@@ -57,7 +57,8 @@ export async function getDashboardData({
   const projectWhere = and(...created(projects.createdAt), ...scope);
   const tagWhere = and(...created(enquiryTags.createdAt), ...scope);
 
-  const rollup = enquiryStatusSql;
+  // With Hold (user, 2026-12-22), as the Enquiries page counts.
+  const rollup = enquiryStatusShownSql;
 
   // TAT: one row per enquiry in scope that has one (lib/tat-server.ts), counted below.
   const tatRowsP = db
@@ -120,7 +121,7 @@ export async function getDashboardData({
 
     // Per-enquiry rollup, counted below (grouping by the correlated subquery
     // itself isn't allowed).
-    db.select({ status: rollup, commercial: commercialStatusSql }).from(projects).where(projectWhere),
+    db.select({ status: rollup, commercial: commercialStatusShownSql }).from(projects).where(projectWhere),
 
     db
       .select({
@@ -265,7 +266,7 @@ export async function getDashboardData({
     completed: tagByDay.get(day)?.completed ?? 0,
   }));
 
-  const order = ["Pending", "In Progress", "Completed", "Sent to client", "Not Quoted", "Regret"];
+  const order = ["Pending", "In Progress", "Hold", "Completed", "Sent to client", "Not Quoted", "Regret"];
   const data: DashboardData = {
     kpis: {
       enquiries: projectCounts?.enquiries ?? 0,
@@ -381,15 +382,16 @@ function clientMix(rows: MixRow[]): DashboardData["mix"] {
   const market = grouper();
   const zone = grouper();
   const rep = grouper();
-  const repStatus = new Map<string, { pending: number; inProgress: number; completed: number; notQuoted: number; regret: number; sentToClient: number }>();
+  const repStatus = new Map<string, { pending: number; inProgress: number; hold: number; completed: number; notQuoted: number; regret: number; sentToClient: number }>();
   const cell = new Map<string, number>();
   for (const r of rows) {
     market.add(r.market);
     const z = zone.add(r.zone);
     const p = rep.add(r.rep);
-    const st = repStatus.get(p) ?? { pending: 0, inProgress: 0, completed: 0, notQuoted: 0, regret: 0, sentToClient: 0 };
+    const st = repStatus.get(p) ?? { pending: 0, inProgress: 0, hold: 0, completed: 0, notQuoted: 0, regret: 0, sentToClient: 0 };
     if (r.status === "Completed") st.completed += 1;
     else if (r.status === "In Progress") st.inProgress += 1;
+    else if (r.status === "Hold") st.hold += 1;
     else if (r.status === "Not Quoted") st.notQuoted += 1;
     else if (r.status === "Regret") st.regret += 1;
     else if (r.status === "Sent to client") st.sentToClient += 1;

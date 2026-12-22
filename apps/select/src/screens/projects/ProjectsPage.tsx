@@ -20,7 +20,7 @@ import AssigneeKpis from "../../components/projects/AssigneeKpis";
 import EnquiryKpiCards from "../../components/projects/EnquiryKpiCards";
 import EnquiryReportPanel from "../../components/projects/EnquiryReportPanel";
 import { usePageTitle } from "../../components/layout/PageTitle";
-import { hasEnquiryFilters, type EnquiryFilters, type EnquiryKpis, type EnquirySort, type EnquirySortKey } from "../../lib/enquiry-filters";
+import { HOLD_STATUS, hasEnquiryFilters, heldStatus, type EnquiryFilters, type EnquiryKpis, type EnquirySort, type EnquirySortKey } from "../../lib/enquiry-filters";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
 import { ASSIGNABLE_ROLES, canManageEnquiries, canWorkOn, editsStatusOnly, isRepRole, isView360Role, isViewOnlyRole, orderSubtypeLabel, orderTypeLabel, worksOnAnyEnquiry } from "../../lib/roles";
 import RepPicker from "../../components/projects/RepPicker";
@@ -1035,8 +1035,9 @@ const ProjectsPage = () => {
                     </span>
 
                     <span className="flex flex-col items-start gap-1">
-                      {!isSpare && <StatusLine label={`Technical V${project.technical_version_no}`} status={project.status} on={project.completed_on} edited={project.technical_status_override !== null} />}
-                      <StatusLine label={isSpare ? `V${project.commercial_version_no}` : `Commercial V${project.commercial_version_no}`} status={project.commercial_status} on={project.commercial_completed_on} edited={project.commercial_status_override !== null} />
+                      {/* Hold in place of Pending / In Progress / Completed while on Hold (user, 2026-12-22). */}
+                      {!isSpare && <StatusLine label={`Technical V${project.technical_version_no}`} status={heldStatus(project.status, hold)} on={project.completed_on} edited={project.technical_status_override !== null} />}
+                      <StatusLine label={isSpare ? `V${project.commercial_version_no}` : `Commercial V${project.commercial_version_no}`} status={heldStatus(project.commercial_status, hold)} on={project.commercial_completed_on} edited={project.commercial_status_override !== null} />
                       {tags && (
                         <span className="text-[11px] text-muted-foreground">
                           {doneCount}/{tags.length} tag{tags.length === 1 ? "" : "s"} done
@@ -1474,6 +1475,8 @@ const ProjectsPage = () => {
           onChanged={(patch) => {
             setProjects((prev) => prev.map((p) => (p.id === reviewFor.id ? { ...p, ...patch } : p)));
             setReviewFor((p) => (p ? { ...p, ...patch } : p));
+            // Sent while on Hold: the hold is cleared, so the status KPI cards change (user, 2026-12-22).
+            if (patch.clearance) loadProjects();
           }}
           onClose={() => setReviewFor(null)}
         />
@@ -1521,6 +1524,8 @@ const ProjectsPage = () => {
             const id = clearanceFor.id;
             setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, clearance: now } : p)));
             setClearanceFor((p) => (p ? { ...p, clearance: now } : p));
+            // Hold / Clear moves the enquiry between the status KPI cards (user, 2026-12-22).
+            loadProjects();
           }}
         />
       )}
@@ -1637,9 +1642,10 @@ const ProjectsPage = () => {
 };
 
 /** A status as a soft badge, coloured by what it means. */
-const STATUS_TONE: Record<string, "warning" | "info" | "success" | "neutral" | "danger" | "primary"> = {
+const STATUS_TONE: Record<string, "warning" | "info" | "success" | "neutral" | "danger" | "primary" | "hold"> = {
   pending: "warning",
   "in progress": "info",
+  hold: "hold",
   completed: "success",
   "not quoted": "neutral",
   regret: "danger",
@@ -1654,10 +1660,14 @@ const StatusBadge = ({ status }: { status: string | null | undefined }) => (
 /** One of the enquiry's statuses with its version and completion date. A spare has
  *  just the one status, so its label is only the version. */
 const StatusLine = ({ label, status, on, edited }: { label: string; status: string | null | undefined; on: string | null; edited: boolean }) => (
-  <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5" title={`${label}: ${edited ? "status changed on the Edit form" : "status updates by itself"}`}>
+  <span
+    className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5"
+    title={`${label}: ${status === HOLD_STATUS ? "on Hold - Clear brings back its status" : edited ? "status changed on the Edit form" : "status updates by itself"}`}
+  >
     <span className={`${label.includes(" ") ? "w-[82px]" : ""} shrink-0 text-[11px] text-muted-foreground`}>{label}</span>
     <StatusBadge status={status} />
-    {on && <span className={`${label.includes(" ") ? "pl-[88px]" : "w-full"} text-[11px] text-muted-foreground`}>on {shortDay(`${on}T00:00:00`)}</span>}
+    {/* On Hold over Completed: the date is when it was completed, not the hold. */}
+    {on && <span className={`${label.includes(" ") ? "pl-[88px]" : "w-full"} text-[11px] text-muted-foreground`}>{status === HOLD_STATUS ? "completed on" : "on"} {shortDay(`${on}T00:00:00`)}</span>}
   </span>
 );
 
