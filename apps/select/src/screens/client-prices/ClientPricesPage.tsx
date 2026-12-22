@@ -21,7 +21,7 @@ import {
 import { discountOf } from "../../lib/commercial-offer";
 import { clientSpareRefFileName, clientSpareRefSheet } from "../../lib/client-spare-ref-excel";
 import { clientPumpRefFileName, clientPumpRefSheet } from "../../lib/client-pump-ref-excel";
-import { downloadXlsx } from "../../lib/xlsx";
+import XlsxPreviewModal from "../../components/ui/XlsxPreviewModal";
 import type { ClientQuoteHistory, ClientQuoteHit } from "../../lib/client-quotes";
 import { getClientQuotes, searchClientQuotes } from "../../services/clientQuotesService";
 // shadcn/ui (user, 2026-11-13: the new look, branch select-shadcn).
@@ -267,6 +267,8 @@ function History({
   // model and year; a pump's a row per tag of each saved version.
   const exportSheet = useMemo(() => (spare ? clientSpareRefSheet(history) : clientPumpRefSheet(history)), [history, spare]);
   const exportName = spare ? clientSpareRefFileName : clientPumpRefFileName;
+  // Shown first, then downloaded from the preview (user, 2026-12-22).
+  const [preview, setPreview] = useState(false);
   return (
     <>
       <Card className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -299,12 +301,13 @@ function History({
                   ? "Parts by model and year (QUOT. = the latest saved version's unit price; ORDER left blank to fill in)"
                   : "A row per tag of each saved version, oldest first"
             }
-            onClick={() => exportSheet && downloadXlsx(exportName(history.client.name), [exportSheet])}
+            onClick={() => setPreview(true)}
           >
             <FileSpreadsheet /> Export Excel
           </Button>
         </div>
       </Card>
+      {preview && exportSheet && <XlsxPreviewModal sheet={exportSheet} fileName={exportName(history.client.name)} onClose={() => setPreview(false)} />}
 
       {/* Portal quotations */}
       <div className="flex flex-col gap-3">
