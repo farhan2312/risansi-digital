@@ -41,6 +41,18 @@ export const WEBHOOK_PART_FIELDS: ErpField[] = PART_ITEM_FIELDS.map((f) => ({
   type: f.type === "number" ? "number" : "text",
 }));
 
+/**
+ * A pump EC's part drawings: the parts Drawing picks (order_part_drawings) when
+ * it calls the EC's GAD Non Standard, sent on each EC after drawing_standard as
+ * part_drawings, in the order picked; empty when Standard, not set, or Spare.
+ * Their progress (completed, remarks, links) is not sent.
+ */
+export const WEBHOOK_PART_DRAWING_FIELDS: ErpField[] = [
+  { name: "section", label: "Section", type: "text" },
+  { name: "part_no", label: "Part No.", type: "text" },
+  { name: "part_name", label: "Part Name", type: "text" },
+];
+
 const names = (fields: ErpField[], skip: string[]) => fields.map((f) => f.name).filter((n) => !skip.includes(n));
 
 /**
@@ -54,11 +66,17 @@ const names = (fields: ErpField[], skip: string[]) => fields.map((f) => f.name).
  * If a payload field is added, the trigger needs it too: the Webhooks page
  * says so when the two differ.
  */
-export const WEBHOOK_WATCHED: Record<"orders" | "order_items" | "order_boi_items" | "order_payment_terms", string[]> = {
+export const WEBHOOK_WATCHED: Record<
+  "orders" | "order_items" | "order_boi_items" | "order_payment_terms" | "order_planning" | "order_part_drawings",
+  string[]
+> = {
   orders: names(WEBHOOK_SO_FIELDS, ["id", "sl_no", "created_at", "updated_at"]),
   order_items: ["order_id", ...names(WEBHOOK_EC_FIELDS, ["id"]), "packing_items", "part_items"],
   order_boi_items: ["item_id", ...names(WEBHOOK_BOI_FIELDS, ["id", "seq"])],
   order_payment_terms: ["order_id", ...names(WEBHOOK_TERM_FIELDS, [])],
+  // Drawing's GAD call (migration 0062): only part_drawing of the EC's planning row.
+  order_planning: ["item_id", "part_drawing"],
+  order_part_drawings: ["item_id", "seq", ...names(WEBHOOK_PART_DRAWING_FIELDS, [])],
 };
 
 /**

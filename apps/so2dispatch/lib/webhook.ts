@@ -6,9 +6,11 @@ import { query, withTransaction } from "@/lib/db";
 import { erpOrders } from "@/lib/erp-api";
 import { erpPick } from "@/lib/erp-fields";
 import { packingItemsOf, partItemsOf } from "@/lib/order-validation";
+import { gadStandardOf } from "@/lib/part-drawings";
 import {
   WEBHOOK_ENV,
   WEBHOOK_PACKING_FIELDS,
+  WEBHOOK_PART_DRAWING_FIELDS,
   WEBHOOK_PART_FIELDS,
   WEBHOOK_SO_FIELDS,
   WEBHOOK_TARGETS,
@@ -138,11 +140,20 @@ export async function setWebhookSwitch(target: WebhookTarget, on: boolean, by: s
 
 /** An SO's `data` as the webhook sends it, and whether it is a test SO; null if it is not there. */
 export async function buildWebhookData(orderId: string): Promise<{ data: Row; isTest: boolean } | null> {
-  const [[erp], t, packs] = await Promise.all([
+  const [[erp], t, packs, drawn] = await Promise.all([
     erpOrders([orderId]),
     query<{ is_test: boolean }>(`SELECT is_test FROM orders WHERE id = $1`, [orderId]),
-    query<{ id: string; packing_items: unknown; part_items: unknown }>(
-      `SELECT id::text, packing_items, part_items FROM order_items WHERE order_id = $1`,
+    query<{ id: string; packing_items: unknown; part_items: unknown; part_drawing: string | null }>(
+      `SELECT it.id::text, it.packing_items, it.part_items, pl.part_drawing
+         FROM order_items it LEFT JOIN order_planning pl ON pl.item_id = it.id
+        WHERE it.order_id = $1`,
+      [orderId]
+    ),
+    query<{ item_id: string; section: string | null; part_no: string | null; part_name: string | null }>(
+      `SELECT pd.item_id::text, pd.section, pd.part_no, pd.part_name
+         FROM order_part_drawings pd JOIN order_items it ON it.id = pd.item_id
+        WHERE it.order_id = $1
+        ORDER BY pd.seq, pd.created_at`,
       [orderId]
     ),
   ]);
@@ -150,24 +161,37 @@ export async function buildWebhookData(orderId: string): Promise<{ data: Row; is
   const data: Row = {};
   for (const f of WEBHOOK_SO_FIELDS) data[f.name] = erp[f.name] ?? null;
   data.payment_terms = erp.payment_terms ?? [];
-  // Each EC with, after tag_no, a pump's packing accessories and then a
-  // Spare's part details (blank remarks null; each list empty on the other type).
+  // Each EC with, after tag_no, a pump's packing accessories, then a Spare's
+  // part details (blank remarks null; each list empty on the other type), then
+  // a pump's GAD call by Drawing and, when Non Standard, the parts it picked.
   const rowOf = new Map(packs.rows.map((r) => [r.id, r]));
+  const drawnOf = new Map<string, Row[]>();
+  for (const d of drawn.rows) {
+    const list = drawnOf.get(d.item_id) ?? [];
+    list.push(erpPick(WEBHOOK_PART_DRAWING_FIELDS, d));
+    drawnOf.set(d.item_id, list);
+  }
   data.ecs = ((erp.ecs ?? []) as Row[]).map((ec) => {
     const spare = String(ec.item_type ?? "") === "Spare";
     const row = rowOf.get(String(ec.id));
     const packing = spare ? [] : packingItemsOf(row?.packing_items).map((p) => erpPick(WEBHOOK_PACKING_FIELDS, p));
     const parts = spare ? partItemsOf(row?.part_items).map((p) => erpPick(WEBHOOK_PART_FIELDS, p)) : [];
+    const standard = spare ? null : gadStandardOf(row?.part_drawing);
+    const partDrawings = standard === "Non Standard" ? drawnOf.get(String(ec.id)) ?? [] : [];
     const out: Row = {};
     for (const [k, v] of Object.entries(ec)) {
       out[k] = v;
       if (k === "tag_no") {
         out.packing_items = packing;
         out.part_items = parts;
+        out.drawing_standard = standard;
+        out.part_drawings = partDrawings;
       }
     }
     if (!("packing_items" in out)) out.packing_items = packing;
     if (!("part_items" in out)) out.part_items = parts;
+    if (!("drawing_standard" in out)) out.drawing_standard = standard;
+    if (!("part_drawings" in out)) out.part_drawings = partDrawings;
     return out;
   });
   return { data, isTest: !!t.rows[0].is_test };
