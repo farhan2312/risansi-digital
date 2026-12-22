@@ -18,6 +18,7 @@ import { addSparePart, deleteSparePart, listSpareParts, updateSparePart } from "
 import { SPARE_ADDED_KEY, SPARE_PACKING_LABEL, isNaPrice, lineAmount, orderedSpareTerms, packingOn, quoteDiscount, quotePacking, quoteSubtotal, shareSamePo, spareQuoteProblem, type SpareDocEdits, type SpareLine, type SpareModel, type SpareQuote } from "../../lib/spare-quote";
 import {
   buildSpareQuoteHtml,
+  spareLayoutColumns,
   downloadSpareQuoteExcel,
   spareDiscountAuto,
   spareDocModels,
@@ -33,6 +34,7 @@ import { createQuotation, getQuotation, listTsmOptions } from "../../services/qu
 import { getSpareQuote, saveSpareDocEdits, saveSpareQuote } from "../../services/spareQuoteService";
 import QuotationPanel from "./QuotationPanel";
 import RichTextButtons from "../../components/reports/RichTextButtons";
+import DocLayoutEditor from "../../components/reports/DocLayoutEditor";
 import ClientPriceRefModal from "./ClientPriceRefModal";
 // shadcn/ui (user, 2026-11-13: the spare quotation in the new look, branch select-shadcn).
 import { ArrowLeft, Check, Eye, FileSpreadsheet, GripVertical, ListChecks, Loader2, Pencil, Plus, Printer, RotateCcw, Save, Trash2, X } from "lucide-react";
@@ -1454,10 +1456,12 @@ function QuotePreview({
 }) {
   const [edits, setEdits] = useState<SpareDocEdits>(sheet.edits);
   const money = sheet.quote.priceCurrency === "USD" ? formatUsdCents : formatInr;
-  const [mode, setMode] = useState<"preview" | "edit">("preview");
+  // Layout (user, 2026-12-22): the sliders above the live sheet.
+  const [mode, setMode] = useState<"preview" | "edit" | "layout">("preview");
   const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const current = useMemo(() => ({ ...sheet, edits }), [sheet, edits]);
+  const layoutColumns = useMemo(() => spareLayoutColumns(current), [current]);
   const html = useMemo(() => buildSpareQuoteHtml(current, `${window.location.origin}/logo.png`), [current]);
   const models = useMemo(() => spareDocModels(sheet.quote, edits), [sheet.quote, edits]);
   const docTerms = useMemo(() => spareDocTerms(sheet.quote, edits), [sheet.quote, edits]);
@@ -1551,7 +1555,7 @@ function QuotePreview({
             <h3 className="text-[15px] font-semibold text-foreground">Quotation for Spares</h3>
             {!readOnly && (
               <div className="inline-flex h-8 items-center rounded-md bg-muted p-0.5 ring-1 ring-border ring-inset" role="tablist">
-                {(["preview", "edit"] as const).map((m) => (
+                {(["preview", "edit", "layout"] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -1560,7 +1564,7 @@ function QuotePreview({
                     onClick={() => setMode(m)}
                     className={`inline-flex h-7 items-center rounded-[5px] px-3 text-[12.5px] font-medium transition-[color,background-color,box-shadow] ${mode === m ? "bg-card text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.1)]" : "text-muted-foreground hover:text-foreground"}`}
                   >
-                    {m === "preview" ? "Preview" : "Edit rows"}
+                    {m === "preview" ? "Preview" : m === "edit" ? "Edit rows" : "Layout"}
                   </button>
                 ))}
               </div>
@@ -1571,8 +1575,14 @@ function QuotePreview({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            {!readOnly && Object.keys(edits).length > 0 && (
-              <button type="button" className={buttonVariants({ variant: "ghost-destructive" })} onClick={() => change({})} title="Undo every edit on this document">
+            {/* The layout has its own Reset (on Layout). */}
+            {!readOnly && Object.keys(edits).some((k) => k !== "layout") && (
+              <button
+                type="button"
+                className={buttonVariants({ variant: "ghost-destructive" })}
+                onClick={() => change(edits.layout ? { layout: edits.layout } : {})}
+                title="Undo every edit on this document"
+              >
                 <RotateCcw /> Reset edits
               </button>
             )}
@@ -1587,8 +1597,15 @@ function QuotePreview({
             </button>
           </div>
         </header>
-        {mode === "preview" ? (
-          <iframe title="Quotation for Spares" srcDoc={html} className="w-full flex-1 border-0 bg-white" />
+        {mode !== "edit" || readOnly ? (
+          <>
+            {mode === "layout" && !readOnly && (
+              <div className="max-h-[45%] shrink-0 overflow-y-auto border-b border-border bg-muted/30 p-3">
+                <DocLayoutEditor layout={edits.layout} columns={layoutColumns} onChange={(l) => change({ ...edits, layout: l })} />
+              </div>
+            )}
+            <iframe title="Quotation for Spares" srcDoc={html} className="w-full flex-1 border-0 bg-white" />
+          </>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-muted/30 p-4 [&>*]:shrink-0">
             <p className="text-[12.5px] text-muted-foreground">These edits are for this document only. The parts and prices on the quotation page, and the quotation total, don&apos;t change.</p>

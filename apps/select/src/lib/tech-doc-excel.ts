@@ -4,6 +4,7 @@
  * quotation rows, then the section bands and rows, one column per tag.
  */
 import { downloadXlsx, type XlsxCell } from "./xlsx";
+import { excelAlign, headerSpanFor, labelSheetWidths } from "./doc-layout";
 import { LETTERHEAD, buildTechDoc, headerCells, techDocFileStem, type TechDocHeader, type TechDocSheet } from "./tech-doc";
 
 /** Sheet colours (as the printed sheet): navy title bar, light-blue section
@@ -53,15 +54,18 @@ function headerRows(header: TechDocHeader, width: number, leftSpan: number): Xls
 export function downloadTechDocExcel(data: TechDocSheet): string {
   const n = Math.max(data.tags.length, 1);
   const width = n + 1;
-  const rows: XlsxCell[][] = sheetHeaderRows("Technical Data Sheet", data.header, data.tags.length);
+  const layout = data.config.layout;
+  const widths = labelSheetWidths(30, 28, n, layout);
+  const value = excelAlign(layout?.valueAlign, "center");
+  const rows: XlsxCell[][] = sheetHeaderRows("Technical Data Sheet", data.header, data.tags.length, headerSpanFor(widths, layout));
 
   for (const block of buildTechDoc(data.tags, data.config)) {
     if (block.rows.length === 0) continue;
     rows.push([{ value: block.title, colSpan: width, ...BAND }]);
     for (const r of block.rows) {
       rows.push([
-        { value: r.label, ...ROW_LABEL },
-        ...r.values.map((v) => ({ value: v || "-", align: "center", wrap: true }) as XlsxCell),
+        { value: r.label, ...ROW_LABEL, align: layout?.labelAlign },
+        ...r.values.map((v) => ({ value: v || "-", align: value, wrap: true }) as XlsxCell),
       ]);
     }
   }
@@ -72,7 +76,7 @@ export function downloadTechDocExcel(data: TechDocSheet): string {
 
   const filename = `${techDocFileStem(data)}.xlsx`;
   downloadXlsx(filename, [
-    { name: "Technical Data Sheet", columnWidths: [30, ...Array.from({ length: n }, () => 28)], rows },
+    { name: "Technical Data Sheet", columnWidths: widths, rows },
   ]);
   return filename;
 }

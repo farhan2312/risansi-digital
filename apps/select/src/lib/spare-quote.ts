@@ -2,6 +2,7 @@
 // step: on the Commercial page it has pump models (code built or picked), and per
 // model the parts quoted with quantity, unit price and (ticked) reference PO. Stored
 // whole on projects.spare_quote, so a new version copies it. Client-safe.
+import { normalizeDocLayout, type DocLayout } from "./doc-layout";
 import { type CommercialPrices, type QuoteFx, type QuotationSnapshot } from "./commercial";
 import type { SparePumpKind } from "./spare-parts";
 import { PACKING_TERM, SPARE_TERMS, SPARE_TERM_IDS, type SpareTerm, type TermsMarket } from "./spare-terms";
@@ -90,6 +91,8 @@ export type SpareDocEdits = {
   /** The terms in the order they were dragged to, per market: standard and added ids.
    *  A term not in it (a new standard one) follows the ordered ones. */
   termsOrder?: Partial<Record<TermsMarket, string[]>>;
+  /** Column widths and alignment, header split, text size (user, 2026-12-22; lib/doc-layout). */
+  layout?: DocLayout;
 };
 
 /** A market's terms in their order on the document: the standard ones and those added
@@ -224,6 +227,8 @@ export function normalizeSpareDocEdits(raw: unknown): SpareDocEdits {
     }
     if (Object.keys(terms).length) out.terms = terms;
   }
+  const layout = normalizeDocLayout(r.layout);
+  if (layout) out.layout = layout;
   return out;
 }
 

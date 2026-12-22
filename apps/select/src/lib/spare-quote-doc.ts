@@ -5,6 +5,7 @@
 // conditions (lib/spare-terms.ts). Every row can be edited for
 // the document (SpareDocEdits); the saved quote is not changed. Client-safe.
 import { downloadXlsx, type XlsxCell } from "./xlsx";
+import { columnPcts, headerSpanFor, type DocAlign } from "./doc-layout";
 import { BAND, ROW_LABEL, sheetHeaderRows } from "./tech-doc-excel";
 import { dotDate, esc, sheetFileStem, sheetHtml, type TechDocHeader } from "./tech-doc";
 import { SPARE_ADDED_KEY, SPARE_PACKING_LABEL, isNaPrice, orderedSpareTerms, packingOn, spareDocLineKey, type SpareDocEdits, type SpareQuote } from "./spare-quote";
@@ -34,13 +35,34 @@ const HEADINGS = ["Sl. No.", "Description", "Model", PO_HEADING, PART_NO_HEADING
  *  Description and Model, half each. */
 const COLUMN_PCT = [5, 23, 20, 14, 8, 8, 11, 11];
 const COLUMN_XLSX = [8, 30, 34, 22, 10, 10, 14, 14];
-function columnWidths(showPo: boolean, showPartNo: boolean): { pct: number[]; xlsx: number[] } {
+/** The columns' keys for the layout set by hand (lib/doc-layout), in HEADINGS order, and
+ *  their automatic alignment. */
+export const SPARE_COLUMNS: { key: string; label: string; align: DocAlign }[] = [
+  { key: "sl", label: "Sl. No.", align: "center" },
+  { key: "desc", label: "Description", align: "left" },
+  { key: "model", label: "Model", align: "center" },
+  { key: "po", label: "Reference PO", align: "center" },
+  { key: "part", label: "Part No.", align: "center" },
+  { key: "qty", label: "Qty/Unit", align: "center" },
+  { key: "unit", label: "Unit Cost", align: "right" },
+  { key: "amount", label: "Amount", align: "right" },
+];
+/** The columns a sheet prints (no PO tick: no PO; no part no.: no Part No.). */
+export const spareColumnsShown = (showPo: boolean, showPartNo: boolean) =>
+  SPARE_COLUMNS.filter((c) => (c.key === "po" ? showPo : c.key === "part" ? showPartNo : true));
+function columnWidths(showPo: boolean, showPartNo: boolean, edits: SpareDocEdits): { pct: number[]; xlsx: number[] } {
   const keep = HEADINGS.map((h) => (h === PO_HEADING ? showPo : h === PART_NO_HEADING ? showPartNo : true));
   const fit = (all: number[]) => {
     const freed = all.reduce((s, w, i) => s + (keep[i] ? 0 : w), 0);
     return all.map((w, i) => (i === 1 || i === 2 ? w + freed / 2 : w)).filter((_, i) => keep[i]);
   };
-  return { pct: fit(COLUMN_PCT), xlsx: fit(COLUMN_XLSX) };
+  const auto = { pct: fit(COLUMN_PCT), xlsx: fit(COLUMN_XLSX) };
+  // Widths set by hand (user, 2026-12-22): shares of the same total.
+  if (!edits.layout?.cols || !Object.values(edits.layout.cols).some((c) => c.pct !== undefined)) return auto;
+  const keys = spareColumnsShown(showPo, showPartNo).map((c) => c.key);
+  const pct = columnPcts(keys, auto.pct, edits.layout);
+  const total = auto.xlsx.reduce((s, w) => s + w, 0);
+  return { pct, xlsx: pct.map((p) => Math.max(4, Math.round((p * total) / 100))) };
 }
 const TERMS_HEADING = "TERMS AND CONDITIONS";
 /** The Enquiry No. & Date cell: Sl. No. + Description + Model with the PO column
@@ -183,7 +205,8 @@ function printed(sheet: SpareQuoteSheet) {
     warranty: printable(warranty),
     showPo,
     showPartNo,
-    widths: columnWidths(showPo, showPartNo),
+    widths: columnWidths(showPo, showPartNo, edits),
+    columns: spareColumnsShown(showPo, showPartNo),
     headings: HEADINGS.filter((h) => (h === PO_HEADING ? showPo : h === PART_NO_HEADING ? showPartNo : true)).map((h) => (usd ? h.replace("(INR)", "(USD)") : h)),
     fmt,
     count: models.reduce((s, m) => s + m.lines.length, 0),
@@ -199,6 +222,13 @@ function printed(sheet: SpareQuoteSheet) {
   };
 }
 
+/** The columns this sheet prints, with their automatic width (%), for the Layout card. */
+export function spareLayoutColumns(sheet: SpareQuoteSheet): { key: string; label: string; align: DocAlign; pct: number }[] {
+  const d = printed(sheet);
+  const auto = columnWidths(d.showPo, d.showPartNo, {}).pct;
+  return d.columns.map((c, i) => ({ ...c, pct: auto[i] ?? 10 }));
+}
+
 export function buildSpareQuoteHtml(sheet: SpareQuoteSheet, logoUrl = "/logo.png"): string {
   const d = printed(sheet);
   const cols = d.headings.length;
@@ -207,9 +237,10 @@ export function buildSpareQuoteHtml(sheet: SpareQuoteSheet, logoUrl = "/logo.png
     m.lines.map((l, i) => {
       sl += 1;
       const span = d.poSpan[sl - 1];
-      return `<tr><td>${sl}</td><td class="l">${esc(l.name)}</td>${i === 0 ? `<td rowspan="${m.lines.length}" class="m">${esc(m.model)}</td>` : ""}${
-        d.showPo && span > 0 ? `<td${span > 1 ? ` rowspan="${span}"` : ""}>${esc(l.po || "-")}</td>` : ""
-      }${d.showPartNo ? `<td>${esc(l.partNo)}</td>` : ""}<td>${esc(l.qty || "-")}</td><td class="r">${l.na ? "NA" : d.fmt(l.unitNum)}</td><td class="r">${l.na ? "NA" : d.fmt(l.amount)}</td></tr>`;
+      // c-<key>: the column's alignment set by hand (lib/doc-layout).
+      return `<tr><td class="c-sl">${sl}</td><td class="l c-desc">${esc(l.name)}</td>${i === 0 ? `<td rowspan="${m.lines.length}" class="m c-model">${esc(m.model)}</td>` : ""}${
+        d.showPo && span > 0 ? `<td class="c-po"${span > 1 ? ` rowspan="${span}"` : ""}>${esc(l.po || "-")}</td>` : ""
+      }${d.showPartNo ? `<td class="c-part">${esc(l.partNo)}</td>` : ""}<td class="c-qty">${esc(l.qty || "-")}</td><td class="r c-unit">${l.na ? "NA" : d.fmt(l.unitNum)}</td><td class="r c-amount">${l.na ? "NA" : d.fmt(l.amount)}</td></tr>`;
     }),
   );
   const termRows = (heading: string, list: string[]) =>
@@ -239,6 +270,7 @@ export function buildSpareQuoteHtml(sheet: SpareQuoteSheet, logoUrl = "/logo.png
     enquirySpan: enquirySpan(d.showPo),
     body,
     logoUrl,
+    layout: sheet.edits.layout,
     css: `
       col.lbl { width: ${d.widths.pct[0]}%; }
       ${d.widths.pct.map((w, i) => `col:nth-child(${i + 1}) { width: ${w}%; }`).join("\n      ")}
@@ -271,22 +303,24 @@ export function downloadSpareQuoteExcel(sheet: SpareQuoteSheet): string {
           ]),
         ];
   let sl = 0;
+  // A column's alignment set by hand (lib/doc-layout); unset, as before.
+  const al = (key: string): Partial<XlsxCell> => ((a) => (a ? { align: a } : {}))(sheet.edits.layout?.cols?.[key]?.align);
   const rows: XlsxCell[][] = [
-    ...sheetHeaderRows(TITLE, d.header, cols - 1, enquirySpan(d.showPo)),
+    ...sheetHeaderRows(TITLE, d.header, cols - 1, headerSpanFor(widths, sheet.edits.layout) ?? enquirySpan(d.showPo)),
     d.headings.map((h) => ({ value: h, ...BAND })),
     ...d.models.flatMap((m) =>
       m.lines.map((l, i): XlsxCell[] => {
         sl += 1;
         return [
-          { value: String(sl) },
-          { value: l.name },
-          { value: i === 0 ? m.model : "", bold: true },
+          { value: String(sl), ...al("sl") },
+          { value: l.name, ...al("desc") },
+          { value: i === 0 ? m.model : "", bold: true, ...al("model") },
           // A merged PO: the first row holds it, merged down; the rows below keep an empty cell.
-          ...(d.showPo ? [d.poSpan[sl - 1] > 1 ? { value: l.po || "-", rowSpan: d.poSpan[sl - 1], wrap: true } : { value: d.poSpan[sl - 1] === 0 ? "" : l.po || "-" }] : []),
-          ...(d.showPartNo ? [{ value: l.partNo }] : []),
-          { value: l.qty },
-          { value: l.na ? "NA" : d.fmt(l.unitNum) },
-          { value: l.na ? "NA" : d.fmt(l.amount) },
+          ...(d.showPo ? [d.poSpan[sl - 1] > 1 ? { value: l.po || "-", rowSpan: d.poSpan[sl - 1], wrap: true, ...al("po") } : { value: d.poSpan[sl - 1] === 0 ? "" : l.po || "-", ...al("po") }] : []),
+          ...(d.showPartNo ? [{ value: l.partNo, ...al("part") }] : []),
+          { value: l.qty, ...al("qty") },
+          { value: l.na ? "NA" : d.fmt(l.unitNum), ...al("unit") },
+          { value: l.na ? "NA" : d.fmt(l.amount), ...al("amount") },
         ];
       }),
     ),

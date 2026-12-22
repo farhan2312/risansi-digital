@@ -19,6 +19,7 @@ import { finalPumpRpm, fmtRecheckNum, GEARED_DRIVE, rpmAtHz, VBELT_DRIVE } from 
 import { phDisplay, rangeText, solidSizeDisplay, temperatureDisplay } from "./fluid-inputs";
 import { ratingPlateNumber } from "./rating-plate";
 import { DRIVE_GROUP_LABEL, driveGroupOf, groupsIn, versionText, type DriveGroup } from "./commercial";
+import { docLayoutCss, normalizeDocLayout, type DocLayout } from "./doc-layout";
 import { HIGHLIGHT_CSS, richHtml } from "./rich-text";
 
 // --- Letterhead (from the Risansi quotation sheet) ---------------------------
@@ -517,6 +518,8 @@ export interface TechDocConfig {
   headerHidden?: HeaderKey[];
   /** Tags left off this sheet (tagIds). */
   hiddenTags?: string[];
+  /** Column widths, alignment, header split, text size (user, 2026-12-22; lib/doc-layout). */
+  layout?: DocLayout;
 }
 
 export const EMPTY_TECH_DOC_CONFIG: TechDocConfig = { extras: [], hidden: [], labels: {}, values: {}, custom: [] };
@@ -578,6 +581,7 @@ export function normalizeTechDocConfig(raw: unknown): TechDocConfig {
     erpText: text(r.erpText),
     headerHidden: headerHiddenList(r.headerHidden),
     hiddenTags: hiddenTagList(r.hiddenTags),
+    ...((l) => (l ? { layout: l } : {}))(normalizeDocLayout(r.layout)),
   };
 }
 
@@ -710,6 +714,7 @@ export function buildTechDocHtml(data: TechDocSheet, logoUrl = "/logo.png"): str
     body: body + scopeRowsHtml(data.scope, cols),
     logoUrl,
     css: SCOPE_CSS,
+    layout: data.config.layout,
   });
 }
 
@@ -752,6 +757,8 @@ export function sheetHtml(opts: {
   css?: string;
   /** Columns the Enquiry No. & Date cell spans; default the label column + half the rest. */
   enquirySpan?: number;
+  /** Set by hand on the document (lib/doc-layout); its CSS comes after the sheet's own. */
+  layout?: DocLayout;
 }): string {
   const n = Math.max(opts.tagCount, 1);
   const cols = n + 1;
@@ -788,12 +795,13 @@ export function sheetHtml(opts: {
   tr { page-break-inside: avoid; break-inside: avoid; }
   ${HIGHLIGHT_CSS}
   ${opts.css ?? ""}
+  ${docLayoutCss(opts.layout)}
 </style></head>
 <body><div class="sheet">
   ${letterheadHtml(logoUrl)}
   <table>${colgroup}<tbody>
     <tr class="title"><td colspan="${cols}">${esc(L.company)} - ${esc(opts.title)}</td></tr>
-    ${richHtml(headerRowsHtml(data.header, cols, leftSpan, rightSpan))}
+    ${richHtml(headerRowsHtml(data.header, cols, leftSpan, rightSpan, opts.layout?.headerPct))}
     ${body}
   </tbody></table>
 </div></body></html>`;
@@ -840,15 +848,18 @@ function letterheadHtml(logoUrl: string): string {
 
 /** Client / version row + enquiry / quotation row, minus removed lines; a lone cell
  *  spans the full width. The Version block sits above the quotation (user, 2026-12-18). */
-function headerRowsHtml(h: TechDocHeader, cols: number, leftSpan: number, rightSpan: number): string {
+function headerRowsHtml(h: TechDocHeader, cols: number, leftSpan: number, rightSpan: number, splitPct?: number): string {
   const c = headerCells(h);
   const quote = c.quote.map(esc).join("<br>");
   const rows: string[] = [];
-  if (c.client !== null && c.version !== null)
-    rows.push(`<tr class="meta"><td colspan="${leftSpan}">${esc(c.client)}</td><td colspan="${rightSpan}">${esc(c.version)}</td></tr>`);
+  // Two blocks side by side: split at the columns, or at the share set by hand (lib/doc-layout).
+  const pair = (left: string, right: string) =>
+    splitPct === undefined
+      ? `<tr class="meta"><td colspan="${leftSpan}">${left}</td><td colspan="${rightSpan}">${right}</td></tr>`
+      : `<tr class="meta"><td colspan="${cols}" class="split"><div class="hs"><div style="width:${splitPct}%">${left}</div><div>${right}</div></div></td></tr>`;
+  if (c.client !== null && c.version !== null) rows.push(pair(esc(c.client), esc(c.version)));
   else if (c.client !== null || c.version !== null) rows.push(`<tr class="meta"><td colspan="${cols}">${esc(c.client ?? c.version ?? "")}</td></tr>`);
-  if (c.enquiry !== null && quote)
-    rows.push(`<tr class="meta"><td colspan="${leftSpan}">${esc(c.enquiry)}</td><td colspan="${rightSpan}">${quote}</td></tr>`);
+  if (c.enquiry !== null && quote) rows.push(pair(esc(c.enquiry), quote));
   else if (c.enquiry !== null || quote)
     rows.push(`<tr class="meta"><td colspan="${cols}">${c.enquiry !== null ? esc(c.enquiry) : quote}</td></tr>`);
   return rows.join("\n    ");

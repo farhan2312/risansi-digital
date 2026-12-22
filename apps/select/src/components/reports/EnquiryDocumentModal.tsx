@@ -25,6 +25,7 @@ import {
   type ScopeLines,
 } from "../../lib/tech-doc";
 import TechDocEditor, { DocHeaderEditor, DocScopeEditor, DocTagPicker } from "./TechDocEditor";
+import DocLayoutEditor from "./DocLayoutEditor";
 import RichTextButtons from "./RichTextButtons";
 import { saveOfferScopeText } from "../../services/commercialOfferService";
 import { downloadTechDocExcel } from "../../lib/tech-doc-excel";
@@ -73,7 +74,8 @@ const EnquiryDocumentModal = ({
   // document ("" = from the scope pickers). Shared with the Commercial Offer.
   const [typedScopes, setTypedScopes] = useState<Record<string, ScopeLines>>({});
   const [activeGroup, setActiveGroup] = useState<TechDocGroup | null>(null);
-  const [mode, setMode] = useState<"preview" | "edit">("preview");
+  // Layout (user, 2026-12-22): the sliders above the live sheet.
+  const [mode, setMode] = useState<"preview" | "edit" | "layout">("preview");
   const [showPicker, setShowPicker] = useState(false);
   const [saveState, setSaveState] = useState<"" | "saving" | "saved" | "error">("");
   const [printing, setPrinting] = useState(false);
@@ -169,7 +171,8 @@ const EnquiryDocumentModal = ({
     (config.hiddenTags?.length ?? 0) > 0;
   // Every tag of the open sheet's group, for choosing which ones it prints.
   const groupTags = useMemo(() => (data && group ? data.tags.filter((t) => techDocGroupOf(t) === group) : []), [data, group]);
-  const resetAll = () => updateConfig({ ...EMPTY_TECH_DOC_CONFIG, extras: config.extras });
+  // The layout has its own Reset (on Layout).
+  const resetAll = () => updateConfig({ ...EMPTY_TECH_DOC_CONFIG, extras: config.extras, ...(config.layout ? { layout: config.layout } : {}) });
 
   const doc = useMemo(() => {
     if (!data || !group) return null;
@@ -364,7 +367,7 @@ const EnquiryDocumentModal = ({
 
               <div className={`flex flex-wrap items-center gap-2 ${locked ? "hidden" : ""}`}>
                 <div className="inline-flex h-8 items-center rounded-md bg-muted p-0.5 ring-1 ring-border ring-inset" role="tablist">
-                  {(["preview", "edit"] as const).map((m) => (
+                  {(["preview", "edit", "layout"] as const).map((m) => (
                     <button
                       key={m}
                       type="button"
@@ -375,7 +378,7 @@ const EnquiryDocumentModal = ({
                         mode === m ? "bg-card text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.1)]" : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      {m === "preview" ? "Preview" : "Edit rows"}
+                      {m === "preview" ? "Preview" : m === "edit" ? "Edit rows" : "Layout"}
                     </button>
                   ))}
                 </div>
@@ -484,7 +487,10 @@ const EnquiryDocumentModal = ({
                 </div>
               ) : (
                 /* The printable sheet itself, so what you see is what prints. */
-                <iframe title="Technical Data Sheet" srcDoc={html} className="min-h-[62vh] w-full flex-1 rounded-md border border-border bg-white" />
+                <>
+                  {mode === "layout" && doc && !locked && <DocLayoutEditor layout={config.layout} onChange={(l) => updateConfig({ ...config, layout: l })} />}
+                  <iframe title="Technical Data Sheet" srcDoc={html} className="min-h-[62vh] w-full flex-1 rounded-md border border-border bg-white" />
+                </>
               )}
             </div>
           )}

@@ -46,6 +46,7 @@ import {
   type QuoteFx,
   type TagTech,
 } from "./commercial";
+import { normalizeDocLayout, type DocLayout } from "./doc-layout";
 import { SCOPE_CSS, esc, headerHiddenList, hiddenTagList, scopeRowsHtml, sheetHtml, type HeaderKey, type TechDocHeader, type TechDocRow } from "./tech-doc";
 
 export const OFFER_TITLE = "Commercial Offer";
@@ -300,6 +301,11 @@ export interface OfferConfig {
    *  Set from the Summary table's headings only (PUT /api/commercial-offer/discount). */
   paDiscountPct?: number;
   boiDiscountPct?: number;
+  /** The Commercial Offer's column widths, alignment, header split, text size (user,
+   *  2026-12-22; lib/doc-layout). */
+  layout?: DocLayout;
+  /** The Techno-Commercial Offer's own, kept here as that sheet has no settings of its own. */
+  technoLayout?: DocLayout;
 }
 
 /** A sheet's discount (0 when none). */
@@ -387,6 +393,8 @@ export function normalizeOfferConfig(raw: unknown): OfferConfig {
     headerHidden: headerHiddenList(r.headerHidden),
     hiddenTags: hiddenTagList(r.hiddenTags),
     ...discountFields({ paPct: discountPct(r.paDiscountPct), boiPct: discountPct(r.boiDiscountPct) }),
+    ...((l) => (l ? { layout: l } : {}))(normalizeDocLayout(r.layout)),
+    ...((l) => (l ? { technoLayout: l } : {}))(normalizeDocLayout(r.technoLayout)),
   };
 }
 
@@ -533,5 +541,6 @@ export function buildOfferHtml(sheet: OfferSheet, logoUrl = "/logo.png"): string
     css: `
   tr.offer-band td { background: #dcebfb; color: #0b3d7e; font-weight: bold; text-align: center; font-size: 10.5pt; padding: 6px; }
   tr.tags td { font-weight: bold; }${SCOPE_CSS}`,
+    layout: sheet.config.layout,
   });
 }

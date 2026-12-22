@@ -4,6 +4,7 @@
  * quotation rows, the Commercial Offer band, tag row, price rows, scope lines.
  */
 import { downloadXlsx, type XlsxCell } from "./xlsx";
+import { excelAlign, headerSpanFor, labelSheetWidths } from "./doc-layout";
 import { sheetFileStem } from "./tech-doc";
 import { BAND as OFFER_BAND, ROW_LABEL, sheetHeaderRows } from "./tech-doc-excel";
 import { OFFER_TITLE, buildOffer, offerOutOfScope, offerScope, sheetGroup, type OfferSheet } from "./commercial-offer";
@@ -11,18 +12,21 @@ import { OFFER_TITLE, buildOffer, offerOutOfScope, offerScope, sheetGroup, type 
 export function downloadOfferExcel(sheet: OfferSheet): string {
   const n = Math.max(sheet.tags.length, 1);
   const width = n + 1;
-  const rows: XlsxCell[][] = sheetHeaderRows(OFFER_TITLE, sheet.header, sheet.tags.length);
+  const layout = sheet.config.layout;
+  const widths = labelSheetWidths(44, 24, n, layout);
+  const value = excelAlign(layout?.valueAlign, "center");
+  const rows: XlsxCell[][] = sheetHeaderRows(OFFER_TITLE, sheet.header, sheet.tags.length, headerSpanFor(widths, layout));
   rows.push([{ value: OFFER_TITLE, colSpan: width, ...OFFER_BAND }]);
   rows.push([
-    { value: "Tag No.", ...ROW_LABEL },
-    ...sheet.tags.map((t) => ({ value: t.tagName, bold: true, align: "center" }) as XlsxCell),
+    { value: "Tag No.", ...ROW_LABEL, align: layout?.labelAlign },
+    ...sheet.tags.map((t) => ({ value: t.tagName, bold: true, align: value }) as XlsxCell),
   ]);
   const [block] = buildOffer(sheet.tags, sheet.config, sheet.geared, { fx: sheet.fx });
   for (const r of block.rows) {
     rows.push(
       r.span
-        ? [{ value: r.label, ...ROW_LABEL }, { value: r.values[0] || "-", bold: true, align: "center", colSpan: n }]
-        : [{ value: r.label, ...ROW_LABEL, wrap: true }, ...r.values.map((v) => ({ value: v || "-", align: "center" }) as XlsxCell)],
+        ? [{ value: r.label, ...ROW_LABEL, align: layout?.labelAlign }, { value: r.values[0] || "-", bold: true, align: value, colSpan: n }]
+        : [{ value: r.label, ...ROW_LABEL, align: layout?.labelAlign, wrap: true }, ...r.values.map((v) => ({ value: v || "-", align: value }) as XlsxCell)],
     );
   }
   const scope = offerScope(sheet.config, sheetGroup(sheet));
@@ -31,6 +35,6 @@ export function downloadOfferExcel(sheet: OfferSheet): string {
   if (out) rows.push([{ value: `Out Of Scope :- ${out}`, colSpan: width, align: "center", wrap: true }]);
 
   const filename = `${sheetFileStem("Commercial-Offer", sheet, sheet.versionLabel)}.xlsx`;
-  downloadXlsx(filename, [{ name: OFFER_TITLE, columnWidths: [44, ...Array.from({ length: n }, () => 24)], rows }]);
+  downloadXlsx(filename, [{ name: OFFER_TITLE, columnWidths: widths, rows }]);
   return filename;
 }
