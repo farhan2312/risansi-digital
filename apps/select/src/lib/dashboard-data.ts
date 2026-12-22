@@ -16,7 +16,7 @@ import { filterKey } from "@/lib/enquiry-filters";
 import type { DashboardData, DashboardEnquiry, DashboardTat, DashboardTatCounts } from "@/lib/dashboard-shared";
 import { holdReasonText } from "@/lib/clearance";
 import { workingDaysLate, type TatState } from "@/lib/tat";
-import { tatDueDateSql, tatStartSql, tatStateSql } from "@/lib/tat-server";
+import { tatDueDateSql, tatPausedSql, tatStartSql, tatStateSql } from "@/lib/tat-server";
 
 // Everything the Dashboard shows, in one call (GET /api/dashboard).
 //
@@ -66,6 +66,8 @@ export async function getDashboardData({
       state: tatStateSql,
       assignee: sql<string | null>`(select u.name from ${users} u where u.id = projects.assigned_to)`,
       startDay: tatStartSql,
+      // Working days paused on Hold, left out of the days taken (user, 2026-12-22).
+      paused: tatPausedSql,
       // The first send for mail, as TAT (lib/tat-server.ts).
       sentDay: sql<string | null>`to_char(projects.first_sent_for_mail_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`,
       reasonGroup: projects.tatLateReasonGroup,
@@ -301,7 +303,7 @@ export async function getDashboardData({
 
 // --- TAT ----------------------------------------------------------------------
 
-type TatRow = { state: TatState | null; assignee: string | null; startDay: string | null; sentDay: string | null; reasonGroup: string | null; reason: string | null };
+type TatRow = { state: TatState | null; assignee: string | null; startDay: string | null; paused: number; sentDay: string | null; reasonGroup: string | null; reason: string | null };
 
 const NOT_ASSIGNED = "Not assigned";
 
@@ -323,7 +325,7 @@ function tatFigures(rows: TatRow[]): DashboardTat {
       else if (r.state === "Sent on time") c.onTime += 1;
       else c.late += 1;
       // Working days it took, Sundays not counted.
-      if (r.sentDay && r.startDay) c.days.push(workingDaysLate(r.startDay, r.sentDay));
+      if (r.sentDay && r.startDay) c.days.push(Math.max(0, workingDaysLate(r.startDay, r.sentDay) - (r.paused ?? 0)));
     }
     if (r.state === "Sent late") {
       const why = holdReasonText(r.reasonGroup, r.reason) || "No reason given";
