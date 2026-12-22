@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
 import type { ClientQuoteHistory } from "@/lib/client-quotes";
 import { db } from "@/lib/db";
-import { clientPriceRef, clientSpareRef, projects, quotation } from "@/lib/db/schema";
+import { clientPriceRef, clientSpareRef, generalInfoInput, projects, quotation } from "@/lib/db/schema";
 import { loadQuotation } from "@/lib/quotation-server";
 
 export const dynamic = "force-dynamic";
@@ -60,6 +60,20 @@ export async function GET(req: Request) {
     clientName = f?.n ?? s?.n ?? code;
   }
 
-  const data: ClientQuoteHistory = { client: { code: code || null, name: clientName || code }, quotations, files, spareFiles };
+  // The pump tags' capacity and head, for the pump Export Excel (user, 2026-12-22).
+  const tagIds = [
+    ...new Set(quotations.flatMap((q) => q.info.versions.flatMap((v) => (v.snapshot.spare ? [] : v.snapshot.tags.map((t) => t.tagId))))),
+  ].filter((t): t is string => typeof t === "string" && /^[0-9a-f-]{36}$/i.test(t));
+  const tagDuty: NonNullable<ClientQuoteHistory["tagDuty"]> = {};
+  if (tagIds.length) {
+    const duty = await db
+      .select({ tagId: generalInfoInput.tagId, capacity: generalInfoInput.capacity, capacityUnit: generalInfoInput.capacityUnit, head: generalInfoInput.head, headUnit: generalInfoInput.headUnit })
+      .from(generalInfoInput)
+      .where(inArray(generalInfoInput.tagId, tagIds));
+    const withUnit = (v: string | null, u: string | null) => (v?.trim() ? [v.trim(), u?.trim()].filter(Boolean).join(" ") : null);
+    for (const d of duty) tagDuty[d.tagId] = { capacity: withUnit(d.capacity, d.capacityUnit), head: withUnit(d.head, d.headUnit) };
+  }
+
+  const data: ClientQuoteHistory = { client: { code: code || null, name: clientName || code }, quotations, files, spareFiles, tagDuty };
   return json(data);
 }
