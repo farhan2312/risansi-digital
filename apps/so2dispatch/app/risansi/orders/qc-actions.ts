@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { logAudit } from "@/lib/audit";
 import { subjectForItem } from "@/lib/audit-subject";
 import { emitNotification } from "@/lib/notifications";
@@ -24,7 +25,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
  * reminders, escalations and status filters read); until then, none.
  */
 export async function saveQcLinksAction(itemId: string, sent: QcLink[]): Promise<QcResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), itemId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditQcDocuments(user.role)) return { ok: false, error: "Only Quality can give the QC documents." };
   if (!UUID_RE.test(itemId)) return { ok: false, error: "EC not found." };

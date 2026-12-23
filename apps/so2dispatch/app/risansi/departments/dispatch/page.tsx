@@ -5,6 +5,8 @@ import { cookies } from "next/headers";
 import { VIEW_MODE_COOKIE, viewModeOf } from "@/lib/view-mode";
 import { PackageCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
+import { asTestViewer, seesTestOrders, testSosOn } from "@/lib/test-orders-shared";
+import { TestSosSwitch } from "@/components/risansi/test-sos-switch";
 import {
   canEditChild,
   canViewDepartment,
@@ -38,11 +40,15 @@ export default async function DispatchWorkspacePage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
+  const viewer = await getCurrentUser();
+  if (!viewer) redirect("/login");
+  if (!canViewDepartment(viewer.role, TABLE)) redirect("/risansi/dashboard");
 
   const params = await searchParams;
+  // The Test SOs switch (Admin, 360° View): the test orders only, which a
+  // 360° View account works as Admin does (lib/test-orders).
+  const testSos = testSosOn(viewer.role, params.test);
+  const user = testSos ? asTestViewer(viewer) : viewer;
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned. "Ready to
   // dispatch" is the one it adds: the orders Assembly & Packing has packed.
@@ -50,6 +56,10 @@ export default async function DispatchWorkspacePage({
   const filter = scopeToRep(parseDeptFilter((key) => params[key], "dispatch"), user);
   // The cards count over the filter bar as set, less the card clicked.
   filter.kpiFilter = parseDeptFilter(cardBaseGet((key) => params[key]), "dispatch");
+  if (testSos) {
+    filter.testOnly = true;
+    filter.showTest = true;
+  }
   // Which SO a notification link should open on. Without a link this is
   // immediate; everything else below loads side by side.
   const focusOrderId = await resolveFocusOrderId(thread ?? edit);
@@ -93,6 +103,7 @@ export default async function DispatchWorkspacePage({
         title="Dispatch"
         description={<>What leaves the works, once Assembly &amp; Packing has packed it: an invoice (or challan) card per dispatch, its transporter and vehicle, the docket and charges, and the LR. The order&apos;s dispatch status follows from these.</>}
       />
+      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} params={params} />}
       <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
         {/* Every SO in the queue as filtered: the PDF or the Excel. */}
         <div className="ml-auto flex items-center gap-2">

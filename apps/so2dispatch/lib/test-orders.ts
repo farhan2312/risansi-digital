@@ -10,8 +10,10 @@ import { seesTestOrders, TEST_ORDER_HOURS } from "@/lib/test-orders-shared";
  * A 360° View account reads every SO and changes none — except the test
  * orders, which it makes. On one of those it works as Central Visibility
  * does, but only on the SO's own forms: Order Making's three steps, the Order
- * details pop-up, the SO Sent to PPC Date, its payment terms and its ECs. A
- * department's section of a test order stays read only, as does every real SO.
+ * details pop-up, the SO Sent to PPC Date, its payment terms and its ECs.
+ * Every department's part of a test order it works as Admin does
+ * (asTesterAdmin), from a department page's Test SOs switch, to learn each
+ * department's work. Every real SO stays read only.
  */
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,10 +40,70 @@ export async function orderOfItem(itemId: string | null | undefined): Promise<st
 export async function asTester<U extends { role: string }>(
   user: U,
   orderId: string | null | undefined,
-  as: "central_visibility" | "order_making" = "central_visibility"
+  as: "central_visibility" | "order_making" | "admin" = "central_visibility"
 ): Promise<U> {
   if (!isView360(user.role) || !(await isTestOrder(orderId))) return user;
   return { ...user, role: as };
+}
+
+/** The SO of a row of each order table a 360° View action may name ($1: the row's id). */
+const ON_ORDER = (t: string) => `SELECT order_id::text AS id FROM ${t} WHERE id = $1`;
+const ON_EC = (t: string) => `SELECT it.order_id::text AS id FROM ${t} x JOIN order_items it ON it.id = x.item_id WHERE x.id = $1`;
+const ROW_ORDER_SQL = {
+  order_payment_terms: ON_ORDER("order_payment_terms"),
+  order_billing_docs: ON_ORDER("order_billing_docs"),
+  order_invoices: ON_ORDER("order_invoices"),
+  order_packing_slips: ON_ORDER("order_packing_slips"),
+  order_lots: ON_EC("order_lots"),
+  order_boi_items: ON_EC("order_boi_items"),
+  order_drawing_revisions: ON_EC("order_drawing_revisions"),
+  order_drawing_documents: ON_EC("order_drawing_documents"),
+  order_ready_lots: ON_EC("order_ready_lots"),
+  order_lot_assembly: ON_EC("order_lot_assembly"),
+  order_part_drawings: ON_EC("order_part_drawings"),
+  order_qc_documents: ON_EC("order_qc_documents"),
+  order_qc_requirement_documents: ON_EC("order_qc_requirement_documents"),
+  order_picture_links: `SELECT COALESCE(ps.order_id, iv.order_id)::text AS id
+                          FROM order_picture_links pl
+                          LEFT JOIN order_packing_slips ps ON ps.id = pl.packing_slip_id
+                          LEFT JOIN order_invoices iv ON iv.id = pl.invoice_id
+                         WHERE pl.id = $1`,
+} as const;
+export type TesterTable = keyof typeof ROW_ORDER_SQL;
+
+/** What a 360° View action names: the SO's or an EC's id, or a row of an order table. */
+export type TesterRef = string | { table: TesterTable; id: string } | null | undefined;
+
+/** The SO a TesterRef is on, if any. */
+async function orderOfRef(ref: TesterRef): Promise<string | null> {
+  if (!ref) return null;
+  if (typeof ref === "string") {
+    if (!UUID_RE.test(ref)) return null;
+    const r = await query<{ id: string }>(
+      `SELECT id::text AS id FROM orders WHERE id = $1
+       UNION ALL
+       SELECT order_id::text FROM order_items WHERE id = $1
+       LIMIT 1`,
+      [ref]
+    );
+    return r.rows[0]?.id ?? null;
+  }
+  const sql = ROW_ORDER_SQL[ref.table];
+  if (!sql || !UUID_RE.test(ref.id)) return null;
+  const r = await query<{ id: string | null }>(sql, [ref.id]);
+  return r.rows[0]?.id ?? null;
+}
+
+/**
+ * The user as they act on what `ref` names: a 360° View account on a test
+ * order works it as Admin does — every department's part, to learn it (the
+ * department pages' Test SOs switch lists them). Anyone else, a real SO, or
+ * nothing named: the user as they are.
+ */
+export async function asTesterAdmin<U extends { role: string }>(user: U | null, ref: TesterRef): Promise<U | null> {
+  if (!user || !isView360(user.role)) return user;
+  const orderId = await orderOfRef(ref);
+  return orderId ? asTester(user, orderId, "admin") : user;
 }
 
 /** The same, for an EC's own form: by the SO it belongs to. */

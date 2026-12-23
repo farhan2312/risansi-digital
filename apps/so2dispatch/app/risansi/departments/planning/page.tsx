@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { CalendarClock } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
+import { asTestViewer, seesTestOrders, testSosOn } from "@/lib/test-orders-shared";
+import { TestSosSwitch } from "@/components/risansi/test-sos-switch";
 import { listPumpSummaries } from "@/lib/pump-summary";
 import {
   canEditSection,
@@ -52,11 +54,15 @@ export default async function PlanningWorkspacePage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
+  const viewer = await getCurrentUser();
+  if (!viewer) redirect("/login");
+  if (!canViewDepartment(viewer.role, TABLE)) redirect("/risansi/dashboard");
 
   const params = await searchParams;
+  // The Test SOs switch (Admin, 360° View): the test orders only, which a
+  // 360° View account works as Admin does (lib/test-orders).
+  const testSos = testSosOn(viewer.role, params.test);
+  const user = testSos ? asTestViewer(viewer) : viewer;
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned.
   // A Rep sees only their own SOs.
@@ -72,6 +78,10 @@ export default async function PlanningWorkspacePage({
   );
   // The cards count over the filter bar as set, less the card clicked.
   filter.kpiFilter = parseDeptFilter(cardBaseGet((key) => params[key]), "planning");
+  if (testSos) {
+    filter.testOnly = true;
+    filter.showTest = true;
+  }
   // A notification links to an EC (item id) or an SO; either way the queue
   // must open on the page that holds it.
   // Which SO a notification link should open on. Without a link this is
@@ -144,6 +154,7 @@ export default async function PlanningWorkspacePage({
         title="Planning"
         description="Dispatch dates (set by Central Visibility) are shown for reference; update readiness dates and planning status."
       />
+      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} params={params} />}
       <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
         {/* Every SO in the queue as filtered: a pop-up to view, then PDF or Excel. */}
         <div className="ml-auto flex items-center gap-2">

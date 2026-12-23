@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { Boxes, PackageCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
+import { asTestViewer, seesTestOrders, testSosOn } from "@/lib/test-orders-shared";
+import { TestSosSwitch } from "@/components/risansi/test-sos-switch";
 import {
   canEditSection,
   canViewDepartment,
@@ -59,13 +61,17 @@ export async function AssemblyPackingPage({
   stage: "assembly" | "packing";
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
+  const viewer = await getCurrentUser();
+  if (!viewer) redirect("/login");
+  if (!canViewDepartment(viewer.role, TABLE)) redirect("/risansi/dashboard");
 
   // The other page's filters dropped: one not shown here never narrows the list.
   const drop = otherStageKeys(stage, [DRAWING_FILTER_KEYS.gad, DRAWING_FILTER_KEYS.part]);
   const params = Object.fromEntries(Object.entries(await searchParams).filter(([k]) => !drop.includes(k)));
+  // The Test SOs switch (Admin, 360° View): the test orders only, which a
+  // 360° View account works as Admin does (lib/test-orders).
+  const testSos = testSosOn(viewer.role, params.test);
+  const user = testSos ? asTestViewer(viewer) : viewer;
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned.
   // A Rep sees only their own SOs.
@@ -87,6 +93,10 @@ export async function AssemblyPackingPage({
   // The cards count over the filter bar as set, less the card clicked.
   const cardGet = cardBaseGet((key) => params[key]);
   filter.kpiFilter = parseDeptFilter(cardGet, "assembly", { stage });
+  if (testSos) {
+    filter.testOnly = true;
+    filter.showTest = true;
+  }
   const get = (k: string) => params[k];
   const assemblyStatuses = pickStageStatuses(get, "assembly");
   const packingStatuses = pickStageStatuses(get, "packing");
@@ -174,6 +184,7 @@ export async function AssemblyPackingPage({
             : "Pack the ECs, lot by lot: wooden boxes and packing slips. Dispatch takes it from there."
         }
       />
+      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} params={params} />}
       <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
         {/* Every SO in the queue as filtered: the PDF or the Excel. */}
         <div className="ml-auto flex items-center gap-2">

@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { Wallet } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
+import { asTestViewer, seesTestOrders, testSosOn } from "@/lib/test-orders-shared";
+import { TestSosSwitch } from "@/components/risansi/test-sos-switch";
 import {
   canEditSection,
   canViewDepartment,
@@ -41,17 +43,25 @@ export default async function AccountsWorkspacePage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
+  const viewer = await getCurrentUser();
+  if (!viewer) redirect("/login");
+  if (!canViewDepartment(viewer.role, TABLE)) redirect("/risansi/dashboard");
 
   const params = await searchParams;
+  // The Test SOs switch (Admin, 360° View): the test orders only, which a
+  // 360° View account works as Admin does (lib/test-orders).
+  const testSos = testSosOn(viewer.role, params.test);
+  const user = testSos ? asTestViewer(viewer) : viewer;
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned.
   // A Rep sees only their own SOs.
   const filter = scopeToRep(parseDeptFilter((key) => params[key], "accounts"), user);
   // The cards count over the filter bar as set, less the card clicked.
   filter.kpiFilter = parseDeptFilter(cardBaseGet((key) => params[key]), "accounts");
+  if (testSos) {
+    filter.testOnly = true;
+    filter.showTest = true;
+  }
   // A notification links to an EC (item id) or an SO; either way the queue
   // must open on the page that holds it.
   // Which SO a notification link should open on. Without a link this is
@@ -87,6 +97,7 @@ export default async function AccountsWorkspacePage({
         title="Accounts"
         description={<>Update payment status and amount received. Payment Terms is set by Central Visibility. Use &ldquo;View PIs&rdquo; on any order to see the PIs Billing has created.</>}
       />
+      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} params={params} />}
 
       {/* This department's analysis, in a pop-up from the top bar's Analysis button. */}
       <DeptAnalysisButton user={user} dept="accounts" params={params} kind={/pump/i.test(params.type ?? "") ? "pump" : "spare"} />

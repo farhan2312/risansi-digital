@@ -124,7 +124,7 @@ import {
   isReadOnlyViewer,
 } from "@/lib/roles";
 import { isView360 } from "@/lib/roles";
-import { asTester, asTesterOnItem, isTestOrder } from "@/lib/test-orders";
+import { asTester, asTesterOnItem, isTestOrder, asTesterAdmin } from "@/lib/test-orders";
 import { testSoNoProblem } from "@/lib/test-orders-shared";
 import { parsePiWorkbook } from "@/lib/pi-import";
 import { previewEcImport, type EcImportPreview } from "@/lib/ec-import";
@@ -816,7 +816,7 @@ export async function updateOrderSectionAction(
   if (!user) return { ok: false, error: "You are not signed in." };
   // 360° View on a test order (lib/test-orders): Order Making's form and the
   // EC form as Order Making PO; the Order details and SO Sent to PPC as
-  // Central Visibility. A department's section, or a real SO, stays read only.
+  // Central Visibility. A real SO stays read only.
   if (isView360(user.role) && (table === "orders" || table === "order_items")) {
     const omOwn = new Set(ORDER_MAKING_EDITABLE.map((f) => f.column));
     const as = table === "order_items" || Object.keys(values).every((k) => omOwn.has(k)) ? "order_making" : "central_visibility";
@@ -826,6 +826,9 @@ export async function updateOrderSectionAction(
       if (soNoProblem) return { ok: false, error: soNoProblem };
     }
     user = acting;
+  } else if (isView360(user.role)) {
+    // …and every department's section of a test order, as Admin.
+    user = (await asTesterAdmin(user, id)) ?? user;
   }
 
   const section = SECTION_BY_TABLE.get(table as OrderTable);
@@ -1290,7 +1293,7 @@ export async function updateSectionForSoAction(
   if (table !== "order_planning" && table !== "order_assembly_dispatch") {
     return { ok: false, error: "This section is edited EC by EC." };
   }
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditSection(user.role, table as OrderTable)) {
     return { ok: false, error: "You don't have permission to edit this section." };
@@ -1344,7 +1347,7 @@ export async function createDispatchAction(
   orderId: string,
   slipIds: string[]
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_invoices")) {
     return { ok: false, error: "Only Dispatch can raise a dispatch." };
@@ -1491,9 +1494,10 @@ async function guardChild(
   if (!isChildTable(table)) {
     return { ok: false, error: "Unknown list." };
   }
-  // 360° View: a test order's payment terms (lib/test-orders), as Central Visibility.
-  if (isView360(user.role) && table === "order_payment_terms") {
-    user = await asTester(user, at?.rowId ? await getChildOrderId(table, at.rowId) : at?.orderId);
+  // 360° View on a test order (lib/test-orders): its lists as Admin — its
+  // payment terms, and every department's. A row changed names its SO itself.
+  if (isView360(user.role)) {
+    user = (await asTesterAdmin(user, at?.rowId ? { table, id: at.rowId } : at?.orderId)) ?? user;
   }
   if (!canEditChild(user.role, table)) {
     return { ok: false, error: "You don't have permission to edit this list." };
@@ -2138,7 +2142,7 @@ export async function setAccountsHoldAction(
   orderId: string,
   input: { status: string; reason: string; remarks: string }
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditSection(user.role, "order_accounts")) return { ok: false, error: "Only Accounts can put an SO on hold." };
   if (!UUID_RE_ACTION.test(orderId)) return { ok: false, error: "Order not found." };
@@ -2213,7 +2217,7 @@ export async function setOrderStatusAction(
   reason: string,
   divertedTo: string
 ): Promise<SetOrderStatusResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   const next = status === "auto" ? null : status;
   // Order Making PO may cancel an SO (its Cancel button); Dispatch may set
@@ -2377,7 +2381,7 @@ export async function uploadInvoiceLrAction(
   orderId: string,
   formData: FormData
 ): Promise<ChildActionResult> {
-  const guard = await guardChild("order_invoices");
+  const guard = await guardChild("order_invoices", { rowId: invoiceId });
   if (!guard.ok) return guard;
 
   const file = formData.get("lr");
@@ -2480,7 +2484,7 @@ export async function uploadQcDocumentsAction(
   orderId: string,
   formData: FormData
 ): Promise<QcDocumentResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!isQcDocTable(table)) {
     return { ok: false, error: "Unknown document set." };
@@ -2533,7 +2537,7 @@ export async function deleteQcDocumentAction(
   table: QcDocTable,
   id: string
 ): Promise<QcDocumentResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), isQcDocTable(table) ? { table, id } : null);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!isQcDocTable(table)) {
     return { ok: false, error: "Unknown document set." };
@@ -2824,7 +2828,7 @@ export async function importPiExcelAction(
   orderId: string,
   formData: FormData
 ): Promise<ImportPiResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_billing_docs")) {
     return { ok: false, error: "You don't have permission to add PIs." };
@@ -3012,7 +3016,7 @@ export async function deleteTargetRevisionAction(
   orderId: string,
   targetKey: string
 ): Promise<TargetRevisionResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditSection(user.role, "orders")) {
     return { ok: false, error: "You don't have permission to set target dates." };
@@ -3113,7 +3117,7 @@ export async function setDeptCompleteAction(
   dept: string,
   complete: boolean
 ): Promise<DeptCompleteResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), scopeId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!(DEPT_FILTER_KEYS as readonly string[]).includes(dept)) {
     return { ok: false, error: "Unknown department." };
@@ -3217,7 +3221,7 @@ export async function savePiAction(
   orderId: string,
   input: { piId?: string | null; termId?: string | null; pi_no: string; pi_date: string; pi_value: string }
 ): Promise<ChildActionResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), input.piId ? { table: "order_billing_docs", id: input.piId } : orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_billing_docs")) {
     return { ok: false, error: "Only Proforma Invoice can raise PIs." };
@@ -3259,7 +3263,7 @@ export async function linkPiAction(
   piId: string,
   termId: string | null
 ): Promise<ChildActionResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), { table: "order_billing_docs", id: piId });
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_billing_docs")) {
     return { ok: false, error: "Only Proforma Invoice can link PIs." };
@@ -3309,7 +3313,7 @@ export async function savePiPaymentAction(
   target: { piId?: string | null; termId?: string | null },
   input: { payment_status: string; confirmed_date: string; amount_received: string; hold_reason: string }
 ): Promise<ChildActionResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), target.piId ? { table: "order_billing_docs", id: target.piId } : target.termId ? { table: "order_payment_terms", id: target.termId } : orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditSection(user.role, "order_accounts")) {
     return { ok: false, error: "Only Accounts can record payments." };

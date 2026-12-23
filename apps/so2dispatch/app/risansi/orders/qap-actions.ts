@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { logAudit } from "@/lib/audit";
 import { subjectForOrder } from "@/lib/audit-subject";
 import { canEditQapFiles, canSeeQapFiles } from "@/lib/roles";
@@ -26,7 +27,7 @@ export async function listQapLinksAction(orderId: string): Promise<QapLink[]> {
  * technical datasheet, or both) and gives them as SharePoint links.
  */
 export async function saveQapLinksAction(orderId: string, links: Record<string, string>, required: string[]): Promise<QapResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditQapFiles(user.role)) return { ok: false, error: "Only Central Visibility gives the QAP documents." };
   if (!UUID_RE.test(orderId)) return { ok: false, error: "SO not found." };

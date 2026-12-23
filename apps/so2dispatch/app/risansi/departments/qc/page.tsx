@@ -5,6 +5,8 @@ import { cookies } from "next/headers";
 import { VIEW_MODE_COOKIE, viewModeOf } from "@/lib/view-mode";
 import { ClipboardCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
+import { asTestViewer, seesTestOrders, testSosOn } from "@/lib/test-orders-shared";
+import { TestSosSwitch } from "@/components/risansi/test-sos-switch";
 import {
   canEditQcDocuments,
   canViewDepartment,
@@ -58,11 +60,15 @@ export default async function QcWorkspacePage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (!canViewDepartment(user.role, TABLE)) redirect("/risansi/dashboard");
+  const viewer = await getCurrentUser();
+  if (!viewer) redirect("/login");
+  if (!canViewDepartment(viewer.role, TABLE)) redirect("/risansi/dashboard");
 
   const params = await searchParams;
+  // The Test SOs switch (Admin, 360° View): the test orders only, which a
+  // 360° View account works as Admin does (lib/test-orders).
+  const testSos = testSosOn(viewer.role, params.test);
+  const user = testSos ? asTestViewer(viewer) : viewer;
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned.
   // A Rep sees only their own SOs.
@@ -70,6 +76,10 @@ export default async function QcWorkspacePage({
   // The cards count over the filter bar as set, less the card clicked.
   const cardGet = cardBaseGet((key) => params[key]);
   filter.kpiFilter = parseDeptFilter(cardGet, "quality");
+  if (testSos) {
+    filter.testOnly = true;
+    filter.showTest = true;
+  }
   // A notification links to an EC (item id) or an SO; either way the queue
   // must open on the page that holds it.
   // Which SO a notification link should open on. Without a link this is
@@ -101,7 +111,7 @@ export default async function QcWorkspacePage({
         page: parsePage(page),
         search: parseQuery(q),
         noClientSearch: !canSeeClient(user.role),
-        queueSql: qcNo ? qualityNoQueueSql() : undefined,
+        queueSql: qcNo ? qualityNoQueueSql("o", testSos) : undefined,
         focusOrderId,
         filter,
         sort: parseQueueSort(params.sort),
@@ -196,6 +206,7 @@ export default async function QcWorkspacePage({
             : "The QC documents each SO needs are set on the order. Give them per EC, lot by lot once aligned: within 24 hours (its Quality target), after which it is overdue."
         }
       />
+      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} params={params} />}
 
       {/* This department's analysis, in a pop-up from the top bar's Analysis button. */}
       <DeptAnalysisButton user={user} dept="quality" params={params} kind="pump" />

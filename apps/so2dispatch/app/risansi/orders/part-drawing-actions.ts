@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { readinessMissingForItem } from "@/lib/drawing-readiness";
 import { logAudit } from "@/lib/audit";
 import { subjectForItem } from "@/lib/audit-subject";
@@ -56,7 +57,7 @@ export async function savePartSelectionAction(
   required: string,
   parts: PartListItem[]
 ): Promise<PartDrawingResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), itemId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_drawing_revisions")) {
     return { ok: false, error: "Only Drawing can choose Standard or Non Standard." };
@@ -131,7 +132,7 @@ export async function savePartProgressAction(
   itemId: string,
   rows: { id: string; completed: string; completed_date: string; doc_link?: string; remarks: string }[]
 ): Promise<PartDrawingResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), itemId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_drawing_revisions")) {
     return { ok: false, error: "Only Drawing can mark part drawings." };
@@ -226,7 +227,7 @@ export async function saveShortageAction(
   /** The EC's shortage remarks: one for the EC. Left as it is when not sent. */
   remarks?: string | null
 ): Promise<PartDrawingResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), itemId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditSection(user.role, "order_planning")) {
     return { ok: false, error: "Only Planning can mark shortages." };

@@ -1,6 +1,8 @@
 "use server";
 
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin, isTestOrder } from "@/lib/test-orders";
+import { seesTestOrders } from "@/lib/test-orders-shared";
 import { PUMP_VIEW_READY_SQL } from "@/lib/assembly";
 import {
   canEditChild,
@@ -75,9 +77,12 @@ export async function orderDeptViewAction(
   orderId: string,
   dept: ViewDept
 ): Promise<{ ok: true; data: DeptViewData } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  // 360° View on a test order works its departments as Admin (lib/test-orders).
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!UUID_RE.test(orderId) || !(dept in TABLE)) return { ok: false, error: "Not found." };
+  // A test order is in no department's queue: read it as the Test SOs switch does.
+  const test = seesTestOrders(user.role) && (await isTestOrder(orderId)) ? { testOnly: true, showTest: true } : null;
   const table = TABLE[dept];
   if (!canViewAll(user.role) && !canViewDepartment(user.role, table)) return { ok: false, error: "No access." };
 
@@ -91,7 +96,11 @@ export async function orderDeptViewAction(
   let canEdit = false;
   const extra: Partial<DeptViewData> = {};
   if (dept === "purchase") {
-    queue = (await listItemsForPurchasePage({ ...page, extraRestrict: only })) as unknown as PageResult<Row>;
+    queue = (await listItemsForPurchasePage({
+      ...page,
+      extraRestrict: only,
+      filter: test ? { ...parseDeptFilter(() => undefined, "purchase"), ...test } : undefined,
+    })) as unknown as PageResult<Row>;
     canEdit = canEditChild(user.role, "order_boi_items");
     // Each SO's and EC's state, from all its items (as the Purchase page does).
     const pumps = queue.rows.filter((r) => String(r.item_type ?? "").trim().toLowerCase() !== "spare");
@@ -113,7 +122,11 @@ export async function orderDeptViewAction(
     const pumpReady = dept === "assembly" && ecKind === "pump" ? PUMP_VIEW_READY_SQL : "TRUE";
     queue = await listItemsForSectionPage(table, context(fields), {
       ...page,
-      filter: typed ? { ...parseDeptFilter(() => undefined, dept), types } : undefined,
+      filter: typed
+        ? { ...parseDeptFilter(() => undefined, dept), types, ...test }
+        : test
+          ? { ...parseDeptFilter(() => undefined, dept), ...test }
+          : undefined,
       extraRestrict: `${only} AND ${pumpReady}`,
     });
     canEdit =

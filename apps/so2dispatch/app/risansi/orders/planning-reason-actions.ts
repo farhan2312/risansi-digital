@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { logAudit } from "@/lib/audit";
 import { canEditSection } from "@/lib/roles";
 import { spareEcSql } from "@/lib/dept-view";
@@ -14,7 +15,7 @@ import { PUMP_READINESS_DELAY_REASONS, pumpAwaitedLateSql, pumpReadinessOverSql 
  * to PPC Date, picked straight from the list: kept on the SO.
  */
 export async function setAwaitedDelayReasonAction(orderId: string, reason: string, other: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditSection(user.role, "order_planning")) return { ok: false, error: "Only Planning gives this reason." };
   if (!/^[0-9a-f-]{36}$/i.test(orderId)) return { ok: false, error: "SO not found." };
@@ -57,7 +58,7 @@ export async function setReadinessDelayReasonAction(
   kind: "spare" | "pump" = "spare"
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const pump = kind === "pump";
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditSection(user.role, "order_planning")) return { ok: false, error: "Only Planning gives this reason." };
   if (!/^[0-9a-f-]{36}$/i.test(orderId)) return { ok: false, error: "SO not found." };

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { logAudit } from "@/lib/audit";
 import { emitNotification } from "@/lib/notifications";
 import {
@@ -27,7 +28,7 @@ export type DrawingDocsResult =
 
 /** One revision's documents, as this viewer may see them. */
 export async function listRevisionDocsAction(revisionId: string): Promise<DrawingDocsResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), { table: "order_drawing_revisions", id: revisionId });
   if (!user) return { ok: false, error: "You are not signed in." };
   try {
     return {
@@ -72,7 +73,7 @@ export async function addDrawingDocAction(
   revisionId: string,
   input: { docType: string; link: string; assignedRoles: string[]; remarks: string }
 ): Promise<SaveDrawingDocResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), { table: "order_drawing_revisions", id: revisionId });
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canManageDrawingDocs(user.role)) {
     return { ok: false, error: "Only Drawing can add drawing documents." };
@@ -153,7 +154,7 @@ export async function addDrawingDocAction(
 }
 
 export async function deleteDrawingDocAction(id: string): Promise<SaveDrawingDocResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), { table: "order_drawing_documents", id });
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canManageDrawingDocs(user.role)) {
     return { ok: false, error: "Only Drawing can remove drawing documents." };

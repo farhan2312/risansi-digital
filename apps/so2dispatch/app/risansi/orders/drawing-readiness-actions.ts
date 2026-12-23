@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { readinessMissingForItem } from "@/lib/drawing-readiness";
 import { logAudit } from "@/lib/audit";
 import { canEditChild, canViewDepartment } from "@/lib/roles";
@@ -37,7 +38,7 @@ export async function setDrawingReadinessAction(
   date: string,
   reason: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_drawing_revisions")) {
     return { ok: false, error: "You don't have permission to set Drawing's readiness date." };
@@ -120,7 +121,7 @@ export async function applyDrawingVersionToSoAction(
   number: number,
   values: Record<string, string>
 ): Promise<{ ok: true; applied: number; skipped: string[] } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), itemId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_drawing_revisions")) {
     return { ok: false, error: "You don't have permission to edit drawings." };
@@ -181,7 +182,7 @@ export async function setGadRequiredAction(
   /** Why it needs none (kept while not required; cleared when required again). */
   remarks?: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), itemId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_drawing_revisions")) return { ok: false, error: "Only Drawing sets whether a GAD is needed." };
   if (!/^[0-9a-f-]{36}$/i.test(itemId)) return { ok: false, error: "EC not found." };

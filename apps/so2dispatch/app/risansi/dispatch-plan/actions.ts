@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { canSeeDispatchPlan, isCentral } from "@/lib/roles";
 import { logAudit } from "@/lib/audit";
 import { subjectForOrder } from "@/lib/audit-subject";
@@ -30,7 +31,7 @@ export async function listDispatchDateHistoryAction(orderId: string): Promise<Di
 
 /** Central Visibility's To Be Dispatch Date on an SO (blank clears it). */
 export async function setFinalDispatchTargetAction(orderId: string, date: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!isCentral(user.role)) return { ok: false, error: "Only Central Visibility sets the To Be Dispatch Date." };
   if (!UUID_RE.test(orderId)) return { ok: false, error: "SO not found." };
@@ -72,7 +73,7 @@ export async function setDispatchPlanRemarksAction(
   remarks: string[],
   note: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!isCentral(user.role)) return { ok: false, error: "Only Central Visibility sets the Dispatch Plan remarks." };
   if (!UUID_RE.test(orderId)) return { ok: false, error: "SO not found." };

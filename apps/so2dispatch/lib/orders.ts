@@ -4042,6 +4042,9 @@ export function totalHoldCard(dept: string, clear: Record<string, string | null>
   ];
 }
 
+/** No test SO in a card or the list a card gives — unless the page lists test SOs only (its Test SOs switch). */
+const noTestSql = (f: OrderListFilter | undefined) => (f?.testOnly ? "TRUE" : `NOT ${TEST_SO_SQL("o")}`);
+
 function orderListClauses(
   f: OrderListFilter,
   startAt = 0
@@ -4308,6 +4311,8 @@ function orderListClauses(
                                AND ${range("c.completed_on")})`);
     }
   }
+  // A department page's Test SOs switch: test orders only.
+  if (f.testOnly) clauses.push("o.is_test");
 
   return { clauses, params };
 }
@@ -4940,10 +4945,10 @@ async function pageOfOrderIds(opts: {
   // the very count the card shows, whatever the page's own filters.
   const restrict =
     picked && opts.kpis
-      ? `${opts.kpis.restrict} AND (${picked.sql ?? "TRUE"}) AND NOT ${TEST_SO_SQL("o")}`
+      ? `${opts.kpis.restrict} AND (${picked.sql ?? "TRUE"}) AND ${noTestSql(f)}`
       : // …and, as no card counts a test SO, an EC / item card lists none either.
         pickedAny
-        ? `${opts.restrict} AND NOT ${TEST_SO_SQL("o")}`
+        ? `${opts.restrict} AND ${noTestSql(f)}`
         : opts.restrict;
   const facets = listFilter
     ? orderListClauses({ ...(await withRepTeams(listFilter)), search: "" })
@@ -5032,7 +5037,7 @@ async function countKpis(
     : { clauses: [], params: [] };
   const own = `$${base.params.length + 1}`;
   // A test SO (SO No. with "TEST" after its prefix) counts in no card.
-  const where = `WHERE ${req.restrict} AND NOT ${TEST_SO_SQL("o")}
+  const where = `WHERE ${req.restrict} AND ${noTestSql(filter)}
         ${base.clauses.map((c) => `AND ${c}`).join("\n        ")}
         AND (${own}::text IS NULL OR ${searchable(own)})`;
   // Worked out once per SO in a fenced subquery (OFFSET 0), not again in
@@ -6184,7 +6189,7 @@ export async function listItemsForSectionPage(
   // A department does not see an order it has nothing to do with (QC when
   // the SO says QC is not needed). One rule, in lib/dept-view.
   const dept = deptForTable(table);
-  const queue = opts.queueSql ?? (dept ? deptQueueSql(dept) : "TRUE");
+  const queue = opts.queueSql ?? (dept ? deptQueueSql(dept, "o", !!opts.filter?.testOnly) : "TRUE");
   const restrict = `${queue} AND (${opts.extraRestrict ?? "TRUE"})`;
   const items = sectionItemsSql(dept);
 
@@ -6231,7 +6236,7 @@ export async function listOrdersForSectionPage(
 ): Promise<PageResult<Row> & { kpis?: KpiCard[] }> {
   const { ids, total, page, kpis } = await pageOfOrderIds({
     kpis: opts.kpis
-      ? { restrict: deptForTable(table) ? deptQueueSql(deptForTable(table)!) : "TRUE", cards: opts.kpis }
+      ? { restrict: deptForTable(table) ? deptQueueSql(deptForTable(table)!, "o", !!opts.filter?.testOnly) : "TRUE", cards: opts.kpis }
       : undefined,
     page: opts.page,
     search: opts.search,
@@ -6239,7 +6244,7 @@ export async function listOrdersForSectionPage(
     orderBy: queueOrderBy(opts.sort),
     // The department's own queue, for the count as well as the rows.
     restrict: deptForTable(table)
-      ? deptQueueSql(deptForTable(table)!)
+      ? deptQueueSql(deptForTable(table)!, "o", !!opts.filter?.testOnly)
       : "TRUE",
     searchable: soAndEcSearch,
     filter: opts.filter,
@@ -6274,7 +6279,7 @@ export async function listItemsForPurchasePage(opts: {
   const { ids, total, page, kpis } = await pageOfOrderIds({
     kpis: opts.kpis
       ? {
-          restrict: `${deptQueueSql("purchase")} AND EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = o.id) AND (${opts.kpiRestrict ?? "TRUE"})`,
+          restrict: `${deptQueueSql("purchase", "o", !!opts.filter?.testOnly)} AND EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = o.id) AND (${opts.kpiRestrict ?? "TRUE"})`,
           cards: opts.kpis,
         }
       : undefined,
@@ -6282,7 +6287,7 @@ export async function listItemsForPurchasePage(opts: {
     search: opts.search,
     focusOrderId: opts.focusOrderId ?? null,
     orderBy: queueOrderBy(opts.sort),
-    restrict: `${deptQueueSql("purchase")} AND EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = o.id) AND (${opts.extraRestrict ?? "TRUE"})`,
+    restrict: `${deptQueueSql("purchase", "o", !!opts.filter?.testOnly)} AND EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = o.id) AND (${opts.extraRestrict ?? "TRUE"})`,
     searchable: opts.noClientSearch ? soAndEcSearchNoClient : soAndEcSearch,
     filter: opts.filter,
     all: opts.all,
@@ -6323,8 +6328,8 @@ export async function listBoiVendors(): Promise<string[]> {
 
 /** Billing and Dispatch queue: one page of SOs, filtered in SQL. */
 /** Dispatch's queue: open, released SOs (not Only Billing) with a numbered packing slip — nothing to send before. */
-export function dispatchQueueSql(): string {
-  return `${orderOpenSql("o")} AND ${releasedSql("o")} AND NOT ${onlyBillingSql("o")} AND EXISTS (SELECT 1 FROM order_packing_slips ps
+export function dispatchQueueSql(withTest = false): string {
+  return `${orderOpenSql("o")} AND ${releasedSql("o", withTest)} AND NOT ${onlyBillingSql("o")} AND EXISTS (SELECT 1 FROM order_packing_slips ps
                                          WHERE ps.order_id = o.id AND ps.kind = 'actual'
                                            AND NULLIF(btrim(ps.packing_slip_no), '') IS NOT NULL)`;
 }
@@ -6346,7 +6351,8 @@ export async function listOrdersForBillingPage(opts: {
   inHand?: boolean;
 }): Promise<PageResult<BillingQueueRow> & { kpis?: KpiCard[]; inHand?: number }> {
   const extra = opts.extraRestrict ? ` AND (${opts.extraRestrict})` : "";
-  const restrict = (opts.onlyPacked ? dispatchQueueSql() : deptQueueSql("billing")) + extra;
+  const withTest = !!opts.filter?.testOnly;
+  const restrict = (opts.onlyPacked ? dispatchQueueSql(withTest) : deptQueueSql("billing", "o", withTest)) + extra;
   const { ids, total, page, kpis, inHand } = await pageOfOrderIds({
     kpis: opts.kpis ? { restrict, cards: opts.kpis } : undefined,
     inHand: opts.inHand,

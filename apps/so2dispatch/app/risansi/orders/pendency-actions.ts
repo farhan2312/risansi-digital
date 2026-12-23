@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { logAudit } from "@/lib/audit";
 import { emitNotification } from "@/lib/notifications";
 import { subjectForOrder } from "@/lib/audit-subject";
@@ -40,7 +41,7 @@ export async function savePendencyAction(
   reason: string,
   remarks: string
 ): Promise<PendencyResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!(dept in PENDENCY)) return { ok: false, error: "Unknown department." };
   if (!MAY_SET[dept](user.role)) return { ok: false, error: `Only ${NAME[dept]} can set the pendency reason.` };
