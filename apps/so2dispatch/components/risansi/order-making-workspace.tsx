@@ -306,8 +306,7 @@ export function OrderMakingWorkspace({
     { column: "po_no", label: "PO No." },
     { column: "po_received_date", label: "PO Receiving Date" },
     { column: "order_value", label: "Order Value Details" },
-    // Order Making PO's: an SO member does not see it.
-    ...(mode === "so" ? [] : [{ column: "ec_sent_operation_date", label: "SO Sent to Operation" }]),
+    { column: "ec_sent_operation_date", label: "SO Sent to Operation" },
   ];
 
   const headButton =
@@ -337,6 +336,13 @@ export function OrderMakingWorkspace({
           <>
             {c.column === "order_value" ? <OrderValueDetails row={row as OrderValueRow} /> : formatDisplay(field(c.column), row[c.column])}
             {c.column === "order_type" && <RetrofitLine row={row} />}
+            {/* When its form was saved: the PO form (the SO made), the SO form (its details all in). Not on a migrated SO. */}
+            {!row.so_migrated && c.column === "po_received_date" && row.po_saved_on && (
+              <span className="block text-[11px] text-muted">PO form {formatDisplay(field("so_date"), row.po_saved_on)}</span>
+            )}
+            {!row.so_migrated && c.column === "so_date" && row.so_details_filled_at && (
+              <span className="block text-[11px] text-muted">SO form {formatDisplay(field("so_date"), row.so_details_filled_at)}</span>
+            )}
             {c.column === "client_name" && str(row.client_code) && (
               <span className="block text-[11px] text-muted">{str(row.client_code)}</span>
             )}
@@ -808,7 +814,7 @@ export function OrderMakingWorkspace({
         </div>
       )}
       {/* The report on the page, as filtered: opens and closes, to screenshot. */}
-      <OmReportPanel query={excelQuery} hideSentToOps={mode === "so"} />
+      <OmReportPanel query={excelQuery} />
       <div className="mb-4 space-y-2 rounded-xl border border-card-border bg-surface p-3 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
         {/* The filters fold away to the type and the search (folded unless opened on this device). */}
@@ -1341,14 +1347,15 @@ function OrderMakingEdit({
   // with no field that applies (Only Billing's handover) is left out.
   const stepFields = (n: 1 | 2 | 3) =>
     ORDER_MAKING_EDITABLE.filter((f) => STEP_COLUMNS[n].has(f.column) && dependsOnSatisfied(f, read));
-  const steps = FORM_STEPS.filter((s) => (s.n !== 3 || mode === "po") && stepFields(s.n).length > 0);
+  const steps = FORM_STEPS.filter((s) => stepFields(s.n).length > 0);
   // Step 2 opens once the order exists; step 3 once its SO details are saved in full.
   const soSaved = !!saved && salesOrderFilled(saved);
   const unlocked = (n: 1 | 2 | 3) => viewOnly || n === 1 || (n === 2 ? !!orderId : soSaved);
   const [step, setStep] = useState<1 | 2 | 3>(() => {
     if (!row) return 1;
-    if (mode === "so") return 2;
     const snap = (c: string) => str(row[c as keyof OrderMakingRow]);
+    // An SO member: its SO details, then the Handover once they are in.
+    if (mode === "so") return salesOrderFilled(snap) && !snap("ec_sent_operation_date").trim() && !viewOnly ? 3 : 2;
     if (!salesOrderFilled(snap)) return firstOrderMakingMissing("po", snap) && !viewOnly ? 1 : 2;
     return !snap("ec_sent_operation_date").trim() && !viewOnly ? 3 : 1;
   });
@@ -1405,9 +1412,9 @@ function OrderMakingEdit({
     }
     const missing = requiredFor(n).find(blank);
     if (missing) return fail(`${missing.label} is required.`, missing.column);
-    // Order Making PO owes the Handover once the SO details are in (lib/order-schema):
-    // a save on another step that the server would refuse for it says so, on that step.
-    if (mode === "po" && n !== 3) {
+    // Order Making (PO or the SO member) owes the Handover once the SO details are in
+    // (lib/order-schema): a save on another step that the server would refuse for it says so, on that step.
+    if (n !== 3) {
       const owed = orderMakingRequired("po", read, saved).find((f) => STEP_COLUMNS[3].has(f.column) && blank(f));
       if (owed && soSaved) return fail(`${owed.label} is required first — fill the Handover.`, owed.column, 3);
     }
@@ -1460,7 +1467,7 @@ function OrderMakingEdit({
     if (n === 1 && !soSaved) {
       setNotice(`${orderId ? "Saved" : "Order created"}${assignedNote}. The SO details are next — or close, for the SO member to fill them.`);
       setStep(2);
-    } else if (n === 2 && mode === "po" && steps.some((s) => s.n === 3) && !saved?.("ec_sent_operation_date").trim()) {
+    } else if (n === 2 && steps.some((s) => s.n === 3) && !saved?.("ec_sent_operation_date").trim()) {
       setNotice("SO details saved. The Handover is next, once the SO goes to Operation.");
       setStep(3);
     } else {
@@ -1521,7 +1528,7 @@ function OrderMakingEdit({
     if (fields.length === 0) return null;
     const isSo = sec.title === "Sales Order";
     // An SO member sees the client and PO as they stand, to fill against.
-    const readOnly = viewOnly || (mode === "so" && !isSo);
+    const readOnly = viewOnly || (mode === "so" && !isSo && sec.title !== "Handover");
     return (
       <section
         key={sec.title}
@@ -1749,7 +1756,7 @@ function OrderMakingEdit({
             >
               {viewOnly ? "Close" : orderId && !row ? "Close" : "Cancel"}
             </button>
-            {!viewOnly && !(mode === "so" && current !== 2) && (
+            {!viewOnly && !(mode === "so" && current === 1) && (
               <button
                 type="submit"
                 disabled={saving}
