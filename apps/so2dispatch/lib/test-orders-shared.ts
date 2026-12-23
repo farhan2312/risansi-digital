@@ -32,7 +32,10 @@ export function makesTestOrders(role: string): boolean {
   return isView360(role);
 }
 
-/** A department page's Test SOs switch (?test=1) is on: Admin and 360° View only. */
+/** The department pages' Test SOs switch, kept as set across pages and refreshes. */
+export const TEST_SOS_COOKIE = "so2d_test_sos";
+
+/** A department page's Test SOs switch is on (its cookie's value): Admin and 360° View only. */
 export function testSosOn(role: string, param: string | undefined): boolean {
   return seesTestOrders(role) && param === "1";
 }

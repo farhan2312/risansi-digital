@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { VIEW_MODE_COOKIE, viewModeOf } from "@/lib/view-mode";
 import { Package } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
-import { asTestViewer, seesTestOrders, testSosOn } from "@/lib/test-orders-shared";
+import { asTestViewer, seesTestOrders, TEST_SOS_COOKIE, testSosOn } from "@/lib/test-orders-shared";
 import { TestSosSwitch } from "@/components/risansi/test-sos-switch";
 import {
   canEditChild,
@@ -66,7 +66,7 @@ export default async function PurchaseWorkspacePage({
   const params = await searchParams;
   // The Test SOs switch (Admin, 360° View): the test orders only, which a
   // 360° View account works as Admin does (lib/test-orders).
-  const testSos = testSosOn(viewer.role, params.test);
+  const testSos = testSosOn(viewer.role, (await cookies()).get(TEST_SOS_COOKIE)?.value);
   const user = testSos ? asTestViewer(viewer) : viewer;
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned.
@@ -153,7 +153,7 @@ export default async function PurchaseWorkspacePage({
         title="Purchase"
         description="Add bought-out (BOI) items per EC. Orders with BOI = No are excluded — Purchase has nothing to do for those. BOI and the purchase target date are set by Central Visibility."
       />
-      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} params={params} />}
+      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} />}
 
       {/* This department's analysis, in a pop-up from the top bar's Analysis button. */}
       <DeptAnalysisButton user={user} dept="purchase" params={params} kind="pump" />

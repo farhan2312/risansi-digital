@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { VIEW_MODE_COOKIE, viewModeOf } from "@/lib/view-mode";
 import { PenTool } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
-import { asTestViewer, seesTestOrders, testSosOn } from "@/lib/test-orders-shared";
+import { asTestViewer, seesTestOrders, TEST_SOS_COOKIE, testSosOn } from "@/lib/test-orders-shared";
 import { TestSosSwitch } from "@/components/risansi/test-sos-switch";
 import {
   canEditChild,
@@ -67,7 +67,7 @@ export default async function DrawingWorkspacePage({
   const params = await searchParams;
   // The Test SOs switch (Admin, 360° View): the test orders only, which a
   // 360° View account works as Admin does (lib/test-orders).
-  const testSos = testSosOn(viewer.role, params.test);
+  const testSos = testSosOn(viewer.role, (await cookies()).get(TEST_SOS_COOKIE)?.value);
   const user = testSos ? asTestViewer(viewer) : viewer;
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned.
@@ -165,7 +165,7 @@ export default async function DrawingWorkspacePage({
         title="Drawing"
         description={<>Every pump EC&apos;s GAD & Base Plate, and its Performance Curve when the SO asks for one — each kept as versions: sent to the client, approved or resubmitted, and the GAD issued to the workshop.</>}
       />
-      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} params={params} />}
+      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} />}
 
       {/* This department's analysis, in a pop-up from the top bar's Analysis button. */}
       <DeptAnalysisButton user={user} dept="drawing" params={params} kind="pump" />

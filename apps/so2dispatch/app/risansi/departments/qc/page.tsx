@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { VIEW_MODE_COOKIE, viewModeOf } from "@/lib/view-mode";
 import { ClipboardCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
-import { asTestViewer, seesTestOrders, testSosOn } from "@/lib/test-orders-shared";
+import { asTestViewer, seesTestOrders, TEST_SOS_COOKIE, testSosOn } from "@/lib/test-orders-shared";
 import { TestSosSwitch } from "@/components/risansi/test-sos-switch";
 import {
   canEditQcDocuments,
@@ -67,7 +67,7 @@ export default async function QcWorkspacePage({
   const params = await searchParams;
   // The Test SOs switch (Admin, 360° View): the test orders only, which a
   // 360° View account works as Admin does (lib/test-orders).
-  const testSos = testSosOn(viewer.role, params.test);
+  const testSos = testSosOn(viewer.role, (await cookies()).get(TEST_SOS_COOKIE)?.value);
   const user = testSos ? asTestViewer(viewer) : viewer;
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned.
@@ -206,7 +206,7 @@ export default async function QcWorkspacePage({
             : "The QC documents each SO needs are set on the order. Give them per EC, lot by lot once aligned: within 24 hours (its Quality target), after which it is overdue."
         }
       />
-      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} params={params} />}
+      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} />}
 
       {/* This department's analysis, in a pop-up from the top bar's Analysis button. */}
       <DeptAnalysisButton user={user} dept="quality" params={params} kind="pump" />

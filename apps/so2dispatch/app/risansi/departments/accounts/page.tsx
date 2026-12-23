@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { Wallet } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
-import { asTestViewer, seesTestOrders, testSosOn } from "@/lib/test-orders-shared";
+import { asTestViewer, seesTestOrders, TEST_SOS_COOKIE, testSosOn } from "@/lib/test-orders-shared";
 import { TestSosSwitch } from "@/components/risansi/test-sos-switch";
 import {
   canEditSection,
@@ -50,7 +50,7 @@ export default async function AccountsWorkspacePage({
   const params = await searchParams;
   // The Test SOs switch (Admin, 360° View): the test orders only, which a
   // 360° View account works as Admin does (lib/test-orders).
-  const testSos = testSosOn(viewer.role, params.test);
+  const testSos = testSosOn(viewer.role, (await cookies()).get(TEST_SOS_COOKIE)?.value);
   const user = testSos ? asTestViewer(viewer) : viewer;
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned.
@@ -97,7 +97,7 @@ export default async function AccountsWorkspacePage({
         title="Accounts"
         description={<>Update payment status and amount received. Payment Terms is set by Central Visibility. Use &ldquo;View PIs&rdquo; on any order to see the PIs Billing has created.</>}
       />
-      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} params={params} />}
+      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} />}
 
       {/* This department's analysis, in a pop-up from the top bar's Analysis button. */}
       <DeptAnalysisButton user={user} dept="accounts" params={params} kind={/pump/i.test(params.type ?? "") ? "pump" : "spare"} />

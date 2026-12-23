@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { Boxes, PackageCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
-import { asTestViewer, seesTestOrders, testSosOn } from "@/lib/test-orders-shared";
+import { asTestViewer, seesTestOrders, TEST_SOS_COOKIE, testSosOn } from "@/lib/test-orders-shared";
 import { TestSosSwitch } from "@/components/risansi/test-sos-switch";
 import {
   canEditSection,
@@ -70,7 +70,7 @@ export async function AssemblyPackingPage({
   const params = Object.fromEntries(Object.entries(await searchParams).filter(([k]) => !drop.includes(k)));
   // The Test SOs switch (Admin, 360° View): the test orders only, which a
   // 360° View account works as Admin does (lib/test-orders).
-  const testSos = testSosOn(viewer.role, params.test);
+  const testSos = testSosOn(viewer.role, (await cookies()).get(TEST_SOS_COOKIE)?.value);
   const user = testSos ? asTestViewer(viewer) : viewer;
   const { edit, thread, page, q } = params;
   // This department's own filter bar, with the department pinned.
@@ -184,7 +184,7 @@ export async function AssemblyPackingPage({
             : "Pack the ECs, lot by lot: wooden boxes and packing slips. Dispatch takes it from there."
         }
       />
-      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} params={params} />}
+      {seesTestOrders(viewer.role) && <TestSosSwitch on={testSos} />}
       <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
         {/* Every SO in the queue as filtered: the PDF or the Excel. */}
         <div className="ml-auto flex items-center gap-2">
