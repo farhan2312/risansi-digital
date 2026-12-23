@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, isNotNull, or, sql, type SQL } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
@@ -72,8 +72,8 @@ export async function POST(req: Request) {
   const spare = body.kind === "spare";
   const table = spare ? (clientSpareRef as unknown as typeof pumpRef) : pumpRef;
   const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-  const clientCode = text(body.clientCode, 100);
-  const clientName = text(body.clientName, 255) || null;
+  let clientCode = text(body.clientCode, 100);
+  let clientName = text(body.clientName, 255) || null;
   const url = text(body.url, 2000);
   const fileName = text(body.fileName, 300);
   if (!clientCode) return error("Only for a client with a client code.", 400);
@@ -86,8 +86,18 @@ export async function POST(req: Request) {
 
   const [sameName] = await db.select({ c: table.clientName }).from(table).where(sql`lower(${table.fileName}) = lower(${fileName})`).limit(1);
   if (sameName) return error(`A file named "${fileName}" is already listed${sameName.c ? ` (${sameName.c})` : ""}.`, 409);
-  const [sameUrl] = await db.select({ n: table.fileName }).from(table).where(and(eq(table.url, url), eq(table.clientCode, clientCode))).limit(1);
+  const [sameUrl] = await db.select({ n: table.fileName }).from(table).where(and(eq(table.url, url), sql`lower(${table.clientCode}) = lower(${clientCode})`)).limit(1);
   if (sameUrl) return error(`This link is already listed as "${sameUrl.n}".`, 409);
+
+  // A client with price refs already: the link joins them under the name they have, so
+  // the client stays one entry (user, 2026-12-24); a new client starts its list.
+  const [known] = await db
+    .select({ c: table.clientCode, n: table.clientName })
+    .from(table)
+    .where(and(sql`lower(${table.clientCode}) = lower(${clientCode})`, isNotNull(table.clientName)))
+    .limit(1);
+  if (known?.c) clientCode = known.c;
+  if (known?.n) clientName = known.n;
 
   const [row] = await db
     .insert(table)

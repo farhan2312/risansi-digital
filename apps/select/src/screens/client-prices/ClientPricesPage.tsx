@@ -68,6 +68,10 @@ export default function ClientPricesPage() {
   // Pump or Spare (user, 2026-11-16): which quotations and price sheets the page shows.
   const [kind, setKind] = useState<"pump" | "spare">("pump");
   const spare = kind === "spare";
+  // Add price ref link (user, 2026-12-24): at the top, for any client - picked from the
+  // sales portal or typed; the page then opens that client's price refs.
+  const { user } = useCurrentUser();
+  const [adding, setAdding] = useState(false);
   // A client's counts of this kind; clients with none of it are left off the list.
   const countsOf = (h: ClientQuoteHit) => (spare ? { q: h.spareQuotations ?? 0, f: h.spareFiles ?? 0 } : { q: h.quotations, f: h.files });
   const shownHits = hits?.filter((h) => countsOf(h).q + countsOf(h).f > 0) ?? null;
@@ -126,7 +130,28 @@ export default function ClientPricesPage() {
           icon={<PriceIcon />}
           title="Client Quoted Prices"
           subtitle="Search a client to see every price quoted to them — portal quotations and their past price sheets"
+          actions={
+            canAddPriceRefs(user?.role) ? (
+              <Button variant="outline" size="sm" onClick={() => setAdding(true)} title="Add a SharePoint price sheet link for a client">
+                <Plus /> Add price ref link
+              </Button>
+            ) : undefined
+          }
         />
+        {adding && (
+          <AddPriceRefModal
+            kind={kind}
+            client={history?.client ?? null}
+            onClose={() => setAdding(false)}
+            onAdded={(row, k) => {
+              const code = row.clientCode ?? "";
+              setKind(k);
+              setSearch(code);
+              // Opened afresh (a new object), so its price refs load with the new link.
+              setClient({ clientCode: code, clientName: row.clientName ?? code, quotations: 0, files: 0 });
+            }}
+          />
+        )}
 
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[340px_1fr]">
           {/* Search */}
@@ -244,24 +269,7 @@ export default function ClientPricesPage() {
             )}
             {client && historyError && <Card className="p-6 text-[13px] font-medium text-destructive">Couldn&apos;t load this client&apos;s prices.</Card>}
             {client && !history && !historyError && <Card className="p-8 text-center text-[13px] text-muted-foreground">Loading…</Card>}
-            {history && (
-              <History
-                history={history}
-                spare={spare}
-                sentOnly={sentOnly}
-                onSentOnly={setSentOnly}
-                // A link added here joins the list straight away, newest file date first.
-                onRefAdded={(kind, row) =>
-                  setHistory((h) => {
-                    if (!h) return h;
-                    const key = kind === "spare" ? "spareFiles" : "files";
-                    const list = [{ id: row.id, fileName: row.fileName, url: row.url, fileDate: row.fileDate }, ...h[key]];
-                    list.sort((a, b) => (b.fileDate ?? "").localeCompare(a.fileDate ?? ""));
-                    return { ...h, [key]: list };
-                  })
-                }
-              />
-            )}
+            {history && <History history={history} spare={spare} sentOnly={sentOnly} onSentOnly={setSentOnly} />}
           </section>
         </div>
       </div>
@@ -274,14 +282,12 @@ function History({
   spare,
   sentOnly,
   onSentOnly,
-  onRefAdded,
 }: {
   history: ClientQuoteHistory;
   /** Spare quotations and spare price sheets; otherwise the pump ones. */
   spare: boolean;
   sentOnly: boolean;
   onSentOnly: (v: boolean) => void;
-  onRefAdded: (kind: "pump" | "spare", row: ClientPriceRef) => void;
 }) {
   const quotations = history.quotations.filter((q) => (q.info.driveGroup === SPARE_GROUP) === spare);
   const files = spare ? history.spareFiles : history.files;
@@ -291,21 +297,7 @@ function History({
   const exportName = spare ? clientSpareRefFileName : clientPumpRefFileName;
   // Shown first, then downloaded from the preview (user, 2026-12-22).
   const [preview, setPreview] = useState(false);
-  // Add a SharePoint price ref link (user, 2026-12-23): by client code, as the lists are.
-  const { user } = useCurrentUser();
-  const [adding, setAdding] = useState(false);
-  const clientCode = history.client.code;
-  const addButton = canAddPriceRefs(user?.role) ? (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={!clientCode}
-      title={clientCode ? `Add a SharePoint ${spare ? "spare " : ""}price ref link for this client` : "Only for a client with a client code"}
-      onClick={() => setAdding(true)}
-    >
-      <Plus /> Add price ref link
-    </Button>
-  ) : null;
+
   return (
     <>
       <Card className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -344,14 +336,6 @@ function History({
           </Button>
         </div>
       </Card>
-      {adding && clientCode && (
-        <AddPriceRefModal
-          kind={spare ? "spare" : "pump"}
-          client={{ code: clientCode, name: history.client.name }}
-          onClose={() => setAdding(false)}
-          onAdded={(row) => onRefAdded(spare ? "spare" : "pump", row)}
-        />
-      )}
       {preview && exportSheet && <XlsxPreviewModal sheet={exportSheet} fileName={exportName(history.client.name)} onClose={() => setPreview(false)} />}
 
       {/* Portal quotations */}
@@ -398,10 +382,7 @@ function History({
       {/* SharePoint files */}
       {!spare && (
       <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className={groupCls}>Past price sheets (SharePoint)</h3>
-          {addButton}
-        </div>
+        <h3 className={groupCls}>Past price sheets (SharePoint)</h3>
         {history.files.length === 0 ? (
           <Card className="p-4 text-[12.5px] text-muted-foreground">No price reference files for this client.</Card>
         ) : (
@@ -434,10 +415,7 @@ function History({
       {/* SharePoint spare price sheets (user, 2026-11-16) */}
       {spare && (
       <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className={groupCls}>Past spare price sheets (SharePoint)</h3>
-          {addButton}
-        </div>
+        <h3 className={groupCls}>Past spare price sheets (SharePoint)</h3>
         {history.spareFiles.length === 0 ? (
           <Card className="p-4 text-[12.5px] text-muted-foreground">No spare price reference files for this client.</Card>
         ) : (
