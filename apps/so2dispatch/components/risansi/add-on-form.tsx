@@ -23,6 +23,8 @@ import {
   selectOptionsFor,
   ecNoPrefix,
   numberFormatNote,
+  STATOR_MODEL_GROUPS,
+  STATOR_MODELS,
 } from "@/lib/order-schema";
 import {
   cleanBoiRows,
@@ -350,7 +352,14 @@ export function AddOnForm({
                   {field.label}
                   {!isAddOnOptional(orderType, field.column) && <span className="text-danger"> *</span>}
                 </label>
-                {field.type === "select" ? (
+                {field.column === "stator_model" ? (
+                  <StatorModelInput
+                    id={`addon-${field.column}`}
+                    required={!isAddOnOptional(orderType, field.column)}
+                    value={values.stator_model ?? ""}
+                    onChange={(next) => setValues((v) => ({ ...v, stator_model: next }))}
+                  />
+                ) : field.type === "select" ? (
                   <select
                     id={`addon-${field.column}`}
                     required={!isAddOnOptional(orderType, field.column)}
@@ -748,5 +757,72 @@ function PackingSection({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Stator Model: a dropdown of the models by series (STATOR_MODEL_GROUPS), and
+ * Others for one typed in. The value is the model either way; one not in the
+ * list (typed, or saved before the list) opens as Others with it filled in.
+ */
+function StatorModelInput({
+  id,
+  required,
+  value,
+  onChange,
+}: {
+  id: string;
+  required: boolean;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const listed = STATOR_MODELS.has(value.trim());
+  // Others picked with nothing typed yet stays Others.
+  const [others, setOthers] = useState(() => value.trim() !== "" && !listed);
+  const showOthers = others || (value.trim() !== "" && !listed);
+  return (
+    <>
+      <select
+        id={id}
+        required={required}
+        value={showOthers ? "__others" : value}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v === "__others") {
+            setOthers(true);
+            if (listed) onChange("");
+          } else {
+            setOthers(false);
+            onChange(v);
+          }
+        }}
+        className={`${inputClass} cursor-pointer`}
+      >
+        <option value="">—</option>
+        {STATOR_MODEL_GROUPS.map((g) => (
+          <optgroup key={g.label} label={g.label}>
+            {g.models.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+        <option value="__others">Others</option>
+      </select>
+      {showOthers && (
+        <input
+          id={`${id}-other`}
+          aria-label="Stator Model (Others)"
+          required={required || others}
+          type="text"
+          placeholder="Type the stator model"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${inputClass} mt-2`}
+          autoFocus={others && value === ""}
+        />
+      )}
+    </>
   );
 }

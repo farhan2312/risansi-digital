@@ -157,6 +157,27 @@ export const NAME_PLATE_FIELDS: OrderField[] = [
 ];
 // Per-EC pump family, only shown on Pump Add-Ons.
 export const PUMP_TYPE_OPTIONS = opts(["PCP", "MMP", "RBL", "OLB"]);
+
+/**
+ * A pump EC's stator models, by series, for the EC form's Stator Model
+ * dropdown. Others takes any other model, typed in; the EC keeps the model
+ * itself (order_items.stator_model, text) either way.
+ */
+export const STATOR_MODEL_GROUPS: { label: string; models: string[] }[] = [
+  { label: "2H series", models: ["2H100", "2H105", "2H110", "2H15", "2H20", "2H30", "2H40", "2H48", "2H50", "2H60", "2H70", "2H80", "2H90"] },
+  { label: "4H series", models: ["4H100", "4H15", "4H20", "4H30", "4H40", "4H48", "4H50", "4H60", "4H70", "4H80", "4H85", "4H90"] },
+  { label: "AGH", models: ["AGH70L6", "AGH85L6"] },
+  { label: "Barrel", models: ["BarrelH10", "BarrelH20L"] },
+  {
+    label: "H series",
+    models: [
+      "H100", "H100L6", "H105", "H110", "H120", "H15", "H20", "H30", "H30L6", "H40", "H40L6", "H48", "H50", "H50L6", "H52",
+      "H60", "H60L3", "H60L6", "H70", "H70L3", "H70L6", "H78", "H80", "H80L3", "H80L6", "H85", "H85L6", "H90", "H90L6",
+    ],
+  },
+  { label: "PRO", models: ["PRO150", "PRO200", "PRO250", "PRO300", "PRO350", "PRO400", "PRO500"] },
+];
+export const STATOR_MODELS = new Set(STATOR_MODEL_GROUPS.flatMap((g) => g.models));
 // Bill Type (SO-level) — decides which billing document fields apply to each
 // PI: Tax Invoice → PI No./Date/Value; Challan → Challan No./Date/Value + FR.
 export const BILL_TYPE_OPTIONS = opts(["Tax Invoice", "Challan"]);
