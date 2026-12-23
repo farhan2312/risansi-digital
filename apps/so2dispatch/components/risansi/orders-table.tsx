@@ -1288,10 +1288,11 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                         {order.is_test && <TestBadge />}
                         {split && <div className="text-[11px] text-muted">{formatDate(order.so_date)}</div>}
                         {/* A Pump SO's version: its versions in a pop-up, New version in it. */}
-                        {PUMP_LIKE.includes(String(order.order_type ?? "")) && Number(order.version_no ?? 0) > 0 && !canOpenVersions(role) && (
+                        {PUMP_LIKE.includes(String(order.order_type ?? "")) && Number(order.version_no ?? 0) > 0 && !canOpenVersions(role) && !testerOn(order) && (
                           <VersionTag order={order as unknown as Record<string, unknown>} />
                         )}
-                        {PUMP_LIKE.includes(String(order.order_type ?? "")) && Number(order.version_no ?? 0) > 0 && canOpenVersions(role) && (
+                        {/* 360° View: a test order's amendments too (lib/test-orders). */}
+                        {PUMP_LIKE.includes(String(order.order_type ?? "")) && Number(order.version_no ?? 0) > 0 && (canOpenVersions(role) || testerOn(order)) && (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1573,7 +1574,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
         <VersionsModal
           orderId={versionsFor.id}
           soLabel={versionsFor.so_no ?? `#${versionsFor.sl_no}`}
-          canMake={!readOnly && canMakeVersions(role)}
+          canMake={(!readOnly && canMakeVersions(role)) || testerOn(versionsFor)}
           onClose={() => setVersionsFor(null)}
         />
       )}

@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { query, withTransaction } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+// 360° View on a test order makes and deletes its amendments as Admin (lib/test-orders).
+import { asTesterAdmin } from "@/lib/test-orders";
 import { amendmentLabel, requesterLabel } from "@/lib/amendments-shared";
 import { AmendmentError, listOpenRequests, lockOpenRequests, settleRequests, type OpenRequest } from "@/lib/amendments";
 import { canMakeVersions } from "@/lib/roles";
@@ -32,7 +34,7 @@ export async function loadOrderVersionsAction(
   orderId: string,
   version: number | null
 ): Promise<{ ok: true; data: VersionsData } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   try {
     const data = await getVersionsData(orderId, version === null ? null : Math.trunc(version), user);
@@ -72,7 +74,7 @@ export async function chooseOnVersionAction(
   choice: VersionChoice,
   asDept?: string | null
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   const forDept = user.role === "admin" && asDept && CHOICE_DEPTS[asDept] ? asDept : null;
   const dept = forDept ?? ecChangeDept(user.role);
@@ -110,7 +112,7 @@ export async function chooseOnVersionAction(
 
 /** Admin: what each department chose on the SO's current version (to choose for one, for testing). */
 export async function versionChoicesAction(orderId: string): Promise<{ ok: true; choices: DeptChoice[] } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user || user.role !== "admin") return { ok: false, error: "Only Admin sees every department's choice here." };
   try {
     const v = (await query<{ version_no: number }>(`SELECT version_no FROM orders WHERE id = $1`, [orderId])).rows[0];
@@ -124,7 +126,7 @@ export async function versionChoicesAction(orderId: string): Promise<{ ok: true;
 
 /** The SO's Open amendment requests: what a new amendment may settle. */
 export async function openRequestsAction(orderId: string): Promise<{ ok: true; requests: OpenRequest[] } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin makes an amendment." };
   try {
@@ -148,7 +150,7 @@ export async function createOrderVersionAction(
   byClient: boolean,
   requestIds: string[] = []
 ): Promise<NewVersionResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin makes an amendment." };
   const why = reason.trim().slice(0, 1000);
@@ -230,7 +232,7 @@ export type VersionDeletePreview = { data: VersionsData; files: VersionDeleteFil
 export async function loadVersionDeletePreviewAction(
   orderId: string
 ): Promise<{ ok: true; preview: VersionDeletePreview } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin deletes an amendment of an SO." };
   try {
@@ -256,7 +258,7 @@ export async function deleteCurrentVersionAction(
   expected: number,
   reason: string
 ): Promise<{ ok: true; version: number } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canMakeVersions(user.role)) return { ok: false, error: "Only Order Making PO, Central Visibility or Admin deletes an amendment of an SO." };
   const why = reason.trim().slice(0, 1000);

@@ -255,10 +255,11 @@ export function OrderMakingWorkspace({
   const [versioning, setVersioning] = useState<OrderMakingRow | null>(null);
   // The Pump SO whose current version is being deleted (what it undoes shown first).
   const [unversioning, setUnversioning] = useState<OrderMakingRow | null>(null);
-  const makesVersions = canMakeVersions(role);
   // An SO member edits only the SOs assigned to them; the rest are view only.
   // 360° View: only test orders are theirs.
   const mine = (row: OrderMakingRow) => (tester ? !!row.is_test : mode !== "so" || (!!viewerId && row.so_assignee_id === viewerId));
+  // Who makes and deletes a Pump SO's amendments — 360° View on its test orders too (lib/test-orders).
+  const makesVersions = (row: OrderMakingRow) => canMakeVersions(role) || (tester && !!row.is_test);
   const [viewing, setViewing] = useState<OrderMakingRow | null>(null);
   // 360° View deletes a test order of theirs, its SO No. typed to confirm.
   const [deleting, setDeleting] = useState<OrderMakingRow | null>(null);
@@ -585,7 +586,7 @@ export function OrderMakingWorkspace({
                   </button>
                 )}
                 {/* A new version of a Pump SO, the current one kept read-only. */}
-                {mode === "po" && makesVersions && PUMP_LIKE.includes(str(row.order_type)) && !isClosedStatus(row.status_override) && (
+                {mode === "po" && makesVersions(row) && PUMP_LIKE.includes(str(row.order_type)) && !isClosedStatus(row.status_override) && (
                   <button
                     type="button"
                     onClick={() => setVersioning(row)}
@@ -598,7 +599,7 @@ export function OrderMakingWorkspace({
                 )}
                 {/* Delete the current version: the SO goes back to the one before, after a warning of what is undone. */}
                 {mode === "po" &&
-                  makesVersions &&
+                  makesVersions(row) &&
                   PUMP_LIKE.includes(str(row.order_type)) &&
                   !isClosedStatus(row.status_override) &&
                   Number(row.version_no ?? 0) > 0 && (
@@ -1102,7 +1103,7 @@ export function OrderMakingWorkspace({
           <VersionsModal
             orderId={versionsFor.id}
             soLabel={str(versionsFor.so_no) || `#${versionsFor.sl_no}`}
-            canMake={makesVersions}
+            canMake={makesVersions(versionsFor)}
             onClose={() => setVersionsFor(null)}
           />
         )}
