@@ -128,6 +128,9 @@ export const isViewOnlyRole = (role: string | null | undefined): boolean => isRe
 /** Add, correct and delete parts of the spare parts lists: whoever can quote a spare
  *  (not the view-only roles or operation). */
 export const canEditSpareParts = (role: string | null | undefined): boolean => Boolean(role) && !isViewOnlyRole(role) && !isOperationRole(role);
+/** Add a client price reference link on Client Quoted Prices (user, 2026-12-23): the same
+ *  people (not the view-only roles or operation). */
+export const canAddPriceRefs = canEditSpareParts;
 
 /** Purchase's only pages: the three price masters, full access. */
 export const PURCHASE_PAGES = ["/admin/boi-master", "/admin/motor-master", "/admin/gearbox-master"] as const;
