@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronDown, ExternalLink, FileSpreadsheet, Search, UserRound } from "lucide-react";
+import { ArrowRight, ChevronDown, ExternalLink, FileSpreadsheet, Plus, Search, UserRound } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
 import { browserViewUrl } from "../commercial/ClientPriceRefModal";
@@ -22,6 +22,9 @@ import { discountOf } from "../../lib/commercial-offer";
 import { clientSpareRefFileName, clientSpareRefSheet } from "../../lib/client-spare-ref-excel";
 import { clientPumpRefFileName, clientPumpRefSheet } from "../../lib/client-pump-ref-excel";
 import XlsxPreviewModal from "../../components/ui/XlsxPreviewModal";
+import AddPriceRefModal from "./AddPriceRefModal";
+import { useCurrentUser } from "../../contexts/CurrentUserContext";
+import { canAddPriceRefs } from "../../lib/roles";
 import type { ClientQuoteHistory, ClientQuoteHit } from "../../lib/client-quotes";
 import { getClientQuotes, searchClientQuotes } from "../../services/clientQuotesService";
 // shadcn/ui (user, 2026-11-13: the new look, branch select-shadcn).
@@ -241,7 +244,24 @@ export default function ClientPricesPage() {
             )}
             {client && historyError && <Card className="p-6 text-[13px] font-medium text-destructive">Couldn&apos;t load this client&apos;s prices.</Card>}
             {client && !history && !historyError && <Card className="p-8 text-center text-[13px] text-muted-foreground">Loading…</Card>}
-            {history && <History history={history} spare={spare} sentOnly={sentOnly} onSentOnly={setSentOnly} />}
+            {history && (
+              <History
+                history={history}
+                spare={spare}
+                sentOnly={sentOnly}
+                onSentOnly={setSentOnly}
+                // A link added here joins the list straight away, newest file date first.
+                onRefAdded={(kind, row) =>
+                  setHistory((h) => {
+                    if (!h) return h;
+                    const key = kind === "spare" ? "spareFiles" : "files";
+                    const list = [{ id: row.id, fileName: row.fileName, url: row.url, fileDate: row.fileDate }, ...h[key]];
+                    list.sort((a, b) => (b.fileDate ?? "").localeCompare(a.fileDate ?? ""));
+                    return { ...h, [key]: list };
+                  })
+                }
+              />
+            )}
           </section>
         </div>
       </div>
@@ -254,12 +274,14 @@ function History({
   spare,
   sentOnly,
   onSentOnly,
+  onRefAdded,
 }: {
   history: ClientQuoteHistory;
   /** Spare quotations and spare price sheets; otherwise the pump ones. */
   spare: boolean;
   sentOnly: boolean;
   onSentOnly: (v: boolean) => void;
+  onRefAdded: (kind: "pump" | "spare", row: ClientPriceRef) => void;
 }) {
   const quotations = history.quotations.filter((q) => (q.info.driveGroup === SPARE_GROUP) === spare);
   const files = spare ? history.spareFiles : history.files;
@@ -269,6 +291,21 @@ function History({
   const exportName = spare ? clientSpareRefFileName : clientPumpRefFileName;
   // Shown first, then downloaded from the preview (user, 2026-12-22).
   const [preview, setPreview] = useState(false);
+  // Add a SharePoint price ref link (user, 2026-12-23): by client code, as the lists are.
+  const { user } = useCurrentUser();
+  const [adding, setAdding] = useState(false);
+  const clientCode = history.client.code;
+  const addButton = canAddPriceRefs(user?.role) ? (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={!clientCode}
+      title={clientCode ? `Add a SharePoint ${spare ? "spare " : ""}price ref link for this client` : "Only for a client with a client code"}
+      onClick={() => setAdding(true)}
+    >
+      <Plus /> Add price ref link
+    </Button>
+  ) : null;
   return (
     <>
       <Card className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -307,6 +344,14 @@ function History({
           </Button>
         </div>
       </Card>
+      {adding && clientCode && (
+        <AddPriceRefModal
+          kind={spare ? "spare" : "pump"}
+          client={{ code: clientCode, name: history.client.name }}
+          onClose={() => setAdding(false)}
+          onAdded={(row) => onRefAdded(spare ? "spare" : "pump", row)}
+        />
+      )}
       {preview && exportSheet && <XlsxPreviewModal sheet={exportSheet} fileName={exportName(history.client.name)} onClose={() => setPreview(false)} />}
 
       {/* Portal quotations */}
@@ -353,7 +398,10 @@ function History({
       {/* SharePoint files */}
       {!spare && (
       <div className="flex flex-col gap-2">
-        <h3 className={groupCls}>Past price sheets (SharePoint)</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className={groupCls}>Past price sheets (SharePoint)</h3>
+          {addButton}
+        </div>
         {history.files.length === 0 ? (
           <Card className="p-4 text-[12.5px] text-muted-foreground">No price reference files for this client.</Card>
         ) : (
@@ -386,7 +434,10 @@ function History({
       {/* SharePoint spare price sheets (user, 2026-11-16) */}
       {spare && (
       <div className="flex flex-col gap-2">
-        <h3 className={groupCls}>Past spare price sheets (SharePoint)</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className={groupCls}>Past spare price sheets (SharePoint)</h3>
+          {addButton}
+        </div>
         {history.spareFiles.length === 0 ? (
           <Card className="p-4 text-[12.5px] text-muted-foreground">No spare price reference files for this client.</Card>
         ) : (
