@@ -1,8 +1,11 @@
 "use client";
 
-// Add a client price reference link (user, 2026-12-23): a SharePoint file's link, its
-// name and date, to the client's pump or spare price sheets on Client Quoted Prices (and
-// the Commercial Summary's Client Price Ref). Only the link is kept.
+// Add a client price reference link (user, 2026-12-23; client wise from the top of the
+// page, 2026-12-24): the client - found in the sales portal's client master, or its name
+// and code typed when it isn't there - and a SharePoint file's link, name and date, to
+// the client's pump or spare price sheets. A client with price refs already gets one
+// more; a new one starts its list. Shown on Client Quoted Prices and the Commercial
+// Summary's Client Price Ref. Only the link is kept.
 import { useState } from "react";
 import { Link2 } from "lucide-react";
 
@@ -10,20 +13,27 @@ import { Button } from "@/components/shadcn/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import { Alert, Field } from "@/components/shadcn/field";
 import { Input } from "@/components/shadcn/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
+import ClientLookup from "../../components/projects/ClientLookup";
 import { fileDateFromName, fileNameFromUrl, priceRefUrlProblem } from "../../lib/client-price-ref";
 import { addClientPriceRef, type ClientPriceRef } from "../../services/clientPriceRefService";
 
 export default function AddPriceRefModal({
-  kind,
-  client,
+  kind: startKind,
+  client: startClient,
   onClose,
   onAdded,
 }: {
+  /** The tab the page is on. */
   kind: "pump" | "spare";
-  client: { code: string; name: string };
+  /** The client open on the page, to start with (any client can be picked). */
+  client?: { code: string | null; name: string } | null;
   onClose: () => void;
-  onAdded: (row: ClientPriceRef) => void;
+  onAdded: (row: ClientPriceRef, kind: "pump" | "spare") => void;
 }) {
+  const [kind, setKind] = useState<"pump" | "spare">(startKind);
+  const [clientName, setClientName] = useState(startClient?.name ?? "");
+  const [clientCode, setClientCode] = useState(startClient?.code ?? "");
   const [url, setUrl] = useState("");
   const [fileName, setFileName] = useState("");
   const [fileDate, setFileDate] = useState("");
@@ -34,7 +44,7 @@ export default function AddPriceRefModal({
   const [error, setError] = useState("");
 
   const urlProblem = url.trim() ? priceRefUrlProblem(url) : null;
-  const ready = Boolean(url.trim() && !urlProblem && fileName.trim());
+  const ready = Boolean(clientName.trim() && clientCode.trim() && url.trim() && !urlProblem && fileName.trim());
 
   const onUrl = (v: string) => {
     setUrl(v);
@@ -55,8 +65,15 @@ export default function AddPriceRefModal({
     setBusy(true);
     setError("");
     try {
-      const row = await addClientPriceRef({ kind, clientCode: client.code, clientName: client.name, url: url.trim(), fileName: fileName.trim(), fileDate: fileDate || undefined });
-      onAdded(row);
+      const row = await addClientPriceRef({
+        kind,
+        clientCode: clientCode.trim(),
+        clientName: clientName.trim(),
+        url: url.trim(),
+        fileName: fileName.trim(),
+        fileDate: fileDate || undefined,
+      });
+      onAdded(row, kind);
       onClose();
     } catch (e) {
       setError((e as { response?: { data?: { error?: string } } })?.response?.data?.error ?? "Couldn't add the link. Please try again.");
@@ -66,34 +83,58 @@ export default function AddPriceRefModal({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent size="md" className="max-w-[560px]">
+      <DialogContent size="md" className="max-w-[600px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Link2 className="size-4 text-primary" /> Add {kind === "spare" ? "spare " : ""}price ref link
+            <Link2 className="size-4 text-primary" /> Add price ref link
           </DialogTitle>
-          <DialogDescription className="truncate">
-            {client.name} · {client.code}
-          </DialogDescription>
+          <DialogDescription>A SharePoint price sheet for a client: it joins the client&apos;s price refs, or starts them.</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4">
           {error && <Alert>{error}</Alert>}
-          <Field label="SharePoint link" required error={urlProblem}>
-            <Input value={url} autoFocus placeholder="https://risansi.sharepoint.com/sites/..." onChange={(e) => onUrl(e.target.value)} aria-invalid={Boolean(urlProblem)} />
+          <Field label="Price sheet for">
+            <Tabs value={kind} onValueChange={(v) => setKind(v === "spare" ? "spare" : "pump")}>
+              <TabsList className="w-full max-w-[260px]" aria-label="Pump or spare price sheet">
+                <TabsTrigger value="pump" className="flex-1">Pump</TabsTrigger>
+                <TabsTrigger value="spare" className="flex-1">Spare</TabsTrigger>
+              </TabsList>
+            </Tabs>
           </Field>
-          <Field label="File name" required hint="Filled from the link when it has the file name; a sharing link doesn't, so type it.">
-            <Input value={fileName} maxLength={300} placeholder="A001_SPARE_CLIENT_20112023.xlsx" onChange={(e) => onName(e.target.value)} />
-          </Field>
-          <Field label="File date" hint="From the name's ddmmyyyy when it has one; optional.">
-            <Input
-              type="date"
-              value={fileDate}
-              className="w-[180px]"
-              onChange={(e) => {
-                setFileDate(e.target.value);
-                setDateTyped(true);
+          <section className="flex flex-col gap-3 rounded-md border border-border p-3">
+            <ClientLookup
+              hint="Searches the sales portal's clients. Pick one to fill the name and code, or type them when the client isn't there."
+              onSelect={(c) => {
+                setClientName(c.legal_name);
+                setClientCode(c.code);
               }}
             />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_180px]">
+              <Field label="Client name" required>
+                <Input value={clientName} maxLength={255} onChange={(e) => setClientName(e.target.value)} />
+              </Field>
+              <Field label="Client code" required>
+                <Input value={clientCode} maxLength={100} className="font-mono" onChange={(e) => setClientCode(e.target.value)} />
+              </Field>
+            </div>
+          </section>
+          <Field label="SharePoint link" required error={urlProblem}>
+            <Input value={url} placeholder="https://risansi.sharepoint.com/sites/..." onChange={(e) => onUrl(e.target.value)} aria-invalid={Boolean(urlProblem)} />
           </Field>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_180px]">
+            <Field label="File name" required hint="Filled from the link when it has the file name; a sharing link doesn't, so type it.">
+              <Input value={fileName} maxLength={300} placeholder="A001_SPARE_CLIENT_20112023.xlsx" onChange={(e) => onName(e.target.value)} />
+            </Field>
+            <Field label="File date" hint="From the name's ddmmyyyy; optional.">
+              <Input
+                type="date"
+                value={fileDate}
+                onChange={(e) => {
+                  setFileDate(e.target.value);
+                  setDateTyped(true);
+                }}
+              />
+            </Field>
+          </div>
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>
