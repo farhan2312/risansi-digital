@@ -8,6 +8,7 @@ import { erpPick } from "@/lib/erp-fields";
 import { packingItemsOf, partItemsOf } from "@/lib/order-validation";
 import { gadStandardOf } from "@/lib/part-drawings";
 import {
+  WEBHOOK_ASSEMBLY_LOT_FIELDS,
   WEBHOOK_ENV,
   WEBHOOK_PACKING_FIELDS,
   WEBHOOK_PART_DRAWING_FIELDS,
@@ -140,11 +141,11 @@ export async function setWebhookSwitch(target: WebhookTarget, on: boolean, by: s
 
 /** An SO's `data` as the webhook sends it, and whether it is a test SO; null if it is not there. */
 export async function buildWebhookData(orderId: string): Promise<{ data: Row; isTest: boolean } | null> {
-  const [[erp], t, packs, drawn] = await Promise.all([
+  const [[erp], t, packs, drawn, lots] = await Promise.all([
     erpOrders([orderId]),
     query<{ is_test: boolean }>(`SELECT is_test FROM orders WHERE id = $1`, [orderId]),
-    query<{ id: string; packing_items: unknown; part_items: unknown; part_drawing: string | null }>(
-      `SELECT it.id::text, it.packing_items, it.part_items, pl.part_drawing
+    query<{ id: string; quantity: number | null; packing_items: unknown; part_items: unknown; part_drawing: string | null }>(
+      `SELECT it.id::text, it.quantity, it.packing_items, it.part_items, pl.part_drawing
          FROM order_items it LEFT JOIN order_planning pl ON pl.item_id = it.id
         WHERE it.order_id = $1`,
       [orderId]
@@ -156,6 +157,22 @@ export async function buildWebhookData(orderId: string): Promise<{ data: Row; is
         ORDER BY pd.seq, pd.created_at`,
       [orderId]
     ),
+    // Each EC's lots, numbered as the portal does (by seq among the EC's
+    // lots), those it has a share of, with how much of it is assembled.
+    query<{ item_id: string; lot_no: number; qty: number; assembled_qty: number; assembled_date: string | null }>(
+      `SELECT x.item_id::text, x.lot_no, x.qty, COALESCE(a.done, 0)::int AS assembled_qty, a.last AS assembled_date
+         FROM (SELECT rl.id, rl.item_id, rl.qty,
+                      (row_number() OVER (PARTITION BY rl.item_id ORDER BY rl.seq))::int AS lot_no
+                 FROM order_ready_lots rl JOIN order_items it ON it.id = rl.item_id
+                WHERE it.order_id = $1) x
+         LEFT JOIN LATERAL (
+              SELECT sum(la.qty) FILTER (WHERE la.assembled_date IS NOT NULL) AS done,
+                     to_char(max(la.assembled_date), 'YYYY-MM-DD') AS last
+                FROM order_lot_assembly la WHERE la.lot_row_id = x.id) a ON true
+        WHERE COALESCE(x.qty, 0) > 0
+        ORDER BY x.item_id, x.lot_no`,
+      [orderId]
+    ),
   ]);
   if (!erp || !t.rows[0]) return null;
   const data: Row = {};
@@ -163,13 +180,23 @@ export async function buildWebhookData(orderId: string): Promise<{ data: Row; is
   data.payment_terms = erp.payment_terms ?? [];
   // Each EC with, after tag_no, a pump's packing accessories, then a Spare's
   // part details (blank remarks null; each list empty on the other type), then
-  // a pump's GAD call by Drawing and, when Non Standard, the parts it picked.
+  // a pump's GAD call by Drawing and, when Non Standard, the parts it picked,
+  // then a pump's assembly lot by lot (null on a Spare).
   const rowOf = new Map(packs.rows.map((r) => [r.id, r]));
   const drawnOf = new Map<string, Row[]>();
   for (const d of drawn.rows) {
     const list = drawnOf.get(d.item_id) ?? [];
     list.push(erpPick(WEBHOOK_PART_DRAWING_FIELDS, d));
     drawnOf.set(d.item_id, list);
+  }
+  const lotsOf = new Map<string, Row[]>();
+  for (const l of lots.rows) {
+    const list = lotsOf.get(l.item_id) ?? [];
+    const done = Number(l.assembled_qty);
+    const qty = Number(l.qty);
+    const status = done >= qty ? "Assembled" : done > 0 ? "Partially assembled" : "Pending";
+    list.push(erpPick(WEBHOOK_ASSEMBLY_LOT_FIELDS, { ...l, qty, assembled_qty: done, status }));
+    lotsOf.set(l.item_id, list);
   }
   data.ecs = ((erp.ecs ?? []) as Row[]).map((ec) => {
     const spare = String(ec.item_type ?? "") === "Spare";
@@ -178,6 +205,7 @@ export async function buildWebhookData(orderId: string): Promise<{ data: Row; is
     const parts = spare ? partItemsOf(row?.part_items).map((p) => erpPick(WEBHOOK_PART_FIELDS, p)) : [];
     const standard = spare ? null : gadStandardOf(row?.part_drawing);
     const partDrawings = standard === "Non Standard" ? drawnOf.get(String(ec.id)) ?? [] : [];
+    const assembly = spare ? null : assemblyOf(Number(row?.quantity ?? 0), lotsOf.get(String(ec.id)) ?? []);
     const out: Row = {};
     for (const [k, v] of Object.entries(ec)) {
       out[k] = v;
@@ -186,15 +214,24 @@ export async function buildWebhookData(orderId: string): Promise<{ data: Row; is
         out.part_items = parts;
         out.drawing_standard = standard;
         out.part_drawings = partDrawings;
+        out.assembly = assembly;
       }
     }
     if (!("packing_items" in out)) out.packing_items = packing;
     if (!("part_items" in out)) out.part_items = parts;
     if (!("drawing_standard" in out)) out.drawing_standard = standard;
     if (!("part_drawings" in out)) out.part_drawings = partDrawings;
+    if (!("assembly" in out)) out.assembly = assembly;
     return out;
   });
   return { data, isTest: !!t.rows[0].is_test };
+}
+
+/** A pump EC's assembly: how much of its quantity is assembled, and its lots. */
+function assemblyOf(qty: number, lots: Row[]): Row {
+  const assembled = lots.reduce((n, l) => n + Number(l.assembled_qty ?? 0), 0);
+  const status = qty > 0 && assembled >= qty ? "Fully assembled" : assembled > 0 ? "Partially assembled" : "Not assembled";
+  return { status, assembled_qty: assembled, pending_qty: Math.max(qty - assembled, 0), lots };
 }
 
 /** What counts as "changed": the payload without updated_at (a workflow edit moves it too). */

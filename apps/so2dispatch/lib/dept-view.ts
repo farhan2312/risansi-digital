@@ -439,10 +439,12 @@ export function clearedSql(order = "o"): string {
  * SO No. (until then it is Order Making's alone) and not held it (a hold there
  * keeps it from every department), and Central Visibility has decided on it —
  * Clear, or Hold. Departments see and work on an SO Central holds, marked
- * with its reason. A test order (lib/test-orders) is released to no one.
+ * with its reason. A test order (lib/test-orders) is released to no one —
+ * except a department page's Test SOs switch (`withTest`), for Admin and
+ * 360° View to work it.
  */
-export function releasedSql(order = "o"): string {
-  return `NULLIF(btrim(${order}.so_no), '') IS NOT NULL AND NOT ${order}.is_test
+export function releasedSql(order = "o", withTest = false): string {
+  return `NULLIF(btrim(${order}.so_no), '') IS NOT NULL AND ${withTest ? "TRUE" : `NOT ${order}.is_test`}
           AND COALESCE(NULLIF(${order}.clearance_status, ''), 'Clear') IN ('Clear', 'Hold') AND ${omClearSql(order)}`;
 }
 
@@ -451,8 +453,8 @@ export function releasedSql(order = "o"): string {
  * that Central Visibility has cleared or put on hold. (Involvement alone still
  * decides who an order's targets are for, whatever its clearance.)
  */
-export function deptQueueSql(dept: DeptKey, alias = "o"): string {
-  return `${deptInvolvementSql(dept, alias)} AND ${releasedSql(alias)}`;
+export function deptQueueSql(dept: DeptKey, alias = "o", withTest = false): string {
+  return `${deptInvolvementSql(dept, alias)} AND ${releasedSql(alias, withTest)}`;
 }
 
 /**
@@ -461,9 +463,9 @@ export function deptQueueSql(dept: DeptKey, alias = "o"): string {
  * (Quality's own queue, deptQueueSql, is Quality Yes; nowhere else counts
  * these as Quality's.)
  */
-export function qualityNoQueueSql(alias = "o"): string {
+export function qualityNoQueueSql(alias = "o", withTest = false): string {
   return `lower(coalesce(${alias}.qc_required, '')) <> 'yes' AND lower(btrim(coalesce(${alias}.order_type, ''))) <> 'spare'
-          AND ${orderOpenSql(alias)} AND NOT ${onlyBillingSql(alias)} AND ${releasedSql(alias)}`;
+          AND ${orderOpenSql(alias)} AND NOT ${onlyBillingSql(alias)} AND ${releasedSql(alias, withTest)}`;
 }
 
 export function deptInvolvementSql(dept: DeptKey, alias = "o"): string {

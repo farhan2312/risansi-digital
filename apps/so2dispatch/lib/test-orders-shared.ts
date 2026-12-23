@@ -4,10 +4,10 @@
  * An SO a 360° View account creates is a test order: it is for trying the
  * portal out, not real work. Its SO No. carries /TEST, is numbered from
  * 900001 (clear of the real Sl. Nos.), tells no one, reaches neither the ERP
- * nor any other department, and is due for Admin to delete 12 hours after it
- * was made.
+ * nor any department's own queue (only its Test SOs switch, for Admin and 360°
+ * View), and is due for Admin to delete 12 hours after it was made.
  */
-import { isView360 } from "@/lib/roles";
+import { isView360, type Role } from "@/lib/roles";
 
 /**
  * A test order's SO No. carries this (SO26/1/TEST001): the mark every card,
@@ -30,6 +30,23 @@ export function seesTestOrders(role: string): boolean {
 /** Who makes and works on test orders: 360° View. */
 export function makesTestOrders(role: string): boolean {
   return isView360(role);
+}
+
+/** The department pages' Test SOs switch, kept as set across pages and refreshes. */
+export const TEST_SOS_COOKIE = "so2d_test_sos";
+
+/** A department page's Test SOs switch is on (its cookie's value): Admin and 360° View only. */
+export function testSosOn(role: string, param: string | undefined): boolean {
+  return seesTestOrders(role) && param === "1";
+}
+
+/**
+ * The viewer as a department page shows its test SOs (the Test SOs switch):
+ * a 360° View account as Admin — every department's part to work, as the
+ * server allows on test orders (lib/test-orders asTesterAdmin); Admin as is.
+ */
+export function asTestViewer<U extends { role: Role }>(user: U): U {
+  return isView360(user.role) ? { ...user, role: "admin" } : user;
 }
 
 /** An SO No. a test order may carry: blank (not given yet) or one with /TEST in it. */

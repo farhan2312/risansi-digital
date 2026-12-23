@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query, withTransaction } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { logAudit } from "@/lib/audit";
 import { subjectForOrder } from "@/lib/audit-subject";
 import { emitNotification } from "@/lib/notifications";
@@ -68,7 +69,7 @@ const statusesOf = (ecs: EcLots[]) =>
  * was packed, written to every EC's row of the lot.
  */
 export async function saveLotStagesAction(orderId: string, lots: LotStages[], entries: AsmEntry[]): Promise<AssemblyResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditSection(user.role, "order_assembly_dispatch")) {
     return { ok: false, error: "Only Assembly & Packing can record assembly and packing." };
@@ -268,7 +269,7 @@ const shortDay = (s: string) =>
  * on a packing slip.
  */
 export async function startAssemblyFreshAction(orderId: string): Promise<AssemblyResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditSection(user.role, "order_assembly_dispatch")) {
     return { ok: false, error: "Only Assembly & Packing can record assembly and packing." };
@@ -335,7 +336,7 @@ export async function startAssemblyFreshAction(orderId: string): Promise<Assembl
 
 /** Planning's lot change looked at: the assembly recorded still fits, and is kept. */
 export async function keepAssemblyAction(orderId: string): Promise<AssemblyResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditSection(user.role, "order_assembly_dispatch")) {
     return { ok: false, error: "Only Assembly & Packing can record assembly and packing." };
@@ -396,7 +397,7 @@ async function alignmentGate(orderId: string): Promise<
   | { error: string }
   | { user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>; plate: string; box: string | null }
 > {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { error: "You are not signed in." };
   if (!canEditSection(user.role, "order_assembly_dispatch")) {
     return { error: "Only Assembly & Packing can set the alignment." };

@@ -150,6 +150,11 @@ export type OrderListFilter = {
   search: string;
   /** Test orders (lib/test-orders) on the list too: Admin and 360° View. Off unless a page sets it. */
   showTest?: boolean;
+  /**
+   * A department page's Test SOs switch (Admin and 360° View): the queue
+   * lists test orders only, and its cards count them. Off unless a page sets it.
+   */
+  testOnly?: boolean;
   /** The Orders list's second search: PO No. or Quotation No. (Admin, Rep, Rep Manager). URL `pq`. */
   refSearch?: string;
   zones: string[];

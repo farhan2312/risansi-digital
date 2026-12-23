@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { isCentral } from "@/lib/roles";
 import { logAudit } from "@/lib/audit";
 import { getOrderLabel } from "@/lib/orders";
@@ -18,7 +19,7 @@ export async function setDispatchForStockAction(
   forStock: boolean,
   remarks: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (user.role !== "dispatch" && !isCentral(user.role)) {
     return { ok: false, error: "Only Dispatch or Central Visibility can mark an SO for stock." };

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { logAudit } from "@/lib/audit";
 import { subjectForOrder } from "@/lib/audit-subject";
 import { getOrderLabel } from "@/lib/orders";
@@ -27,7 +28,7 @@ function refresh(orderId?: string) {
  * slip already has is not added twice.
  */
 export async function addSlipPicturesAction(slipId: string, text: string): Promise<PictureResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), { table: "order_packing_slips", id: slipId });
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_packing_slips")) return { ok: false, error: "Only Assembly & Packing can add the order's pictures." };
   if (!UUID_RE.test(slipId)) return { ok: false, error: "Packing slip not found." };
@@ -67,7 +68,7 @@ export async function addSlipPicturesAction(slipId: string, text: string): Promi
 
 /** Take one of a packing slip's picture links off. */
 export async function removeSlipPictureAction(id: string): Promise<PictureResult> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), { table: "order_picture_links", id });
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_packing_slips")) return { ok: false, error: "Only Assembly & Packing can remove the order's pictures." };
   if (!UUID_RE.test(id)) return { ok: false, error: "Link not found." };

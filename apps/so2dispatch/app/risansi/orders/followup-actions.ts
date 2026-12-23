@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { query } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { logAudit } from "@/lib/audit";
 import { subjectForOrder } from "@/lib/audit-subject";
 import { getOrderLabel, getOrderRep } from "@/lib/orders";
@@ -48,7 +49,7 @@ export async function addFollowupAction(
   orderId: string,
   input: { followup_date: string; remarks: string; next_needed: string; next_followup_date: string }
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canAddFollowup(user.role)) return { ok: false, error: "You can see the follow-ups but not add one." };
   if (!(await maySee(user, orderId))) return { ok: false, error: "Order not found." };

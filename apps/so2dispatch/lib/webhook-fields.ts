@@ -53,6 +53,21 @@ export const WEBHOOK_PART_DRAWING_FIELDS: ErpField[] = [
   { name: "part_name", label: "Part Name", type: "text" },
 ];
 
+/**
+ * A pump EC's assembly lots, sent on each EC after part_drawings inside
+ * assembly.lots: the EC's share of each readiness lot (order_ready_lots.qty;
+ * lot_no is the lot's place among the EC's lots) and how much of it is
+ * assembled (its order_lot_assembly entries ticked Assembled), with the
+ * latest day assembled. Plan dates and shifts are not sent.
+ */
+export const WEBHOOK_ASSEMBLY_LOT_FIELDS: ErpField[] = [
+  { name: "lot_no", label: "Lot No.", type: "number" },
+  { name: "qty", label: "Lot Qty", type: "number" },
+  { name: "assembled_qty", label: "Assembled Qty", type: "number" },
+  { name: "status", label: "Status", type: "text" },
+  { name: "assembled_date", label: "Assembled Date", type: "text" },
+];
+
 const names = (fields: ErpField[], skip: string[]) => fields.map((f) => f.name).filter((n) => !skip.includes(n));
 
 /**
@@ -67,7 +82,14 @@ const names = (fields: ErpField[], skip: string[]) => fields.map((f) => f.name).
  * says so when the two differ.
  */
 export const WEBHOOK_WATCHED: Record<
-  "orders" | "order_items" | "order_boi_items" | "order_payment_terms" | "order_planning" | "order_part_drawings",
+  | "orders"
+  | "order_items"
+  | "order_boi_items"
+  | "order_payment_terms"
+  | "order_planning"
+  | "order_part_drawings"
+  | "order_ready_lots"
+  | "order_lot_assembly",
   string[]
 > = {
   orders: names(WEBHOOK_SO_FIELDS, ["id", "sl_no", "created_at", "updated_at"]),
@@ -77,6 +99,10 @@ export const WEBHOOK_WATCHED: Record<
   // Drawing's GAD call (migration 0062): only part_drawing of the EC's planning row.
   order_planning: ["item_id", "part_drawing"],
   order_part_drawings: ["item_id", "seq", ...names(WEBHOOK_PART_DRAWING_FIELDS, [])],
+  // A pump EC's assembly (migration 0063): each lot's share of the EC, and
+  // its assembly entries' quantity and day assembled.
+  order_ready_lots: ["item_id", "seq", "qty"],
+  order_lot_assembly: ["item_id", "lot_row_id", "qty", "assembled_date"],
 };
 
 /**

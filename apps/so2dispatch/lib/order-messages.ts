@@ -3,6 +3,7 @@ import { identityDb } from "@/lib/db-identity";
 import { ALL_ROLES, canSeeClientInChat, chatLane, hasNoChat, isCentral, isRep, parseGuestPeer, type Role } from "@/lib/roles";
 import { deptQueueSql, deptViewForRole, orderOpenSql, orderStatusSql, releasedSql } from "@/lib/dept-view";
 import type { AmendmentInfo } from "@/lib/amendments-shared";
+import { seesTestOrders } from "@/lib/test-orders-shared";
 
 /**
  * Per-SO discussion, as two-party conversations.
@@ -177,7 +178,12 @@ function conversationSql(viewerRole: string, peerParam: string, roleParam: strin
 /** Every message this user may see at all: their side's chats, and (given their user id) the chats they were tagged into. */
 function visibleSql(viewerRole: string, roleParam: string, uidParam?: string) {
   const own = memberSql(viewerRole, roleParam);
-  return uidParam ? `(${own} OR ${guestSql(uidParam)})` : own;
+  const seen = uidParam ? `(${own} OR ${guestSql(uidParam)})` : own;
+  // A test order's chat (lib/test-orders): Admin's and 360° View's only — in no
+  // one else's inbox, unread count or delay log.
+  return seesTestOrders(viewerRole)
+    ? seen
+    : `(${seen} AND NOT EXISTS (SELECT 1 FROM orders ot WHERE ot.id = m.order_id AND ot.is_test))`;
 }
 
 /** The messages in chats the viewer's side is in. */

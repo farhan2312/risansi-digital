@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { canEditChild } from "@/lib/roles";
 import { assignDrawing } from "@/lib/drawing-assignment";
 import { DRAWING_ROLES, type DrawingRole } from "@/lib/drawing-assignee-keys";
@@ -18,7 +19,7 @@ export async function assignDrawingAction(
   role: DrawingRole = "assignee"
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!DRAWING_ROLES.includes(role)) return { ok: false, error: "Unknown assignment." };
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_drawing_revisions")) {
     return { ok: false, error: "You don't have permission to assign Drawing's SOs." };

@@ -1,6 +1,7 @@
 "use server";
 
 import { getCurrentUser } from "@/lib/session";
+import { asTesterAdmin } from "@/lib/test-orders";
 import { canEditChild, canEditSection } from "@/lib/roles";
 import { logAudit } from "@/lib/audit";
 import { getOrderLabel } from "@/lib/orders";
@@ -13,7 +14,7 @@ export async function savePaymentReminderRemarksAction(
   piId: string,
   remarks: string
 ): Promise<{ ok: true; remarks_by: string; remarks_at: string } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), { table: "order_billing_docs", id: piId });
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditChild(user.role, "order_billing_docs") && !canEditSection(user.role, "order_accounts")) {
     return { ok: false, error: "Only Proforma Invoice or Accounts can add remarks." };
