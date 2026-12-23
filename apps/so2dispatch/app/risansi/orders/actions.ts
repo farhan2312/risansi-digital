@@ -3450,16 +3450,28 @@ export async function listEcCancellationsAction(orderId: string): Promise<EcCanc
 // ---------------------------------------------------------------------------
 
 /** Each SO's EC changes since its last version, and whether the viewer's department has seen them. */
-export async function ecVersionChangesAction(orderIds: string[]): Promise<{ dept: string | null; changes: Record<string, SoEcChanges> }> {
+export async function ecVersionChangesAction(
+  orderIds: string[]
+): Promise<{ dept: string | null; changes: Record<string, SoEcChanges>; testAdmin: string[] }> {
   const user = await getCurrentUser();
-  if (!user || isReadOnlyViewer(user.role)) return { dept: null, changes: {} };
+  if (!user) return { dept: null, changes: {}, testAdmin: [] };
+  // 360° View: its test orders, as Admin sees them — to choose and acknowledge
+  // for a department, for testing (lib/test-orders). Every real SO: nothing.
+  if (isView360(user.role)) {
+    const ids = orderIds.slice(0, 200).filter((id) => UUID_RE_ACTION.test(id));
+    const test = ids.length
+      ? (await query<{ id: string }>(`SELECT id::text AS id FROM orders WHERE id = ANY($1::uuid[]) AND is_test`, [ids])).rows.map((r) => r.id)
+      : [];
+    return { dept: null, testAdmin: test, changes: test.length ? await listEcVersionChanges(test, ecChangeDept("admin")) : {} };
+  }
+  if (isReadOnlyViewer(user.role)) return { dept: null, changes: {}, testAdmin: [] };
   const dept = ecChangeDept(user.role);
-  return { dept, changes: await listEcVersionChanges(orderIds.slice(0, 200), dept) };
+  return { dept, changes: await listEcVersionChanges(orderIds.slice(0, 200), dept), testAdmin: [] };
 }
 
 /** The viewer's department has seen the SO's EC changes. */
 export async function ackEcVersionChangesAction(orderId: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await getCurrentUser();
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
   if (!user) return { ok: false, error: "You are not signed in." };
   const dept = ecChangeDept(user.role);
   if (!dept) return { ok: false, error: "Only a department that works on ECs acknowledges them." };

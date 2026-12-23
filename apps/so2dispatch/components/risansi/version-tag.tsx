@@ -16,6 +16,10 @@ import { amendmentLabel } from "@/lib/amendments-shared";
 // gathered into one request, and the answers kept until acknowledged.
 const cache = new Map<string, SoEcChanges | null>();
 let viewerDept: string | null = null;
+// 360° View's test orders (lib/test-orders): on these it is Admin.
+const testAdmin = new Set<string>();
+/** The viewer's department on this SO: Admin on a 360° View's test order. */
+const deptOn = (orderId: string) => (testAdmin.has(orderId) ? "admin" : viewerDept);
 const queue = new Set<string>();
 let scheduled = false;
 const listeners = new Set<() => void>();
@@ -41,6 +45,7 @@ async function flush() {
   try {
     const r = await ecVersionChangesAction(ids);
     viewerDept = r.dept;
+    for (const id of r.testAdmin) testAdmin.add(id);
     for (const id of ids) cache.set(id, r.changes[id] ?? null);
   } catch {
     for (const id of ids) cache.set(id, null);
@@ -53,9 +58,9 @@ const when = (v: string) =>
   new Date(v).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
 /** The viewer's department chooses on a new version (Not needed, or Acknowledge with Copy or Flush). */
-const choosing = () => !!viewerDept && !!CHOICE_DEPTS[viewerDept];
+const choosing = (orderId: string) => !!deptOn(orderId) && !!CHOICE_DEPTS[deptOn(orderId)!];
 /** Admin opens the version too, and may choose for a department (testing). */
-const isAdmin = () => viewerDept === "admin";
+const isAdmin = (orderId: string) => deptOn(orderId) === "admin";
 
 /**
  * A Pump SO's version, as the departments see it: the number only, from v1
@@ -78,10 +83,10 @@ export function VersionTag({ order }: { order: Record<string, unknown> | null | 
   if (n < 1) return null;
   const changes = data?.changes ?? [];
   const unseen = changes.filter((c) => !c.acked).length;
-  const chooser = choosing() && !!data;
-  const opener = chooser || (isAdmin() && !!data);
+  const chooser = choosing(orderId) && !!data;
+  const opener = chooser || (isAdmin(orderId) && !!data);
   // A department sees what it has not acknowledged; anyone else, every change.
-  const shown = viewerDept ? unseen : changes.length;
+  const shown = deptOn(orderId) ? unseen : changes.length;
   const toChoose = chooser && !data?.choice;
   const label = toChoose
     ? `${unseen > 0 ? `${unseen} EC change${unseen === 1 ? "" : "s"} · ` : ""}Choose`
@@ -150,8 +155,9 @@ function ChangesDialog({ orderId, version, data, onClose }: { orderId: string; v
   const [acking, setAcking] = useState(false);
   const [earlier, setEarlier] = useState(false);
   const unseen = data.changes.some((c) => !c.acked);
-  const chooser = choosing();
-  const admin = isAdmin();
+  const chooser = choosing(orderId);
+  const admin = isAdmin(orderId);
+  const viewerDept = deptOn(orderId);
   // Admin, for testing: the department it chooses for, and what each chose.
   const [asDept, setAsDept] = useState<string | null>(null);
   const [choices, setChoices] = useState<DeptChoice[] | null>(null);
