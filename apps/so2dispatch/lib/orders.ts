@@ -5707,6 +5707,8 @@ export type OrderMakingRow = Record<string, unknown> & {
   /** Carried in by the migration from Excel: assigned to no one. */
   so_migrated?: boolean;
   so_assigned_at: string | null;
+  /** When the PO form (step 1) was saved: the day the SO was made in the portal. */
+  po_saved_on: string | null;
   so_details_filled_at: string | null;
   /** How many ECs the SO has, and its BOI flag — for Order Making's Add-On. */
   ec_count: number;
@@ -5976,6 +5978,7 @@ export async function listOrdersForOrderMaking(opts: {
                                        ORDER BY h.created_at)
                         FROM order_om_status_history h WHERE h.order_id = o.id), '[]'::jsonb) AS om_history,
             to_char(o.so_assigned_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS so_assigned_at,
+            to_char(o.created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS po_saved_on,
             to_char(o.so_details_filled_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS so_details_filled_at,
             o.clearance_status, o.clearance_hold_reason, o.clearance_remarks,
             -- The holds every department shows on the SO, and Only Billing.

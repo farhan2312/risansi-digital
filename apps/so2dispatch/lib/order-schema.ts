@@ -613,11 +613,11 @@ export const ORDER_SECTIONS: OrderSection[] = [
       },
       { column: "taxable_value", label: "Gross Order Value", type: "number", min: 0, group: "Purchase Order" },
 
-      // Handover: when the SO went to Operations (Order Making SO fills it).
+      // Handover: when the SO went to Operations (Order Making PO, or the SO member assigned, fills it).
       // When it went to PPC is the SO Hand Over Date, below — Central's.
       { column: "ec_sent_operation_date", label: "SO Sent to Operation Date", type: "date", group: "Handover" },
       // Sent to Operation past the 48-hour TAT (PO Receiving Date + 2 days):
-      // why — Order Making PO must say (OM_TAT_LATE).
+      // why — Order Making must say (OM_TAT_LATE).
       {
         column: "om_tat_reason",
         label: "Reason TAT (48 hours) was missed",
@@ -1137,10 +1137,13 @@ export const SO_DETAIL_COLUMNS = [
  * them would otherwise read as unfilled overnight.
  */
 const SO_REQUIRED_COLUMNS = ["so_no", "so_date", "order_value", "order_currency", "total_quantity"];
-/** What Order Making SO types into — and Clear / Hold on the SOs assigned to them. */
+/**
+ * What Order Making SO types into on the SOs assigned to them: the Sales
+ * Order details, Clear / Hold, and the Handover (SO Sent to Operation Date,
+ * and the reason when past the 48-hour TAT), as Order Making PO does.
+ */
 export const ORDER_MAKING_SO_EDITABLE: OrderField[] = ORDER_MAKING_EDITABLE.filter(
-  // Not the SO Sent to Operation Date: that is Order Making PO's.
-  (f) => SO_DETAIL_COLUMNS.includes(f.column) || f.column === "order_fx_rate" || f.group === "Order Making Hold"
+  (f) => SO_DETAIL_COLUMNS.includes(f.column) || f.column === "order_fx_rate" || f.group === "Order Making Hold" || f.group === "Handover"
 );
 /**
  * What Order Making must fill before its form saves. Order Making PO: every
@@ -1168,21 +1171,21 @@ export function orderMakingRequired(
   // A USD SO's rate comes with its Sales Order details.
   const fx = ORDER_MAKING_EDITABLE.find((f) => f.column === "order_fx_rate");
   if (mode === "so" && fx && isUsd(read?.("order_currency"))) own.push(fx);
-  // Order Making PO owes the day the SO went to Operation once its Sales
-  // Order details were saved in full: the save that completes them goes
-  // through without it, the next does not — unless Order Making holds the SO
-  // (it has not gone). An SO member never sees it.
+  // Order Making (PO, or the SO member it is assigned to) owes the day the SO
+  // went to Operation once its Sales Order details were saved in full: the
+  // save that completes them goes through without it, the next does not —
+  // unless Order Making holds the SO (it has not gone).
   const sent = ORDER_MAKING_EDITABLE.find((f) => f.column === "ec_sent_operation_date");
   // A cancelled or diverted SO goes nowhere: nothing owed.
   const closed = ["Cancelled by client", "Diverted"].includes(String(read?.("status_override") || saved?.("status_override") || "").trim());
-  if (mode === "po" && read && saved && sent && !closed && String(read("om_status") ?? "") !== "Hold" && salesOrderFilled(saved)) own.push(sent);
+  if (read && saved && sent && !closed && String(read("om_status") ?? "") !== "Hold" && salesOrderFilled(saved)) own.push(sent);
   // Sent past the 48-hour TAT: the reason is owed when the Sent to Operation
   // date is entered or changed in this save (the field shows whenever late; an
   // SO sent late before is not held up on an unrelated edit).
   const tat = ORDER_MAKING_EDITABLE.find((f) => f.column === "om_tat_reason");
   const sentNow = isoDay(String(read?.("ec_sent_operation_date") ?? ""));
   const sentBefore = isoDay(String(saved?.("ec_sent_operation_date") ?? ""));
-  if (mode === "po" && read && tat && dependsOnSatisfied(tat, read) && sentNow !== sentBefore) own.push(tat);
+  if (read && tat && dependsOnSatisfied(tat, read) && sentNow !== sentBefore) own.push(tat);
   return own;
 }
 
