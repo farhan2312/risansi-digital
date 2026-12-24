@@ -66,7 +66,7 @@ export async function addSlipPicturesAction(slipId: string, text: string): Promi
   return { ok: true };
 }
 
-/** Take one of a packing slip's picture links off. */
+/** Take one of a packing slip's picture links off — not its last: a packing slip needs a picture. */
 export async function removeSlipPictureAction(id: string): Promise<PictureResult> {
   const user = await asTesterAdmin(await getCurrentUser(), { table: "order_picture_links", id });
   if (!user) return { ok: false, error: "You are not signed in." };
@@ -75,6 +75,14 @@ export async function removeSlipPictureAction(id: string): Promise<PictureResult
   let orderId: string | undefined;
   let link: string | undefined;
   try {
+    const left = await query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM order_picture_links o
+         JOIN order_picture_links pl ON pl.packing_slip_id = o.packing_slip_id
+        WHERE pl.id = $1`,
+      [id]
+    );
+    if ((left.rows[0]?.n ?? 0) === 1)
+      return { ok: false, error: "A packing slip needs at least one picture: add the new link before removing this one." };
     const gone = await query<{ order_id: string; link: string }>(
       `DELETE FROM order_picture_links pl USING order_packing_slips ps
         WHERE pl.id = $1 AND ps.id = pl.packing_slip_id

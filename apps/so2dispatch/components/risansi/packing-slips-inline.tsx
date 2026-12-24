@@ -8,6 +8,8 @@ import {
   deleteOrderChildAction,
   updateOrderChildAction,
 } from "@/app/risansi/orders/actions";
+import { addSlipPicturesAction } from "@/app/risansi/orders/picture-actions";
+import { normaliseDocLink } from "@/lib/drawing-docs";
 import { PACKING_SLIP_FIELDS, dependsOnSatisfied, type OrderField } from "@/lib/order-schema";
 import { LOT_NOS_FIELD, lotNosLabel, parseLotNos } from "@/lib/ready-lots";
 import { SlipPictures, type PictureLink } from "./slip-pictures";
@@ -240,6 +242,8 @@ function SlipForm({
       fields.map((f) => [f.column, f.type === "date" ? str(slip?.[f.column]).slice(0, 10) : str(slip?.[f.column])])
     )
   );
+  // A new slip's order pictures: SharePoint links, one on each line — at least one.
+  const [pictures, setPictures] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -253,8 +257,21 @@ function SlipForm({
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    setSaving(true);
     setError(null);
+    // A new slip goes in with its order pictures: at least one link, each a web link.
+    const links = pictures.split(/\s+/).filter(Boolean);
+    if (!slip) {
+      if (links.length === 0) {
+        setError("Add the order picture link: a packing slip needs at least one picture.");
+        return;
+      }
+      const bad = links.find((l) => !normaliseDocLink(l));
+      if (bad) {
+        setError(`Not a web link: ${bad.slice(0, 60)}`);
+        return;
+      }
+    }
+    setSaving(true);
     let id = slip ? str(slip.id) : "";
     let created = false;
     if (!id) {
@@ -285,6 +302,16 @@ function SlipForm({
       setSaving(false);
       setError(res.error);
       return;
+    }
+    if (created) {
+      const pics = await addSlipPicturesAction(id, links.join("\n"));
+      if (!pics.ok) {
+        // No slip without its pictures.
+        await deleteOrderChildAction(id, "order_packing_slips", orderId);
+        setSaving(false);
+        setError(pics.error);
+        return;
+      }
     }
     setSaving(false);
     router.refresh();
@@ -395,6 +422,21 @@ function SlipForm({
               Lot 1 is Lot 1 of every EC. Only packed lots can go on a slip.
             </p>
           </fieldset>
+        )}
+        {!slip && (
+          <label className="mt-4 block text-sm">
+            <span className="mb-1 block text-[13px] font-medium text-brand-label">
+              Order picture links <span className="text-danger">*</span>
+            </span>
+            <textarea
+              value={pictures}
+              onChange={(e) => setPictures(e.target.value)}
+              rows={3}
+              placeholder="https://…sharepoint.com/…"
+              className="w-full rounded-[10px] border border-input-border bg-surface px-3 py-2 text-[14px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20"
+            />
+            <span className="mt-1 block text-[11px] text-muted">SharePoint links, one on each line. At least one is needed.</span>
+          </label>
         )}
         <div className="mt-5 flex justify-end gap-2">
           <button

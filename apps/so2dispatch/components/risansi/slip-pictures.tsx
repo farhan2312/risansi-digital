@@ -172,7 +172,8 @@ function PicturesDialog({
                 <button
                   type="button"
                   onClick={() => remove(l, i + 1)}
-                  disabled={busy}
+                  disabled={busy || links.length === 1}
+                  title={links.length === 1 ? "A packing slip needs at least one picture: add another link first" : undefined}
                   aria-label={`Remove Picture ${i + 1}`}
                   className="shrink-0 rounded-md p-1 text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50"
                 >
