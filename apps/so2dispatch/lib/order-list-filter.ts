@@ -231,6 +231,8 @@ export type OrderListFilter = {
   pumpOver?: boolean;
   /** Planning (Spare): SOs Fully ready and fully packed, not fully dispatched yet. */
   packedUndispatched?: boolean;
+  /** Packing: SOs with a packing slip made from 24 Dec 2026 that has no picture link yet. URL `nopic`. */
+  slipNoPicture?: boolean;
   /** Dispatch: Stock SOs — marked For stock by Dispatch, or of Bill Mode Stock. URL `dstock`. */
   stockSo?: boolean;
   /**
@@ -434,6 +436,7 @@ export function parseOrderListFilter(
     pumpAwait3: get("pawait") === "1" && dept === "planning",
     pumpOver: get("pover") === "1" && dept === "planning",
     packedUndispatched: get("pkd") === "1" && (dept === "planning" || dept === "assembly"),
+    slipNoPicture: get("nopic") === "1" && dept === "assembly",
     stockSo: get("dstock") === "1" && dept === "dispatch",
     ready: get("ready") === "1",
     noSlip: get("noslip") === "1" && (!dept || dept === "planning" || dept === "assembly"),
@@ -586,6 +589,7 @@ export function isOrderListFiltered(f: OrderListFilter): boolean {
     !!f.pumpAwait3 ||
     !!f.pumpOver ||
     !!f.packedUndispatched ||
+    !!f.slipNoPicture ||
     !!f.stockSo ||
     f.search ||
     f.refSearch ||
@@ -618,6 +622,7 @@ export function orderListFilterParams(f: OrderListFilter): URLSearchParams {
   if (f.pumpAwait3) p.set("pawait", "1");
   if (f.pumpOver) p.set("pover", "1");
   if (f.packedUndispatched) p.set("pkd", "1");
+  if (f.slipNoPicture) p.set("nopic", "1");
   if (f.stockSo) p.set("dstock", "1");
   if (f.ready) p.set("ready", "1");
   if (f.noSlip) p.set("noslip", "1");
@@ -679,6 +684,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.ready) parts.push("Ready to dispatch");
   if (f.stockSo) parts.push("Stock SO");
   if (f.noSlip) parts.push("Packed, no slip");
+  if (f.slipNoPicture) parts.push("Packing slip without picture");
   if (f.onHold) parts.push(f.holdBy ? HOLD_BY_LABEL[f.holdBy] : "On hold");
   if (f.onlyBilling) parts.push("Only billing");
   if (f.sentPpc) parts.push(`Sent to PPC: ${f.sentPpc === "yes" ? "Yes" : "No"}`);
@@ -754,6 +760,8 @@ export function parseDeptFilter(
     if (key === "dept") return dept ?? get(key);
     // Packing's TAT: on Packing's page, not Assembly's.
     if (key === "ptat" && dept === "assembly" && stage !== "packing") return undefined;
+    // Packing slips without a picture: Packing's too.
+    if (key === "nopic" && dept === "assembly" && stage !== "packing") return undefined;
     // Assembly's page or Packing's: only its own dates; another reads as its default.
     if (key === "datefield" && dept === "assembly" && stage) {
       const v = get(key);

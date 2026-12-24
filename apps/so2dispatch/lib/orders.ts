@@ -3936,6 +3936,28 @@ const SPARE_PACKED_UNDISPATCHED_SQL = `(${SO_PLANNING_STATUS} = 'Fully ready'
 /** A Stock SO at Dispatch: marked For stock by Dispatch, or of Bill Mode Stock. */
 export const STOCK_SO_SQL = `(COALESCE(o.dispatch_for_stock, '') = 'Yes' OR COALESCE(o.bill_mode, '') = 'Stock')`;
 
+/** Packing slips made from this day (IST) are counted when they have no picture link. */
+export const SLIP_PICTURE_FROM = "2026-12-24";
+
+/** The SO (alias o) has a packing slip made from SLIP_PICTURE_FROM with no picture link yet. */
+export const SLIP_WITHOUT_PICTURE_SQL = `EXISTS (
+  SELECT 1 FROM order_packing_slips nps
+   WHERE nps.order_id = o.id AND nps.kind = 'actual'
+     AND (nps.created_at AT TIME ZONE 'Asia/Kolkata')::date >= DATE '${SLIP_PICTURE_FROM}'
+     AND NOT EXISTS (SELECT 1 FROM order_picture_links npl WHERE npl.packing_slip_id = nps.id))`;
+
+/** Packing's card: SOs with a slip from SLIP_PICTURE_FROM that has no picture. */
+export function slipNoPictureCard(clear: Record<string, string | null>): KpiCardDef {
+  return {
+    key: "nopic",
+    label: "Slip without picture",
+    sql: SLIP_WITHOUT_PICTURE_SQL,
+    params: { ...clear, nopic: "1" },
+    tone: "danger",
+    note: "Slips from 24 Dec",
+  };
+}
+
 export function packedUndispatchedSql(): string {
   return `(${ownDeptStatusPredicate("assembly", "Fully packed")} AND lower(${orderStatusSql("o")}) <> 'fully dispatch')`;
 }
@@ -4216,6 +4238,7 @@ function orderListClauses(
   if (f.dept === "planning" && f.pumpOver) clauses.push(PUMP_OVER_SQL);
   if (f.dept === "planning" && f.packedUndispatched) clauses.push(SPARE_PACKED_UNDISPATCHED_SQL);
   if (f.dept === "assembly" && f.packedUndispatched) clauses.push(packedUndispatchedSql());
+  if (f.dept === "assembly" && f.slipNoPicture) clauses.push(SLIP_WITHOUT_PICTURE_SQL);
   if (f.dept === "dispatch" && f.stockSo) clauses.push(STOCK_SO_SQL);
   // A cancelled or diverted SO has no department work left: a department's
   // status (or overdue) never matches it, whatever its status was left at.
@@ -5477,7 +5500,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     overdue: null,
     hold: null,
     ...(planning ? { pack: null, over5: null, await24: null, pkd: null, pawait: null, pover: null } : {}),
-    ...(dept === "assembly" ? { pkd: null } : {}),
+    ...(dept === "assembly" ? { pkd: null, nopic: null } : {}),
     ...(dept === "dispatch" ? { dstock: null, dtat: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
@@ -5518,6 +5541,8 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
               params: { ...clear, pkd: "1" },
               tone: "part" as const,
             },
+            // …and the SOs with a packing slip still without its picture.
+            slipNoPictureCard(clear),
           ]
         : []),
       // Planning's Spare view, under Date awaited: SOs still without a readiness date 24 hours after the SO Sent to PPC Date.

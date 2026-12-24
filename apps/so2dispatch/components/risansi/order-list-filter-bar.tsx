@@ -83,6 +83,7 @@ const FILTER_KEYS = [
   "overdue",
   "ready",
   "noslip",
+  "nopic",
   "field",
   "fstate",
   "pterm",
