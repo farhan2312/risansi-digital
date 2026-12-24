@@ -20771,8 +20771,8 @@
    "references_table": null,
    "references_column": null,
    "on_delete": null,
-   "sensitivity": "pii",
-   "notes": null,
+   "sensitivity": "secret",
+   "notes": "Not readable by the AI assistant.",
    "documented": false
   },
   {
@@ -20795,7 +20795,7 @@
    "references_column": null,
    "on_delete": null,
    "sensitivity": "secret",
-   "notes": "Never read.",
+   "notes": "Never read. Not readable by the AI assistant.",
    "documented": true
   },
   {
@@ -20933,8 +20933,8 @@
    "references_table": null,
    "references_column": null,
    "on_delete": null,
-   "sensitivity": "none",
-   "notes": "Background: Per-user \"last opened the bell\" timestamp; unread = notifications newer than this. Null means everything is unread.",
+   "sensitivity": "secret",
+   "notes": "Background: Per-user \"last opened the bell\" timestamp; unread = notifications newer than this. Null means everything is unread. Not readable by the AI assistant.",
    "documented": false
   },
   {
@@ -20957,7 +20957,7 @@
    "references_column": null,
    "on_delete": null,
    "sensitivity": "secret",
-   "notes": "Background: Forced first-login password change. Set true when an admin/bulk-reset issues a temporary password; cleared once the user picks their own. The platform admin account is never flagged (see the reset script / layout guard).",
+   "notes": "Background: Forced first-login password change. Set true when an admin/bulk-reset issues a temporary password; cleared once the user picks their own. The platform admin account is never flagged (see the reset script / layout guard). Not readable by the AI assistant.",
    "documented": false
   },
   {
@@ -20979,8 +20979,8 @@
    "references_table": null,
    "references_column": null,
    "on_delete": null,
-   "sensitivity": "none",
-   "notes": "Background: Sessions are signed tokens with no server-side record, so nothing could end one early. A token issued before this moment is refused: an admin password reset sets it, which signs the user out everywhere — the point of a reset when an account may be compromised. A user changing their own password leaves it alone, so they are not thrown out of the session they are in.",
+   "sensitivity": "secret",
+   "notes": "Background: Sessions are signed tokens with no server-side record, so nothing could end one early. A token issued before this moment is refused: an admin password reset sets it, which signs the user out everywhere — the point of a reset when an account may be compromised. A user changing their own password leaves it alone, so they are not thrown out of the session they are in. Not readable by the AI assistant.",
    "documented": false
   },
   {
@@ -21025,8 +21025,8 @@
    "references_table": null,
    "references_column": null,
    "on_delete": null,
-   "sensitivity": "none",
-   "notes": "Background: Risansi Digital shared login (Phase 5): each account's identity in the risansi_identity database. No foreign key — a different database. Null until Farhan's seed links the account, and stays null for accounts not carried across (shared mailboxes, admin@). users.id is unchanged and stays the key every other table points at. Partial unique: one account per identity.",
+   "sensitivity": "secret",
+   "notes": "Background: Risansi Digital shared login (Phase 5): each account's identity in the risansi_identity database. No foreign key — a different database. Null until Farhan's seed links the account, and stays null for accounts not carried across (shared mailboxes, admin@). users.id is unchanged and stays the key every other table points at. Partial unique: one account per identity. Not readable by the AI assistant.",
    "documented": false
   }
  ]
