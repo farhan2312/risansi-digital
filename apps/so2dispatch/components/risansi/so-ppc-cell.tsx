@@ -30,6 +30,14 @@ export function SoPpcCell({ orderId, soLabel, date, canEdit, tat }: { orderId: s
   const [open, setOpen] = useState(false);
   const iso = (date ?? "").slice(0, 10);
   const status = tat && !tat.off ? <CvTatStatus ppc={iso} tat={tat} /> : null;
+  // Not gone to Operation yet: nothing to send to PPC.
+  const noOperation = !!tat && !iso && !String(tat.sentOp ?? "").trim();
+  if (canEdit && noOperation)
+    return (
+      <span title="Fill the SO Sent to Operation Date first" className="text-xs text-muted">
+        Not sent to Operation
+      </span>
+    );
   if (!canEdit)
     return (
       <span className="flex flex-col items-start gap-0.5">
@@ -111,6 +119,10 @@ function PpcDialog({ orderId, soLabel, date, tat, onClose }: { orderId: string; 
   const changed = value !== date || (late && (reason !== (tat?.reason ?? "") || remarks !== (tat?.remarks ?? "")));
 
   async function save() {
+    if (value && value !== date && !String(tat?.sentOp ?? "").trim()) {
+      setError("The SO has not gone to Operation yet — the SO Sent to Operation Date must be filled first.");
+      return;
+    }
     if (owed) {
       setError(!reason.trim() ? "Sent past the 24-hour TAT: pick the reason." : "Reason Others: type the remarks.");
       return;

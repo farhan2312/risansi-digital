@@ -309,6 +309,12 @@ export function cvTat(op: string, ppc: string, today: string): { due: string; la
   const at = sent ? s : isoDay(today) || o;
   return { due, late: Math.max(0, (workdaysBetween(o, at) ?? 0) - CV_TAT_DAYS), sent };
 }
+/** Why the SO Sent to PPC Date can't be entered as the form stands (not gone to Operation yet), or null. */
+export function ppcBeforeOperationError(read: (column: string) => string, savedPpc: string): string | null {
+  const ppc = isoDay(read("so_handover_date"));
+  if (!ppc || ppc === isoDay(savedPpc) || isoDay(read("ec_sent_operation_date"))) return null;
+  return "SO Sent to PPC Date: the SO has not gone to Operation yet — the SO Sent to Operation Date must be filled first.";
+}
 /**
  * What Central still owes for sending the SO to PPC past its TAT, as the form
  * stands (`read`) — the reason, then the remarks when it is Others — or null.

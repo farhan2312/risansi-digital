@@ -91,6 +91,7 @@ import {
   firstAfterOperationMissing,
   cvTat,
   cvTatMissing,
+  ppcBeforeOperationError,
   CV_TAT_OTHERS,
   ADD_ON_PUMP_FIELDS,
   ADD_ON_SPARE_FIELDS,
@@ -921,6 +922,8 @@ export async function updateOrderSectionAction(
     if (was) {
       const saved: Record<string, string | null> = { ec_sent_operation_date: was.op, so_handover_date: was.ppc, cv_tat_reason: was.reason, cv_tat_remarks: was.remarks };
       const after = (c: string) => String((c in allowedValues ? allowedValues[c] : saved[c]) ?? "");
+      const early = ppcBeforeOperationError(after, was.ppc ?? "");
+      if (early) return { ok: false, error: early };
       const owed = cvTatMissing(after, was.ppc ?? "");
       if (owed) return { ok: false, error: `Sent to PPC past the 24-hour TAT: ${owed.label} is required.` };
       const t = cvTat(after("ec_sent_operation_date"), after("so_handover_date"), "");

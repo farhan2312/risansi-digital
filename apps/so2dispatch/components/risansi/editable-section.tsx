@@ -14,6 +14,7 @@ import {
   canonicalSelectValue,
   firstAfterOperationMissing,
   cvTatMissing,
+  ppcBeforeOperationError,
   closedForOperation,
   dependsOnSatisfied,
   isChallanMode,
@@ -258,6 +259,13 @@ export function EditableSection({
             : `Sent to Operation: ${missing.label} is required.`
         );
         document.querySelector(`[data-field="${missing.column}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      // No SO Sent to PPC Date before the SO has gone to Operation.
+      const early = section.fields.some((f) => f.column === "so_handover_date") ? ppcBeforeOperationError(readNow, toInput(data?.so_handover_date)) : null;
+      if (early) {
+        setError(early);
+        document.querySelector(`[data-field="so_handover_date"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
       // Sent to PPC past Central's 24-hour TAT: why, before it saves.
