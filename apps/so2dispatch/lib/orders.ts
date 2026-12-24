@@ -101,6 +101,7 @@ import {
   DISPATCH_TAT_REASON_FROM,
   CHALLAN_MODES,
   LOT_DISPATCH_PENDING,
+  LOT_READY_STATUSES,
 } from "@/lib/order-schema";
 
 const UUID_RE =
@@ -1388,7 +1389,7 @@ export async function unpackBlockedBySlip(orderId: string, clearingRowIds: strin
  */
 export async function saveLotPacking(
   itemId: string,
-  entries: { id: string; packed_date: string; packing_plan_date?: string; packing_shift?: string; pdi?: string; recheck_ok?: boolean }[],
+  entries: { id: string; packed_date: string; packing_plan_date?: string; packing_shift?: string; pdi?: string; recheck_ok?: boolean; packing_tat_reason?: string; packing_tat_remarks?: string }[],
   actor?: { id: string; role: string }
 ): Promise<void> {
   if (!UUID_RE.test(itemId)) return;
@@ -1418,9 +1419,13 @@ export async function saveLotPacking(
                 pdi = CASE WHEN $4 THEN NULLIF($7, '') ELSE pdi END,
                 -- Planning's change re-checked: confirmed, or the packing entered again.
                 recheck_at = CASE WHEN $8 OR packed_date IS DISTINCT FROM NULLIF($3, '')::date THEN NULL ELSE recheck_at END,
-                recheck_note = CASE WHEN $8 OR packed_date IS DISTINCT FROM NULLIF($3, '')::date THEN NULL ELSE recheck_note END
+                recheck_note = CASE WHEN $8 OR packed_date IS DISTINCT FROM NULLIF($3, '')::date THEN NULL ELSE recheck_note END,
+                -- Packing's 24-hour TAT reason, when sent (a Spare's lots).
+                packing_tat_reason = CASE WHEN $9 THEN NULLIF($10, '') ELSE packing_tat_reason END,
+                packing_tat_remarks = CASE WHEN $9 THEN NULLIF($11, '') ELSE packing_tat_remarks END
           WHERE id = $1 AND item_id = $2`,
-        [e.id, itemId, e.packed_date, plan, e.packing_plan_date ?? "", e.packing_shift ?? "", e.pdi ?? "", !!e.recheck_ok]
+        [e.id, itemId, e.packed_date, plan, e.packing_plan_date ?? "", e.packing_shift ?? "", e.pdi ?? "", !!e.recheck_ok,
+          e.packing_tat_reason !== undefined, e.packing_tat_reason ?? "", e.packing_tat_remarks ?? ""]
       );
       if (
         plan &&
@@ -4265,7 +4270,11 @@ function orderListClauses(
   if (f.cvTat?.length) clauses.push(`(${f.cvTat.map(cvTatSql).join(" OR ")})`);
   // Dispatch's 24-hour TAT: any of those picked.
   if (f.dispatchTat?.length) clauses.push(`(${f.dispatchTat.map(dispatchTatSql).join(" OR ")})`);
-  if (f.packingTat?.length) clauses.push(`(${f.packingTat.map(packingTatSql).join(" OR ")})`);
+  if (f.packingTat?.length) {
+    // Packing's Spare view: its lots' clock starts at ready; the Pump view's at alignment.
+    const kind = f.types.length > 0 && f.types.every((t) => t.toLowerCase() === "spare") ? "spare" : "pump";
+    clauses.push(`(${f.packingTat.map((v) => packingTatSql(v, kind)).join(" OR ")})`);
+  }
   // Versioned: a new version made of the SO (v1 on); Not versioned: still v0.
   if (f.versioned === "yes") clauses.push(`COALESCE(o.version_no, 0) > 0`);
   if (f.versioned === "no") clauses.push(`COALESCE(o.version_no, 0) = 0`);
@@ -5497,7 +5506,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     overdue: null,
     hold: null,
     ...(planning ? { pack: null, over5: null, await24: null, pkd: null, pawait: null, pover: null } : {}),
-    ...(dept === "assembly" ? { pkd: null, nopic: null } : {}),
+    ...(dept === "assembly" ? { pkd: null, nopic: null, ptat: null } : {}),
     ...(dept === "dispatch" ? { dstock: null, dtat: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
@@ -5657,6 +5666,8 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
       }))
     );
   }
+  // Packing's Spare view: its 24-hour TAT, ready to packed.
+  if (dept === "assembly" && spare && !pump) cards.push(...packingTatCards(clear, undefined, "spare"));
   if (planning && spare && !pump) {
     cards.push(
       {
@@ -5905,34 +5916,41 @@ const DISPATCH_TAT_RUNS_SQL = (o: string) =>
  * every EC's row of it. Aligned lots not packed yet count only while the SO is
  * open and on no hold.
  */
-export function packingTatSql(f: NonNullable<OrderListFilter["packingTat"]>[number]): string {
-  const lots = `FROM order_ready_lots trl JOIN order_items tit ON tit.id = trl.item_id
+export function packingTatSql(f: NonNullable<OrderListFilter["packingTat"]>[number], kind: "pump" | "spare" = "pump"): string {
+  // A Spare lot's clock starts the day Planning has it ready (Partial or Fully ready).
+  const start = kind === "spare" ? "trl.ready_date" : "trl.alignment_date";
+  const lots = kind === "spare"
+    ? `FROM order_ready_lots trl JOIN order_items tit ON tit.id = trl.item_id
+          WHERE tit.order_id = o.id AND ${spareEcSql("tit", "o")} AND trl.ready_date IS NOT NULL
+            AND trl.status IN (${LOT_READY_STATUSES.map(lit).join(", ")})`
+    : `FROM order_ready_lots trl JOIN order_items tit ON tit.id = trl.item_id
           WHERE tit.order_id = o.id AND tit.item_type IN ('Pump', 'ROLB') AND trl.alignment_date IS NOT NULL`;
   const packed = `${lots} AND trl.packed_date IS NOT NULL`;
-  const late = `${workdaysBetweenSql("trl.alignment_date", "trl.packed_date")} > ${PACKING_TAT_DAYS}`;
+  const late = `${workdaysBetweenSql(start, "trl.packed_date")} > ${PACKING_TAT_DAYS}`;
   if (f === "sent_late") return `EXISTS (SELECT 1 ${packed} AND ${late})`;
   if (f === "met") return `(EXISTS (SELECT 1 ${packed}) AND NOT EXISTS (SELECT 1 ${packed} AND ${late}))`;
   if (f === "reason_pending")
     return `EXISTS (SELECT 1 ${packed} AND ${late} AND trl.packed_date >= DATE ${lit(PACKING_TAT_REASON_FROM)}
       AND NULLIF(btrim(trl.packing_tat_reason), '') IS NULL)`;
-  const over = `${workdaysBetweenSql("trl.alignment_date", CV_TAT_TODAY)} > ${PACKING_TAT_DAYS}`;
+  const over = `${workdaysBetweenSql(start, CV_TAT_TODAY)} > ${PACKING_TAT_DAYS}`;
   return `(${orderOpenSql("o")} AND NOT ${soHoldSql("o", "assembly")}
     AND EXISTS (SELECT 1 ${lots} AND trl.packed_date IS NULL AND ${f === "pending_late" ? over : `NOT (${over})`}))`;
 }
-/** Packing's 24-hour TAT cards: on the Orders page's Pump list (grouped) and Packing's Pump view. */
-export function packingTatCards(clear: Record<string, string | null>, group?: string): KpiCardDef[] {
+/** Packing's 24-hour TAT cards: Packing's Pump view (from alignment) and Spare view (from ready). */
+export function packingTatCards(clear: Record<string, string | null>, group?: string, kind: "pump" | "spare" = "pump"): KpiCardDef[] {
+  const from = kind === "spare" ? "Ready" : "Aligned";
   const card = (value: "running" | "pending_late" | "sent_late", label: string, tone: KpiCardDef["tone"], note: string): KpiCardDef => ({
     key: `ptat:${value}`,
     label,
     ...(group ? { group } : {}),
-    sql: packingTatSql(value),
+    sql: packingTatSql(value, kind),
     params: { ...clear, ptat: value },
     tone,
     note,
   });
   return [
-    card("running", "Aligned, within 24h", "pending", "Not packed yet"),
-    card("pending_late", "Aligned, past 24h", "danger", "Not packed yet"),
+    card("running", `${from}, within 24h`, "pending", "Not packed yet"),
+    card("pending_late", `${from}, past 24h`, "danger", "Not packed yet"),
     card("sent_late", "Packed after 24h", "part", "Packed late"),
   ];
 }

@@ -170,6 +170,7 @@ import {
   lotsSummary,
   packingError,
   packingLotsFromRows,
+  packingLotTatKept,
   type ReadyLot,
 } from "@/lib/ready-lots";
 import { getUsdInrRate } from "@/lib/settings";
@@ -1124,7 +1125,7 @@ export async function updateOrderSectionAction(
 
       }
       // …and their packing dates ride along with Assembly & Packing's.
-      let packing: { id: string; packed_date: string; packing_plan_date: string; packing_shift: string; pdi: string; recheck_ok?: boolean }[] | null = null;
+      let packing: { id: string; packed_date: string; packing_plan_date: string; packing_shift: string; pdi: string; recheck_ok?: boolean; packing_tat_reason?: string; packing_tat_remarks?: string }[] | null = null;
       const packingJson = allowedValues[PACKING_LOTS_FIELD];
       if (tbl === "order_assembly_dispatch" && typeof packingJson === "string") {
         let sent: unknown;
@@ -1140,10 +1141,12 @@ export async function updateOrderSectionAction(
         const merged = saved.map((l) => {
           const s = byId.get(l.id);
           return s
-            ? { ...l, packed_date: s.packed_date, packing_plan_date: s.packing_plan_date, packing_shift: s.packing_shift, pdi: s.pdi, recheck_ok: !!s.recheck_ok }
+            ? { ...l, packed_date: s.packed_date, packing_plan_date: s.packing_plan_date, packing_shift: s.packing_shift, pdi: s.pdi, recheck_ok: !!s.recheck_ok, packing_tat_reason: s.packing_tat_reason, packing_tat_remarks: s.packing_tat_remarks }
             : l;
         });
-        const problem = packingError(merged);
+        // …and a Spare lot packed past its 24-hour TAT (ready + 1 working day) says why.
+        const spareEc = /^spare$/i.test(String(before?.item?.item_type || before?.order?.order_type || "").trim());
+        const problem = packingError(merged, spareEc ? saved : undefined);
         if (problem) return { ok: false, error: problem };
         const soId = String(before?.item?.order_id ?? "");
         const blocked = await unpackBlockedBySlip(soId, merged.filter((l) => !l.packed_date).map((l) => l.id));
@@ -1155,6 +1158,7 @@ export async function updateOrderSectionAction(
           packing_shift: l.packing_shift,
           pdi: l.pdi,
           recheck_ok: l.recheck_ok,
+          ...(spareEc ? packingLotTatKept(l) : {}),
         }));
       }
       // A Spare's readiness date moved back within 5 days of the SO Sent to PPC Date: the
@@ -1366,6 +1370,8 @@ export async function updateSectionForSoAction(
               packing_plan_date: packed![i]?.packing_plan_date ?? "",
               packing_shift: packed![i]?.packing_shift ?? "",
               pdi: packed![i]?.pdi ?? "",
+              packing_tat_reason: packed![i]?.packing_tat_reason ?? "",
+              packing_tat_remarks: packed![i]?.packing_tat_remarks ?? "",
             }))
           ),
         }

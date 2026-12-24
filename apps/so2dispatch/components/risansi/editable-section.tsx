@@ -234,7 +234,7 @@ export function EditableSection({
   }
 
   async function save() {
-    const lotProblem = spareLots ? lotsError(lots) : spareAssembly ? packingError(packLots) : null;
+    const lotProblem = spareLots ? lotsError(lots) : spareAssembly ? packingError(packLots, packingLotsFromRows(data?.ready_lots)) : null;
     if (lotProblem) {
       setError(lotProblem);
       return;

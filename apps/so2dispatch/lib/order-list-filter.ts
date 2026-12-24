@@ -122,6 +122,12 @@ export const PACKING_TAT_FILTERS = [
   { value: "reason_pending", label: "Packed after 24h, reason pending" },
 ] as const;
 export type PackingTatFilter = (typeof PACKING_TAT_FILTERS)[number]["value"];
+/** A Packing TAT filter's label: a Spare lot's clock starts at ready, not alignment. */
+export function packingTatLabel(label: string, spare: boolean): string {
+  return spare ? label.replace(/^Aligned/, "Ready") : label;
+}
+/** The list shows Spare SOs only (Packing's Spare view). */
+export const spareOnly = (types: string[]) => types.length > 0 && types.every((t) => t.toLowerCase() === "spare");
 
 export const SIGN_OFF_OPTIONS = [
   { value: "completed", label: "Completed" },
@@ -688,7 +694,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.onHold) parts.push(f.holdBy ? HOLD_BY_LABEL[f.holdBy] : "On hold");
   if (f.onlyBilling) parts.push("Only billing");
   if (f.sentPpc) parts.push(`Sent to PPC: ${f.sentPpc === "yes" ? "Yes" : "No"}`);
-  if (f.packingTat?.length) parts.push(`Packing TAT: ${f.packingTat.map((v) => PACKING_TAT_FILTERS.find((t) => t.value === v)?.label ?? v).join(", ")}`);
+  if (f.packingTat?.length) parts.push(`Packing TAT: ${f.packingTat.map((v) => packingTatLabel(PACKING_TAT_FILTERS.find((t) => t.value === v)?.label ?? v, spareOnly(f.types))).join(", ")}`);
   if (f.dispatchTat?.length) parts.push(`Dispatch TAT: ${f.dispatchTat.map((v) => DISPATCH_TAT_FILTERS.find((t) => t.value === v)?.label ?? v).join(", ")}`);
   if (f.cvTat?.length) parts.push(`Central TAT: ${f.cvTat.map((v) => CV_TAT_FILTERS.find((t) => t.value === v)?.label ?? v).join(", ")}`);
   if (f.field) {

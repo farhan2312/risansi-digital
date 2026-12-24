@@ -21,6 +21,9 @@ import {
   WOODEN_BOX_FILTER,
   WOODEN_BOX_KEY,
   lotAssemblyClashes,
+  PACKING_TAT_OTHERS,
+  PACKING_TAT_REASON_FROM,
+  packingTat,
 } from "@/lib/assembly";
 import { LD_DATE_FIELD, PUMP_SO_PLANNING_FIELDS, SORTABLE_DATE_COLUMNS, isChallanMode, lotNotReady, withLdCombined } from "@/lib/order-schema";
 import { BOI_ITEMS, BOI_STATUSES, PURCHASE_FILTER_KEYS } from "@/lib/purchase-filter";
@@ -717,6 +720,25 @@ export function DepartmentWorkspace({
       ? [l.packing_plan_date ? `Pack ${shortDate(l.packing_plan_date)}` : "", l.packing_shift, l.pdi ? `PDI ${l.pdi}` : ""].filter(Boolean).join(" · ")
       : "";
     const noSlip = !!slips && !!l.packed_date && !lotOnSlip(n, slips);
+    // Assembly & Packing: Packing's 24-hour TAT, ready + 1 working day to packed.
+    const tat = (() => {
+      if (!slips || lotNotReady(l.status)) return null;
+      const t = packingTat(l.ready_date, l.packed_date, new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
+      if (!t) return null;
+      if (!t.packed) {
+        // An SO on a hold: its clock is not chased.
+        const held = ["clearance_status", "accounts_hold_status", "status_override"].some((k) => String(ecs[0]?.[k] ?? "") === "Hold");
+        if (held) return null;
+        return t.late
+          ? { tone: "text-rose-700", text: `Past 24h by ${t.late}d, not packed` }
+          : { tone: "text-amber-700", text: `Pack by ${shortDate(t.due)}` };
+      }
+      if (t.late <= 0) return null;
+      const why = l.packing_tat_reason
+        ? l.packing_tat_reason === PACKING_TAT_OTHERS && l.packing_tat_remarks ? `Others — ${l.packing_tat_remarks}` : l.packing_tat_reason
+        : l.packed_date >= PACKING_TAT_REASON_FROM ? "Reason pending" : "";
+      return { tone: "text-rose-700", text: `Packed late by ${t.late}d${why ? ` · ${why}` : ""}` };
+    })();
     return (
       <span>
         <span className={`font-medium ${l.status === "Fully ready" ? "text-emerald-700" : "text-foreground"}`}>{l.status || "—"}</span>
@@ -729,6 +751,7 @@ export function DepartmentWorkspace({
             {l.packed_date ? `Packed ${shortDate(l.packed_date)}` : PACKING_IN_PROGRESS}
           </span>
         )}
+        {tat && <span className={`block max-w-[12rem] whitespace-normal text-[11px] ${tat.tone}`} title="Packing TAT: packed within 24 hours of ready (Sunday not counted)">{tat.text}</span>}
         {noSlip && <span className="mt-0.5 block w-fit rounded bg-rose-50 px-1 text-[10.5px] font-semibold text-rose-700">No slip</span>}
         {lots.some((x) => x.recheck_note) && (
           <span className="mt-0.5 block w-fit rounded bg-amber-100 px-1 text-[10.5px] font-semibold text-amber-800" title={lots.map((x) => x.recheck_note).filter(Boolean).join("; ")}>
@@ -2125,7 +2148,7 @@ function EditSectionModal({
 
   async function save(e: FormEvent, confirmed = false) {
     e.preventDefault();
-    const lotProblem = spareLots ? lotsError(lots) : spareAssembly ? packingError(packLots) : null;
+    const lotProblem = spareLots ? lotsError(lots) : spareAssembly ? packingError(packLots, packingLotsFromRows(data.ready_lots)) : null;
     if (lotProblem) {
       setError(lotProblem);
       return;

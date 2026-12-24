@@ -440,21 +440,43 @@ export function packingTat(alignedOn: string, packedOn: string, today: string): 
  * packed day entered or changed past it needs a reason (Others, remarks too).
  */
 export function packingTatMissing(lot: LotStages, savedPacked: string): string | null {
+  return packingTatProblem({ ...lot, start: lot.alignment_date }, savedPacked, "aligned");
+}
+
+/**
+ * The same for any lot: `start` is the day its clock starts — aligned (a
+ * Pump lot) or ready (a Spare lot).
+ */
+export function packingTatProblem(
+  lot: { n: number; start: string; packed_date: string; packing_tat_reason?: string; packing_tat_remarks?: string },
+  savedPacked: string,
+  from: "aligned" | "ready"
+): string | null {
   const reason = (lot.packing_tat_reason ?? "").trim();
   if (reason && !PACKING_TAT_REASONS.includes(reason)) return `Lot ${lot.n}: choose why it was packed late.`;
   if (!lot.packed_date || lot.packed_date === tatDay(savedPacked)) return null;
-  const t = packingTat(lot.alignment_date, lot.packed_date, "");
+  const t = packingTat(lot.start, lot.packed_date, "");
   if (!t || t.late <= 0) return null;
-  if (!reason) return `Lot ${lot.n} packed past the 24-hour TAT (aligned + 1 working day): choose why.`;
+  if (!reason) return `Lot ${lot.n} packed past the 24-hour TAT (${from} + 1 working day): choose why.`;
   if (reason === PACKING_TAT_OTHERS && !(lot.packing_tat_remarks ?? "").trim()) return `Lot ${lot.n}: Others needs TAT remarks.`;
   return null;
 }
 
 /** The lot as saved: its reason kept only when it was packed late, its remarks only for Others. */
 export function packingTatKept(lot: LotStages): Pick<PumpLot, "packing_tat_reason" | "packing_tat_remarks"> {
-  const t = packingTat(lot.alignment_date, lot.packed_date, "");
-  const reason = t && t.packed && t.late > 0 ? (lot.packing_tat_reason ?? "").trim() : "";
-  return { packing_tat_reason: reason, packing_tat_remarks: reason === PACKING_TAT_OTHERS ? (lot.packing_tat_remarks ?? "").trim() : "" };
+  return packingTatKeep(lot.alignment_date, lot.packed_date, lot.packing_tat_reason, lot.packing_tat_remarks);
+}
+
+/** The same for any lot, from the day its clock starts. */
+export function packingTatKeep(
+  start: string,
+  packed: string,
+  reason0?: string,
+  remarks?: string
+): { packing_tat_reason: string; packing_tat_remarks: string } {
+  const t = packingTat(start, packed, "");
+  const reason = t && t.packed && t.late > 0 ? (reason0 ?? "").trim() : "";
+  return { packing_tat_reason: reason, packing_tat_remarks: reason === PACKING_TAT_OTHERS ? (remarks ?? "").trim() : "" };
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;

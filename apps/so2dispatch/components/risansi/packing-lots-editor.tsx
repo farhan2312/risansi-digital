@@ -2,6 +2,11 @@
 
 import { PACKED_FOR, PACKING_IN_PROGRESS, PACKING_SHIFTS, PDI_OPTIONS, type PackingLot } from "@/lib/ready-lots";
 import { lotNotReady } from "@/lib/order-schema";
+import { useState } from "react";
+import { PACKING_TAT_OTHERS, PACKING_TAT_REASONS, packingTat } from "@/lib/assembly";
+
+/** Today in India, as YYYY-MM-DD. */
+const todayIso = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 
 function formatDate(value: string): string {
   if (!value) return "—";
@@ -70,6 +75,8 @@ export function PackingLotsEditor({
   onChange: (next: PackingLot[]) => void;
   editing: boolean;
 }) {
+  // The lots as they opened: a reason is owed only for a packed day entered or changed.
+  const [initial] = useState(lots);
   if (lots.length === 0) return null;
   const set = (i: number, patch: Partial<PackingLot>) =>
     onChange(lots.map((l, k) => (k === i ? { ...l, ...patch } : l)));
@@ -175,6 +182,69 @@ export function PackingLotsEditor({
                 )}
               </label>
             </div>
+            {(() => {
+              // Packing's 24-hour TAT: packed within 1 working day of the day it was ready.
+              if (lotNotReady(lot.status)) return null;
+              const t = packingTat(lot.ready_date, lot.packed_date, lot.packed_date ? "" : todayIso());
+              if (!t) return null;
+              const late = t.packed && t.late > 0;
+              const was = initial.find((x) => x.id === lot.id) ?? initial[i];
+              const owes = late && lot.packed_date !== (was?.packed_date ?? "");
+              return (
+                <div className="mt-3 space-y-2">
+                  <p className="text-xs text-muted">
+                    Ready {formatDate(lot.ready_date)} · 24-hour TAT: pack by {formatDate(t.due)}
+                    {t.late > 0 ? (
+                      <span className="font-semibold text-rose-600">
+                        {" "}· {t.packed ? "packed" : "now"} late by {t.late} working day{t.late === 1 ? "" : "s"}
+                      </span>
+                    ) : t.packed ? (
+                      <span className="text-emerald-700"> · within TAT</span>
+                    ) : null}
+                  </p>
+                  {late && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="mb-1 block text-[12px] font-medium text-brand-label">
+                          Reason TAT (24 hours) was missed{owes ? " *" : ""}
+                        </span>
+                        {editing ? (
+                          <select
+                            aria-label={`Lot ${i + 1} reason TAT was missed`}
+                            value={lot.packing_tat_reason ?? ""}
+                            onChange={(e) => set(i, { packing_tat_reason: e.target.value })}
+                            className={dateInput}
+                          >
+                            <option value="">—</option>
+                            {PACKING_TAT_REASONS.map((s) => (
+                              <option key={s}>{s}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="text-sm font-medium text-foreground">{lot.packing_tat_reason || "—"}</span>
+                        )}
+                      </label>
+                      {lot.packing_tat_reason === PACKING_TAT_OTHERS && (
+                        <label className="block">
+                          <span className="mb-1 block text-[12px] font-medium text-brand-label">TAT remarks *</span>
+                          {editing ? (
+                            <input
+                              aria-label={`Lot ${i + 1} TAT remarks`}
+                              type="text"
+                              value={lot.packing_tat_remarks ?? ""}
+                              onChange={(e) => set(i, { packing_tat_remarks: e.target.value })}
+                              className={dateInput}
+                            />
+                          ) : (
+                            <span className="text-sm font-medium text-foreground">{lot.packing_tat_remarks || "—"}</span>
+                          )}
+                        </label>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         );
       })}

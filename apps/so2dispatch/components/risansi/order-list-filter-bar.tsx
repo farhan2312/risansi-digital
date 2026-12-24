@@ -42,6 +42,8 @@ import {
   DISPATCH_TAT_FILTERS,
   PACKING_TAT_FILTERS,
   isOrderListFiltered,
+  packingTatLabel,
+  spareOnly,
   parseDeptFilter,
   serializeDeptStatusMulti,
 } from "@/lib/order-list-filter";
@@ -1137,15 +1139,17 @@ function DispatchTatFilter({ filter, setParams }: { filter: { dispatchTat?: stri
   );
 }
 
-/** Packing's 24-hour TAT filter (a pump lot aligned to packed): the Orders list and Packing's own. */
-function PackingTatFilter({ filter, setParams }: { filter: { packingTat?: string[] }; setParams: ReturnType<typeof useUrlTable>["setParams"] }) {
+/** Packing's 24-hour TAT filter: a Pump lot from alignment, a Spare lot from ready, to packed. */
+function PackingTatFilter({ filter, setParams }: { filter: { packingTat?: string[]; types: string[] }; setParams: ReturnType<typeof useUrlTable>["setParams"] }) {
+  const spare = spareOnly(filter.types);
+  const options = PACKING_TAT_FILTERS.map((t) => ({ value: t.value, label: packingTatLabel(t.label, spare) }));
   return (
     <MultiSelectFilter
       label="Packing TAT (24h)"
       allLabel="Any"
-      options={PACKING_TAT_FILTERS.map((t) => t.label)}
-      selected={(filter.packingTat ?? []).map((v) => PACKING_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
-      onChange={(next) => setParams({ ptat: PACKING_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
+      options={options.map((t) => t.label)}
+      selected={(filter.packingTat ?? []).map((v) => options.find((t) => t.value === v)?.label ?? v)}
+      onChange={(next) => setParams({ ptat: options.filter((t) => next.includes(t.label)).map((t) => t.value) })}
     />
   );
 }

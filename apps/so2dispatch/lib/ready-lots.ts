@@ -12,6 +12,7 @@
 // rules below.
 
 import { READY_LOT_LIMIT, READY_LOT_STATUSES, lotNotReady } from "@/lib/order-schema";
+import { packingTatKeep, packingTatProblem } from "@/lib/assembly";
 
 export type ReadyLot = {
   status: string;
@@ -169,6 +170,9 @@ export type PackingLot = {
   recheck_note?: string;
   /** Assembly & Packing has checked it: the packing still stands. */
   recheck_ok?: boolean;
+  /** Why it was packed past Packing's 24-hour TAT (ready + 1 working day), and remarks for Others. */
+  packing_tat_reason?: string;
+  packing_tat_remarks?: string;
 };
 
 export function packingLotsFromRows(rows: unknown): PackingLot[] {
@@ -187,6 +191,8 @@ export function packingLotsFromRows(rows: unknown): PackingLot[] {
       recheck_note: row.recheck_at ? String(row.recheck_note ?? "").trim() || "Planning changed the lot" : "",
       // Assembly & Packing's tick, as the form sends it.
       recheck_ok: row.recheck_ok === true,
+      packing_tat_reason: String(row.packing_tat_reason ?? "").trim(),
+      packing_tat_remarks: String(row.packing_tat_remarks ?? "").trim(),
     };
   });
 }
@@ -217,7 +223,7 @@ export type SoLot = {
 };
 
 /** The first thing wrong with the packing dates, or null. */
-export function packingError(lots: PackingLot[]): string | null {
+export function packingError(lots: PackingLot[], saved?: PackingLot[]): string | null {
   for (let i = 0; i < lots.length; i++) {
     const l = lots[i];
     if (l.packing_plan_date && !ISO.test(l.packing_plan_date)) return `Lot ${i + 1}: enter a valid packing plan date.`;
@@ -229,8 +235,19 @@ export function packingError(lots: PackingLot[]): string | null {
     if (l.ready_date && l.packed_date < l.ready_date) {
       return `Lot ${i + 1} cannot be packed before it was ready (${l.ready_date.split("-").reverse().join("-")}).`;
     }
+    // Packing's 24-hour TAT (ready + 1 working day): a packed day entered or changed past it needs a reason.
+    if (saved) {
+      const was = (l.id && saved.find((s) => s.id === l.id)) || saved[i];
+      const problem = packingTatProblem({ ...l, n: i + 1, start: l.ready_date }, was?.packed_date ?? "", "ready");
+      if (problem) return problem;
+    }
   }
   return null;
+}
+
+/** A Spare lot as saved: its TAT reason kept only when packed late, its remarks only for Others. */
+export function packingLotTatKept(l: PackingLot): { packing_tat_reason: string; packing_tat_remarks: string } {
+  return packingTatKeep(l.ready_date, l.packed_date, l.packing_tat_reason, l.packing_tat_remarks);
 }
 
 /** The form field that carries the packing dates to the server, as JSON. */
