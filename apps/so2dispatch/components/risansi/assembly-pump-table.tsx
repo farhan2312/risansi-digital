@@ -24,6 +24,11 @@ import {
   LOT_PACKING_STATUSES,
   lotAssembly,
   lotStagesError,
+  PACKING_TAT_OTHERS,
+  PACKING_TAT_REASON_FROM,
+  PACKING_TAT_REASONS,
+  packingTat,
+  packingTatMissing,
   pendingRemarks,
   pumpLotsFromEcs,
   soStatuses,
@@ -152,6 +157,41 @@ function PendingRemarks({ lots, stage }: { lots: PumpLot[]; stage: "assembly" | 
     </span>
   );
 }
+
+/**
+ * Packing's 24-hour TAT, lot by lot (aligned + 1 working day, Sunday not
+ * counted): an aligned lot not packed yet — due, or past it (not while the SO
+ * is on hold) — and a lot packed late, with why or Reason pending.
+ */
+function PackingTatNote({ lots, held }: { lots: PumpLot[]; held: boolean }) {
+  const today = todayIso();
+  const items = lots.flatMap((l) => {
+    const t = packingTat(l.alignment_date, l.packed_date, today);
+    if (!t) return [];
+    if (!t.packed) {
+      if (held) return [];
+      return [{ n: l.n, tone: t.late ? "text-rose-700 dark:text-rose-300" : "text-amber-700", text: t.late ? `Past 24h by ${t.late}d, not packed` : `Pack by ${shortDate(t.due)}` }];
+    }
+    if (t.late <= 0) return [];
+    const why = l.packing_tat_reason
+      ? l.packing_tat_reason === PACKING_TAT_OTHERS && l.packing_tat_remarks ? `Others — ${l.packing_tat_remarks}` : l.packing_tat_reason
+      : l.packed_date >= PACKING_TAT_REASON_FROM ? "Reason pending" : "";
+    return [{ n: l.n, tone: "text-rose-700 dark:text-rose-300", text: `Packed late by ${t.late}d${why ? ` · ${why}` : ""}` }];
+  });
+  if (items.length === 0) return null;
+  return (
+    <span className="mt-1 flex max-w-[14rem] flex-col gap-0.5" title="Packing TAT: packed within 24 hours of alignment (Sunday not counted)">
+      {items.map((x) => (
+        <span key={x.n} className={`whitespace-normal text-[11px] ${x.tone}`}>
+          <span className="font-semibold">L{x.n}</span> {x.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The SO is on a hold (Central Visibility, Accounts or Dispatch): Packing's TAT does not run on it. */
+const soHeld = (head: Row) => ["clearance_status", "accounts_hold_status", "status_override"].some((k) => str(head[k]) === "Hold");
 
 /** One SO and its pump ECs, as the table and the split view's panel read them. */
 type SoGroup = {
@@ -400,6 +440,7 @@ export function AssemblyPumpTable({
         <>
           <Chip label={g.so.packing} />
           <PendingRemarks lots={g.lots} stage="packing" />
+          <PackingTatNote lots={g.lots} held={soHeld(g.head)} />
         </>
       ),
       list: true,
@@ -938,6 +979,8 @@ function LotStagesModal({
       packed_date: l.packed_date,
       pack_status: l.pack_status,
       pack_remarks: l.pack_remarks,
+      packing_tat_reason: l.packing_tat_reason,
+      packing_tat_remarks: l.packing_tat_remarks,
       recheck_ok: l.recheck_ok,
     }));
     const sending: AsmEntry[] = entries.map((e) => ({
@@ -949,7 +992,10 @@ function LotStagesModal({
       shift: e.shift,
       assembled_date: e.assembled_date,
     }));
-    const problem = lotStagesError(initialLots, stages, sending);
+    const problem =
+      lotStagesError(initialLots, stages, sending) ??
+      stages.map((s) => packingTatMissing(s, initialLots.find((x) => x.n === s.n)?.packed_date ?? "")).find(Boolean) ??
+      null;
     if (problem) {
       setError(problem);
       return;
@@ -1391,6 +1437,57 @@ function LotStagesModal({
                         {!assembled && !l.pack_status && (
                           <p className="col-span-3 text-xs text-muted">Packing status opens once all of the lot is assembled.</p>
                         )}
+                        {(() => {
+                          // Packing's 24-hour TAT: from the day it was aligned.
+                          const t = packingTat(l.alignment_date, l.packed_date, l.pack_status === LOT_PACKED ? "" : todayIso());
+                          if (!t) return null;
+                          const late = t.packed && t.late > 0;
+                          const owes = late && l.packed_date !== (initialLots.find((x) => x.n === l.n)?.packed_date ?? "");
+                          return (
+                            <>
+                              <p className="col-span-3 text-xs text-muted">
+                                Aligned {shortDate(l.alignment_date)} · 24-hour TAT: pack by {shortDate(t.due)}
+                                {t.late > 0 ? (
+                                  <span className="font-semibold text-rose-600"> · {t.packed ? "packed" : "now"} late by {t.late} working day{t.late === 1 ? "" : "s"}</span>
+                                ) : t.packed ? (
+                                  <span className="text-emerald-700"> · within TAT</span>
+                                ) : null}
+                              </p>
+                              {late && (
+                                <>
+                                  <div className={l.packing_tat_reason === PACKING_TAT_OTHERS ? "col-span-1" : "col-span-3"}>
+                                    <Field label={owes ? "Reason TAT (24 hours) was missed *" : "Reason TAT (24 hours) was missed"}>
+                                      <select
+                                        value={l.packing_tat_reason}
+                                        disabled={ro}
+                                        onChange={(e) => set(i, { packing_tat_reason: e.target.value })}
+                                        className={input}
+                                      >
+                                        <option value="">—</option>
+                                        {PACKING_TAT_REASONS.map((s) => (
+                                          <option key={s}>{s}</option>
+                                        ))}
+                                      </select>
+                                    </Field>
+                                  </div>
+                                  {l.packing_tat_reason === PACKING_TAT_OTHERS && (
+                                    <div className="col-span-2">
+                                      <Field label="TAT remarks *">
+                                        <input
+                                          type="text"
+                                          value={l.packing_tat_remarks}
+                                          disabled={ro}
+                                          onChange={(e) => set(i, { packing_tat_remarks: e.target.value })}
+                                          className={input}
+                                        />
+                                      </Field>
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </>
+                          );
+                        })()}
                         <div className="col-span-3">
                           <Field label={l.pack_status === LOT_PACKING_PENDING ? "Remarks *" : "Remarks"}>
                             <input

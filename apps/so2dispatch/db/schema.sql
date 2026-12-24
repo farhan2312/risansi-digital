@@ -4849,3 +4849,10 @@ UPDATE order_dispatch_holds h
    SET held_to = GREATEST(h.held_from, (COALESCE(o.status_set_at, now()) AT TIME ZONE 'Asia/Kolkata')::date)
   FROM orders o
  WHERE o.id = h.order_id AND h.held_to IS NULL AND COALESCE(o.status_override, '') <> 'Hold';
+
+-- 0067_packing_tat_reason
+-- Packing's 24-hour TAT: a pump lot is packed within 1 working day (Sunday
+-- not counted) of its alignment. Packed later, Packing says why (Others
+-- with remarks), on every EC's row of the lot. Additive.
+ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS packing_tat_reason TEXT;
+ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS packing_tat_remarks TEXT;

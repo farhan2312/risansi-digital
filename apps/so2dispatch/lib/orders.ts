@@ -69,7 +69,7 @@ import { workdaySql, workdaysBetweenSql } from "@/lib/workdays";
 import { ecQcOverdueSql, ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
 import { qapPendingSql } from "@/lib/qap";
 import { QC_SUBMITTED as QC_FULLY_SUBMITTED } from "@/lib/qc-docs";
-import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, assembledSplit, pumpSplit, soPumpQtySql, soPumpsPackedSql, soPumpsReadySql, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
+import { PACKING_TAT_DAYS, PACKING_TAT_REASON_FROM, SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, assembledSplit, pumpSplit, soPumpQtySql, soPumpsPackedSql, soPumpsReadySql, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
 import { listTeams } from "@/lib/market-intell";
 import { assignableSql } from "@/lib/so-assignment";
 import { pickedValue, toneFor, type KpiCard, type KpiCardDef, type KpiRequest } from "@/lib/kpis";
@@ -4242,6 +4242,7 @@ function orderListClauses(
   if (f.cvTat?.length) clauses.push(`(${f.cvTat.map(cvTatSql).join(" OR ")})`);
   // Dispatch's 24-hour TAT: any of those picked.
   if (f.dispatchTat?.length) clauses.push(`(${f.dispatchTat.map(dispatchTatSql).join(" OR ")})`);
+  if (f.packingTat?.length) clauses.push(`(${f.packingTat.map(packingTatSql).join(" OR ")})`);
   // Versioned: a new version made of the SO (v1 on); Not versioned: still v0.
   if (f.versioned === "yes") clauses.push(`COALESCE(o.version_no, 0) > 0`);
   if (f.versioned === "no") clauses.push(`COALESCE(o.version_no, 0) = 0`);
@@ -5194,7 +5195,7 @@ export async function countKpiCardsOver(orderIds: string[], restrict: string, ca
  */
 export function pumpOrderCards(): KpiCardDef[] {
   const open = orderOpenSql("o");
-  const clear = { pk: null, dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null, dtat: null } as Record<string, string | null>;
+  const clear = { pk: null, dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null, dtat: null, ptat: null } as Record<string, string | null>;
   const pumps = (cond: string) =>
     `EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = o.id AND NOT (${spareEcSql("s", "o")}) AND ${cond})`;
   const drgOpen = pumps(`NOT ${ecDrawingDoneSql("s", "o")}`);
@@ -5236,6 +5237,7 @@ export function pumpOrderCards(): KpiCardDef[] {
     },
     ...soHoldCard(clear),
     ...cvTatCards(clear),
+    ...packingTatCards(clear, "Packing TAT (24h)"),
     ...dispatchTatCards(clear, "Dispatch TAT (24h)"),
     // Proforma Invoice, as on the Spare cards: raised, partly, or not yet.
     card("Proforma Invoice", "pi_full", "Fully raised", deptStatusPredicate("billing", "Fully raised"), "done"),
@@ -5354,7 +5356,7 @@ export function orderListKpiCards(kind: "spare" | "pump", withValue = false): Kp
 
 function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
   if (kind === "pump") return pumpOrderCards();
-  const clear = { dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null, dtat: null } as Record<string, string | null>;
+  const clear = { dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null, dtat: null, ptat: null } as Record<string, string | null>;
   const open = orderOpenSql("o");
   const card = (group: string, dept: DeptFilterKey, status: string, label: string, extra: Record<string, string> = {}, sql?: string): KpiCardDef => ({
     key: `${dept}:${status}:${extra.pack ?? ""}`,
@@ -5875,6 +5877,43 @@ export function dispatchTatSql(f: NonNullable<OrderListFilter["dispatchTat"]>[nu
 /** Dispatch's clock runs on the SO (alias o): open, on no hold (a Dispatch hold pauses it), not Fully dispatched. */
 const DISPATCH_TAT_RUNS_SQL = (o: string) =>
   `(${orderOpenSql(o)} AND NOT ${soHoldSql(o, "dispatch")} AND ${orderStatusSql(o)} <> 'Fully dispatch')`;
+/**
+ * Packing's 24-hour TAT (1 working day, Sunday not counted): a pump lot packed
+ * within a day of its alignment. Lot by lot — a lot's days are the same on
+ * every EC's row of it. Aligned lots not packed yet count only while the SO is
+ * open and on no hold.
+ */
+export function packingTatSql(f: NonNullable<OrderListFilter["packingTat"]>[number]): string {
+  const lots = `FROM order_ready_lots trl JOIN order_items tit ON tit.id = trl.item_id
+          WHERE tit.order_id = o.id AND tit.item_type IN ('Pump', 'ROLB') AND trl.alignment_date IS NOT NULL`;
+  const packed = `${lots} AND trl.packed_date IS NOT NULL`;
+  const late = `${workdaysBetweenSql("trl.alignment_date", "trl.packed_date")} > ${PACKING_TAT_DAYS}`;
+  if (f === "sent_late") return `EXISTS (SELECT 1 ${packed} AND ${late})`;
+  if (f === "met") return `(EXISTS (SELECT 1 ${packed}) AND NOT EXISTS (SELECT 1 ${packed} AND ${late}))`;
+  if (f === "reason_pending")
+    return `EXISTS (SELECT 1 ${packed} AND ${late} AND trl.packed_date >= DATE ${lit(PACKING_TAT_REASON_FROM)}
+      AND NULLIF(btrim(trl.packing_tat_reason), '') IS NULL)`;
+  const over = `${workdaysBetweenSql("trl.alignment_date", CV_TAT_TODAY)} > ${PACKING_TAT_DAYS}`;
+  return `(${orderOpenSql("o")} AND NOT ${soHoldSql("o", "assembly")}
+    AND EXISTS (SELECT 1 ${lots} AND trl.packed_date IS NULL AND ${f === "pending_late" ? over : `NOT (${over})`}))`;
+}
+/** Packing's 24-hour TAT cards: on the Orders page's Pump list (grouped) and Packing's Pump view. */
+export function packingTatCards(clear: Record<string, string | null>, group?: string): KpiCardDef[] {
+  const card = (value: "running" | "pending_late" | "sent_late", label: string, tone: KpiCardDef["tone"], note: string): KpiCardDef => ({
+    key: `ptat:${value}`,
+    label,
+    ...(group ? { group } : {}),
+    sql: packingTatSql(value),
+    params: { ...clear, ptat: value },
+    tone,
+    note,
+  });
+  return [
+    card("running", "Aligned, within 24h", "pending", "Not packed yet"),
+    card("pending_late", "Aligned, past 24h", "danger", "Not packed yet"),
+    card("sent_late", "Packed after 24h", "part", "Packed late"),
+  ];
+}
 /** Dispatch's 24-hour TAT cards: on the Orders page (grouped) and Dispatch's own. */
 function dispatchTatCards(clear: Record<string, string | null>, group?: string): KpiCardDef[] {
   const card = (value: "running" | "pending_late" | "sent_late", label: string, tone: KpiCardDef["tone"], note: string): KpiCardDef => ({

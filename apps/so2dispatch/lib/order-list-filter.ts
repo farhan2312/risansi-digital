@@ -113,6 +113,16 @@ export const DISPATCH_TAT_FILTERS = [
 ] as const;
 export type DispatchTatFilter = (typeof DISPATCH_TAT_FILTERS)[number]["value"];
 
+/** Packing's 24-hour TAT filter (a pump lot aligned + 1 working day to packed). URL `ptat`. */
+export const PACKING_TAT_FILTERS = [
+  { value: "met", label: "Packed within 24h" },
+  { value: "running", label: "Aligned, within 24h, not packed" },
+  { value: "pending_late", label: "Aligned, past 24h, not packed" },
+  { value: "sent_late", label: "Packed after 24h" },
+  { value: "reason_pending", label: "Packed after 24h, reason pending" },
+] as const;
+export type PackingTatFilter = (typeof PACKING_TAT_FILTERS)[number]["value"];
+
 export const SIGN_OFF_OPTIONS = [
   { value: "completed", label: "Completed" },
   { value: "not_completed", label: "Not completed" },
@@ -253,6 +263,8 @@ export type OrderListFilter = {
   cvTat?: CvTatFilter[];
   /** The Orders list and Dispatch: Dispatch's 24-hour TAT (packed → dispatched). URL `dtat`. */
   dispatchTat?: DispatchTatFilter[];
+  /** The Orders list and Packing: Packing's 24-hour TAT (aligned → packed, pump lots). URL `ptat`. */
+  packingTat?: PackingTatFilter[];
   /**
    * One of the SO's own fields, filled or still pending. Pending only counts
    * where the field applies — PO No. on an FR order is not owed.
@@ -431,6 +443,7 @@ export function parseOrderListFilter(
     sentPpc: opts.noDispatchTarget && (get("ppc") === "yes" || get("ppc") === "no") ? (get("ppc") as "yes" | "no") : null,
     cvTat: opts.noDispatchTarget ? CV_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("cvtat")).includes(v)) : [],
     dispatchTat: opts.noDispatchTarget || dept === "dispatch" ? DISPATCH_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("dtat")).includes(v)) : [],
+    packingTat: opts.noDispatchTarget || dept === "assembly" ? PACKING_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("ptat")).includes(v)) : [],
     // A card clicked, as long as every filter it set still stands (else it is no longer on).
     kpiPicked: pickedCard(get),
     field,
@@ -566,6 +579,7 @@ export function isOrderListFiltered(f: OrderListFilter): boolean {
     f.sentPpc ||
     !!f.cvTat?.length ||
     !!f.dispatchTat?.length ||
+    !!f.packingTat?.length ||
     f.overdue ||
     !!f.over5 ||
     !!f.await24 ||
@@ -612,6 +626,7 @@ export function orderListFilterParams(f: OrderListFilter): URLSearchParams {
   if (f.sentPpc) p.set("ppc", f.sentPpc);
   if (f.cvTat?.length) p.set("cvtat", f.cvTat.join(","));
   if (f.dispatchTat?.length) p.set("dtat", f.dispatchTat.join(","));
+  if (f.packingTat?.length) p.set("ptat", f.packingTat.join(","));
   if (f.versioned) p.set("ver", f.versioned);
   if (f.clearance.length) p.set("clear", f.clearance.join(","));
   if (f.holdReasons.length) p.set("hreason", f.holdReasons.join(","));
@@ -667,6 +682,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.onHold) parts.push(f.holdBy ? HOLD_BY_LABEL[f.holdBy] : "On hold");
   if (f.onlyBilling) parts.push("Only billing");
   if (f.sentPpc) parts.push(`Sent to PPC: ${f.sentPpc === "yes" ? "Yes" : "No"}`);
+  if (f.packingTat?.length) parts.push(`Packing TAT: ${f.packingTat.map((v) => PACKING_TAT_FILTERS.find((t) => t.value === v)?.label ?? v).join(", ")}`);
   if (f.dispatchTat?.length) parts.push(`Dispatch TAT: ${f.dispatchTat.map((v) => DISPATCH_TAT_FILTERS.find((t) => t.value === v)?.label ?? v).join(", ")}`);
   if (f.cvTat?.length) parts.push(`Central TAT: ${f.cvTat.map((v) => CV_TAT_FILTERS.find((t) => t.value === v)?.label ?? v).join(", ")}`);
   if (f.field) {
@@ -736,6 +752,8 @@ export function parseDeptFilter(
   const { stage, ...rest } = opts;
   return parseOrderListFilter((key) => {
     if (key === "dept") return dept ?? get(key);
+    // Packing's TAT: on Packing's page, not Assembly's.
+    if (key === "ptat" && dept === "assembly" && stage !== "packing") return undefined;
     // Assembly's page or Packing's: only its own dates; another reads as its default.
     if (key === "datefield" && dept === "assembly" && stage) {
       const v = get(key);

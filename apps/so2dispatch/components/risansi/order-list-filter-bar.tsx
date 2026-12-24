@@ -40,6 +40,7 @@ import {
   SIGN_OFF_OPTIONS,
   CV_TAT_FILTERS,
   DISPATCH_TAT_FILTERS,
+  PACKING_TAT_FILTERS,
   isOrderListFiltered,
   parseDeptFilter,
   serializeDeptStatusMulti,
@@ -104,6 +105,7 @@ const FILTER_KEYS = [
   "ppc",
   "cvtat",
   "dtat",
+  "ptat",
   "ver",
 ];
 
@@ -539,6 +541,8 @@ export function OrderListFilterBar({
             />
           </>
         )}
+        {/* Packing: its 24-hour TAT, aligned to packed (pump lots). */}
+        {dept === "assembly" && stage === "packing" && <PackingTatFilter filter={filter} setParams={setParams} />}
         {/* Dispatch: its 24-hour TAT, packed to dispatched. */}
         {dept === "dispatch" && <DispatchTatFilter filter={filter} setParams={setParams} />}
         {/* Dispatch, and the queues with a Dispatch Status column: why Dispatch holds an SO (its status Hold). */}
@@ -701,6 +705,7 @@ export function OrderListFilterBar({
               selected={(filter.cvTat ?? []).map((v) => CV_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
               onChange={(next) => setParams({ cvtat: CV_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
             />
+            <PackingTatFilter filter={filter} setParams={setParams} />
             <DispatchTatFilter filter={filter} setParams={setParams} />
           </>
         )}
@@ -1129,6 +1134,19 @@ function DispatchTatFilter({ filter, setParams }: { filter: { dispatchTat?: stri
       options={DISPATCH_TAT_FILTERS.map((t) => t.label)}
       selected={(filter.dispatchTat ?? []).map((v) => DISPATCH_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
       onChange={(next) => setParams({ dtat: DISPATCH_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
+    />
+  );
+}
+
+/** Packing's 24-hour TAT filter (a pump lot aligned to packed): the Orders list and Packing's own. */
+function PackingTatFilter({ filter, setParams }: { filter: { packingTat?: string[] }; setParams: ReturnType<typeof useUrlTable>["setParams"] }) {
+  return (
+    <MultiSelectFilter
+      label="Packing TAT (24h)"
+      allLabel="Any"
+      options={PACKING_TAT_FILTERS.map((t) => t.label)}
+      selected={(filter.packingTat ?? []).map((v) => PACKING_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
+      onChange={(next) => setParams({ ptat: PACKING_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
     />
   );
 }

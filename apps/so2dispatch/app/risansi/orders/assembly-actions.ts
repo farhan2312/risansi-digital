@@ -24,6 +24,8 @@ import {
   basePlateFromEcsSql,
   lotAssembly,
   lotStagesError,
+  packingTatKept,
+  packingTatMissing,
   pumpLotsFromEcs,
   soAlignmentFromLots,
   soStatuses,
@@ -91,6 +93,8 @@ export async function saveLotStagesAction(orderId: string, lots: LotStages[], en
     packed_date: t(l.pack_status) === LOT_PACKING_PENDING ? "" : t(l.packed_date),
     pack_status: t(l.pack_status) || (t(l.packed_date) ? LOT_PACKED : ""),
     pack_remarks: t(l.pack_remarks),
+    packing_tat_reason: t(l.packing_tat_reason),
+    packing_tat_remarks: t(l.packing_tat_remarks),
     recheck_ok: l.recheck_ok === true,
   }));
   const sent: AsmEntry[] = (Array.isArray(entries) ? entries : []).map((e) => ({
@@ -123,6 +127,10 @@ async function writeLotStages(user: Actor, orderId: string, clean: LotStages[], 
     });
     const problem = lotStagesError(before, clean, sent);
     if (problem) return { ok: false, error: problem };
+    // Packing's 24-hour TAT: a lot packed late (its day entered or changed) says why.
+    const tatProblem = clean.map((l) => packingTatMissing(l, before.find((x) => x.n === l.n)?.packed_date ?? "")).find(Boolean);
+    if (tatProblem) return { ok: false, error: tatProblem };
+    clean = clean.map((l) => ({ ...l, ...packingTatKept(l) }));
     const blocked = await unpackBlockedBySlip(
       orderId,
       clean.filter((l) => !l.packed_date).flatMap((l) => ecs.flatMap((ec) => (ec.ready_lots[l.n - 1] ? [String(ec.ready_lots[l.n - 1].id)] : [])))
@@ -196,8 +204,10 @@ async function writeLotStages(user: Actor, orderId: string, clean: LotStages[], 
         });
         await query(
           `UPDATE order_ready_lots SET pump_packing_status = NULLIF($2, ''), packing_remarks = NULLIF($3, ''), assembly_remarks = NULLIF($4, ''), final_alignment = NULLIF($5, ''),
-                  alignment_plan_date = NULLIF($6, '')::date, alignment_date = NULLIF($7, '')::date, alignment_items = NULLIF($8, '') WHERE id = $1`,
-          [row.id, l.pack_status, l.pack_remarks, l.asm_remarks, l.final_alignment, l.alignment_plan_date, l.alignment_date, l.alignment_items]
+                  alignment_plan_date = NULLIF($6, '')::date, alignment_date = NULLIF($7, '')::date, alignment_items = NULLIF($8, ''),
+                  packing_tat_reason = NULLIF($9, ''), packing_tat_remarks = NULLIF($10, '') WHERE id = $1`,
+          [row.id, l.pack_status, l.pack_remarks, l.asm_remarks, l.final_alignment, l.alignment_plan_date, l.alignment_date, l.alignment_items,
+            l.packing_tat_reason ?? "", l.packing_tat_remarks ?? ""]
         );
       }
       // The packing columns go through the Spare's own path, so a moved

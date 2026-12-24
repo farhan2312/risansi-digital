@@ -7,6 +7,8 @@
 // The EC's and the SO's status follow. Shared by the browser and the
 // server; SQL twins below.
 
+import { addWorkdays, workdaysBetween } from "@/lib/workdays";
+
 export type Stage = "assembly" | "packing";
 
 /**
@@ -152,6 +154,9 @@ export type PumpLot = {
   /** What Assembly & Packing chose for it (LOT_PACKING_STATUSES); blank until then. */
   pack_status: string;
   pack_remarks: string;
+  /** Why it was packed past Packing's 24-hour TAT (PACKING_TAT_REASONS), and remarks for Others. */
+  packing_tat_reason: string;
+  packing_tat_remarks: string;
   /** Planning changed the lot after it was packed: what changed; blank when not. */
   recheck_note: string;
   /** Assembly & Packing has checked it: the packing still stands. */
@@ -208,6 +213,8 @@ export function pumpLotsFromEcs(ecRows: Row[]): PumpLot[] {
       packed_date: day(pick("packed_date")),
       pack_status: pick("pump_packing_status") || (pick("packed_date") ? LOT_PACKED : ""),
       pack_remarks: pick("packing_remarks"),
+      packing_tat_reason: pick("packing_tat_reason"),
+      packing_tat_remarks: pick("packing_tat_remarks"),
       recheck_note: rows.some((r) => str(r.recheck_at)) ? pick("recheck_note") || "Planning changed the lot" : "",
     });
   }
@@ -391,7 +398,64 @@ const shortDay = (v: string) => {
 };
 
 /** What Assembly & Packing edits on a lot as a whole: its assembly pending remarks and its packing. */
-export type LotStages = Pick<PumpLot, "n" | "asm_remarks" | "packing_plan_date" | "packing_shift" | "pdi" | "final_alignment" | "alignment_items" | "alignment_plan_date" | "alignment_date" | "packed_date" | "pack_status" | "pack_remarks" | "recheck_ok">;
+export type LotStages = Pick<PumpLot, "n" | "asm_remarks" | "packing_plan_date" | "packing_shift" | "pdi" | "final_alignment" | "alignment_items" | "alignment_plan_date" | "alignment_date" | "packed_date" | "pack_status" | "pack_remarks" | "recheck_ok"> &
+  Partial<Pick<PumpLot, "packing_tat_reason" | "packing_tat_remarks">>;
+
+/** Packing's TAT: a pump lot is packed within 24 hours (1 working day, Sunday not counted) of its alignment. */
+export const PACKING_TAT_DAYS = 1;
+/** Lots packed from this day on owe a reason when late; older ones are not asked for one. */
+export const PACKING_TAT_REASON_FROM = "2026-12-24";
+export const PACKING_TAT_OTHERS = "Others";
+/** Why a lot was packed past Packing's TAT. Others asks for remarks. */
+export const PACKING_TAT_REASONS = [
+  "Packing material not available",
+  "Wooden box not ready",
+  "Packed with other lots together",
+  "Manpower not available",
+  "PDI / inspection pending",
+  "Client asked to hold",
+  "SO on hold",
+  "Due to Holiday",
+  PACKING_TAT_OTHERS,
+];
+
+const tatDay = (v: string) => (/^\d{4}-\d{2}-\d{2}/.test(v ?? "") ? v.slice(0, 10) : "");
+
+/**
+ * Packing's TAT on one lot: its deadline (aligned + 1 working day, Sunday not
+ * counted) and working days past it — of its packed day, or of today while it
+ * is not packed. Null until it is aligned.
+ */
+export function packingTat(alignedOn: string, packedOn: string, today: string): { due: string; late: number; packed: boolean } | null {
+  const a = tatDay(alignedOn);
+  const due = a ? addWorkdays(a, PACKING_TAT_DAYS) : null;
+  if (!a || !due) return null;
+  const p = tatDay(packedOn);
+  const at = p || tatDay(today) || a;
+  return { due, late: Math.max(0, (workdaysBetween(a, at) ?? 0) - PACKING_TAT_DAYS), packed: !!p };
+}
+
+/**
+ * What a lot being saved still owes Packing's TAT, as an error, or null: a
+ * packed day entered or changed past it needs a reason (Others, remarks too).
+ */
+export function packingTatMissing(lot: LotStages, savedPacked: string): string | null {
+  const reason = (lot.packing_tat_reason ?? "").trim();
+  if (reason && !PACKING_TAT_REASONS.includes(reason)) return `Lot ${lot.n}: choose why it was packed late.`;
+  if (!lot.packed_date || lot.packed_date === tatDay(savedPacked)) return null;
+  const t = packingTat(lot.alignment_date, lot.packed_date, "");
+  if (!t || t.late <= 0) return null;
+  if (!reason) return `Lot ${lot.n} packed past the 24-hour TAT (aligned + 1 working day): choose why.`;
+  if (reason === PACKING_TAT_OTHERS && !(lot.packing_tat_remarks ?? "").trim()) return `Lot ${lot.n}: Others needs TAT remarks.`;
+  return null;
+}
+
+/** The lot as saved: its reason kept only when it was packed late, its remarks only for Others. */
+export function packingTatKept(lot: LotStages): Pick<PumpLot, "packing_tat_reason" | "packing_tat_remarks"> {
+  const t = packingTat(lot.alignment_date, lot.packed_date, "");
+  const reason = t && t.packed && t.late > 0 ? (lot.packing_tat_reason ?? "").trim() : "";
+  return { packing_tat_reason: reason, packing_tat_remarks: reason === PACKING_TAT_OTHERS ? (lot.packing_tat_remarks ?? "").trim() : "" };
+}
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
