@@ -10,7 +10,7 @@ import { emitNotification } from "@/lib/notifications";
 import { getOrderLabel } from "@/lib/orders";
 import { canEditQcDocuments } from "@/lib/roles";
 import { QC_DOC_TYPES, QC_SUBMITTED, cleanLink, requiredQcDocs, linksFromRows, type QcLink } from "@/lib/qc-docs";
-import { ecQcStatusSql, lotDocsDoneOn, lotReadySql, lotSubmittedSql, qcTatKept, qcTatMissing } from "@/lib/qc-filter";
+import { ecQcStatusSql, lotAlignedSql, lotDocsDoneOn, lotReadySql, lotSubmittedSql, qcTatKept, qcTatMissing } from "@/lib/qc-filter";
 
 export type QcResult = { ok: true } | { ok: false; error: string };
 
@@ -73,15 +73,15 @@ export async function saveQcLinksAction(
       )
     ).rows[0];
 
-  // Quality's 24-hour TAT, lot by lot: a lot whose documents this save
+  // Quality's 24-hour TAT, lot by lot (aligned lots; alignment Not needed has no clock): a lot whose documents this save
   // completes (or whose day it moves) past ready + 1 working day needs a reason.
   const tatLots = lotIds.length
     ? (
         await query<{ id: string; n: number; ready: string | null; reason: string | null; remarks: string | null }>(
-          `SELECT x.id::text, x.n, to_char(${lotReadySql("x")}, 'YYYY-MM-DD') AS ready, x.qc_tat_reason AS reason, x.qc_tat_remarks AS remarks
+          `SELECT x.id::text, x.n, to_char(${lotAlignedSql("x")}, 'YYYY-MM-DD') AS ready, x.qc_tat_reason AS reason, x.qc_tat_remarks AS remarks
              FROM (SELECT rl.*, row_number() OVER (ORDER BY rl.seq)::int AS n FROM order_ready_lots rl
                     WHERE rl.item_id = $1 AND COALESCE(rl.qty, 0) > 0) x
-            WHERE ${lotReadySql("x")} IS NOT NULL`,
+            WHERE ${lotAlignedSql("x")} IS NOT NULL`,
           [itemId]
         )
       ).rows

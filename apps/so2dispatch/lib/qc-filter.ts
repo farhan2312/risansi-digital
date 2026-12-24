@@ -207,6 +207,15 @@ export function lotReadySql(rl: string): string {
                 WHEN ${rl}.final_alignment = 'No' THEN ${rl}.assembled_date END)`;
 }
 
+/**
+ * The day Quality's 24-hour clock starts on a lot (alias rl): its alignment.
+ * An older lot marked alignment Not needed has no clock — no target, never
+ * Overdue, out of the TAT — though its documents still go in.
+ */
+export function lotAlignedSql(rl: string): string {
+  return `(CASE WHEN ${rl}.final_alignment = 'Yes' THEN ${rl}.alignment_date END)`;
+}
+
 /** The lot (alias rl) of the EC (it, its SO o) has every document it needs. */
 export function lotSubmittedSql(rl: string, it: string, o: string): string {
   return `(${totalSql(o)} > 0 AND (SELECT count(DISTINCT lower(lq.doc_type)) FROM order_qc_doc_links lq
@@ -224,16 +233,16 @@ export function ecHasLotsSql(it: string): string {
 }
 
 /**
- * The EC's Quality target: the earliest of its lots ready and not yet
- * submitted, the working day after it was ready (24 hours; a Sunday is not
- * counted); null when none is.
+ * A lot's Quality target: the working day after it was aligned (24 hours; a
+ * Sunday is not counted); null until then, and for a lot whose alignment was
+ * Not needed. The EC's: the earliest of its lots aligned and not yet submitted.
  */
 export function qcLotTargetSql(rl: string): string {
-  return addWorkdaysSql(lotReadySql(rl), 1);
+  return addWorkdaysSql(lotAlignedSql(rl), 1);
 }
 export function qcTargetSql(it: string, o: string): string {
   return `(SELECT min(${qcLotTargetSql("tl")}) ${lotsOf(it, "tl")}
-             AND ${lotReadySql("tl")} IS NOT NULL AND NOT ${lotSubmittedSql("tl", it, o)})`;
+             AND ${lotAlignedSql("tl")} IS NOT NULL AND NOT ${lotSubmittedSql("tl", it, o)})`;
 }
 
 /** A lot of the EC (it, its SO o) ready and not yet in; `more`: a further condition on it (alias ol). */
@@ -278,8 +287,8 @@ export function ecQcStatusSql(it: string, o: string): string {
   return `(CASE WHEN ${ecHasLotsSql(it)} THEN ${byLot} ELSE ${whole} END)`;
 }
 
-/** A lot (alias rl) ready more than 1 working day ago (24 hours; a Sunday is not counted). */
-const lotLateSql = (rl: string) => `${workdaysBetweenSql(lotReadySql(rl), TODAY_IST)} > 1`;
+/** A lot (alias rl) aligned more than 1 working day ago (24 hours; a Sunday is not counted). Alignment Not needed: never. */
+const lotLateSql = (rl: string) => `${workdaysBetweenSql(lotAlignedSql(rl), TODAY_IST)} > 1`;
 
 /** The EC (it, its SO o) is overdue: a lot of it aligned more than 24 hours ago with its documents not all in. */
 export function ecQcOverdueSql(it: string, o: string): string {
@@ -370,13 +379,13 @@ export function lotDocsDoneSql(rl: string, it: string, o: string): string {
             WHERE dq.item_id = ${it}.id AND dq.lot_id = ${rl}.id AND ${givenSql("dq")} AND lower(dq.doc_type) IN ${neededSql(o)})`;
 }
 
-/** The SO's (alias o) pump lots (alias ql, its EC qi) ready for Quality. */
+/** The SO's (alias o) pump lots (alias ql, its EC qi) aligned: Quality's clock runs on them. */
 const tatLots = (o: string) => `FROM order_ready_lots ql JOIN order_items qi ON qi.id = ql.item_id
-   WHERE qi.order_id = ${o}.id AND COALESCE(ql.qty, 0) > 0 AND ${PUMP("qi")} AND ${lotReadySql("ql")} IS NOT NULL`;
+   WHERE qi.order_id = ${o}.id AND COALESCE(ql.qty, 0) > 0 AND ${PUMP("qi")} AND ${lotAlignedSql("ql")} IS NOT NULL`;
 
 /** A lot (alias ql, its EC qi, SO o) at this TAT state. */
 function qcTatLotSql(v: QcTatValue, o: string): string {
-  const ready = lotReadySql("ql");
+  const ready = lotAlignedSql("ql");
   const sub = lotSubmittedSql("ql", "qi", o);
   const done = lotDocsDoneSql("ql", "qi", o);
   const lateIn = `${workdaysBetweenSql(ready, done)} > ${QC_TAT_DAYS}`;

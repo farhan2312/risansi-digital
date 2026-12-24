@@ -488,7 +488,13 @@ export function QcWorkspace({
         // Each lot's own target, while its documents are not all in — red once past.
         const lots = trailOf(row)?.lots ?? [];
         const open = lots.filter((l) => l.ready && !l.submitted && l.target);
-        if (open.length === 0) return <span className="text-[11px] text-muted">{ecQcStatus(row) === QC_SUBMITTED ? "—" : "After a lot is aligned"}</span>;
+        // None to show: all in, a lot waiting with no target (alignment Not needed), or none aligned yet.
+        if (open.length === 0)
+          return (
+            <span className="text-[11px] text-muted">
+              {ecQcStatus(row) === QC_SUBMITTED || lots.some((l) => l.ready && !l.submitted) ? "—" : "After a lot is aligned"}
+            </span>
+          );
         const today = todayIso();
         return (
           <span className="flex flex-col gap-0.5">
@@ -558,7 +564,7 @@ export function QcWorkspace({
             {late > 0 && <span className="text-[11px] font-semibold text-rose-600">{overdueByText(late)}</span>}
             {/* Quality's 24-hour TAT: lots whose documents went in late, and why. */}
             {(trailOf(row)?.lots ?? []).flatMap((l) => {
-              const t = l.done ? qcTat(l.ready, l.done, "") : null;
+              const t = l.done && l.aligned !== false ? qcTat(l.ready, l.done, "") : null;
               if (!t || t.late <= 0) return [];
               const why = l.tat_reason
                 ? l.tat_reason === QC_TAT_OTHERS && l.tat_remarks ? `Others — ${l.tat_remarks}` : l.tat_reason
@@ -920,7 +926,8 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
   const tatOf = (lot: EcQcLot) => {
     const done = lotDocsDoneOn(needed, lotLinks(lot.id), today);
     const was = lotDocsDoneOn(needed, initial().filter((l) => l.lot_id === lot.id), today);
-    return { done, was, t: done ? qcTat(lot.ready, done, "") : null };
+    // Alignment Not needed (an older lot): no clock.
+    return { done, was, t: done && lot.aligned !== false ? qcTat(lot.ready, done, "") : null };
   };
   const lotState = (l: EcQcLot): string => {
     if (qcDocsStatus(needed, lotLinks(l.id)).label === QC_SUBMITTED) return QC_SUBMITTED;
@@ -1067,7 +1074,11 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
                       {lot.ready ? (
                         <>
                           <span>{lot.aligned === false ? "Assembled" : "Aligned"} {formatDate(lot.ready)}</span>
-                          <span className={lotOverdue(lot, today) && st !== QC_SUBMITTED ? "font-semibold text-rose-600" : ""}>Target {formatDate(lot.target)}</span>
+                          {lot.aligned === false ? (
+                            <span>Alignment not needed · no target</span>
+                          ) : (
+                            <span className={lotOverdue(lot, today) && st !== QC_SUBMITTED ? "font-semibold text-rose-600" : ""}>Target {formatDate(lot.target)}</span>
+                          )}
                         </>
                       ) : (
                         <span>Not aligned yet</span>
