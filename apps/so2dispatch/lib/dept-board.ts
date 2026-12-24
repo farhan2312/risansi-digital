@@ -89,7 +89,9 @@ function pumpTypeCards(): KpiCardDef[] {
 
 /** A department's spec on the board and its page: Planning on Pump adds its Pump Type cards (not the Dashboard's pies). */
 function boardSpec(dept: BoardDeptKey, kind: "spare" | "pump") {
-  const spec = deptSpec(dept, kind);
+  const own = deptSpec(dept, kind);
+  // A department's TAT stays on its own page, not the Orders page's board.
+  const spec = { ...own, cards: own.cards.filter((c) => !/^(dtat|ptat):/.test(c.key)) };
   return dept === "planning" && kind === "pump" ? { ...spec, cards: [...spec.cards, ...pumpTypeCards()] } : spec;
 }
 

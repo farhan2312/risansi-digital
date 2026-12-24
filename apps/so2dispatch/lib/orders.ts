@@ -5260,8 +5260,6 @@ export function pumpOrderCards(): KpiCardDef[] {
     },
     ...soHoldCard(clear),
     ...cvTatCards(clear),
-    ...packingTatCards(clear, "Packing TAT (24h)"),
-    ...dispatchTatCards(clear, "Dispatch TAT (24h)"),
     // Proforma Invoice, as on the Spare cards: raised, partly, or not yet.
     card("Proforma Invoice", "pi_full", "Fully raised", deptStatusPredicate("billing", "Fully raised"), "done"),
     card("Proforma Invoice", "pi_part", "Partially raised", deptStatusPredicate("billing", "Partially raised"), "part"),
@@ -5403,7 +5401,6 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
     },
     ...soHoldCard(clear),
     ...cvTatCards(clear),
-    ...dispatchTatCards(clear, "Dispatch TAT (24h)"),
     card("Proforma Invoice", "billing", "Fully raised", "Fully raised"),
     card("Proforma Invoice", "billing", "Partially raised", "Partially raised"),
     card("Proforma Invoice", "billing", PENDING, "Pending"),

@@ -445,8 +445,8 @@ export function parseOrderListFilter(
     onlyBilling: get("ob") === "1" && !dept,
     sentPpc: opts.noDispatchTarget && (get("ppc") === "yes" || get("ppc") === "no") ? (get("ppc") as "yes" | "no") : null,
     cvTat: opts.noDispatchTarget ? CV_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("cvtat")).includes(v)) : [],
-    dispatchTat: opts.noDispatchTarget || dept === "dispatch" ? DISPATCH_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("dtat")).includes(v)) : [],
-    packingTat: opts.noDispatchTarget || dept === "assembly" ? PACKING_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("ptat")).includes(v)) : [],
+    dispatchTat: !opts.noDispatchTarget && dept === "dispatch" ? DISPATCH_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("dtat")).includes(v)) : [],
+    packingTat: !opts.noDispatchTarget && dept === "assembly" ? PACKING_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("ptat")).includes(v)) : [],
     // A card clicked, as long as every filter it set still stands (else it is no longer on).
     kpiPicked: pickedCard(get),
     field,

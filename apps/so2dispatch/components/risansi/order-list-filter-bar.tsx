@@ -706,8 +706,6 @@ export function OrderListFilterBar({
               selected={(filter.cvTat ?? []).map((v) => CV_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
               onChange={(next) => setParams({ cvtat: CV_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
             />
-            <PackingTatFilter filter={filter} setParams={setParams} />
-            <DispatchTatFilter filter={filter} setParams={setParams} />
           </>
         )}
         {/* The Dashboard: one of the SO's own fields, filled or pending. */}
