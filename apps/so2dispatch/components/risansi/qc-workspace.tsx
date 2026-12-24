@@ -38,7 +38,6 @@ import {
   QC_TAT_OTHERS,
   QC_TAT_REASONS,
   QC_TAT_REASON_FROM,
-  ecQcOverdue,
   ecQcOverdueDays,
   ecQcStatus,
   lotDocsDoneOn,
@@ -480,15 +479,27 @@ export function QcWorkspace({
       },
     },
     {
-      // Its earliest lot aligned (or assembled, where it needs no aligning) and not yet in + 24 hours; blank till one is.
+      // Each lot aligned (or assembled, where it needs no aligning) and not yet in: its own target, ready + 1 working day.
       key: "qc_target",
       label: "Quality Target",
       thClass: "whitespace-nowrap",
       tdClass: "whitespace-nowrap",
       cell: (row) => {
-        const target = trailOf(row)?.target;
-        if (!target) return <span className="text-[11px] text-muted">{ecQcStatus(row) === QC_SUBMITTED ? "—" : "After a lot is aligned"}</span>;
-        return <span className={ecQcOverdue(trailOf(row)?.lots ?? []) ? "font-semibold text-rose-600" : ""}>{formatDate(target)}</span>;
+        // Each lot's own target, while its documents are not all in — red once past.
+        const lots = trailOf(row)?.lots ?? [];
+        const open = lots.filter((l) => l.ready && !l.submitted && l.target);
+        if (open.length === 0) return <span className="text-[11px] text-muted">{ecQcStatus(row) === QC_SUBMITTED ? "—" : "After a lot is aligned"}</span>;
+        const today = todayIso();
+        return (
+          <span className="flex flex-col gap-0.5">
+            {open.map((l) => (
+              <span key={l.id} className={lotOverdue(l, today) ? "font-semibold text-rose-600" : ""}>
+                {lots.length > 1 && <span className="font-semibold text-muted-foreground">L{l.n} </span>}
+                {formatDate(l.target)}
+              </span>
+            ))}
+          </span>
+        );
       },
     },
     {
