@@ -355,19 +355,63 @@ export const DISPATCH_TAT_REASONS = opts([
   "Due to Holiday",
   DISPATCH_TAT_OTHERS,
 ]);
+/** A virtual value the dispatch pop-up reads: the SO's Dispatch holds, as JSON (HoldSpan[]). */
+export const DISPATCH_HOLDS = "__dispatch_holds";
+/** One Dispatch hold on an SO: the day it was put on hold, and the day it came off (null: still held). */
+export type HoldSpan = { from: string; to: string | null };
+/** The SO's Dispatch holds as the form carries them (JSON), or none. */
+export function holdSpans(raw: unknown): HoldSpan[] {
+  if (Array.isArray(raw)) return raw as HoldSpan[];
+  try {
+    const v = JSON.parse(String(raw ?? "") || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+/**
+ * Working days of Dispatch hold between start and end (Sunday not counted):
+ * a hold pauses Dispatch's clock. A hold still on runs to end.
+ */
+export function holdWorkdays(holds: HoldSpan[], start: string, end: string): number {
+  let n = 0;
+  for (const h of holds) {
+    const from = isoDay(h.from);
+    if (!from) continue;
+    const a = from > start ? from : start;
+    const to = isoDay(h.to ?? "");
+    const b = to && to < end ? to : end;
+    const d = workdaysBetween(a, b);
+    if (d && d > 0) n += d;
+  }
+  return n;
+}
 /**
  * Dispatch's TAT on one dispatch: its deadline (packed + 1 working day,
- * Sunday not counted), and working days past it — of its Dispatch Date, or of
- * today while it has not gone. Null without a packed date.
+ * Sunday not counted, and the days on Dispatch hold — a hold pauses the
+ * clock), and working days past it — of its Dispatch Date, or of today while
+ * it has not gone. Null without a packed date.
  */
-export function dispatchTat(packedOn: string, dispatched: string, today: string): { due: string; late: number; sent: boolean } | null {
+export function dispatchTat(
+  packedOn: string,
+  dispatched: string,
+  today: string,
+  holds: HoldSpan[] = []
+): { due: string; late: number; sent: boolean; paused: number; held: boolean } | null {
   const p = isoDay(packedOn);
-  const due = addWorkdays(p, DISPATCH_TAT_DAYS);
-  if (!due) return null;
+  if (!addWorkdays(p, DISPATCH_TAT_DAYS)) return null;
   const s = isoDay(dispatched);
   const sent = /^\d{4}-\d{2}-\d{2}$/.test(s);
   const at = sent ? s : isoDay(today) || p;
-  return { due, late: Math.max(0, (workdaysBetween(p, at) ?? 0) - DISPATCH_TAT_DAYS), sent };
+  const paused = holdWorkdays(holds, p, at);
+  return {
+    due: addWorkdays(p, DISPATCH_TAT_DAYS + paused) ?? p,
+    late: Math.max(0, (workdaysBetween(p, at) ?? 0) - paused - DISPATCH_TAT_DAYS),
+    sent,
+    paused,
+    // On Dispatch hold now: the clock stands still.
+    held: !sent && holds.some((h) => !isoDay(h.to ?? "")),
+  };
 }
 /**
  * What Dispatch still owes for a dispatch sent past its TAT, as the form
@@ -378,7 +422,7 @@ export function dispatchTat(packedOn: string, dispatched: string, today: string)
 export function dispatchTatMissing(read: (column: string) => string, savedDispatchDate: string): { column: string; label: string } | null {
   const sent = isoDay(read("dispatch_date"));
   if (!sent || sent === isoDay(savedDispatchDate)) return null;
-  const t = dispatchTat(read(DISPATCH_PACKED_ON), sent, "");
+  const t = dispatchTat(read(DISPATCH_PACKED_ON), sent, "", holdSpans(read(DISPATCH_HOLDS)));
   if (!t || !t.sent || t.late <= 0) return null;
   const reason = (read("dispatch_tat_reason") ?? "").trim();
   if (!reason) return { column: "dispatch_tat_reason", label: "Reason TAT (24 hours) was missed" };
@@ -1630,7 +1674,7 @@ export function dependsOnSatisfied(
             ? (() => {
                 // Without the packed date (a card that does not carry it), a reason given still shows.
                 if (!isoDay(read(DISPATCH_PACKED_ON))) return (read("dispatch_tat_reason") ?? "").trim() ? "yes" : "no";
-                const t = dispatchTat(read(DISPATCH_PACKED_ON), read("dispatch_date"), "");
+                const t = dispatchTat(read(DISPATCH_PACKED_ON), read("dispatch_date"), "", holdSpans(read(DISPATCH_HOLDS)));
                 return t && t.sent && t.late > 0 ? "yes" : "no";
               })()
             : norm(read(d.column));

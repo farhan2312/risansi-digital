@@ -270,6 +270,7 @@ export function BillingWorkspace({
               canEdit={canEdit}
               unsentPackedOn={row.unsent_packed_on ?? null}
               tatOn={!!row.dispatch_tat_on}
+              holds={row.dispatch_holds ?? []}
             />
           </>
         ),

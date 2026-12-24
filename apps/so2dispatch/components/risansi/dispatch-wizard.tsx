@@ -8,7 +8,7 @@ import {
   invoiceCheckFactsAction,
   updateOrderChildAction,
 } from "@/app/risansi/orders/actions";
-import { DISPATCH_PACKED_ON, INVOICE_FIELDS, dependsOnSatisfied, dispatchTat, dispatchTatMissing, selectOptionsFor } from "@/lib/order-schema";
+import { DISPATCH_HOLDS, DISPATCH_PACKED_ON, INVOICE_FIELDS, dependsOnSatisfied, dispatchTat, dispatchTatMissing, selectOptionsFor, type HoldSpan } from "@/lib/order-schema";
 import {
   DISPATCH_STEPS,
   stepFields,
@@ -35,6 +35,7 @@ export function DispatchWizard({
   slipIds,
   slipsLabel,
   packedOn = "",
+  holds = [],
   startStep = "invoice",
   onClose,
 }: {
@@ -47,6 +48,8 @@ export function DispatchWizard({
   slipsLabel: string;
   /** The packed date its slips carry (YYYY-MM-DD): Dispatch's 24-hour TAT counts from it. */
   packedOn?: string;
+  /** The SO's Dispatch holds: they pause that clock. */
+  holds?: HoldSpan[];
   startStep?: DispatchStepKey;
   onClose: () => void;
 }) {
@@ -106,9 +109,10 @@ export function DispatchWizard({
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  const read = (col: string) => (col === "bill_type" ? str(billType) : col === DISPATCH_PACKED_ON ? packedOn : values[col] ?? "");
-  // Dispatch's 24-hour TAT, as the Dispatch Date stands.
-  const tat = step === "dispatch" ? dispatchTat(packedOn, values.dispatch_date ?? "", "") : null;
+  const read = (col: string) =>
+    col === "bill_type" ? str(billType) : col === DISPATCH_PACKED_ON ? packedOn : col === DISPATCH_HOLDS ? JSON.stringify(holds) : values[col] ?? "";
+  // Dispatch's 24-hour TAT, as the Dispatch Date stands (days on Dispatch hold not counted).
+  const tat = step === "dispatch" ? dispatchTat(packedOn, values.dispatch_date ?? "", "", holds) : null;
   const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
   const fields = useMemo(
     () => stepFields(step).filter((f) => dependsOnSatisfied(f, read)),
@@ -277,6 +281,7 @@ Save this invoice value anyway?`)) return;
         {tat && (
           <p className="mt-3 text-xs text-muted">
             Packed {dayLabel(packedOn)} · 24-hour TAT: dispatch due by {dayLabel(tat.due)}
+            {tat.paused > 0 && ` (${tat.paused} working day${tat.paused === 1 ? "" : "s"} on Dispatch hold not counted)`}
             {tat.sent && tat.late > 0 ? (
               <span className="font-semibold text-rose-700 dark:text-rose-300"> · late by {tat.late} working day{tat.late === 1 ? "" : "s"}</span>
             ) : tat.sent ? (

@@ -6,7 +6,7 @@ import { lotNosLabel } from "@/lib/ready-lots";
 import { CheckCircle2, Circle, ExternalLink, Loader2, Pencil, Trash2, Truck } from "lucide-react";
 import { deleteOrderChildAction } from "@/app/risansi/orders/actions";
 import { nextStep, stepsDone, type DispatchStepKey } from "@/lib/dispatch-steps";
-import { DISPATCH_TAT_OTHERS, DISPATCH_TAT_REASON_FROM, dispatchTat } from "@/lib/order-schema";
+import { DISPATCH_TAT_OTHERS, DISPATCH_TAT_REASON_FROM, dispatchTat, type HoldSpan } from "@/lib/order-schema";
 import { DispatchWizard } from "./dispatch-wizard";
 import { SlipsPictures } from "./slip-pictures";
 
@@ -39,6 +39,7 @@ export function DispatchInline({
   canEdit,
   unsentPackedOn = null,
   tatOn = false,
+  holds = [],
 }: {
   orderId: string;
   slips: Row[];
@@ -47,8 +48,10 @@ export function DispatchInline({
   canEdit: boolean;
   /** Dispatch's 24-hour TAT: the earliest packed date of what is packed and not gone yet. */
   unsentPackedOn?: string | null;
-  /** Whether that TAT runs (open, not on hold, not Fully dispatched). */
+  /** Whether that TAT applies (open, not Fully dispatched). */
   tatOn?: boolean;
+  /** The SO's Dispatch holds: they pause that clock. */
+  holds?: HoldSpan[];
 }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -77,7 +80,7 @@ export function DispatchInline({
 
   // Dispatch's 24-hour TAT on what is packed and not gone yet.
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-  const waitingTat = tatOn && unsentPackedOn ? dispatchTat(unsentPackedOn, "", today) : null;
+  const waitingTat = tatOn && unsentPackedOn ? dispatchTat(unsentPackedOn, "", today, holds) : null;
 
   if (slips.length === 0 && invoices.length === 0) {
     return <span className="text-xs text-muted">No packing slip yet</span>;
@@ -107,8 +110,15 @@ export function DispatchInline({
     <div className="w-[51rem]">
       {waitingTat && (
         <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted">
-          <TatChip tone={waitingTat.late ? "red" : "amber"} text={waitingTat.late ? `Past 24h by ${waitingTat.late}d` : `Dispatch due ${day(waitingTat.due)}`} />
-          <span>Packed {day(unsentPackedOn)}, not dispatched yet</span>
+          {waitingTat.held ? (
+            <TatChip tone="amber" text="Clock paused" title="On Dispatch hold: the 24-hour TAT stands still" />
+          ) : (
+            <TatChip tone={waitingTat.late ? "red" : "amber"} text={waitingTat.late ? `Past 24h by ${waitingTat.late}d` : `Dispatch due ${day(waitingTat.due)}`} />
+          )}
+          <span>
+            Packed {day(unsentPackedOn)}, not dispatched yet
+            {waitingTat.held ? " · on Dispatch hold" : waitingTat.paused ? ` · ${waitingTat.paused}d on Dispatch hold not counted` : ""}
+          </span>
         </div>
       )}
       <table className="w-full table-fixed text-xs">
@@ -157,7 +167,7 @@ export function DispatchInline({
                     str(inv.delivery_mode),
                     [day(inv.dispatch_date), str(inv.transporter_name) || str(inv.courier_mode) || str(inv.vehicle_no)].filter(Boolean).join(" · ") || undefined
                   )}
-                  <DispatchTat inv={inv} />
+                  <DispatchTat inv={inv} holds={holds} />
                 </td>
                 <td className="py-2 pr-2">
                   {step(
@@ -317,6 +327,7 @@ export function DispatchInline({
           slipIds={wizard.slipIds}
           slipsLabel={wizard.label}
           packedOn={wizard.packedOn ?? ""}
+          holds={holds}
           startStep={wizard.step}
           onClose={() => {
             setWizard(null);
@@ -342,13 +353,13 @@ function TatChip({ tone, text, title }: { tone: keyof typeof TAT_TONES; text: st
 }
 
 /** A dispatch sent: within Dispatch's 24-hour TAT of its packed date, or late — and why. */
-function DispatchTat({ inv }: { inv: Row }) {
+function DispatchTat({ inv, holds }: { inv: Row; holds: HoldSpan[] }) {
   const packed = str(inv.packed_on).slice(0, 10);
   const sent = str(inv.dispatch_date).slice(0, 10);
   if (!packed || !sent) return null;
-  const t = dispatchTat(packed, sent, "");
+  const t = dispatchTat(packed, sent, "", holds);
   if (!t) return null;
-  const title = `Packed ${day(packed)}; dispatch due by ${day(t.due)}`;
+  const title = `Packed ${day(packed)}; dispatch due by ${day(t.due)}${t.paused ? ` (${t.paused}d on Dispatch hold not counted)` : ""}`;
   if (!t.late) return <div className="mt-1"><TatChip tone="green" text="Within 24h" title={title} /></div>;
   const reason = str(inv.dispatch_tat_reason);
   const why = [reason, reason === DISPATCH_TAT_OTHERS ? str(inv.dispatch_tat_remarks) : ""].filter(Boolean).join(" — ");

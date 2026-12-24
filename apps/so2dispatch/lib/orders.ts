@@ -65,7 +65,7 @@ import { ecDrawingDoneSql, ecDrawingSentSql, ecGadStatusSql } from "@/lib/drawin
 import { soPurchaseStateSql } from "@/lib/purchase-filter";
 import { dateAwaitedLateSql, readinessOverSql } from "@/lib/spare-planning-rules";
 import { pumpAwaitedLateSql, pumpReadinessOverSql } from "@/lib/pump-planning-rules";
-import { workdaysBetweenSql } from "@/lib/workdays";
+import { workdaySql, workdaysBetweenSql } from "@/lib/workdays";
 import { ecQcOverdueSql, ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
 import { qapPendingSql } from "@/lib/qap";
 import { QC_SUBMITTED as QC_FULLY_SUBMITTED } from "@/lib/qc-docs";
@@ -3153,8 +3153,10 @@ export type BillingQueueRow = {
   packing_slips: Row[];
   /** Dispatch's 24-hour TAT: the earliest packed date of its packed lots no sent dispatch carries. */
   unsent_packed_on?: string | null;
-  /** Whether that TAT runs (open, not on hold, not Fully dispatched). */
+  /** Whether that TAT applies (open, not Fully dispatched, not held by Central or Accounts); a Dispatch hold pauses it. */
   dispatch_tat_on?: boolean;
+  /** The SO's Dispatch holds (they pause Dispatch's clock). */
+  dispatch_holds?: { from: string; to: string | null }[];
 };
 
 /** A pump SO's (alias o) lots as Assembly & Packing has them (pump_lots). */
@@ -3270,7 +3272,11 @@ export async function listOrdersForBilling(
                       WHERE ri.order_id = o.id) s) AS readiness_status,
             -- Dispatch's 24-hour TAT on what is packed and not gone yet: from the earliest of it.
             to_char(${UNSENT_PACKED_ON_SQL("o")}, 'YYYY-MM-DD') AS unsent_packed_on,
-            (${orderOpenSql("o")} AND NOT ${soHoldSql("o", "dispatch")} AND ${orderStatusSql("o")} <> 'Fully dispatch') AS dispatch_tat_on,
+            (${orderOpenSql("o")} AND ${orderStatusSql("o")} <> 'Fully dispatch'
+              AND NOT ${holdBySql("cv")} AND NOT ${holdBySql("accounts")}) AS dispatch_tat_on,
+            -- Its Dispatch holds, which pause that clock.
+            COALESCE((SELECT jsonb_agg(jsonb_build_object('from', to_char(dh.held_from, 'YYYY-MM-DD'), 'to', to_char(dh.held_to, 'YYYY-MM-DD')) ORDER BY dh.held_from)
+                        FROM order_dispatch_holds dh WHERE dh.order_id = o.id), '[]'::jsonb) AS dispatch_holds,
             ${DISPATCH_INVOICES_SQL()}
        FROM orders o
        LEFT JOIN order_billing b ON b.order_id = o.id
@@ -5835,27 +5841,40 @@ function cvTatCards(clear: Record<string, string | null>): KpiCardDef[] {
 }
 
 /**
- * Dispatch's 24-hour TAT (1 working day, Sunday not counted): from packing to
- * the Dispatch Date. A dispatch counts from its packed date (INVOICE_PACKED_ON_SQL);
- * packed lots no sent dispatch carries count from the earliest of them — not
- * on an SO on hold, closed, or Fully dispatched. Built on call: the SQL it
- * reads is defined further down.
+ * Working days the SO (alias o) spent on Dispatch hold between two DATE
+ * expressions (Sunday not counted): a hold pauses Dispatch's clock. As
+ * holdWorkdays in lib/order-schema.
+ */
+const DISPATCH_HOLD_WD_SQL = (o: string, start: string, end: string) => `(SELECT COALESCE(sum(GREATEST(0,
+        ${workdaySql(`LEAST(COALESCE(dh.held_to, ${end}), ${end})`)} - ${workdaySql(`GREATEST(dh.held_from, ${start})`)})), 0)
+       FROM order_dispatch_holds dh WHERE dh.order_id = ${o}.id)`;
+/**
+ * Dispatch's 24-hour TAT (1 working day, Sunday not counted, the days on
+ * Dispatch hold not counted): from packing to the Dispatch Date. A dispatch
+ * counts from its packed date (INVOICE_PACKED_ON_SQL); packed lots no sent
+ * dispatch carries count from the earliest of them — not while the SO is on
+ * Dispatch hold (its clock stands), closed, or Fully dispatched. Built on
+ * call: the SQL it reads is defined further down.
  */
 export function dispatchTatSql(f: NonNullable<OrderListFilter["dispatchTat"]>[number]): string {
-  const packed = INVOICE_PACKED_ON_SQL("tiv");
-  const sent = `FROM order_invoices tiv WHERE tiv.order_id = o.id AND tiv.dispatch_date IS NOT NULL AND ${packed} IS NOT NULL`;
-  const lateDispatch = `${workdaysBetweenSql(packed, "tiv.dispatch_date")} > ${DISPATCH_TAT_DAYS}`;
-  const unsent = UNSENT_PACKED_ON_SQL("o");
-  const waiting = `${unsent} IS NOT NULL AND ${orderOpenSql("o")} AND NOT ${soHoldSql("o", "dispatch")}
-    AND ${orderStatusSql("o")} <> 'Fully dispatch'`;
+  // Each sent dispatch with its packed date, read once.
+  const sent = `FROM (SELECT tiv.dispatch_date AS dd, tiv.dispatch_tat_reason AS reason, ${INVOICE_PACKED_ON_SQL("tiv")} AS pk
+                   FROM order_invoices tiv WHERE tiv.order_id = o.id AND tiv.dispatch_date IS NOT NULL) tx
+          WHERE tx.pk IS NOT NULL`;
+  const lateDispatch = `${workdaysBetweenSql("tx.pk", "tx.dd")} - ${DISPATCH_HOLD_WD_SQL("o", "tx.pk", "tx.dd")} > ${DISPATCH_TAT_DAYS}`;
   if (f === "sent_late") return `EXISTS (SELECT 1 ${sent} AND ${lateDispatch})`;
   if (f === "met") return `(EXISTS (SELECT 1 ${sent}) AND NOT EXISTS (SELECT 1 ${sent} AND ${lateDispatch}))`;
   if (f === "reason_pending")
-    return `EXISTS (SELECT 1 ${sent} AND ${lateDispatch} AND tiv.dispatch_date >= DATE ${lit(DISPATCH_TAT_REASON_FROM)}
-      AND NULLIF(btrim(tiv.dispatch_tat_reason), '') IS NULL)`;
-  const over = `${workdaysBetweenSql(unsent, CV_TAT_TODAY)} > ${DISPATCH_TAT_DAYS}`;
-  return f === "pending_late" ? `(${waiting} AND ${over})` : `(${waiting} AND NOT ${over})`;
+    return `EXISTS (SELECT 1 ${sent} AND ${lateDispatch} AND tx.dd >= DATE ${lit(DISPATCH_TAT_REASON_FROM)}
+      AND NULLIF(btrim(tx.reason), '') IS NULL)`;
+  // Packed, not gone yet: from the earliest of it to today.
+  const over = `${workdaysBetweenSql("ux.up", CV_TAT_TODAY)} - ${DISPATCH_HOLD_WD_SQL("o", "ux.up", CV_TAT_TODAY)} > ${DISPATCH_TAT_DAYS}`;
+  return `(${DISPATCH_TAT_RUNS_SQL("o")} AND EXISTS (SELECT 1 FROM (SELECT ${UNSENT_PACKED_ON_SQL("o")} AS up) ux
+      WHERE ux.up IS NOT NULL AND ${f === "pending_late" ? over : `NOT (${over})`}))`;
 }
+/** Dispatch's clock runs on the SO (alias o): open, on no hold (a Dispatch hold pauses it), not Fully dispatched. */
+const DISPATCH_TAT_RUNS_SQL = (o: string) =>
+  `(${orderOpenSql(o)} AND NOT ${soHoldSql(o, "dispatch")} AND ${orderStatusSql(o)} <> 'Fully dispatch')`;
 /** Dispatch's 24-hour TAT cards: on the Orders page (grouped) and Dispatch's own. */
 function dispatchTatCards(clear: Record<string, string | null>, group?: string): KpiCardDef[] {
   const card = (value: "running" | "pending_late" | "sent_late", label: string, tone: KpiCardDef["tone"], note: string): KpiCardDef => ({

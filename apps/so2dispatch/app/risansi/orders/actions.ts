@@ -95,6 +95,7 @@ import {
   dispatchTat,
   dispatchTatMissing,
   DISPATCH_PACKED_ON,
+  DISPATCH_HOLDS,
   DISPATCH_TAT_OTHERS,
   ppcBeforeOperationError,
   CV_TAT_OTHERS,
@@ -1666,19 +1667,28 @@ export async function updateOrderChildAction(
   // reason but Others.
   if (tbl === "order_invoices" && ["dispatch_date", "dispatch_tat_reason", "dispatch_tat_remarks"].some((k) => k in clean)) {
     const was = (
-      await query<{ dd: string | null; reason: string | null; remarks: string | null; packed: string | null }>(
+      await query<{ dd: string | null; reason: string | null; remarks: string | null; packed: string | null; holds: { from: string; to: string | null }[] }>(
         `SELECT to_char(iv.dispatch_date, 'YYYY-MM-DD') AS dd, iv.dispatch_tat_reason AS reason, iv.dispatch_tat_remarks AS remarks,
-                to_char(${INVOICE_PACKED_ON_SQL("iv")}, 'YYYY-MM-DD') AS packed
+                to_char(${INVOICE_PACKED_ON_SQL("iv")}, 'YYYY-MM-DD') AS packed,
+                -- The SO's Dispatch holds: they pause the clock.
+                COALESCE((SELECT jsonb_agg(jsonb_build_object('from', to_char(dh.held_from, 'YYYY-MM-DD'), 'to', to_char(dh.held_to, 'YYYY-MM-DD')))
+                            FROM order_dispatch_holds dh WHERE dh.order_id = iv.order_id), '[]'::jsonb) AS holds
            FROM order_invoices iv WHERE iv.id = $1`,
         [id]
       )
     ).rows[0];
     if (was) {
-      const saved: Record<string, string | null> = { dispatch_date: was.dd, dispatch_tat_reason: was.reason, dispatch_tat_remarks: was.remarks, [DISPATCH_PACKED_ON]: was.packed };
+      const saved: Record<string, string | null> = {
+        dispatch_date: was.dd,
+        dispatch_tat_reason: was.reason,
+        dispatch_tat_remarks: was.remarks,
+        [DISPATCH_PACKED_ON]: was.packed,
+        [DISPATCH_HOLDS]: JSON.stringify(was.holds ?? []),
+      };
       const after = (c: string) => String((c in clean ? clean[c] : saved[c]) ?? "");
       const owed = dispatchTatMissing(after, was.dd ?? "");
       if (owed) return { ok: false, error: `Dispatched past the 24-hour TAT: ${owed.label} is required.` };
-      const t = dispatchTat(was.packed ?? "", after("dispatch_date"), "");
+      const t = dispatchTat(was.packed ?? "", after("dispatch_date"), "", was.holds ?? []);
       if (!(t && t.sent && t.late > 0)) {
         if (was.reason || was.remarks || after("dispatch_tat_reason") || after("dispatch_tat_remarks")) {
           clean.dispatch_tat_reason = "";
