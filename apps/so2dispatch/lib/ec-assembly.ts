@@ -5,7 +5,7 @@ import "server-only";
 
 import { query } from "@/lib/db";
 import { alignmentLotsSql, basePlateSql, basePlateStepsSql } from "@/lib/assembly";
-import { ecQcStatusSql, lotPartialSql, lotReadySql, lotSubmittedSql, qcLotTargetSql, qcTargetSql } from "@/lib/qc-filter";
+import { ecQcStatusSql, lotDocsDoneSql, lotPartialSql, lotReadySql, lotSubmittedSql, qcLotTargetSql, qcTargetSql } from "@/lib/qc-filter";
 
 /**
  * An EC as Quality follows it: its status (qc-filter) and Quality target; the
@@ -27,7 +27,19 @@ export type EcQuality = {
 };
 
 /** One lot of a pump EC as Quality follows it: ready (aligned, or assembled where it needs no alignment) and its target; its documents all in, or some. */
-export type EcQcLot = { id: string; n: number; qty: number; ready: string | null; target: string | null; submitted: boolean; partial?: boolean };
+export type EcQcLot = {
+  id: string;
+  n: number;
+  qty: number;
+  ready: string | null;
+  target: string | null;
+  submitted: boolean;
+  partial?: boolean;
+  /** The day its documents were all in (Quality's TAT), and why late. */
+  done?: string | null;
+  tat_reason?: string | null;
+  tat_remarks?: string | null;
+};
 
 /** Every EC's Quality trail, by EC id (a Spare's has only its status). */
 export async function listEcQuality(itemIds: string[]): Promise<Record<string, EcQuality>> {
@@ -42,7 +54,9 @@ export async function listEcQuality(itemIds: string[]): Promise<Record<string, E
                         'ready', to_char(${lotReadySql("ql")}, 'YYYY-MM-DD'),
                         'target', to_char(${qcLotTargetSql("ql")}, 'YYYY-MM-DD'),
                         'submitted', ${lotSubmittedSql("ql", "it", "o")},
-                        'partial', ${lotPartialSql("ql", "it", "o")}) ORDER BY ql.n)
+                        'partial', ${lotPartialSql("ql", "it", "o")},
+                        'done', CASE WHEN ${lotSubmittedSql("ql", "it", "o")} THEN to_char(${lotDocsDoneSql("ql", "it", "o")}, 'YYYY-MM-DD') END,
+                        'tat_reason', ql.qc_tat_reason, 'tat_remarks', ql.qc_tat_remarks) ORDER BY ql.n)
                         FROM (SELECT rl.*, row_number() OVER (ORDER BY rl.seq) AS n
                                 FROM order_ready_lots rl
                                WHERE rl.item_id = it.id AND COALESCE(rl.qty, 0) > 0 AND it.item_type IN ('Pump', 'ROLB')) ql), '[]'::jsonb) AS lots,

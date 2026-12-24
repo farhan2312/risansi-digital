@@ -8,7 +8,7 @@ import { HOLD_BY, HOLD_BY_LABEL, holdBySql } from "@/lib/dept-status";
 import { toneFor, type KpiCardDef } from "@/lib/kpis";
 import { CURVE_STATUSES, drawingFilterSql, ecStatusCountSql, GAD_STATUSES, NOT_REQUIRED, PART_STATUSES, SO_STATES } from "@/lib/drawing-filter";
 import { BOI_STATUSES, PURCHASE_STATES, boiCountSql, ecCountSql, purchaseFilterSql } from "@/lib/purchase-filter";
-import { QC_EC_STATUSES, QC_PUMP_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql, qcOverdueEcCountSql, qcPumpQtySql } from "@/lib/qc-filter";
+import { QC_EC_STATUSES, QC_PUMP_STATUSES, QC_SO_STATES, qcEcCountSql, qcFilterSql, qcOverdueEcCountSql, qcPumpQtySql, qcTatLotCountSql } from "@/lib/qc-filter";
 import { QC_AWAITING, QC_PARTIAL, QC_SUBMITTED } from "@/lib/qc-docs";
 import { SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, assembledSplit, soStageStatusSql } from "@/lib/assembly";
 
@@ -166,7 +166,7 @@ const QC_STATUS_NOTE: Record<string, string> = {
  * Partially submitted past the 24 hours.
  */
 export function qcCards(): KpiCardDef[] {
-  const clear = { qc_so: null, qc_ec: null, qc_due: null, qc_pump: null, qc_late: null, overdue: null, hold: null, dstatus: null } as Record<string, string | null>;
+  const clear = { qc_so: null, qc_ec: null, qc_due: null, qc_pump: null, qc_late: null, qc_tat: null, overdue: null, hold: null, dstatus: null } as Record<string, string | null>;
   // "Partially submitted" reads part-way, not done.
   const ecTone = (st: string) => (st === QC_PARTIAL ? ("part" as const) : toneFor(st));
   return [
@@ -231,6 +231,29 @@ export function qcCards(): KpiCardDef[] {
       tone: "danger",
       measure: qcPumpQtySql("o", "late"),
       note: "Pending / partial, past 24 h",
+    },
+    // Its 24-hour TAT, lot by lot: ready to documents in. Past 24h, not in, is Overdue above.
+    {
+      key: "qtat:running",
+      label: "Ready, within 24h",
+      group: "Quality TAT (24h)",
+      sql: null,
+      params: { ...clear, qc_tat: "running" },
+      held: CV_HELD,
+      tone: "pending",
+      measure: qcTatLotCountSql("running"),
+      note: "Lots, documents not in",
+    },
+    {
+      key: "qtat:sent_late",
+      label: "Submitted after 24h",
+      group: "Quality TAT (24h)",
+      sql: null,
+      params: { ...clear, qc_tat: "sent_late" },
+      held: CV_HELD,
+      tone: "part",
+      measure: qcTatLotCountSql("sent_late"),
+      note: "Lots, documents in late",
     },
   ];
 }

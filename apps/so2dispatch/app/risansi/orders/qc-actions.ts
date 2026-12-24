@@ -10,7 +10,7 @@ import { emitNotification } from "@/lib/notifications";
 import { getOrderLabel } from "@/lib/orders";
 import { canEditQcDocuments } from "@/lib/roles";
 import { QC_DOC_TYPES, QC_SUBMITTED, cleanLink, requiredQcDocs, linksFromRows, type QcLink } from "@/lib/qc-docs";
-import { ecQcStatusSql, lotReadySql, lotSubmittedSql } from "@/lib/qc-filter";
+import { ecQcStatusSql, lotDocsDoneOn, lotReadySql, lotSubmittedSql, qcTatKept, qcTatMissing } from "@/lib/qc-filter";
 
 export type QcResult = { ok: true } | { ok: false; error: string };
 
@@ -24,7 +24,12 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
  * Actual Date of Doc. Submission is the last of those days (what the
  * reminders, escalations and status filters read); until then, none.
  */
-export async function saveQcLinksAction(itemId: string, sent: QcLink[]): Promise<QcResult> {
+export async function saveQcLinksAction(
+  itemId: string,
+  sent: QcLink[],
+  /** Why a lot's documents went in past Quality's 24-hour TAT, lot by lot. */
+  tat: { lot_id: string; reason: string; remarks: string }[] = []
+): Promise<QcResult> {
   const user = await asTesterAdmin(await getCurrentUser(), itemId);
   if (!user) return { ok: false, error: "You are not signed in." };
   if (!canEditQcDocuments(user.role)) return { ok: false, error: "Only Quality can give the QC documents." };
@@ -68,6 +73,45 @@ export async function saveQcLinksAction(itemId: string, sent: QcLink[]): Promise
       )
     ).rows[0];
 
+  // Quality's 24-hour TAT, lot by lot: a lot whose documents this save
+  // completes (or whose day it moves) past ready + 1 working day needs a reason.
+  const tatLots = lotIds.length
+    ? (
+        await query<{ id: string; n: number; ready: string | null; reason: string | null; remarks: string | null }>(
+          `SELECT x.id::text, x.n, to_char(${lotReadySql("x")}, 'YYYY-MM-DD') AS ready, x.qc_tat_reason AS reason, x.qc_tat_remarks AS remarks
+             FROM (SELECT rl.*, row_number() OVER (ORDER BY rl.seq)::int AS n FROM order_ready_lots rl
+                    WHERE rl.item_id = $1 AND COALESCE(rl.qty, 0) > 0) x
+            WHERE ${lotReadySql("x")} IS NOT NULL`,
+          [itemId]
+        )
+      ).rows
+    : [];
+  const savedLinks = tatLots.length
+    ? linksFromRows(
+        (
+          await query(
+            `SELECT doc_type, link, submitted_date::text AS submitted_date, remarks, lot_id FROM order_qc_doc_links
+              WHERE item_id = $1 AND lot_id IS NOT NULL`,
+            [itemId]
+          )
+        ).rows
+      )
+    : [];
+  const tatSave: { id: string; reason: string; remarks: string }[] = [];
+  for (const lot of tatLots) {
+    const before = savedLinks.filter((l) => l.lot_id === lot.id);
+    const sentHere = links.filter((l) => l.lot_id === lot.id);
+    const after = [...before.filter((l) => !sentHere.some((s) => s.doc_type === l.doc_type)), ...sentHere];
+    const asked = tat.find((t) => t.lot_id === lot.id);
+    const reason = asked ? asked.reason : (lot.reason ?? "");
+    const remarks = asked ? asked.remarks : (lot.remarks ?? "");
+    const done = lotDocsDoneOn(required, after);
+    const problem = qcTatMissing({ n: lot.n, ready: lot.ready, done, reason, remarks }, lotDocsDoneOn(required, before));
+    if (problem) return { ok: false, error: problem };
+    const kept = qcTatKept(lot.ready, done, reason, remarks);
+    if (kept.reason !== (lot.reason ?? "") || kept.remarks !== (lot.remarks ?? "")) tatSave.push({ id: lot.id, ...kept });
+  }
+
   try {
     const was = await statusOf();
     for (const l of links) {
@@ -80,6 +124,14 @@ export async function saveQcLinksAction(itemId: string, sent: QcLink[]): Promise
                 remarks = EXCLUDED.remarks, updated_by = EXCLUDED.updated_by`,
         [itemId, l.lot_id ?? "", l.doc_type, link, l.submitted_date || null, l.remarks.trim().slice(0, 1000), user.id]
       );
+    }
+    for (const t of tatSave) {
+      await query(`UPDATE order_ready_lots SET qc_tat_reason = NULLIF($2, ''), qc_tat_remarks = NULLIF($3, '') WHERE id = $1 AND item_id = $4`, [
+        t.id,
+        t.reason,
+        t.remarks.slice(0, 1000),
+        itemId,
+      ]);
     }
     const now = await statusOf();
     // The EC's submission date follows its documents: the last day any needed one went in.

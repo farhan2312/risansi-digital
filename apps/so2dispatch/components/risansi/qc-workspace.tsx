@@ -28,7 +28,26 @@ import { PartDrawingCell, PartDrawingView } from "./part-drawing";
 import { completionFor, DeptCompleteCheck } from "./dept-complete-check";
 import { KpiStrip } from "./kpi-strip";
 import { MultiSelectFilter } from "./multi-select-filter";
-import { QC_ASSEMBLY_STATES, QC_EC_STATUSES, QC_FILTER_KEYS, QC_PUMP_STATUSES, QC_SO_STATES, ecQcOverdue, ecQcOverdueDays, ecQcStatus, lotOverdue, overdueByText, soQcState } from "@/lib/qc-filter";
+import {
+  QC_ASSEMBLY_STATES,
+  QC_EC_STATUSES,
+  QC_FILTER_KEYS,
+  QC_PUMP_STATUSES,
+  QC_SO_STATES,
+  QC_TAT_FILTERS,
+  QC_TAT_OTHERS,
+  QC_TAT_REASONS,
+  QC_TAT_REASON_FROM,
+  ecQcOverdue,
+  ecQcOverdueDays,
+  ecQcStatus,
+  lotDocsDoneOn,
+  lotOverdue,
+  overdueByText,
+  qcTat,
+  qcTatMissing,
+  soQcState,
+} from "@/lib/qc-filter";
 import { ALIGNMENT_KEY, ALIGNMENT_STATUSES, alignmentLotsOf, ecAlignStatus } from "@/lib/assembly";
 import { PendencyCell } from "./pendency-cell";
 import type { Pendency } from "@/lib/pendency";
@@ -526,6 +545,19 @@ export function QcWorkspace({
           <button type="button" onClick={() => setDocsFor(str(row.id))} className="flex flex-col items-start gap-0.5 text-left" title="Open the QC documents">
             <Chip label={st.label} tone={st.tone} />
             {late > 0 && <span className="text-[11px] font-semibold text-rose-600">{overdueByText(late)}</span>}
+            {/* Quality's 24-hour TAT: lots whose documents went in late, and why. */}
+            {(trailOf(row)?.lots ?? []).flatMap((l) => {
+              const t = l.done ? qcTat(l.ready, l.done, "") : null;
+              if (!t || t.late <= 0) return [];
+              const why = l.tat_reason
+                ? l.tat_reason === QC_TAT_OTHERS && l.tat_remarks ? `Others — ${l.tat_remarks}` : l.tat_reason
+                : (l.done ?? "") >= QC_TAT_REASON_FROM ? "Reason pending" : "";
+              return [
+                <span key={l.id} className="max-w-[12rem] whitespace-normal text-[11px] text-rose-700" title="Quality TAT: documents in within 24 hours of ready (Sunday not counted)">
+                  <span className="font-semibold">L{l.n}</span> In late by {t.late}d{why ? ` · ${why}` : ""}
+                </span>,
+              ];
+            })}
             {st.lots > 0 ? (
               <span className="text-[11px] text-muted">
                 {st.lotsIn}/{st.lots} lot{st.lots > 1 ? "s" : ""} in
@@ -662,6 +694,14 @@ export function QcWorkspace({
                   options={QC_PUMP_STATUSES}
                   selected={getList(QC_FILTER_KEYS.pump)}
                   onChange={(next) => setParams({ [QC_FILTER_KEYS.pump]: next })}
+                />
+                {/* Quality's 24-hour TAT: ready to documents in, lot by lot. */}
+                <MultiSelectFilter
+                  label="Quality TAT (24h)"
+                  allLabel="Any"
+                  options={QC_TAT_FILTERS.map((t) => t.label)}
+                  selected={getList(QC_FILTER_KEYS.tat).map((v) => QC_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
+                  onChange={(next) => setParams({ [QC_FILTER_KEYS.tat]: QC_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
                 />
                 <MultiSelectFilter
                   label="Assembly"
@@ -851,15 +891,26 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
       })
     );
   const [links, setLinks] = useState<QcLink[]>(initial);
+  // Quality's 24-hour TAT: why a lot's documents went in late, lot by lot.
+  const initialTat = () => Object.fromEntries(lots.map((l) => [l.id, { reason: l.tat_reason ?? "", remarks: l.tat_remarks ?? "" }]));
+  const [tat, setTat] = useState<Record<string, { reason: string; remarks: string }>>(initialTat);
+  const setLotTat = (id: string, patch: Partial<{ reason: string; remarks: string }>) =>
+    setTat((t) => ({ ...t, [id]: { ...(t[id] ?? { reason: "", remarks: "" }), ...patch } }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const dirty = JSON.stringify(links) !== JSON.stringify(initial());
+  const dirty = JSON.stringify(links) !== JSON.stringify(initial()) || JSON.stringify(tat) !== JSON.stringify(initialTat());
   const ro = !canEdit;
   const set = (i: number, patch: Partial<QcLink>) => setLinks((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
 
   // Each lot's status, by its documents as now given.
   const today = todayIso();
   const lotLinks = (id: string) => links.filter((l) => l.lot_id === id);
+  // A lot's documents: the day they were all in, as now given and as saved, and its TAT.
+  const tatOf = (lot: EcQcLot) => {
+    const done = lotDocsDoneOn(needed, lotLinks(lot.id), today);
+    const was = lotDocsDoneOn(needed, initial().filter((l) => l.lot_id === lot.id), today);
+    return { done, was, t: done ? qcTat(lot.ready, done, "") : null };
+  };
   const lotState = (l: EcQcLot): string => {
     if (qcDocsStatus(needed, lotLinks(l.id)).label === QC_SUBMITTED) return QC_SUBMITTED;
     if (!l.ready) return QC_AWAITING;
@@ -887,9 +938,25 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
   }
 
   async function save() {
-    setSaving(true);
     setError(null);
-    const res = await saveQcLinksAction(str(ec.id), links);
+    // A lot whose documents go in past the 24 hours says why.
+    if (byLot) {
+      for (const lot of lots) {
+        if (!lot.ready) continue;
+        const { done, was } = tatOf(lot);
+        const problem = qcTatMissing({ n: lot.n, ready: lot.ready, done, reason: tat[lot.id]?.reason, remarks: tat[lot.id]?.remarks }, was);
+        if (problem) {
+          setError(problem);
+          return;
+        }
+      }
+    }
+    setSaving(true);
+    const res = await saveQcLinksAction(
+      str(ec.id),
+      links,
+      byLot ? lots.map((l) => ({ lot_id: l.id, reason: tat[l.id]?.reason ?? "", remarks: tat[l.id]?.remarks ?? "" })) : []
+    );
     setSaving(false);
     if (!res.ok) {
       setError(res.error);
@@ -1003,6 +1070,59 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
                   {!lot.ready && canEdit && (
                     <p className="mb-2 px-1 text-[11px] text-muted">Upload opens once this lot is aligned.</p>
                   )}
+                  {(() => {
+                    // Quality's 24-hour TAT, once the lot's documents are all in.
+                    const { done, was, t } = tatOf(lot);
+                    if (!lot.ready || !t) return null;
+                    const late = t.late > 0;
+                    const owes = late && done !== was;
+                    const r = tat[lot.id] ?? { reason: "", remarks: "" };
+                    return (
+                      <div className="mb-3 px-1">
+                        <p className="text-[11px] text-muted">
+                          24-hour TAT: documents by {formatDate(t.due)} · in {formatDate(done)}
+                          {late ? (
+                            <span className="font-semibold text-rose-600"> · late by {t.late} working day{t.late === 1 ? "" : "s"}</span>
+                          ) : (
+                            <span className="text-emerald-700"> · within TAT</span>
+                          )}
+                        </p>
+                        {late && (
+                          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                            <label className="block">
+                              <span className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                                Reason TAT (24 hours) was missed{owes ? " *" : ""}
+                              </span>
+                              <select
+                                aria-label={`Lot ${lot.n} reason TAT was missed`}
+                                value={r.reason}
+                                disabled={ro}
+                                onChange={(e) => setLotTat(lot.id, { reason: e.target.value })}
+                                className={input}
+                              >
+                                <option value="">—</option>
+                                {QC_TAT_REASONS.map((s) => (
+                                  <option key={s}>{s}</option>
+                                ))}
+                              </select>
+                            </label>
+                            {r.reason === QC_TAT_OTHERS && (
+                              <label className="block">
+                                <span className="mb-1 block text-[11px] font-medium text-muted-foreground">TAT remarks *</span>
+                                <input
+                                  aria-label={`Lot ${lot.n} TAT remarks`}
+                                  value={r.remarks}
+                                  disabled={ro}
+                                  onChange={(e) => setLotTat(lot.id, { remarks: e.target.value })}
+                                  className={input}
+                                />
+                              </label>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                   <div className={`space-y-3 ${lot.ready ? "" : "opacity-60"}`}>{links.map((l, i) => (l.lot_id === lot.id ? docCard(l, i, !lot.ready) : null))}</div>
                 </div>
               );

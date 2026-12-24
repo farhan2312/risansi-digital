@@ -2,9 +2,9 @@
 // status — the same words in the browser (qcDocsStatus) and in SQL here, so a
 // filter matches what the table shows.
 
-import { QC_AWAITING, QC_DOC_TYPES, QC_PARTIAL, QC_SUBMITTED, linksFromRows, qcDocsStatus, requiredQcDocs } from "@/lib/qc-docs";
+import { QC_AWAITING, QC_DOC_TYPES, QC_PARTIAL, QC_SUBMITTED, given, linksFromRows, qcDocsStatus, requiredQcDocs, type QcLink } from "@/lib/qc-docs";
 import { inListNotHeld } from "@/lib/dept-status";
-import { addWorkdaysSql, workdaysBetween, workdaysBetweenSql } from "@/lib/workdays";
+import { addWorkdays, addWorkdaysSql, workdaysBetween, workdaysBetweenSql } from "@/lib/workdays";
 
 export const QC_SO_STATES = ["Open", "Closed"];
 /**
@@ -20,13 +20,93 @@ export const QC_PUMP_STATUSES = [QC_AWAITING, "Pending", QC_PARTIAL, QC_SUBMITTE
 export const QC_ASSEMBLY_STATES = ["Partially assembled", "Assembled"];
 
 /** The URL params Quality's own filters live under. */
-export const QC_FILTER_KEYS = { so: "qc_so", ec: "qc_ec", asm: "qc_asm", due: "qc_due", pump: "qc_pump", late: "qc_late" } as const;
+export const QC_FILTER_KEYS = { so: "qc_so", ec: "qc_ec", asm: "qc_asm", due: "qc_due", pump: "qc_pump", late: "qc_late", tat: "qc_tat" } as const;
+
+// ---- Quality's 24-hour TAT: a pump lot's documents all in within 1 working
+// day (Sunday not counted) of the day it was ready — the same clock as
+// Overdue, which watches only the lots still waiting. TAT also judges the
+// lots already in, and asks why when late.
+export const QC_TAT_DAYS = 1;
+/** Lots whose documents went in late from this day on owe a reason; older ones are not asked. */
+export const QC_TAT_REASON_FROM = "2026-12-24";
+export const QC_TAT_OTHERS = "Others";
+/** Why a lot's documents went in past the 24 hours. */
+export const QC_TAT_REASONS = [
+  "Third party inspection pending",
+  "Test report awaited",
+  "Client witness pending",
+  "Documents awaited from vendor",
+  "Manpower not available",
+  "SO on hold",
+  "Due to Holiday",
+  QC_TAT_OTHERS,
+];
+/** Quality's TAT filter. URL `qc_tat`. "Ready, past 24h, not in" is Overdue. */
+export const QC_TAT_FILTERS = [
+  { value: "met", label: "Submitted within 24h" },
+  { value: "running", label: "Ready, within 24h, not in" },
+  { value: "pending_late", label: "Ready, past 24h, not in" },
+  { value: "sent_late", label: "Submitted after 24h" },
+  { value: "reason_pending", label: "Submitted after 24h, reason pending" },
+] as const;
+export type QcTatValue = (typeof QC_TAT_FILTERS)[number]["value"];
+
+const isoDay = (v: string | null | undefined) => (/^\d{4}-\d{2}-\d{2}/.test(v ?? "") ? (v ?? "").slice(0, 10) : "");
+
+/**
+ * Quality's TAT on one lot: its deadline (ready + 1 working day) and working
+ * days past it — of the day its documents were all in, or of today while they
+ * are not. Null until it is ready.
+ */
+export function qcTat(readyOn: string | null | undefined, doneOn: string | null | undefined, today: string): { due: string; late: number; done: boolean } | null {
+  const r = isoDay(readyOn);
+  const due = r ? addWorkdays(r, QC_TAT_DAYS) : null;
+  if (!r || !due) return null;
+  const d = isoDay(doneOn);
+  const at = d || isoDay(today) || r;
+  return { due, late: Math.max(0, (workdaysBetween(r, at) ?? 0) - QC_TAT_DAYS), done: !!d };
+}
+
+/** The day a lot's needed documents were all in: the last Submitted On (today for one given without); "" while any is missing. */
+export function lotDocsDoneOn(needed: readonly string[], links: QcLink[], today = todayIst()): string {
+  if (needed.length === 0) return "";
+  const days: string[] = [];
+  for (const d of needed) {
+    const l = links.find((x) => x.doc_type === d);
+    if (!given(l)) return "";
+    days.push(isoDay(l!.submitted_date) || today);
+  }
+  return days.sort().pop() ?? "";
+}
+
+/**
+ * What a lot being saved owes Quality's TAT, as an error, or null: its
+ * documents completed (or their day changed) past the 24 hours need a reason
+ * (Others, remarks too).
+ */
+export function qcTatMissing(lot: { n: number; ready: string | null; done: string; reason?: string; remarks?: string }, doneBefore: string): string | null {
+  const reason = (lot.reason ?? "").trim();
+  if (reason && !QC_TAT_REASONS.includes(reason)) return `Lot ${lot.n}: choose why its documents were late.`;
+  if (!lot.done || lot.done === doneBefore) return null;
+  const t = qcTat(lot.ready, lot.done, "");
+  if (!t || t.late <= 0) return null;
+  if (!reason) return `Lot ${lot.n}: documents in past the 24-hour TAT (ready + 1 working day): choose why.`;
+  if (reason === QC_TAT_OTHERS && !(lot.remarks ?? "").trim()) return `Lot ${lot.n}: Others needs TAT remarks.`;
+  return null;
+}
+
+/** The lot as saved: its reason kept only when its documents went in late, its remarks only for Others. */
+export function qcTatKept(ready: string | null, done: string, reason0?: string, remarks?: string): { reason: string; remarks: string } {
+  const t = qcTat(ready, done, "");
+  const reason = t && t.done && t.late > 0 ? (reason0 ?? "").trim() : "";
+  return { reason, remarks: reason === QC_TAT_OTHERS ? (remarks ?? "").trim() : "" };
+}
 
 /**
  * `due`: only the ECs with pumps aligned whose documents are not in (a lot ready, not submitted).
  * `pump`: only the ECs with pumps at these statuses. `late`: only the ECs overdue.
  */
-export type QcFilter = { so: string[]; ec: string[]; asm: string[]; due?: boolean; pump?: string[]; late?: boolean };
+export type QcFilter = { so: string[]; ec: string[]; asm: string[]; due?: boolean; pump?: string[]; late?: boolean; tat?: string[] };
 
 const pick = (raw: string | undefined, allowed: string[]) =>
   (raw ?? "")
@@ -43,11 +123,12 @@ export function parseQcFilter(get: (key: string) => string | undefined): QcFilte
     pump: pick(get(QC_FILTER_KEYS.pump), QC_PUMP_STATUSES),
     // "1" from the EC Overdue card, "pumps" from the Pump one: the same ECs.
     late: ["1", "pumps"].includes(get(QC_FILTER_KEYS.late) ?? ""),
+    tat: pick(get(QC_FILTER_KEYS.tat), QC_TAT_FILTERS.map((t) => t.value)),
   };
 }
 
 export function qcFilterActive(f: QcFilter): boolean {
-  return f.so.length + f.ec.length + f.asm.length + (f.pump?.length ?? 0) > 0 || !!f.due || !!f.late;
+  return f.so.length + f.ec.length + f.asm.length + (f.pump?.length ?? 0) + (f.tat?.length ?? 0) > 0 || !!f.due || !!f.late;
 }
 
 type Row = Record<string, unknown>;
@@ -275,7 +356,51 @@ export function qcFilterSql(f: QcFilter, o = "o"): string {
   if (f.asm.length) {
     parts.push(`EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = ${o}.id AND ${ecAssemblySql("s")} IN (${f.asm.map(lit).join(", ")}))`);
   }
+  if (f.tat?.length) parts.push(`(${f.tat.map((v) => qcTatSql(v as QcTatValue, o)).join(" OR ")})`);
   return parts.length ? parts.join(" AND ") : "TRUE";
+}
+
+/**
+ * The day the lot's (alias rl, of EC it, its SO o) needed documents went in:
+ * the last Submitted On (the day it was saved, for one given without). Read
+ * only once they are all in (lotSubmittedSql).
+ */
+export function lotDocsDoneSql(rl: string, it: string, o: string): string {
+  return `(SELECT max(COALESCE(dq.submitted_date, (dq.updated_at AT TIME ZONE 'Asia/Kolkata')::date)) FROM order_qc_doc_links dq
+            WHERE dq.item_id = ${it}.id AND dq.lot_id = ${rl}.id AND ${givenSql("dq")} AND lower(dq.doc_type) IN ${neededSql(o)})`;
+}
+
+/** The SO's (alias o) pump lots (alias ql, its EC qi) ready for Quality. */
+const tatLots = (o: string) => `FROM order_ready_lots ql JOIN order_items qi ON qi.id = ql.item_id
+   WHERE qi.order_id = ${o}.id AND COALESCE(ql.qty, 0) > 0 AND ${PUMP("qi")} AND ${lotReadySql("ql")} IS NOT NULL`;
+
+/** A lot (alias ql, its EC qi, SO o) at this TAT state. */
+function qcTatLotSql(v: QcTatValue, o: string): string {
+  const ready = lotReadySql("ql");
+  const sub = lotSubmittedSql("ql", "qi", o);
+  const done = lotDocsDoneSql("ql", "qi", o);
+  const lateIn = `${workdaysBetweenSql(ready, done)} > ${QC_TAT_DAYS}`;
+  const lateOpen = `${workdaysBetweenSql(ready, TODAY_IST)} > ${QC_TAT_DAYS}`;
+  if (v === "met") return `${sub} AND NOT (${lateIn})`;
+  if (v === "sent_late") return `${sub} AND ${lateIn}`;
+  if (v === "reason_pending")
+    return `${sub} AND ${lateIn} AND ${done} >= DATE ${lit(QC_TAT_REASON_FROM)} AND NULLIF(btrim(ql.qc_tat_reason), '') IS NULL`;
+  if (v === "pending_late") return `NOT ${sub} AND ${lateOpen}`;
+  return `NOT ${sub} AND NOT (${lateOpen})`;
+}
+
+/**
+ * Quality's TAT on an SO (alias o): one of its lots at this state — Submitted
+ * within 24h: its lots in, none of them late. Like Overdue, a held SO counts.
+ */
+export function qcTatSql(v: QcTatValue, o = "o"): string {
+  if (v === "met") return `(EXISTS (SELECT 1 ${tatLots(o)} AND ${qcTatLotSql("met", o)}) AND NOT EXISTS (SELECT 1 ${tatLots(o)} AND ${qcTatLotSql("sent_late", o)}))`;
+  return `EXISTS (SELECT 1 ${tatLots(o)} AND ${qcTatLotSql(v, o)})`;
+}
+
+/** How many of the SO's (alias o) lots are at this TAT state — a card's figure. */
+export function qcTatLotCountSql(v: QcTatValue, o = "o"): string {
+  return `(SELECT count(*) ${tatLots(o)} AND ${qcTatLotSql(v, o)})`;
 }
 
 /**
