@@ -172,7 +172,7 @@ function PackingTatNote({ lots, held }: { lots: PumpLot[]; held: boolean }) {
       if (held) return [];
       return [{ n: l.n, tone: t.late ? "text-rose-700 dark:text-rose-300" : "text-amber-700", text: t.late ? `Past 24h by ${t.late}d, not packed` : `Pack by ${shortDate(t.due)}` }];
     }
-    if (t.late <= 0) return [];
+    if (t.late <= 0) return [{ n: l.n, tone: "text-emerald-700 dark:text-emerald-300", text: "Packed within 24h" }];
     const why = l.packing_tat_reason
       ? l.packing_tat_reason === PACKING_TAT_OTHERS && l.packing_tat_remarks ? `Others — ${l.packing_tat_remarks}` : l.packing_tat_reason
       : l.packed_date >= PACKING_TAT_REASON_FROM ? "Reason pending" : "";

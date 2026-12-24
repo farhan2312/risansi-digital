@@ -733,7 +733,7 @@ export function DepartmentWorkspace({
           ? { tone: "text-rose-700", text: `Past 24h by ${t.late}d, not packed` }
           : { tone: "text-amber-700", text: `Pack by ${shortDate(t.due)}` };
       }
-      if (t.late <= 0) return null;
+      if (t.late <= 0) return { tone: "text-emerald-700", text: "Packed within 24h" };
       const why = l.packing_tat_reason
         ? l.packing_tat_reason === PACKING_TAT_OTHERS && l.packing_tat_remarks ? `Others — ${l.packing_tat_remarks}` : l.packing_tat_reason
         : l.packed_date >= PACKING_TAT_REASON_FROM ? "Reason pending" : "";

@@ -594,10 +594,16 @@ export function QcWorkspace({
           <button type="button" onClick={() => setDocsFor(str(row.id))} className="flex flex-col items-start gap-0.5 text-left" title="Open the QC documents">
             <Chip label={st.label} tone={st.tone} />
             {late > 0 && <span className="text-[11px] font-semibold text-rose-600">{overdueByText(late)}</span>}
-            {/* Quality's 24-hour TAT: lots whose documents went in late, and why. */}
+            {/* Quality's 24-hour TAT: each lot whose documents are in — within 24h, or late and why. */}
             {(trailOf(row)?.lots ?? []).flatMap((l) => {
               const t = l.done && l.aligned !== false ? qcTat(l.ready, l.done, "") : null;
-              if (!t || t.late <= 0) return [];
+              if (!t) return [];
+              if (t.late <= 0)
+                return [
+                  <span key={l.id} className="text-[11px] text-emerald-700" title="Quality TAT: documents in within 24 hours of alignment (Sunday not counted)">
+                    <span className="font-semibold">L{l.n}</span> In within 24h
+                  </span>,
+                ];
               const why = l.tat_reason
                 ? l.tat_reason === QC_TAT_OTHERS && l.tat_remarks ? `Others — ${l.tat_remarks}` : l.tat_reason
                 : (l.done ?? "") >= QC_TAT_REASON_FROM ? "Reason pending" : "";
