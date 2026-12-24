@@ -232,7 +232,7 @@ export function qcCards(): KpiCardDef[] {
       measure: qcPumpQtySql("o", "late"),
       note: "Pending / partial, past 24 h",
     },
-    // Its 24-hour TAT, lot by lot: ready to documents in. Past 24h, not in, is Overdue above.
+    // Its 24-hour TAT, lot by lot: aligned to documents in. Past 24h, not in, are the Overdue lots.
     {
       key: "qtat:running",
       label: "Aligned, within 24h",
@@ -242,6 +242,17 @@ export function qcCards(): KpiCardDef[] {
       held: CV_HELD,
       tone: "pending",
       measure: qcTatLotCountSql("running"),
+      note: "Lots, documents not in",
+    },
+    {
+      key: "qtat:pending_late",
+      label: "Aligned, past 24h",
+      group: "Quality TAT (24h)",
+      sql: null,
+      params: { ...clear, qc_tat: "pending_late" },
+      held: CV_HELD,
+      tone: "danger",
+      measure: qcTatLotCountSql("pending_late"),
       note: "Lots, documents not in",
     },
     {
