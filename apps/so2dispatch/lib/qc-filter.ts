@@ -95,6 +95,29 @@ export function qcTatMissing(lot: { n: number; ready: string | null; done: strin
   return null;
 }
 
+/**
+ * The EC has a lot at one of these TAT states — the twin of qcTatSql, on its
+ * lots as Quality follows them (EcQcLot): only lots aligned run the clock.
+ */
+export function ecQcTatMatches(
+  lots: { ready: string | null; aligned?: boolean; submitted: boolean; done?: string | null; tat_reason?: string | null }[],
+  values: readonly string[],
+  today = todayIst()
+): boolean {
+  return lots.some((l) => {
+    if (!l.aligned || !l.ready) return false;
+    if (l.submitted && l.done) {
+      const t = qcTat(l.ready, l.done, "");
+      if (!t) return false;
+      if (t.late <= 0) return values.includes("met");
+      return values.includes("sent_late") || (values.includes("reason_pending") && l.done >= QC_TAT_REASON_FROM && !(l.tat_reason ?? "").trim());
+    }
+    if (l.submitted) return false;
+    const t = qcTat(l.ready, "", today);
+    return !!t && values.includes(t.late > 0 ? "pending_late" : "running");
+  });
+}
+
 /** The lot as saved: its reason kept only when its documents went in late, its remarks only for Others. */
 export function qcTatKept(ready: string | null, done: string, reason0?: string, remarks?: string): { reason: string; remarks: string } {
   const t = qcTat(ready, done, "");

@@ -36,6 +36,7 @@ import {
   ecPumpQty,
   ecQcOverdue,
   ecQcStatus,
+  ecQcTatMatches,
   parseQcFilter,
   qcFilterActive,
   qcFilterSql,
@@ -184,6 +185,11 @@ export default async function QcWorkspacePage({
   // Overdue (the filter bar's, or a card's): only the ECs past their 24 hours.
   if (qcFilter.late || filter.overdue) {
     queue.rows = queue.rows.filter((r) => ecQcOverdue(quality[String(r.id)]?.lots ?? []));
+  }
+  // Quality's TAT (the filter bar's, or a card's): only the ECs with a lot at it — not their SO's other ECs.
+  if (qcFilter.tat?.length) {
+    const asked = qcFilter.tat;
+    queue.rows = queue.rows.filter((r) => ecQcTatMatches(quality[String(r.id)]?.lots ?? [], asked));
   }
   const orderIds = [...new Set(queue.rows.map((o) => String(o.order_id ?? o.id)))];
   const [completions, unreadThreads, pendency, qap] = await Promise.all([
