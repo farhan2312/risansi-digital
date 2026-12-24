@@ -1329,7 +1329,13 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                       {!split && <td className="whitespace-nowrap px-4 py-3 align-top">{formatDate(order.so_date)}</td>}
                       {!split && (
                         <td className="whitespace-nowrap px-4 py-3 align-top" onClick={(e) => e.stopPropagation()}>
-                          <SoPpcCell orderId={order.id} soLabel={soLabel} date={order.so_handover_date ?? null} canEdit={(!readOnly && isCentral(role)) || testerOn(order)} />
+                          <SoPpcCell
+                            orderId={order.id}
+                            soLabel={soLabel}
+                            date={order.so_handover_date ?? null}
+                            canEdit={(!readOnly && isCentral(role)) || testerOn(order)}
+                            tat={{ sentOp: order.ec_sent_operation_date ?? null, reason: order.cv_tat_reason ?? null, remarks: order.cv_tat_remarks ?? null, off: !!order.cv_tat_off }}
+                          />
                         </td>
                       )}
                       {!split && (

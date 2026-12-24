@@ -13,6 +13,7 @@ import {
   clientScopeLinkError,
   canonicalSelectValue,
   firstAfterOperationMissing,
+  cvTatMissing,
   closedForOperation,
   dependsOnSatisfied,
   isChallanMode,
@@ -257,6 +258,13 @@ export function EditableSection({
             : `Sent to Operation: ${missing.label} is required.`
         );
         document.querySelector(`[data-field="${missing.column}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      // Sent to PPC past Central's 24-hour TAT: why, before it saves.
+      const tat = section.fields.some((f) => f.column === "so_handover_date") ? cvTatMissing(readNow, toInput(data?.so_handover_date)) : null;
+      if (tat) {
+        setError(`Sent to PPC past the 24-hour TAT: ${tat.label} is required.`);
+        document.querySelector(`[data-field="${tat.column}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
     }

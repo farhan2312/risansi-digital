@@ -3,7 +3,7 @@
 // schema, so a field added to the pop-up reaches the API (and its docs) by
 // itself. Plain module: the API serves it and the Admin docs page lists it.
 
-import { BOI_ITEM_FIELDS, ORDER_SECTIONS, PAYMENT_TERM_FIELDS, type OrderField } from "@/lib/order-schema";
+import { BOI_ITEM_FIELDS, CV_TAT_COLUMNS, ORDER_SECTIONS, PAYMENT_TERM_FIELDS, type OrderField } from "@/lib/order-schema";
 
 export const ERP_API_VERSION = "v1";
 
@@ -50,7 +50,8 @@ export const ERP_SO_FIELDS: ErpField[] = [
   { name: "version_no", label: "SO amendment no.", type: "integer", note: "0 for the original SO; 1 for Amd 1, 2 for Amd 2… (goes up with each amendment)" },
   { name: "created_at", label: "SO made in the portal", type: "timestamp", note: "ISO 8601, UTC" },
   { name: "updated_at", label: "SO last changed", type: "timestamp", note: "ISO 8601, UTC" },
-  ...fromSchema(sectionFields("core").filter((f) => !f.orderMakingOnly)),
+  // Not Order Making's internal fields, nor Central's TAT reason.
+  ...fromSchema(sectionFields("core").filter((f) => !f.orderMakingOnly && !CV_TAT_COLUMNS.includes(f.column))),
 ];
 
 /** One payment term line. */

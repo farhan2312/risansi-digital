@@ -89,6 +89,9 @@ import {
   afterOperationRequired,
   clientScopeLinkError,
   firstAfterOperationMissing,
+  cvTat,
+  cvTatMissing,
+  CV_TAT_OTHERS,
   ADD_ON_PUMP_FIELDS,
   ADD_ON_SPARE_FIELDS,
   firstMissingAddOnField,
@@ -902,6 +905,31 @@ export async function updateOrderSectionAction(
     allowedValues = Object.fromEntries(
       Object.entries(allowedValues).filter(([k]) => !centralOnly.has(k))
     );
+  }
+  // Sent to PPC past Central's 24-hour TAT: the save that enters or changes
+  // the date owes the reason (and remarks, for Others). Within it, a reason
+  // left over is cleared; remarks go with any reason but Others.
+  if (table === "orders" && ["so_handover_date", "cv_tat_reason", "cv_tat_remarks"].some((k) => k in allowedValues)) {
+    const was = (
+      await query<{ op: string | null; ppc: string | null; reason: string | null; remarks: string | null }>(
+        `SELECT to_char(ec_sent_operation_date, 'YYYY-MM-DD') AS op, to_char(so_handover_date, 'YYYY-MM-DD') AS ppc,
+                cv_tat_reason AS reason, cv_tat_remarks AS remarks
+           FROM orders WHERE id = $1`,
+        [id]
+      )
+    ).rows[0];
+    if (was) {
+      const saved: Record<string, string | null> = { ec_sent_operation_date: was.op, so_handover_date: was.ppc, cv_tat_reason: was.reason, cv_tat_remarks: was.remarks };
+      const after = (c: string) => String((c in allowedValues ? allowedValues[c] : saved[c]) ?? "");
+      const owed = cvTatMissing(after, was.ppc ?? "");
+      if (owed) return { ok: false, error: `Sent to PPC past the 24-hour TAT: ${owed.label} is required.` };
+      const t = cvTat(after("ec_sent_operation_date"), after("so_handover_date"), "");
+      if (!(t && t.sent && t.late > 0)) {
+        if (was.reason || was.remarks || after("cv_tat_reason") || after("cv_tat_remarks")) allowedValues = { ...allowedValues, cv_tat_reason: "", cv_tat_remarks: "" };
+      } else if (after("cv_tat_reason").trim() !== CV_TAT_OTHERS && after("cv_tat_remarks")) {
+        allowedValues = { ...allowedValues, cv_tat_remarks: "" };
+      }
+    }
   }
   // Once the SO has a PI, Accounts records against each PI and the SO's
   // payment is their roll-up — the SO form keeps only GST %.

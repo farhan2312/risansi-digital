@@ -96,6 +96,7 @@ import {
   type OrderTable,
   PUMP_TYPE_OPTIONS,
   OM_TAT_DAYS,
+  CV_TAT_DAYS,
   CHALLAN_MODES,
   LOT_DISPATCH_PENDING,
 } from "@/lib/order-schema";
@@ -161,6 +162,13 @@ export type OrderListRow = {
   version_no?: number | null;
   /** SO Sent to PPC Date (YYYY-MM-DD). */
   so_handover_date?: string | null;
+  /** SO Sent to Operation Date (YYYY-MM-DD): Central's 24-hour TAT counts from it. */
+  ec_sent_operation_date?: string | null;
+  /** Why Central sent it to PPC past its TAT, and remarks (Others). */
+  cv_tat_reason?: string | null;
+  cv_tat_remarks?: string | null;
+  /** No Central TAT runs on it (Only Billing; or closed before it went to PPC). */
+  cv_tat_off?: boolean;
   /** A 360° View account's test order (lib/test-orders). */
   is_test?: boolean;
   /** The SO's latest follow-up, and how many it has. */
@@ -4212,6 +4220,8 @@ function orderListClauses(
   if (f.sentPpc === "yes") clauses.push(`o.so_handover_date IS NOT NULL AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
   // Not sent to PPC: a cancelled or diverted SO no longer has to be, and an Only Billing one never goes.
   if (f.sentPpc === "no") clauses.push(`o.so_handover_date IS NULL AND ${orderOpenSql("o")} AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
+  // Central Visibility's 24-hour TAT.
+  if (f.cvTat) clauses.push(cvTatSql(f.cvTat));
   // Versioned: a new version made of the SO (v1 on); Not versioned: still v0.
   if (f.versioned === "yes") clauses.push(`COALESCE(o.version_no, 0) > 0`);
   if (f.versioned === "no") clauses.push(`COALESCE(o.version_no, 0) = 0`);
@@ -4624,6 +4634,11 @@ export async function listOrdersPage(opts: {
             o.version_no,
             -- When the SO went to PPC (Central fills it).
             to_char(o.so_handover_date, 'YYYY-MM-DD') AS so_handover_date,
+            -- Central's 24-hour TAT: from Sent to Operation; why, when sent past it.
+            to_char(o.ec_sent_operation_date, 'YYYY-MM-DD') AS ec_sent_operation_date,
+            o.cv_tat_reason, o.cv_tat_remarks,
+            -- No TAT runs: an Only Billing SO never goes to PPC; a closed one no longer has to.
+            (${onlyBillingSql("o")} OR COALESCE(o.bill_mode, '') = 'Only Billing' OR (o.so_handover_date IS NULL AND NOT ${orderOpenSql("o")})) AS cv_tat_off,
             -- A 360° View account's test order (lib/test-orders).
             o.is_test,
             o.order_value::text AS order_value,
@@ -4795,6 +4810,11 @@ export async function listOrders(): Promise<OrderListRow[]> {
             o.version_no,
             -- When the SO went to PPC (Central fills it).
             to_char(o.so_handover_date, 'YYYY-MM-DD') AS so_handover_date,
+            -- Central's 24-hour TAT: from Sent to Operation; why, when sent past it.
+            to_char(o.ec_sent_operation_date, 'YYYY-MM-DD') AS ec_sent_operation_date,
+            o.cv_tat_reason, o.cv_tat_remarks,
+            -- No TAT runs: an Only Billing SO never goes to PPC; a closed one no longer has to.
+            (${onlyBillingSql("o")} OR COALESCE(o.bill_mode, '') = 'Only Billing' OR (o.so_handover_date IS NULL AND NOT ${orderOpenSql("o")})) AS cv_tat_off,
             -- A 360° View account's test order (lib/test-orders).
             o.is_test,
             o.order_value::text AS order_value,
@@ -5154,7 +5174,7 @@ export async function countKpiCardsOver(orderIds: string[], restrict: string, ca
  */
 export function pumpOrderCards(): KpiCardDef[] {
   const open = orderOpenSql("o");
-  const clear = { pk: null, dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null } as Record<string, string | null>;
+  const clear = { pk: null, dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null } as Record<string, string | null>;
   const pumps = (cond: string) =>
     `EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = o.id AND NOT (${spareEcSql("s", "o")}) AND ${cond})`;
   const drgOpen = pumps(`NOT ${ecDrawingDoneSql("s", "o")}`);
@@ -5195,6 +5215,7 @@ export function pumpOrderCards(): KpiCardDef[] {
       measure: `(SELECT COALESCE(sum(s.quantity), 0) FROM order_items s WHERE s.order_id = o.id AND NOT (${spareEcSql("s", "o")}))`,
     },
     ...soHoldCard(clear),
+    ...cvTatCards(clear),
     // Proforma Invoice, as on the Spare cards: raised, partly, or not yet.
     card("Proforma Invoice", "pi_full", "Fully raised", deptStatusPredicate("billing", "Fully raised"), "done"),
     card("Proforma Invoice", "pi_part", "Partially raised", deptStatusPredicate("billing", "Partially raised"), "part"),
@@ -5312,7 +5333,7 @@ export function orderListKpiCards(kind: "spare" | "pump", withValue = false): Kp
 
 function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
   if (kind === "pump") return pumpOrderCards();
-  const clear = { dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null } as Record<string, string | null>;
+  const clear = { dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null } as Record<string, string | null>;
   const open = orderOpenSql("o");
   const card = (group: string, dept: DeptFilterKey, status: string, label: string, extra: Record<string, string> = {}, sql?: string): KpiCardDef => ({
     key: `${dept}:${status}:${extra.pack ?? ""}`,
@@ -5335,6 +5356,7 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
       measure: `(SELECT count(*) FROM order_items s WHERE s.order_id = o.id AND ${spareEcSql("s", "o")})`,
     },
     ...soHoldCard(clear),
+    ...cvTatCards(clear),
     card("Proforma Invoice", "billing", "Fully raised", "Fully raised"),
     card("Proforma Invoice", "billing", "Partially raised", "Partially raised"),
     card("Proforma Invoice", "billing", PENDING, "Pending"),
@@ -5749,6 +5771,51 @@ const OM_TAT_MET = `o.po_received_date IS NOT NULL AND o.ec_sent_operation_date 
 const OM_TAT_RUNNING = `o.po_received_date IS NOT NULL AND o.ec_sent_operation_date IS NULL
   AND ${workdaysBetweenSql("o.po_received_date", "(now() AT TIME ZONE 'Asia/Kolkata')::date")} <= ${OM_TAT_DAYS}
   AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> 'Only Billing' AND ${orderOpenSql("o")}`;
+
+/**
+ * Central Visibility's 24-hour TAT (1 working day, Sunday not counted): SO Sent
+ * to Operation to SO Sent to PPC. Only Billing never goes to PPC; an SO closed
+ * before it went no longer runs one.
+ */
+const CV_TAT_GOES = `NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> 'Only Billing'`;
+const CV_TAT_TODAY = "(now() AT TIME ZONE 'Asia/Kolkata')::date";
+const CV_TAT_SQL = {
+  /** Past it and not sent to PPC yet. */
+  pending_late: `o.ec_sent_operation_date IS NOT NULL AND o.so_handover_date IS NULL
+    AND ${workdaysBetweenSql("o.ec_sent_operation_date", CV_TAT_TODAY)} > ${CV_TAT_DAYS} AND ${CV_TAT_GOES} AND ${orderOpenSql("o")}`,
+  /** Sent to PPC past it. */
+  sent_late: `o.ec_sent_operation_date IS NOT NULL AND o.so_handover_date IS NOT NULL
+    AND ${workdaysBetweenSql("o.ec_sent_operation_date", "o.so_handover_date")} > ${CV_TAT_DAYS} AND ${CV_TAT_GOES}`,
+  /** Sent to PPC within it. */
+  met: `o.ec_sent_operation_date IS NOT NULL AND o.so_handover_date IS NOT NULL
+    AND ${workdaysBetweenSql("o.ec_sent_operation_date", "o.so_handover_date")} <= ${CV_TAT_DAYS} AND ${CV_TAT_GOES}`,
+  /** Not sent yet, still within it. */
+  running: `o.ec_sent_operation_date IS NOT NULL AND o.so_handover_date IS NULL
+    AND ${workdaysBetweenSql("o.ec_sent_operation_date", CV_TAT_TODAY)} <= ${CV_TAT_DAYS} AND ${CV_TAT_GOES} AND ${orderOpenSql("o")}`,
+};
+/** The SOs a Central TAT filter picks. */
+export function cvTatSql(f: NonNullable<OrderListFilter["cvTat"]>): string {
+  if (f === "missed") return `((${CV_TAT_SQL.pending_late}) OR (${CV_TAT_SQL.sent_late}))`;
+  if (f === "reason_pending") return `(${CV_TAT_SQL.sent_late}) AND NULLIF(btrim(o.cv_tat_reason), '') IS NULL`;
+  return `(${CV_TAT_SQL[f]})`;
+}
+/** The Orders page's Central Visibility TAT cards (Spare and Pump alike). */
+function cvTatCards(clear: Record<string, string | null>): KpiCardDef[] {
+  const card = (value: "running" | "pending_late" | "sent_late", label: string, tone: KpiCardDef["tone"], note: string): KpiCardDef => ({
+    key: `cvtat:${value}`,
+    label,
+    group: "Central Visibility TAT (24h)",
+    sql: cvTatSql(value),
+    params: { ...clear, cvtat: value },
+    tone,
+    note,
+  });
+  return [
+    card("running", "Within 24h, not sent", "pending", "Sent to Operation, PPC due"),
+    card("pending_late", "Past 24h, not sent", "danger", "Still to send to PPC"),
+    card("sent_late", "Sent after 24h", "part", "Sent to PPC late"),
+  ];
+}
 
 /** Order Making's summary cards, of the kind shown (Spare / Pump): shared with the Orders page's department board. */
 export function orderMakingKpiCards(types: string[]): KpiCardDef[] {

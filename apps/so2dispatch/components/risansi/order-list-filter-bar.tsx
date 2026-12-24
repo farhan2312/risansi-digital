@@ -38,6 +38,7 @@ import {
   ORDER_DATE_FIELDS,
   STAGE_DATE_FIELDS,
   SIGN_OFF_OPTIONS,
+  CV_TAT_FILTERS,
   isOrderListFiltered,
   parseDeptFilter,
   serializeDeptStatusMulti,
@@ -100,6 +101,7 @@ const FILTER_KEYS = [
   "areason",
   "dhreason",
   "ppc",
+  "cvtat",
   "ver",
 ];
 
@@ -686,6 +688,14 @@ export function OrderListFilterBar({
               ]}
               selected={filter.sentPpc ?? null}
               onChange={(next) => setParams({ ppc: next })}
+            />
+            {/* Central Visibility's 24-hour TAT: Sent to Operation to Sent to PPC. */}
+            <SingleSelectFilter
+              label="Central TAT (24h)"
+              allLabel="Any"
+              options={CV_TAT_FILTERS.map((t) => ({ value: t.value, label: t.label }))}
+              selected={filter.cvTat ?? null}
+              onChange={(next) => setParams({ cvtat: next })}
             />
           </>
         )}

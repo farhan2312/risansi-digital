@@ -278,6 +278,54 @@ export function omTat(po: string, sent: string, today: string): { due: string; l
   return { due, late: Math.max(0, (workdaysBetween(p, at) ?? 0) - OM_TAT_DAYS), sent: /^\d{4}-\d{2}-\d{2}$/.test(s) };
 }
 
+/** Central Visibility's TAT: the SO goes to PPC within 24 hours (1 working day, Sunday not counted) of going to Operation. */
+export const CV_TAT_DAYS = 1;
+/** A virtual column for dependsOn: "Yes" when the SO went to PPC past Central's TAT. */
+export const CV_TAT_LATE = "__cv_tat_late";
+/** Why Central sent an SO to PPC past its TAT. Others asks for remarks. */
+export const CV_TAT_OTHERS = "Others";
+export const CV_TAT_REASONS = opts([
+  "EC confirmation pending from Drawing",
+  "EC attachment pending",
+  "SO checklist verification pending",
+  "Clarification pending from Order Making",
+  "Client side delay",
+  "Due to Holiday",
+  CV_TAT_OTHERS,
+]);
+/** Central's TAT columns: its own, not the SO's — never in the ERP API or the webhook. */
+export const CV_TAT_COLUMNS = ["cv_tat_reason", "cv_tat_remarks"];
+/**
+ * Central Visibility's TAT: its deadline (SO Sent to Operation Date + 1
+ * working day, Sunday not counted), and working days past it — of the day it
+ * went to PPC, or of today while it has not gone. Null before it went to Operation.
+ */
+export function cvTat(op: string, ppc: string, today: string): { due: string; late: number; sent: boolean } | null {
+  const o = isoDay(op);
+  const due = addWorkdays(o, CV_TAT_DAYS);
+  if (!due) return null;
+  const s = isoDay(ppc);
+  const sent = /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const at = sent ? s : isoDay(today) || o;
+  return { due, late: Math.max(0, (workdaysBetween(o, at) ?? 0) - CV_TAT_DAYS), sent };
+}
+/**
+ * What Central still owes for sending the SO to PPC past its TAT, as the form
+ * stands (`read`) — the reason, then the remarks when it is Others — or null.
+ * Owed only by a save that enters or changes the SO Sent to PPC Date (one sent
+ * late before is not held up on an unrelated edit).
+ */
+export function cvTatMissing(read: (column: string) => string, savedPpc: string): { column: string; label: string } | null {
+  const ppc = isoDay(read("so_handover_date"));
+  if (!ppc || ppc === isoDay(savedPpc)) return null;
+  const t = cvTat(read("ec_sent_operation_date"), ppc, "");
+  if (!t || !t.sent || t.late <= 0) return null;
+  const reason = (read("cv_tat_reason") ?? "").trim();
+  if (!reason) return { column: "cv_tat_reason", label: "Reason TAT (24 hours) was missed" };
+  if (reason === CV_TAT_OTHERS && !(read("cv_tat_remarks") ?? "").trim()) return { column: "cv_tat_remarks", label: "TAT remarks" };
+  return null;
+}
+
 export const OM_HOLD_REASONS = opts([
   "Client side Delay",
   "TSM Side Delay",
@@ -656,6 +704,25 @@ export const ORDER_SECTIONS: OrderSection[] = [
         column: "so_handover_date",
         label: "SO Sent to PPC Date",
         type: "date",
+        centralOnly: true,
+        group: "Handover",
+      },
+      // Sent to PPC past Central's 24-hour TAT (SO Sent to Operation + 1
+      // working day): why — Central must say (CV_TAT_LATE, cvTatMissing).
+      {
+        column: "cv_tat_reason",
+        label: "Reason TAT (24 hours) was missed",
+        type: "select",
+        options: CV_TAT_REASONS,
+        dependsOn: [{ column: CV_TAT_LATE, value: "Yes" }],
+        centralOnly: true,
+        group: "Handover",
+      },
+      {
+        column: "cv_tat_remarks",
+        label: "TAT remarks",
+        type: "text",
+        dependsOn: [{ column: CV_TAT_LATE, value: "Yes" }, { column: "cv_tat_reason", value: CV_TAT_OTHERS }],
         centralOnly: true,
         group: "Handover",
       },
@@ -1477,7 +1544,12 @@ export function dependsOnSatisfied(
             const t = omTat(read("po_received_date"), read("ec_sent_operation_date"), "");
             return t && t.sent && t.late > 0 ? "yes" : "no";
           })()
-        : norm(read(d.column));
+        : d.column === CV_TAT_LATE
+          ? (() => {
+              const t = cvTat(read("ec_sent_operation_date"), read("so_handover_date"), "");
+              return t && t.sent && t.late > 0 ? "yes" : "no";
+            })()
+          : norm(read(d.column));
     const match = Array.isArray(d.value)
       ? d.value.some((v) => norm(v) === current)
       : norm(d.value) === current;
