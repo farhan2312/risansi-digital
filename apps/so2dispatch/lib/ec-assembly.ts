@@ -35,6 +35,8 @@ export type EcQcLot = {
   target: string | null;
   submitted: boolean;
   partial?: boolean;
+  /** Its clock starts at alignment (false: an older lot marked alignment Not needed, at its assembly). */
+  aligned?: boolean;
   /** The day its documents were all in (Quality's TAT), and why late. */
   done?: string | null;
   tat_reason?: string | null;
@@ -55,6 +57,7 @@ export async function listEcQuality(itemIds: string[]): Promise<Record<string, E
                         'target', to_char(${qcLotTargetSql("ql")}, 'YYYY-MM-DD'),
                         'submitted', ${lotSubmittedSql("ql", "it", "o")},
                         'partial', ${lotPartialSql("ql", "it", "o")},
+                        'aligned', ql.final_alignment = 'Yes',
                         'done', CASE WHEN ${lotSubmittedSql("ql", "it", "o")} THEN to_char(${lotDocsDoneSql("ql", "it", "o")}, 'YYYY-MM-DD') END,
                         'tat_reason', ql.qc_tat_reason, 'tat_remarks', ql.qc_tat_remarks) ORDER BY ql.n)
                         FROM (SELECT rl.*, row_number() OVER (ORDER BY rl.seq) AS n

@@ -235,7 +235,7 @@ export function qcCards(): KpiCardDef[] {
     // Its 24-hour TAT, lot by lot: ready to documents in. Past 24h, not in, is Overdue above.
     {
       key: "qtat:running",
-      label: "Ready, within 24h",
+      label: "Aligned, within 24h",
       group: "Quality TAT (24h)",
       sql: null,
       params: { ...clear, qc_tat: "running" },

@@ -41,11 +41,11 @@ export const QC_TAT_REASONS = [
   "Due to Holiday",
   QC_TAT_OTHERS,
 ];
-/** Quality's TAT filter. URL `qc_tat`. "Ready, past 24h, not in" is Overdue. */
+/** Quality's TAT filter. URL `qc_tat`. "Aligned, past 24h, not in" is Overdue. */
 export const QC_TAT_FILTERS = [
   { value: "met", label: "Submitted within 24h" },
-  { value: "running", label: "Ready, within 24h, not in" },
-  { value: "pending_late", label: "Ready, past 24h, not in" },
+  { value: "running", label: "Aligned, within 24h, not in" },
+  { value: "pending_late", label: "Aligned, past 24h, not in" },
   { value: "sent_late", label: "Submitted after 24h" },
   { value: "reason_pending", label: "Submitted after 24h, reason pending" },
 ] as const;
@@ -54,7 +54,7 @@ export type QcTatValue = (typeof QC_TAT_FILTERS)[number]["value"];
 const isoDay = (v: string | null | undefined) => (/^\d{4}-\d{2}-\d{2}/.test(v ?? "") ? (v ?? "").slice(0, 10) : "");
 
 /**
- * Quality's TAT on one lot: its deadline (ready + 1 working day) and working
+ * Quality's TAT on one lot: its deadline (aligned + 1 working day) and working
  * days past it — of the day its documents were all in, or of today while they
  * are not. Null until it is ready.
  */
@@ -90,7 +90,7 @@ export function qcTatMissing(lot: { n: number; ready: string | null; done: strin
   if (!lot.done || lot.done === doneBefore) return null;
   const t = qcTat(lot.ready, lot.done, "");
   if (!t || t.late <= 0) return null;
-  if (!reason) return `Lot ${lot.n}: documents in past the 24-hour TAT (ready + 1 working day): choose why.`;
+  if (!reason) return `Lot ${lot.n}: documents in past the 24-hour TAT (aligned + 1 working day): choose why.`;
   if (reason === QC_TAT_OTHERS && !(lot.remarks ?? "").trim()) return `Lot ${lot.n}: Others needs TAT remarks.`;
   return null;
 }

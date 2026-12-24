@@ -479,7 +479,7 @@ export function QcWorkspace({
       },
     },
     {
-      // Each lot aligned (or assembled, where it needs no aligning) and not yet in: its own target, ready + 1 working day.
+      // Each lot aligned (or assembled, where it needs no aligning) and not yet in: its own target, aligned + 1 working day.
       key: "qc_target",
       label: "Quality Target",
       thClass: "whitespace-nowrap",
@@ -564,7 +564,7 @@ export function QcWorkspace({
                 ? l.tat_reason === QC_TAT_OTHERS && l.tat_remarks ? `Others — ${l.tat_remarks}` : l.tat_reason
                 : (l.done ?? "") >= QC_TAT_REASON_FROM ? "Reason pending" : "";
               return [
-                <span key={l.id} className="max-w-[12rem] whitespace-normal text-[11px] text-rose-700" title="Quality TAT: documents in within 24 hours of ready (Sunday not counted)">
+                <span key={l.id} className="max-w-[12rem] whitespace-normal text-[11px] text-rose-700" title="Quality TAT: documents in within 24 hours of alignment (Sunday not counted)">
                   <span className="font-semibold">L{l.n}</span> In late by {t.late}d{why ? ` · ${why}` : ""}
                 </span>,
               ];
@@ -1066,7 +1066,7 @@ function QcDocsModal({ ec, canEdit, onClose }: { ec: Row; canEdit: boolean; onCl
                     <span className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
                       {lot.ready ? (
                         <>
-                          <span>Ready {formatDate(lot.ready)}</span>
+                          <span>{lot.aligned === false ? "Assembled" : "Aligned"} {formatDate(lot.ready)}</span>
                           <span className={lotOverdue(lot, today) && st !== QC_SUBMITTED ? "font-semibold text-rose-600" : ""}>Target {formatDate(lot.target)}</span>
                         </>
                       ) : (
