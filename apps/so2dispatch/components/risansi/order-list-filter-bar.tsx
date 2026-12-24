@@ -690,12 +690,12 @@ export function OrderListFilterBar({
               onChange={(next) => setParams({ ppc: next })}
             />
             {/* Central Visibility's 24-hour TAT: Sent to Operation to Sent to PPC. */}
-            <SingleSelectFilter
+            <MultiSelectFilter
               label="Central TAT (24h)"
               allLabel="Any"
-              options={CV_TAT_FILTERS.map((t) => ({ value: t.value, label: t.label }))}
-              selected={filter.cvTat ?? null}
-              onChange={(next) => setParams({ cvtat: next })}
+              options={CV_TAT_FILTERS.map((t) => t.label)}
+              selected={(filter.cvTat ?? []).map((v) => CV_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
+              onChange={(next) => setParams({ cvtat: CV_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
             />
           </>
         )}

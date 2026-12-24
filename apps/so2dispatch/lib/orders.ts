@@ -4221,7 +4221,8 @@ function orderListClauses(
   // Not sent to PPC: a cancelled or diverted SO no longer has to be, and an Only Billing one never goes.
   if (f.sentPpc === "no") clauses.push(`o.so_handover_date IS NULL AND ${orderOpenSql("o")} AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
   // Central Visibility's 24-hour TAT.
-  if (f.cvTat) clauses.push(cvTatSql(f.cvTat));
+  // Any of those picked.
+  if (f.cvTat?.length) clauses.push(`(${f.cvTat.map(cvTatSql).join(" OR ")})`);
   // Versioned: a new version made of the SO (v1 on); Not versioned: still v0.
   if (f.versioned === "yes") clauses.push(`COALESCE(o.version_no, 0) > 0`);
   if (f.versioned === "no") clauses.push(`COALESCE(o.version_no, 0) = 0`);
@@ -5794,8 +5795,7 @@ const CV_TAT_SQL = {
     AND ${workdaysBetweenSql("o.ec_sent_operation_date", CV_TAT_TODAY)} <= ${CV_TAT_DAYS} AND ${CV_TAT_GOES} AND ${orderOpenSql("o")}`,
 };
 /** The SOs a Central TAT filter picks. */
-export function cvTatSql(f: NonNullable<OrderListFilter["cvTat"]>): string {
-  if (f === "missed") return `((${CV_TAT_SQL.pending_late}) OR (${CV_TAT_SQL.sent_late}))`;
+export function cvTatSql(f: NonNullable<OrderListFilter["cvTat"]>[number]): string {
   if (f === "reason_pending") return `(${CV_TAT_SQL.sent_late}) AND NULLIF(btrim(o.cv_tat_reason), '') IS NULL`;
   return `(${CV_TAT_SQL[f]})`;
 }

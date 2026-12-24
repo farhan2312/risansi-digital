@@ -97,7 +97,6 @@ export const STAGE_DATE_FIELDS: Record<"assembly" | "packing", readonly OrderDat
 export const CV_TAT_FILTERS = [
   { value: "met", label: "Met (sent within 24h)" },
   { value: "running", label: "Within 24h, not sent yet" },
-  { value: "missed", label: "Missed (any)" },
   { value: "pending_late", label: "Past 24h, not sent" },
   { value: "sent_late", label: "Sent after 24h" },
   { value: "reason_pending", label: "Sent after 24h, reason pending" },
@@ -241,7 +240,7 @@ export type OrderListFilter = {
   /** The Orders list: SO Sent to PPC — its date entered (yes) or blank (no). URL `ppc`. */
   sentPpc?: "yes" | "no" | null;
   /** The Orders list: Central Visibility's 24-hour TAT (Sent to Operation → Sent to PPC). URL `cvtat`. */
-  cvTat?: CvTatFilter | null;
+  cvTat?: CvTatFilter[];
   /**
    * One of the SO's own fields, filled or still pending. Pending only counts
    * where the field applies — PO No. on an FR order is not owed.
@@ -418,7 +417,7 @@ export function parseOrderListFilter(
     holdBy: listHold(get("hold"), dept) ? (get("hold") as HoldBy) : null,
     onlyBilling: get("ob") === "1" && !dept,
     sentPpc: opts.noDispatchTarget && (get("ppc") === "yes" || get("ppc") === "no") ? (get("ppc") as "yes" | "no") : null,
-    cvTat: opts.noDispatchTarget ? (CV_TAT_FILTERS.find((t) => t.value === get("cvtat"))?.value ?? null) : null,
+    cvTat: opts.noDispatchTarget ? CV_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("cvtat")).includes(v)) : [],
     // A card clicked, as long as every filter it set still stands (else it is no longer on).
     kpiPicked: pickedCard(get),
     field,
@@ -552,7 +551,7 @@ export function isOrderListFiltered(f: OrderListFilter): boolean {
     f.onHold ||
     f.onlyBilling ||
     f.sentPpc ||
-    f.cvTat ||
+    !!f.cvTat?.length ||
     f.overdue ||
     !!f.over5 ||
     !!f.await24 ||
@@ -597,7 +596,7 @@ export function orderListFilterParams(f: OrderListFilter): URLSearchParams {
   if (f.onHold) p.set("hold", f.holdBy ?? "1");
   if (f.onlyBilling) p.set("ob", "1");
   if (f.sentPpc) p.set("ppc", f.sentPpc);
-  if (f.cvTat) p.set("cvtat", f.cvTat);
+  if (f.cvTat?.length) p.set("cvtat", f.cvTat.join(","));
   if (f.versioned) p.set("ver", f.versioned);
   if (f.clearance.length) p.set("clear", f.clearance.join(","));
   if (f.holdReasons.length) p.set("hreason", f.holdReasons.join(","));
@@ -653,7 +652,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.onHold) parts.push(f.holdBy ? HOLD_BY_LABEL[f.holdBy] : "On hold");
   if (f.onlyBilling) parts.push("Only billing");
   if (f.sentPpc) parts.push(`Sent to PPC: ${f.sentPpc === "yes" ? "Yes" : "No"}`);
-  if (f.cvTat) parts.push(`Central TAT: ${CV_TAT_FILTERS.find((t) => t.value === f.cvTat)?.label ?? f.cvTat}`);
+  if (f.cvTat?.length) parts.push(`Central TAT: ${f.cvTat.map((v) => CV_TAT_FILTERS.find((t) => t.value === v)?.label ?? v).join(", ")}`);
   if (f.field) {
     const label = FIELD_FILTER_FIELDS.find((x) => x.column === f.field!.column)?.label ?? f.field.column;
     parts.push(`${label}: ${f.field.state === "filled" ? "filled" : "pending"}`);
