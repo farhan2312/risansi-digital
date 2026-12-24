@@ -95,6 +95,28 @@ function Days({ exp, act }: { exp: string | null; act: string | null }) {
 function Day({ v, strong = false }: { v: string | null | undefined; strong?: boolean }) {
   return v ? <span className={strong ? "font-semibold text-foreground" : ""}>{formatDate(v)}</span> : <span className="text-muted">—</span>;
 }
+/**
+ * An EC with several lots: one day per lot ("L1 17 Dec 2026"), as the
+ * Quality Target. `pick` is the lot's day — none ("—") when it has no such
+ * day yet, or none to have (its alignment Not needed).
+ */
+function LotDays({ lots, pick, strong = false }: { lots: EcQcLot[]; pick: (l: EcQcLot) => string | null | undefined; strong?: boolean }) {
+  return (
+    <span className="flex flex-col gap-0.5">
+      {lots.map((l) => (
+        <span key={l.id}>
+          <span className="font-semibold text-muted-foreground">L{l.n} </span>
+          <Day v={pick(l)} strong={strong} />
+        </span>
+      ))}
+    </span>
+  );
+}
+/** The EC's lots when it has more than one: its dates go lot by lot. */
+const multiLots = (row: Row): EcQcLot[] | null => {
+  const lots = trailOf(row)?.lots ?? [];
+  return lots.length > 1 ? lots : null;
+};
 /** How many of the EC's pumps: green once all are. */
 function Count({ n, of }: { n: number | undefined; of: number | undefined }) {
   if (n === undefined) return <span className="text-muted">—</span>;
@@ -381,15 +403,20 @@ export function QcWorkspace({
       label: "Assembly Plan Date",
       thClass: "whitespace-nowrap",
       tdClass: "whitespace-nowrap",
-      cell: (row) => <Day v={trailOf(row)?.asm_plan} />,
+      cell: (row) => {
+        const lots = multiLots(row);
+        return lots ? <LotDays lots={lots} pick={(l) => l.asm_plan} /> : <Day v={trailOf(row)?.asm_plan} />;
+      },
     },
     {
-      // The day its last pump was assembled, once all are.
+      // The day its last pump was assembled, once all are (lot by lot: each lot's).
       key: "asm_actual",
       label: "Assembly Actual Date",
       thClass: "whitespace-nowrap",
       tdClass: "whitespace-nowrap",
       cell: (row) => {
+        const lots = multiLots(row);
+        if (lots) return <LotDays lots={lots} pick={(l) => l.asm_actual} strong />;
         const a = assembly[str(row.id)];
         return <Day v={a && a.qty > 0 && a.assembled >= a.qty ? a.lastAssembled : null} strong />;
       },
@@ -464,6 +491,9 @@ export function QcWorkspace({
       tdClass: "whitespace-nowrap",
       cell: (row) => {
         const t = trailOf(row);
+        // Lot by lot: a lot whose alignment is Not needed has none.
+        const lots = multiLots(row);
+        if (lots && t && t.align.yes > 0) return <LotDays lots={lots} pick={(l) => (l.final_alignment === "Yes" ? l.align_plan : null)} />;
         return <Day v={t && t.align.yes > 0 ? t.align_plan : null} />;
       },
     },
@@ -475,6 +505,8 @@ export function QcWorkspace({
       tdClass: "whitespace-nowrap",
       cell: (row) => {
         const t = trailOf(row);
+        const lots = multiLots(row);
+        if (lots && t && t.align.yes > 0) return <LotDays lots={lots} pick={(l) => (l.final_alignment === "Yes" ? l.align_actual : null)} strong />;
         return <Day v={t && t.align.yes > 0 && t.align.aligned >= t.align.yes ? t.align.last : null} strong />;
       },
     },

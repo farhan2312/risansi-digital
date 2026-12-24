@@ -37,6 +37,12 @@ export type EcQcLot = {
   partial?: boolean;
   /** Its clock starts at alignment (false: an older lot marked alignment Not needed, at its assembly). */
   aligned?: boolean;
+  /** The lot's own assembly — the next plan for what is not assembled (else the last), the day all of it was — and alignment ("Yes" needed, "No" not), plan and actual. */
+  asm_plan?: string | null;
+  asm_actual?: string | null;
+  final_alignment?: string | null;
+  align_plan?: string | null;
+  align_actual?: string | null;
   /** The day its documents were all in (Quality's TAT), and why late. */
   done?: string | null;
   tat_reason?: string | null;
@@ -58,6 +64,14 @@ export async function listEcQuality(itemIds: string[]): Promise<Record<string, E
                         'submitted', ${lotSubmittedSql("ql", "it", "o")},
                         'partial', ${lotPartialSql("ql", "it", "o")},
                         'aligned', ql.final_alignment = 'Yes',
+                        'final_alignment', ql.final_alignment,
+                        'align_plan', to_char(ql.alignment_plan_date, 'YYYY-MM-DD'),
+                        'align_actual', to_char(ql.alignment_date, 'YYYY-MM-DD'),
+                        'asm_plan', (SELECT to_char(COALESCE(min(la.plan_date) FILTER (WHERE la.assembled_date IS NULL), max(la.plan_date)), 'YYYY-MM-DD')
+                                       FROM order_lot_assembly la WHERE la.lot_row_id = ql.id AND la.item_id = it.id),
+                        'asm_actual', (SELECT CASE WHEN COALESCE(sum(la.qty) FILTER (WHERE la.assembled_date IS NOT NULL), 0) >= ql.qty
+                                                   THEN to_char(max(la.assembled_date), 'YYYY-MM-DD') END
+                                         FROM order_lot_assembly la WHERE la.lot_row_id = ql.id AND la.item_id = it.id),
                         'done', CASE WHEN ${lotSubmittedSql("ql", "it", "o")} THEN to_char(${lotDocsDoneSql("ql", "it", "o")}, 'YYYY-MM-DD') END,
                         'tat_reason', ql.qc_tat_reason, 'tat_remarks', ql.qc_tat_remarks) ORDER BY ql.n)
                         FROM (SELECT rl.*, row_number() OVER (ORDER BY rl.seq) AS n
