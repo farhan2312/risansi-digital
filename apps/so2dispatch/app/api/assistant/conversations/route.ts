@@ -4,6 +4,8 @@ import { createConversation, forClient, listConversations, titleFrom } from "@/l
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** Asking can wait for the whole answer (lib/assistant-huf START_TIMEOUT_MS). */
+export const maxDuration = 150;
 
 /** The AI Assistant's conversations: GET lists mine, newest first; POST starts one with its first question. */
 export async function GET() {

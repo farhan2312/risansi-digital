@@ -73,7 +73,7 @@ export async function askQuestion(
     const kind = err instanceof HufError ? err.kind : "upstream";
     const message =
       kind === "forbidden"
-        ? "The assistant is unavailable: the HUF key was refused. This needs the settings checked, not another try."
+        ? "The assistant is unavailable: HUF refused the key or the agent name. This needs the settings checked, not another try."
         : kind === "unconfigured"
           ? "The assistant is not set up on this deployment."
           : "Could not reach the assistant. Try again in a moment.";

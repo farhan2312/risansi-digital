@@ -5,6 +5,8 @@ import { signTicket } from "@/lib/assistant-huf";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** Asking can wait for the whole answer (lib/assistant-huf START_TIMEOUT_MS). */
+export const maxDuration = 150;
 
 /**
  * One conversation: GET its messages (and a fresh ticket if an answer is still

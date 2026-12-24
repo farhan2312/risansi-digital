@@ -10,6 +10,11 @@ import "server-only";
 //    run id plus an HMAC over (run id, user id), so another user's run id is
 //    useless. Signing needs no storage (serverless).
 //
+// Two kinds of HUF key work. A Huf API Key (Create key on HUF: one value, limited
+// to chosen agents and permissions) goes in HUF_API_KEY alone and calls the
+// public API, /huf/api/v1. A Frappe user's key pair fills HUF_API_SECRET too and
+// calls /api/method, as the sales portal does.
+//
 // None of the variables may be prefixed NEXT_PUBLIC_ (that ships it to the browser).
 
 import crypto from "node:crypto";
@@ -25,16 +30,15 @@ const env = () => ({
 /** Is the assistant wired up here? Checked first, so a missing variable reads as "not set up" rather than a 500. */
 export function hufConfigured(): boolean {
   const e = env();
-  return Boolean(e.url && e.key && e.secret && e.agent && e.ticket);
+  return Boolean(e.url && e.key && e.agent && e.ticket);
 }
 
-/** Which of the five variables are missing (names only, for the admin's page). */
+/** Which required variables are missing (names only, for the admin's page). HUF_API_SECRET is optional. */
 export function hufMissing(): string[] {
   const e = env();
   return [
     ["HUF_URL", e.url],
     ["HUF_API_KEY", e.key],
-    ["HUF_API_SECRET", e.secret],
     ["HUF_AGENT", e.agent],
     ["HUF_TICKET_SECRET", e.ticket],
   ]
@@ -54,37 +58,54 @@ export class HufError extends Error {
   }
 }
 
+/** Polling answers in a fraction of a second: anything near this is HUF unreachable. */
+const POLL_TIMEOUT_MS = 20_000;
 /**
- * Call a whitelisted HUF method; Frappe wraps every return in `message`. On
- * failure HUF's body (a Python traceback) goes to the server log only.
+ * Starting is as quick, unless the agent has Run immediately on in HUF: it then
+ * answers only once the whole run is over. Within the routes' maxDuration.
  */
-async function huf<T>(method: string, body: Record<string, unknown>): Promise<T> {
+const START_TIMEOUT_MS = 140_000;
+
+/** One Huf API Key and no secret: the public API. */
+const usesPublicApi = () => !env().secret;
+
+/**
+ * Call HUF: `path` under /huf/api/v1 (Huf API Key) or a whitelisted method
+ * under /api/method (Frappe key pair). The public API wraps its return in
+ * `data`, Frappe in `message`. No body means GET. On failure HUF's own body
+ * goes to the server log only.
+ */
+async function huf<T>(path: string, body?: Record<string, unknown>, timeoutMs = POLL_TIMEOUT_MS): Promise<T> {
   if (!hufConfigured()) throw new HufError("unconfigured", "The HUF settings are not set");
   const e = env();
+  const v1 = usesPublicApi();
+  // X-Huf-Api-Key, not Authorization: Frappe rejects an Authorization header that is not its own.
+  const auth: Record<string, string> = v1 ? { "X-Huf-Api-Key": e.key } : { Authorization: `token ${e.key}:${e.secret}` };
   let res: Response;
   try {
-    res = await fetch(`${e.url}/api/method/${method}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `token ${e.key}:${e.secret}` },
-      body: JSON.stringify(body),
+    res = await fetch(`${e.url}/${v1 ? "huf/api/v1" : "api/method"}/${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { ...auth, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
       cache: "no-store",
-      // Starting and polling answer in a fraction of a second: anything near this is HUF unreachable.
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    console.error(`[assistant] ${method} did not complete`, err);
+    console.error(`[assistant] ${path} did not complete`, err);
     throw new HufError("upstream", "could not reach the agent");
   }
   const text = await res.text();
   if (!res.ok) {
-    console.error(`[assistant] ${method} -> ${res.status}`, text.slice(0, 2000));
-    // 403: a wrong key, or the service account lost the agent. Retrying fixes neither.
-    throw new HufError(res.status === 401 || res.status === 403 ? "forbidden" : "upstream", `HUF answered ${res.status}`);
+    console.error(`[assistant] ${path} -> ${res.status}`, text.slice(0, 2000));
+    // 403: a wrong key, or the key lost the agent. 404 on the public API: no agent by that name. Retrying fixes neither.
+    const settings = res.status === 401 || res.status === 403 || (v1 && res.status === 404);
+    throw new HufError(settings ? "forbidden" : "upstream", `HUF answered ${res.status}`);
   }
   try {
-    return JSON.parse(text).message as T;
+    const parsed = JSON.parse(text);
+    return (v1 ? parsed.data : parsed.message) as T;
   } catch {
-    console.error(`[assistant] ${method} returned something that is not JSON`, text.slice(0, 2000));
+    console.error(`[assistant] ${path} returned something that is not JSON`, text.slice(0, 2000));
     throw new HufError("upstream", "the agent answered with something unreadable");
   }
 }
@@ -92,16 +113,25 @@ async function huf<T>(method: string, body: Record<string, unknown>): Promise<T>
 export type HufStart = { agent_run_id: string; conversation_id: string | null };
 
 /**
- * Queue a question. run_agent_sync_chat returns at once with a run id; the
- * answer lands 15–60 seconds later (hence the ticket and the polling).
+ * Queue a question. HUF returns at once with a run id (see START_TIMEOUT_MS);
+ * the answer lands 15–60 seconds later (hence the ticket and the polling).
  * `hufConversationId` continues a thread, so a follow-up has the earlier turns.
  */
 export async function startRun(prompt: string, hufConversationId: string | null): Promise<HufStart> {
+  if (usesPublicApi()) {
+    const r = await huf<{ response_id: string | null; conversation_id: string | null }>("responses", {
+      agent_id: env().agent,
+      input: prompt,
+      ...(hufConversationId ? { conversation_id: hufConversationId } : {}),
+    }, START_TIMEOUT_MS);
+    if (!r?.response_id) throw new HufError("upstream", "the agent started no run");
+    return { agent_run_id: r.response_id, conversation_id: r.conversation_id };
+  }
   const started = await huf<HufStart>("huf.ai.chat_api.run_agent_sync_chat", {
     agent_name: env().agent,
     prompt,
     ...(hufConversationId ? { conversation_id: hufConversationId } : { create_new: true }),
-  });
+  }, START_TIMEOUT_MS);
   if (!started?.agent_run_id) throw new HufError("upstream", "the agent started no run");
   return started;
 }
@@ -112,7 +142,21 @@ export type HufStatus = {
   error?: string | null;
 };
 
+/** The public API's run states, in HUF's own words. */
+const V1_STATUS: Record<string, HufStatus["status"]> = {
+  queued: "Queued",
+  running: "Started",
+  completed: "Success",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
 export async function runStatus(agentRunId: string): Promise<HufStatus> {
+  if (usesPublicApi()) {
+    // The public API gives no reason for a failed run: the reason is in HUF's Agent Run.
+    const r = await huf<{ status: string; output: string | null }>(`runs/${encodeURIComponent(agentRunId)}`);
+    return { status: V1_STATUS[r?.status] ?? "Failed", response: r?.output };
+  }
   return huf<HufStatus>("huf.ai.agent.integration.get_agent_run_status", { agent_run_id: agentRunId });
 }
 
