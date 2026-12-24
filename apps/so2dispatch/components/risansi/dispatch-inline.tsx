@@ -6,6 +6,7 @@ import { lotNosLabel } from "@/lib/ready-lots";
 import { CheckCircle2, Circle, ExternalLink, Loader2, Pencil, Trash2, Truck } from "lucide-react";
 import { deleteOrderChildAction } from "@/app/risansi/orders/actions";
 import { nextStep, stepsDone, type DispatchStepKey } from "@/lib/dispatch-steps";
+import { DISPATCH_TAT_OTHERS, DISPATCH_TAT_REASON_FROM, dispatchTat } from "@/lib/order-schema";
 import { DispatchWizard } from "./dispatch-wizard";
 import { SlipsPictures } from "./slip-pictures";
 
@@ -36,17 +37,23 @@ export function DispatchInline({
   invoices,
   billType,
   canEdit,
+  unsentPackedOn = null,
+  tatOn = false,
 }: {
   orderId: string;
   slips: Row[];
   invoices: Row[];
   billType: unknown;
   canEdit: boolean;
+  /** Dispatch's 24-hour TAT: the earliest packed date of what is packed and not gone yet. */
+  unsentPackedOn?: string | null;
+  /** Whether that TAT runs (open, not on hold, not Fully dispatched). */
+  tatOn?: boolean;
 }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [wizard, setWizard] = useState<
-    { invoice: Row | null; slipIds?: string[]; label: string; step?: DispatchStepKey } | null
+    { invoice: Row | null; slipIds?: string[]; label: string; step?: DispatchStepKey; packedOn?: string } | null
   >(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const challan = str(billType) === "Challan";
@@ -67,6 +74,10 @@ export function DispatchInline({
     if (!res.ok) alert(res.error);
     else router.refresh();
   }
+
+  // Dispatch's 24-hour TAT on what is packed and not gone yet.
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const waitingTat = tatOn && unsentPackedOn ? dispatchTat(unsentPackedOn, "", today) : null;
 
   if (slips.length === 0 && invoices.length === 0) {
     return <span className="text-xs text-muted">No packing slip yet</span>;
@@ -94,6 +105,12 @@ export function DispatchInline({
 
   return (
     <div className="w-[51rem]">
+      {waitingTat && (
+        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-muted">
+          <TatChip tone={waitingTat.late ? "red" : "amber"} text={waitingTat.late ? `Past 24h by ${waitingTat.late}d` : `Dispatch due ${day(waitingTat.due)}`} />
+          <span>Packed {day(unsentPackedOn)}, not dispatched yet</span>
+        </div>
+      )}
       <table className="w-full table-fixed text-xs">
         <colgroup>
           <col className="w-[8rem]" />
@@ -140,6 +157,7 @@ export function DispatchInline({
                     str(inv.delivery_mode),
                     [day(inv.dispatch_date), str(inv.transporter_name) || str(inv.courier_mode) || str(inv.vehicle_no)].filter(Boolean).join(" · ") || undefined
                   )}
+                  <DispatchTat inv={inv} />
                 </td>
                 <td className="py-2 pr-2">
                   {step(
@@ -187,6 +205,7 @@ export function DispatchInline({
                             invoice: inv,
                             label: `Dispatch #${n} · Packing Slip ${slipsOf(inv)}`,
                             step: all ? "invoice" : nextStep(inv, billType),
+                            packedOn: str(inv.packed_on).slice(0, 10),
                           })
                         }
                         title={all ? "Edit dispatch" : "Continue dispatch"}
@@ -270,6 +289,12 @@ export function DispatchInline({
             setWizard({
               invoice: null,
               slipIds: ids,
+              // The earliest packed date of the slips picked.
+              packedOn: waiting
+                .filter((s) => picked.has(str(s.id)))
+                .map((s) => str(s.packed_on).slice(0, 10))
+                .filter(Boolean)
+                .sort()[0],
               label: `Packing Slip${ids.length > 1 ? "s" : ""} ${waiting
                 .filter((s) => picked.has(str(s.id)))
                 .map(slipName)
@@ -291,12 +316,51 @@ export function DispatchInline({
           invoice={wizard.invoice}
           slipIds={wizard.slipIds}
           slipsLabel={wizard.label}
+          packedOn={wizard.packedOn ?? ""}
           startStep={wizard.step}
           onClose={() => {
             setWizard(null);
             setPicked(new Set());
           }}
         />
+      )}
+    </div>
+  );
+}
+
+const TAT_TONES = {
+  green: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300",
+  amber: "bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300",
+  red: "bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300",
+};
+function TatChip({ tone, text, title }: { tone: keyof typeof TAT_TONES; text: string; title?: string }) {
+  return (
+    <span title={title} className={`inline-flex w-fit rounded-md px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${TAT_TONES[tone]}`}>
+      {text}
+    </span>
+  );
+}
+
+/** A dispatch sent: within Dispatch's 24-hour TAT of its packed date, or late — and why. */
+function DispatchTat({ inv }: { inv: Row }) {
+  const packed = str(inv.packed_on).slice(0, 10);
+  const sent = str(inv.dispatch_date).slice(0, 10);
+  if (!packed || !sent) return null;
+  const t = dispatchTat(packed, sent, "");
+  if (!t) return null;
+  const title = `Packed ${day(packed)}; dispatch due by ${day(t.due)}`;
+  if (!t.late) return <div className="mt-1"><TatChip tone="green" text="Within 24h" title={title} /></div>;
+  const reason = str(inv.dispatch_tat_reason);
+  const why = [reason, reason === DISPATCH_TAT_OTHERS ? str(inv.dispatch_tat_remarks) : ""].filter(Boolean).join(" — ");
+  // Dispatches before the reasons began are not asked for one.
+  const owed = !why && sent >= DISPATCH_TAT_REASON_FROM;
+  return (
+    <div className="mt-1 flex flex-col gap-0.5">
+      <TatChip tone="red" text={`Late by ${t.late}d`} title={title} />
+      {(why || owed) && (
+        <span className={`break-words text-[11px] ${why ? "text-muted" : "font-semibold text-amber-700"}`} title={why}>
+          {why || "Reason pending"}
+        </span>
       )}
     </div>
   );

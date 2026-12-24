@@ -39,6 +39,7 @@ import {
   STAGE_DATE_FIELDS,
   SIGN_OFF_OPTIONS,
   CV_TAT_FILTERS,
+  DISPATCH_TAT_FILTERS,
   isOrderListFiltered,
   parseDeptFilter,
   serializeDeptStatusMulti,
@@ -102,6 +103,7 @@ const FILTER_KEYS = [
   "dhreason",
   "ppc",
   "cvtat",
+  "dtat",
   "ver",
 ];
 
@@ -537,6 +539,8 @@ export function OrderListFilterBar({
             />
           </>
         )}
+        {/* Dispatch: its 24-hour TAT, packed to dispatched. */}
+        {dept === "dispatch" && <DispatchTatFilter filter={filter} setParams={setParams} />}
         {/* Dispatch, and the queues with a Dispatch Status column: why Dispatch holds an SO (its status Hold). */}
         {dept && DISPATCH_HOLD_REASON_FILTER_DEPTS.includes(dept) && (
           <MultiSelectFilter
@@ -697,6 +701,7 @@ export function OrderListFilterBar({
               selected={(filter.cvTat ?? []).map((v) => CV_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
               onChange={(next) => setParams({ cvtat: CV_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
             />
+            <DispatchTatFilter filter={filter} setParams={setParams} />
           </>
         )}
         {/* The Dashboard: one of the SO's own fields, filled or pending. */}
@@ -1112,5 +1117,18 @@ function OrderTypeToggle({ value, onChange }: { value: "all" | "spare" | "pump";
         </button>
       ))}
     </div>
+  );
+}
+
+/** Dispatch's 24-hour TAT filter (packed to dispatched): the Orders list and Dispatch's own. */
+function DispatchTatFilter({ filter, setParams }: { filter: { dispatchTat?: string[] }; setParams: ReturnType<typeof useUrlTable>["setParams"] }) {
+  return (
+    <MultiSelectFilter
+      label="Dispatch TAT (24h)"
+      allLabel="Any"
+      options={DISPATCH_TAT_FILTERS.map((t) => t.label)}
+      selected={(filter.dispatchTat ?? []).map((v) => DISPATCH_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
+      onChange={(next) => setParams({ dtat: DISPATCH_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
+    />
   );
 }

@@ -97,6 +97,8 @@ import {
   PUMP_TYPE_OPTIONS,
   OM_TAT_DAYS,
   CV_TAT_DAYS,
+  DISPATCH_TAT_DAYS,
+  DISPATCH_TAT_REASON_FROM,
   CHALLAN_MODES,
   LOT_DISPATCH_PENDING,
 } from "@/lib/order-schema";
@@ -3149,6 +3151,10 @@ export type BillingQueueRow = {
   invoices: Row[];
   /** The SO's actual packing slips, each with the dispatch it went out on. */
   packing_slips: Row[];
+  /** Dispatch's 24-hour TAT: the earliest packed date of its packed lots no sent dispatch carries. */
+  unsent_packed_on?: string | null;
+  /** Whether that TAT runs (open, not on hold, not Fully dispatched). */
+  dispatch_tat_on?: boolean;
 };
 
 /** A pump SO's (alias o) lots as Assembly & Packing has them (pump_lots). */
@@ -3164,6 +3170,8 @@ const PUMP_LOTS_SQL = () => `
 /** The SO's (alias o) dispatches with their slips (invoices), and its numbered packing slips (packing_slips). */
 const DISPATCH_INVOICES_SQL = () => `
             COALESCE((SELECT jsonb_agg((to_jsonb(inv) - 'lr_file_data') || jsonb_build_object(
+                        -- Dispatch's 24-hour TAT counts from it.
+                        'packed_on', to_char(${INVOICE_PACKED_ON_SQL("inv")}, 'YYYY-MM-DD'),
                         'slips', COALESCE((SELECT jsonb_agg(jsonb_build_object(
                          'id', ps.id, 'packing_slip_no', ps.packing_slip_no,
                          'packing_slip_date', ps.packing_slip_date, 'quantity', ps.quantity, 'lot_nos', ps.lot_nos,
@@ -3177,6 +3185,7 @@ const DISPATCH_INVOICES_SQL = () => `
                         'id', ps.id, 'packing_slip_no', ps.packing_slip_no,
                         'packing_slip_date', ps.packing_slip_date, 'quantity', ps.quantity, 'lot_nos', ps.lot_nos,
                         'picture_links', ${SLIP_PICTURES_SQL("ps")},
+                        'packed_on', to_char(${SLIP_PACKED_ON_SQL("ps")}, 'YYYY-MM-DD'),
                         'invoice_id', (SELECT l.invoice_id FROM order_invoice_slips l WHERE l.packing_slip_id = ps.id))
                         ORDER BY ps.seq)
                       FROM order_packing_slips ps WHERE ps.order_id = o.id AND ps.kind = 'actual'
@@ -3259,6 +3268,9 @@ export async function listOrdersForBilling(
                                      NULLIF(rp.planning_status, ''), 'Date awaited') AS st
                        FROM order_items ri LEFT JOIN order_planning rp ON rp.item_id = ri.id
                       WHERE ri.order_id = o.id) s) AS readiness_status,
+            -- Dispatch's 24-hour TAT on what is packed and not gone yet: from the earliest of it.
+            to_char(${UNSENT_PACKED_ON_SQL("o")}, 'YYYY-MM-DD') AS unsent_packed_on,
+            (${orderOpenSql("o")} AND NOT ${soHoldSql("o", "dispatch")} AND ${orderStatusSql("o")} <> 'Fully dispatch') AS dispatch_tat_on,
             ${DISPATCH_INVOICES_SQL()}
        FROM orders o
        LEFT JOIN order_billing b ON b.order_id = o.id
@@ -4220,9 +4232,10 @@ function orderListClauses(
   if (f.sentPpc === "yes") clauses.push(`o.so_handover_date IS NOT NULL AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
   // Not sent to PPC: a cancelled or diverted SO no longer has to be, and an Only Billing one never goes.
   if (f.sentPpc === "no") clauses.push(`o.so_handover_date IS NULL AND ${orderOpenSql("o")} AND NOT ${onlyBillingSql("o")} AND COALESCE(o.bill_mode, '') <> ${lit(ONLY_BILLING)}`);
-  // Central Visibility's 24-hour TAT.
-  // Any of those picked.
+  // Central Visibility's 24-hour TAT: any of those picked.
   if (f.cvTat?.length) clauses.push(`(${f.cvTat.map(cvTatSql).join(" OR ")})`);
+  // Dispatch's 24-hour TAT: any of those picked.
+  if (f.dispatchTat?.length) clauses.push(`(${f.dispatchTat.map(dispatchTatSql).join(" OR ")})`);
   // Versioned: a new version made of the SO (v1 on); Not versioned: still v0.
   if (f.versioned === "yes") clauses.push(`COALESCE(o.version_no, 0) > 0`);
   if (f.versioned === "no") clauses.push(`COALESCE(o.version_no, 0) = 0`);
@@ -5175,7 +5188,7 @@ export async function countKpiCardsOver(orderIds: string[], restrict: string, ca
  */
 export function pumpOrderCards(): KpiCardDef[] {
   const open = orderOpenSql("o");
-  const clear = { pk: null, dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null } as Record<string, string | null>;
+  const clear = { pk: null, dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null, dtat: null } as Record<string, string | null>;
   const pumps = (cond: string) =>
     `EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = o.id AND NOT (${spareEcSql("s", "o")}) AND ${cond})`;
   const drgOpen = pumps(`NOT ${ecDrawingDoneSql("s", "o")}`);
@@ -5217,6 +5230,7 @@ export function pumpOrderCards(): KpiCardDef[] {
     },
     ...soHoldCard(clear),
     ...cvTatCards(clear),
+    ...dispatchTatCards(clear, "Dispatch TAT (24h)"),
     // Proforma Invoice, as on the Spare cards: raised, partly, or not yet.
     card("Proforma Invoice", "pi_full", "Fully raised", deptStatusPredicate("billing", "Fully raised"), "done"),
     card("Proforma Invoice", "pi_part", "Partially raised", deptStatusPredicate("billing", "Partially raised"), "part"),
@@ -5334,7 +5348,7 @@ export function orderListKpiCards(kind: "spare" | "pump", withValue = false): Kp
 
 function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
   if (kind === "pump") return pumpOrderCards();
-  const clear = { dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null } as Record<string, string | null>;
+  const clear = { dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null, dtat: null } as Record<string, string | null>;
   const open = orderOpenSql("o");
   const card = (group: string, dept: DeptFilterKey, status: string, label: string, extra: Record<string, string> = {}, sql?: string): KpiCardDef => ({
     key: `${dept}:${status}:${extra.pack ?? ""}`,
@@ -5358,6 +5372,7 @@ function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
     },
     ...soHoldCard(clear),
     ...cvTatCards(clear),
+    ...dispatchTatCards(clear, "Dispatch TAT (24h)"),
     card("Proforma Invoice", "billing", "Fully raised", "Fully raised"),
     card("Proforma Invoice", "billing", "Partially raised", "Partially raised"),
     card("Proforma Invoice", "billing", PENDING, "Pending"),
@@ -5455,7 +5470,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     hold: null,
     ...(planning ? { pack: null, over5: null, await24: null, pkd: null, pawait: null, pover: null } : {}),
     ...(dept === "assembly" ? { pkd: null } : {}),
-    ...(dept === "dispatch" ? { dstock: null } : {}),
+    ...(dept === "dispatch" ? { dstock: null, dtat: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
   const spare = types.some((t) => t.toLowerCase() === "spare");
@@ -5557,6 +5572,8 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
           { key: "hold:accounts", label: HOLD_BY_LABEL.accounts, sql: `${holdBySql("accounts")} AND ${orderOpenSql("o")}`, params: { ...clear, hold: "accounts" }, tone: "danger" as const },
           // Kept for stock: marked by Dispatch, or a Bill Mode Stock SO.
           { key: "dstock", label: "Stock SO", sql: `${STOCK_SO_SQL} AND ${orderOpenSql("o")}`, params: { ...clear, dstock: "1" }, tone: "neutral" as const },
+          // Its 24-hour TAT, packed to dispatched.
+          ...dispatchTatCards(clear),
         ]
       : []),
     // Planning: of its Fully ready SOs, what still waits on Assembly & Packing —
@@ -5814,6 +5831,46 @@ function cvTatCards(clear: Record<string, string | null>): KpiCardDef[] {
     card("running", "Within 24h, not sent", "pending", "Sent to Operation, PPC due"),
     card("pending_late", "Past 24h, not sent", "danger", "Still to send to PPC"),
     card("sent_late", "Sent after 24h", "part", "Sent to PPC late"),
+  ];
+}
+
+/**
+ * Dispatch's 24-hour TAT (1 working day, Sunday not counted): from packing to
+ * the Dispatch Date. A dispatch counts from its packed date (INVOICE_PACKED_ON_SQL);
+ * packed lots no sent dispatch carries count from the earliest of them — not
+ * on an SO on hold, closed, or Fully dispatched. Built on call: the SQL it
+ * reads is defined further down.
+ */
+export function dispatchTatSql(f: NonNullable<OrderListFilter["dispatchTat"]>[number]): string {
+  const packed = INVOICE_PACKED_ON_SQL("tiv");
+  const sent = `FROM order_invoices tiv WHERE tiv.order_id = o.id AND tiv.dispatch_date IS NOT NULL AND ${packed} IS NOT NULL`;
+  const lateDispatch = `${workdaysBetweenSql(packed, "tiv.dispatch_date")} > ${DISPATCH_TAT_DAYS}`;
+  const unsent = UNSENT_PACKED_ON_SQL("o");
+  const waiting = `${unsent} IS NOT NULL AND ${orderOpenSql("o")} AND NOT ${soHoldSql("o", "dispatch")}
+    AND ${orderStatusSql("o")} <> 'Fully dispatch'`;
+  if (f === "sent_late") return `EXISTS (SELECT 1 ${sent} AND ${lateDispatch})`;
+  if (f === "met") return `(EXISTS (SELECT 1 ${sent}) AND NOT EXISTS (SELECT 1 ${sent} AND ${lateDispatch}))`;
+  if (f === "reason_pending")
+    return `EXISTS (SELECT 1 ${sent} AND ${lateDispatch} AND tiv.dispatch_date >= DATE ${lit(DISPATCH_TAT_REASON_FROM)}
+      AND NULLIF(btrim(tiv.dispatch_tat_reason), '') IS NULL)`;
+  const over = `${workdaysBetweenSql(unsent, CV_TAT_TODAY)} > ${DISPATCH_TAT_DAYS}`;
+  return f === "pending_late" ? `(${waiting} AND ${over})` : `(${waiting} AND NOT ${over})`;
+}
+/** Dispatch's 24-hour TAT cards: on the Orders page (grouped) and Dispatch's own. */
+function dispatchTatCards(clear: Record<string, string | null>, group?: string): KpiCardDef[] {
+  const card = (value: "running" | "pending_late" | "sent_late", label: string, tone: KpiCardDef["tone"], note: string): KpiCardDef => ({
+    key: `dtat:${value}`,
+    label,
+    ...(group ? { group } : {}),
+    sql: dispatchTatSql(value),
+    params: { ...clear, dtat: value },
+    tone,
+    note,
+  });
+  return [
+    card("running", "Packed, within 24h", "pending", "Not dispatched yet"),
+    card("pending_late", "Packed, past 24h", "danger", "Not dispatched yet"),
+    card("sent_late", "Dispatched after 24h", "part", "Went out late"),
   ];
 }
 
@@ -6893,6 +6950,21 @@ export const UNSENT_PACKED_LOT_SQL = (o: string) => `SELECT 1 FROM order_ready_l
             AND ${DISPATCHED("usi")}
             AND (SELECT count(*) FROM order_ready_lots u2
                   WHERE u2.item_id = ul.item_id AND u2.seq <= ul.seq) = ANY(us.lot_nos))`;
+
+/** The SO's (alias o) earliest packed date among its packed lots no sent dispatch carries; null when none. */
+const UNSENT_PACKED_ON_SQL = (o: string) => `(${UNSENT_PACKED_LOT_SQL(o).replace("SELECT 1 FROM", "SELECT min(ul.packed_date) FROM")})`;
+
+/** A packing slip's (alias ps) packed date: the earliest packed date of the lots it names, else the slip's own date. */
+export const SLIP_PACKED_ON_SQL = (ps: string) => `COALESCE((SELECT min(tpl.packed_date)
+       FROM order_items tpi JOIN order_ready_lots tpl ON tpl.item_id = tpi.id
+      WHERE tpi.order_id = ${ps}.order_id AND tpl.packed_date IS NOT NULL
+        AND (SELECT count(*) FROM order_ready_lots tp2 WHERE tp2.item_id = tpl.item_id AND tp2.seq <= tpl.seq) = ANY(${ps}.lot_nos)),
+     ${ps}.packing_slip_date)`;
+
+/** A dispatch's (alias iv) packed date: the earliest of its slips' (Dispatch's 24-hour TAT counts from it). */
+export const INVOICE_PACKED_ON_SQL = (iv: string) => `(SELECT min(${SLIP_PACKED_ON_SQL("tps")})
+       FROM order_invoice_slips ttl JOIN order_packing_slips tps ON tps.id = ttl.packing_slip_id
+      WHERE ttl.invoice_id = ${iv}.id)`;
 
 /**
  * A packed readiness lot of the SO that no numbered packing slip names (by

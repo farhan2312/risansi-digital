@@ -8,7 +8,7 @@ import {
   invoiceCheckFactsAction,
   updateOrderChildAction,
 } from "@/app/risansi/orders/actions";
-import { INVOICE_FIELDS, dependsOnSatisfied, selectOptionsFor } from "@/lib/order-schema";
+import { DISPATCH_PACKED_ON, INVOICE_FIELDS, dependsOnSatisfied, dispatchTat, dispatchTatMissing, selectOptionsFor } from "@/lib/order-schema";
 import {
   DISPATCH_STEPS,
   stepFields,
@@ -34,6 +34,7 @@ export function DispatchWizard({
   invoice,
   slipIds,
   slipsLabel,
+  packedOn = "",
   startStep = "invoice",
   onClose,
 }: {
@@ -44,6 +45,8 @@ export function DispatchWizard({
   /** A new dispatch: the packing slips it covers. */
   slipIds?: string[];
   slipsLabel: string;
+  /** The packed date its slips carry (YYYY-MM-DD): Dispatch's 24-hour TAT counts from it. */
+  packedOn?: string;
   startStep?: DispatchStepKey;
   onClose: () => void;
 }) {
@@ -103,7 +106,10 @@ export function DispatchWizard({
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  const read = (col: string) => (col === "bill_type" ? str(billType) : values[col] ?? "");
+  const read = (col: string) => (col === "bill_type" ? str(billType) : col === DISPATCH_PACKED_ON ? packedOn : values[col] ?? "");
+  // Dispatch's 24-hour TAT, as the Dispatch Date stands.
+  const tat = step === "dispatch" ? dispatchTat(packedOn, values.dispatch_date ?? "", "") : null;
+  const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
   const fields = useMemo(
     () => stepFields(step).filter((f) => dependsOnSatisfied(f, read)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,6 +144,13 @@ Save this invoice value anyway?`)) return;
     if (step === "dispatch" && !(values.dispatch_date ?? "").trim()) {
       setSaving(false);
       setError("Dispatch Date is required.");
+      return;
+    }
+    // …and past the 24-hour TAT, why.
+    const owed = step === "dispatch" ? dispatchTatMissing(read, str(invoice?.dispatch_date).slice(0, 10)) : null;
+    if (owed) {
+      setSaving(false);
+      setError(`Dispatched past the 24-hour TAT: ${owed.label} is required.`);
       return;
     }
     const link = (values.lr_link ?? "").trim();
@@ -230,7 +243,7 @@ Save this invoice value anyway?`)) return;
             <label key={f.column} className="block text-sm">
               <span className="mb-1 block text-[13px] font-medium text-brand-label">
                 {f.label}
-                {f.column === "dispatch_date" && <span className="text-danger"> *</span>}
+                {["dispatch_date", "dispatch_tat_reason", "dispatch_tat_remarks"].includes(f.column) && <span className="text-danger"> *</span>}
               </span>
               {f.type === "select" ? (
                 <select
@@ -259,6 +272,18 @@ Save this invoice value anyway?`)) return;
             </label>
           ))}
         </div>
+
+        {/* Dispatch's 24-hour TAT: packed, due by, and how late as the date stands. */}
+        {tat && (
+          <p className="mt-3 text-xs text-muted">
+            Packed {dayLabel(packedOn)} · 24-hour TAT: dispatch due by {dayLabel(tat.due)}
+            {tat.sent && tat.late > 0 ? (
+              <span className="font-semibold text-rose-700 dark:text-rose-300"> · late by {tat.late} working day{tat.late === 1 ? "" : "s"}</span>
+            ) : tat.sent ? (
+              <span className="font-semibold text-emerald-700 dark:text-emerald-300"> · within TAT</span>
+            ) : null}
+          </p>
+        )}
 
         {/* The invoice value against the SO's Gross value, as it is typed. */}
         {valueCheck && (

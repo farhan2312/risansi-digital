@@ -268,6 +268,8 @@ export function BillingWorkspace({
               invoices={(row.invoices ?? []) as Row[]}
               billType={row.bill_type}
               canEdit={canEdit}
+              unsentPackedOn={row.unsent_packed_on ?? null}
+              tatOn={!!row.dispatch_tat_on}
             />
           </>
         ),

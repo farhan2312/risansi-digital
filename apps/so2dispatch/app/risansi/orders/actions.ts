@@ -20,6 +20,7 @@ import {
   deleteOrder,
   deleteQcDocument,
   getChildOrderId,
+  INVOICE_PACKED_ON_SQL,
   getItemDetail,
   getOrderDetail,
   insertBillingDocs,
@@ -91,6 +92,10 @@ import {
   firstAfterOperationMissing,
   cvTat,
   cvTatMissing,
+  dispatchTat,
+  dispatchTatMissing,
+  DISPATCH_PACKED_ON,
+  DISPATCH_TAT_OTHERS,
   ppcBeforeOperationError,
   CV_TAT_OTHERS,
   ADD_ON_PUMP_FIELDS,
@@ -1654,6 +1659,35 @@ export async function updateOrderChildAction(
   if (tbl === "order_invoices") {
     const missing = dispatchDateMissing(clean);
     if (missing) return { ok: false, error: missing };
+  }
+  // Sent past Dispatch's 24-hour TAT (packed + 1 working day): the save that
+  // enters or changes the Dispatch Date owes the reason (and remarks, for
+  // Others). Within it, a reason left over is cleared; remarks go with any
+  // reason but Others.
+  if (tbl === "order_invoices" && ["dispatch_date", "dispatch_tat_reason", "dispatch_tat_remarks"].some((k) => k in clean)) {
+    const was = (
+      await query<{ dd: string | null; reason: string | null; remarks: string | null; packed: string | null }>(
+        `SELECT to_char(iv.dispatch_date, 'YYYY-MM-DD') AS dd, iv.dispatch_tat_reason AS reason, iv.dispatch_tat_remarks AS remarks,
+                to_char(${INVOICE_PACKED_ON_SQL("iv")}, 'YYYY-MM-DD') AS packed
+           FROM order_invoices iv WHERE iv.id = $1`,
+        [id]
+      )
+    ).rows[0];
+    if (was) {
+      const saved: Record<string, string | null> = { dispatch_date: was.dd, dispatch_tat_reason: was.reason, dispatch_tat_remarks: was.remarks, [DISPATCH_PACKED_ON]: was.packed };
+      const after = (c: string) => String((c in clean ? clean[c] : saved[c]) ?? "");
+      const owed = dispatchTatMissing(after, was.dd ?? "");
+      if (owed) return { ok: false, error: `Dispatched past the 24-hour TAT: ${owed.label} is required.` };
+      const t = dispatchTat(was.packed ?? "", after("dispatch_date"), "");
+      if (!(t && t.sent && t.late > 0)) {
+        if (was.reason || was.remarks || after("dispatch_tat_reason") || after("dispatch_tat_remarks")) {
+          clean.dispatch_tat_reason = "";
+          clean.dispatch_tat_remarks = "";
+        }
+      } else if (after("dispatch_tat_reason").trim() !== DISPATCH_TAT_OTHERS && after("dispatch_tat_remarks")) {
+        clean.dispatch_tat_remarks = "";
+      }
+    }
   }
   // Drawing: a Resubmit needs its reason; with any other answer there is none.
   if (tbl === "order_drawing_revisions" && "approved" in clean) {

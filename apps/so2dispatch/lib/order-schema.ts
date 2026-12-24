@@ -332,6 +332,60 @@ export function cvTatMissing(read: (column: string) => string, savedPpc: string)
   return null;
 }
 
+/** Dispatch's TAT: a dispatch goes out within 24 hours (1 working day, Sunday not counted) of packing. */
+export const DISPATCH_TAT_DAYS = 1;
+/** A virtual column for dependsOn: "Yes" when the dispatch went out past Dispatch's TAT. */
+export const DISPATCH_TAT_LATE = "__dispatch_tat_late";
+/**
+ * A virtual value the dispatch pop-up reads: the dispatch's packed date — the
+ * earliest packed date of the lots its slips carry, else the slip date.
+ */
+export const DISPATCH_PACKED_ON = "__dispatch_packed_on";
+/** Dispatches out from this day on owe a reason when late; older ones are not asked for one. */
+export const DISPATCH_TAT_REASON_FROM = "2026-12-24";
+export const DISPATCH_TAT_OTHERS = "Others";
+/** Why a dispatch went out past Dispatch's TAT. Others asks for remarks. */
+export const DISPATCH_TAT_REASONS = opts([
+  "Payment pending from client",
+  "Dispatch instructions awaited from client",
+  "Transporter / vehicle not available",
+  "Invoice / E-way bill pending",
+  "Sent with other lots together",
+  "SO on hold",
+  "Due to Holiday",
+  DISPATCH_TAT_OTHERS,
+]);
+/**
+ * Dispatch's TAT on one dispatch: its deadline (packed + 1 working day,
+ * Sunday not counted), and working days past it — of its Dispatch Date, or of
+ * today while it has not gone. Null without a packed date.
+ */
+export function dispatchTat(packedOn: string, dispatched: string, today: string): { due: string; late: number; sent: boolean } | null {
+  const p = isoDay(packedOn);
+  const due = addWorkdays(p, DISPATCH_TAT_DAYS);
+  if (!due) return null;
+  const s = isoDay(dispatched);
+  const sent = /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const at = sent ? s : isoDay(today) || p;
+  return { due, late: Math.max(0, (workdaysBetween(p, at) ?? 0) - DISPATCH_TAT_DAYS), sent };
+}
+/**
+ * What Dispatch still owes for a dispatch sent past its TAT, as the form
+ * stands (`read`, with DISPATCH_PACKED_ON) — the reason, then the remarks
+ * when it is Others — or null. Owed only by a save that enters or changes the
+ * Dispatch Date.
+ */
+export function dispatchTatMissing(read: (column: string) => string, savedDispatchDate: string): { column: string; label: string } | null {
+  const sent = isoDay(read("dispatch_date"));
+  if (!sent || sent === isoDay(savedDispatchDate)) return null;
+  const t = dispatchTat(read(DISPATCH_PACKED_ON), sent, "");
+  if (!t || !t.sent || t.late <= 0) return null;
+  const reason = (read("dispatch_tat_reason") ?? "").trim();
+  if (!reason) return { column: "dispatch_tat_reason", label: "Reason TAT (24 hours) was missed" };
+  if (reason === DISPATCH_TAT_OTHERS && !(read("dispatch_tat_remarks") ?? "").trim()) return { column: "dispatch_tat_remarks", label: "TAT remarks" };
+  return null;
+}
+
 export const OM_HOLD_REASONS = opts([
   "Client side Delay",
   "TSM Side Delay",
@@ -1512,6 +1566,23 @@ export const INVOICE_FIELDS: OrderField[] = [
     group: "Dispatch",
   },
   { column: "freight_value", label: "Freight Value", type: "number", group: "Dispatch" },
+  // Sent past Dispatch's 24-hour TAT (packed + 1 working day): why
+  // (DISPATCH_TAT_LATE, dispatchTatMissing).
+  {
+    column: "dispatch_tat_reason",
+    label: "Reason TAT (24 hours) was missed",
+    type: "select",
+    options: DISPATCH_TAT_REASONS,
+    dependsOn: [{ column: DISPATCH_TAT_LATE, value: "Yes" }],
+    group: "Dispatch",
+  },
+  {
+    column: "dispatch_tat_remarks",
+    label: "TAT remarks",
+    type: "text",
+    dependsOn: [{ column: DISPATCH_TAT_LATE, value: "Yes" }, { column: "dispatch_tat_reason", value: DISPATCH_TAT_OTHERS }],
+    group: "Dispatch",
+  },
 
   // Phase 3 — docket / LR details.
   {
@@ -1555,7 +1626,14 @@ export function dependsOnSatisfied(
               const t = cvTat(read("ec_sent_operation_date"), read("so_handover_date"), "");
               return t && t.sent && t.late > 0 ? "yes" : "no";
             })()
-          : norm(read(d.column));
+          : d.column === DISPATCH_TAT_LATE
+            ? (() => {
+                // Without the packed date (a card that does not carry it), a reason given still shows.
+                if (!isoDay(read(DISPATCH_PACKED_ON))) return (read("dispatch_tat_reason") ?? "").trim() ? "yes" : "no";
+                const t = dispatchTat(read(DISPATCH_PACKED_ON), read("dispatch_date"), "");
+                return t && t.sent && t.late > 0 ? "yes" : "no";
+              })()
+            : norm(read(d.column));
     const match = Array.isArray(d.value)
       ? d.value.some((v) => norm(v) === current)
       : norm(d.value) === current;
