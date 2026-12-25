@@ -41,6 +41,7 @@ import {
   CV_TAT_FILTERS,
   DISPATCH_TAT_FILTERS,
   PACKING_TAT_FILTERS,
+  ALIGNMENT_TAT_FILTERS,
   isOrderListFiltered,
   packingTatLabel,
   spareOnly,
@@ -109,6 +110,7 @@ const FILTER_KEYS = [
   "cvtat",
   "dtat",
   "ptat",
+  "atat",
   "ver",
 ];
 
@@ -546,6 +548,8 @@ export function OrderListFilterBar({
         )}
         {/* Packing: its 24-hour TAT, aligned to packed (pump lots). */}
         {dept === "assembly" && stage === "packing" && <PackingTatFilter filter={filter} setParams={setParams} />}
+        {/* Assembly: Alignment's TAT, by the To Be Dispatch Date − 1 working day (pump lots). */}
+        {dept === "assembly" && stage === "assembly" && <AlignmentTatFilter filter={filter} setParams={setParams} />}
         {/* Dispatch: its 24-hour TAT, packed to dispatched. */}
         {dept === "dispatch" && <DispatchTatFilter filter={filter} setParams={setParams} />}
         {/* Dispatch, and the queues with a Dispatch Status column: why Dispatch holds an SO (its status Hold). */}
@@ -1135,6 +1139,19 @@ function DispatchTatFilter({ filter, setParams }: { filter: { dispatchTat?: stri
       options={DISPATCH_TAT_FILTERS.map((t) => t.label)}
       selected={(filter.dispatchTat ?? []).map((v) => DISPATCH_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
       onChange={(next) => setParams({ dtat: DISPATCH_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
+    />
+  );
+}
+
+/** Alignment's TAT filter: a pump lot aligned by its SO's To Be Dispatch Date − 1 working day. */
+function AlignmentTatFilter({ filter, setParams }: { filter: { alignmentTat?: string[] }; setParams: ReturnType<typeof useUrlTable>["setParams"] }) {
+  return (
+    <MultiSelectFilter
+      label="Alignment TAT"
+      allLabel="Any"
+      options={ALIGNMENT_TAT_FILTERS.map((t) => t.label)}
+      selected={(filter.alignmentTat ?? []).map((v) => ALIGNMENT_TAT_FILTERS.find((t) => t.value === v)?.label ?? v)}
+      onChange={(next) => setParams({ atat: ALIGNMENT_TAT_FILTERS.filter((t) => next.includes(t.label)).map((t) => t.value) })}
     />
   );
 }

@@ -2,7 +2,7 @@
 // Assembly & Packing's Pump view), shared with the Orders page's department
 // board so both count exactly the same. Plain module.
 
-import { deptKpiCards, packedUndispatchedSql, packingTatCards, slipNoPictureCard, totalHoldCard } from "@/lib/orders";
+import { alignmentTatCards, deptKpiCards, packedUndispatchedSql, packingTatCards, slipNoPictureCard, totalHoldCard } from "@/lib/orders";
 import { DEPT_VIEWS, orderOpenSql, spareEcSql } from "@/lib/dept-view";
 import { HOLD_BY, HOLD_BY_LABEL, holdBySql } from "@/lib/dept-status";
 import { toneFor, type KpiCardDef } from "@/lib/kpis";
@@ -271,7 +271,7 @@ export function qcCards(): KpiCardDef[] {
 
 /** `stage`: the Assembly page's cards (assembly statuses) or the Packing page's (packing); both when not given. */
 export function assemblyPumpCards(stage?: "assembly" | "packing"): KpiCardDef[] {
-  const clear = { asm: null, pkg: null, dstatus: null, overdue: null, hold: null, pkd: null, ...(stage === "packing" ? { ptat: null } : {}), ...(stage === "assembly" ? {} : { nopic: null }) } as Record<string, string | null>;
+  const clear = { asm: null, pkg: null, dstatus: null, overdue: null, hold: null, pkd: null, ...(stage === "packing" ? { ptat: null } : {}), ...(stage === "assembly" ? { atat: null } : { nopic: null }) } as Record<string, string | null>;
   const pumpQty =
     "(SELECT COALESCE(sum(s.quantity), 0) FROM order_items s WHERE s.order_id = o.id AND s.item_type IN ('Pump', 'ROLB'))";
   const cards: KpiCardDef[] = [
@@ -332,6 +332,8 @@ export function assemblyPumpCards(stage?: "assembly" | "packing"): KpiCardDef[] 
     ...totalHoldCard("assembly", clear),
     // Packing: its 24-hour TAT, aligned to packed.
     ...(stage === "packing" ? packingTatCards(clear) : []),
+    // Assembly: Alignment's TAT, by the To Be Dispatch Date − 1 working day.
+    ...(stage === "assembly" ? alignmentTatCards(clear) : []),
   ];
   // Each SO card also counts the pumps on its SOs — as Planning's.
   return cards.map((c) => (c.measure ? c : { ...c, also: { label: "pumps", measure: pumpQty } }));

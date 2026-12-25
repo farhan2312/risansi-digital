@@ -91,7 +91,7 @@ function pumpTypeCards(): KpiCardDef[] {
 function boardSpec(dept: BoardDeptKey, kind: "spare" | "pump") {
   const own = deptSpec(dept, kind);
   // A department's TAT stays on its own page, not the Orders page's board.
-  const spec = { ...own, cards: own.cards.filter((c) => !/^(dtat|ptat|qtat):/.test(c.key)) };
+  const spec = { ...own, cards: own.cards.filter((c) => !/^(dtat|ptat|qtat|atat):/.test(c.key)) };
   return dept === "planning" && kind === "pump" ? { ...spec, cards: [...spec.cards, ...pumpTypeCards()] } : spec;
 }
 

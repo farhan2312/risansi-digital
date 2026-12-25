@@ -122,6 +122,15 @@ export const PACKING_TAT_FILTERS = [
   { value: "reason_pending", label: "Packed after 24h, reason pending" },
 ] as const;
 export type PackingTatFilter = (typeof PACKING_TAT_FILTERS)[number]["value"];
+/** Alignment's TAT filter (a pump lot aligned by its SO's To Be Dispatch Date − 1 working day). URL `atat`. */
+export const ALIGNMENT_TAT_FILTERS = [
+  { value: "met", label: "Aligned on time" },
+  { value: "running", label: "Not aligned, before due" },
+  { value: "pending_late", label: "Not aligned, past due" },
+  { value: "sent_late", label: "Aligned late" },
+  { value: "reason_pending", label: "Aligned late, reason pending" },
+] as const;
+export type AlignmentTatFilter = (typeof ALIGNMENT_TAT_FILTERS)[number]["value"];
 /** A Packing TAT filter's label: a Spare lot's clock starts at ready, not alignment. */
 export function packingTatLabel(label: string, spare: boolean): string {
   return spare ? label.replace(/^Aligned/, "Ready") : label;
@@ -273,6 +282,8 @@ export type OrderListFilter = {
   dispatchTat?: DispatchTatFilter[];
   /** The Orders list and Packing: Packing's 24-hour TAT (aligned → packed, pump lots). URL `ptat`. */
   packingTat?: PackingTatFilter[];
+  /** Assembly: Alignment's TAT (To Be Dispatch Date − 1 working day, pump lots). URL `atat`. */
+  alignmentTat?: AlignmentTatFilter[];
   /**
    * One of the SO's own fields, filled or still pending. Pending only counts
    * where the field applies — PO No. on an FR order is not owed.
@@ -453,6 +464,7 @@ export function parseOrderListFilter(
     cvTat: opts.noDispatchTarget ? CV_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("cvtat")).includes(v)) : [],
     dispatchTat: !opts.noDispatchTarget && dept === "dispatch" ? DISPATCH_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("dtat")).includes(v)) : [],
     packingTat: !opts.noDispatchTarget && dept === "assembly" ? PACKING_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("ptat")).includes(v)) : [],
+    alignmentTat: !opts.noDispatchTarget && dept === "assembly" ? ALIGNMENT_TAT_FILTERS.map((t) => t.value).filter((v) => list(get("atat")).includes(v)) : [],
     // A card clicked, as long as every filter it set still stands (else it is no longer on).
     kpiPicked: pickedCard(get),
     field,
@@ -589,6 +601,7 @@ export function isOrderListFiltered(f: OrderListFilter): boolean {
     !!f.cvTat?.length ||
     !!f.dispatchTat?.length ||
     !!f.packingTat?.length ||
+    !!f.alignmentTat?.length ||
     f.overdue ||
     !!f.over5 ||
     !!f.await24 ||
@@ -638,6 +651,7 @@ export function orderListFilterParams(f: OrderListFilter): URLSearchParams {
   if (f.cvTat?.length) p.set("cvtat", f.cvTat.join(","));
   if (f.dispatchTat?.length) p.set("dtat", f.dispatchTat.join(","));
   if (f.packingTat?.length) p.set("ptat", f.packingTat.join(","));
+  if (f.alignmentTat?.length) p.set("atat", f.alignmentTat.join(","));
   if (f.versioned) p.set("ver", f.versioned);
   if (f.clearance.length) p.set("clear", f.clearance.join(","));
   if (f.holdReasons.length) p.set("hreason", f.holdReasons.join(","));
@@ -695,6 +709,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.onlyBilling) parts.push("Only billing");
   if (f.sentPpc) parts.push(`Sent to PPC: ${f.sentPpc === "yes" ? "Yes" : "No"}`);
   if (f.packingTat?.length) parts.push(`Packing TAT: ${f.packingTat.map((v) => packingTatLabel(PACKING_TAT_FILTERS.find((t) => t.value === v)?.label ?? v, spareOnly(f.types))).join(", ")}`);
+  if (f.alignmentTat?.length) parts.push(`Alignment TAT: ${f.alignmentTat.map((v) => ALIGNMENT_TAT_FILTERS.find((t) => t.value === v)?.label ?? v).join(", ")}`);
   if (f.dispatchTat?.length) parts.push(`Dispatch TAT: ${f.dispatchTat.map((v) => DISPATCH_TAT_FILTERS.find((t) => t.value === v)?.label ?? v).join(", ")}`);
   if (f.cvTat?.length) parts.push(`Central TAT: ${f.cvTat.map((v) => CV_TAT_FILTERS.find((t) => t.value === v)?.label ?? v).join(", ")}`);
   if (f.field) {
@@ -766,6 +781,8 @@ export function parseDeptFilter(
     if (key === "dept") return dept ?? get(key);
     // Packing's TAT: on Packing's page, not Assembly's.
     if (key === "ptat" && dept === "assembly" && stage !== "packing") return undefined;
+    // Alignment's TAT: on Assembly's page, not Packing's.
+    if (key === "atat" && dept === "assembly" && stage !== "assembly") return undefined;
     // Packing slips without a picture: Packing's too.
     if (key === "nopic" && dept === "assembly" && stage !== "packing") return undefined;
     // Assembly's page or Packing's: only its own dates; another reads as its default.

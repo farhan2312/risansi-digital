@@ -65,11 +65,11 @@ import { ecDrawingDoneSql, ecDrawingSentSql, ecGadStatusSql } from "@/lib/drawin
 import { soPurchaseStateSql } from "@/lib/purchase-filter";
 import { dateAwaitedLateSql, readinessOverSql } from "@/lib/spare-planning-rules";
 import { pumpAwaitedLateSql, pumpReadinessOverSql } from "@/lib/pump-planning-rules";
-import { workdaySql, workdaysBetweenSql } from "@/lib/workdays";
+import { addWorkdaysSql, workdaySql, workdaysBetweenSql } from "@/lib/workdays";
 import { ecQcOverdueSql, ecQcStatusSql, soQcStateSql } from "@/lib/qc-filter";
 import { qapPendingSql } from "@/lib/qap";
 import { QC_SUBMITTED as QC_FULLY_SUBMITTED } from "@/lib/qc-docs";
-import { PACKING_TAT_DAYS, PACKING_TAT_REASON_FROM, SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, assembledSplit, pumpSplit, soPumpQtySql, soPumpsPackedSql, soPumpsReadySql, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
+import { ALIGNMENT_TAT_DAYS, ALIGNMENT_TAT_REASON_FROM, PACKING_TAT_DAYS, PACKING_TAT_REASON_FROM, SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, assembledSplit, pumpSplit, soPumpQtySql, soPumpsPackedSql, soPumpsReadySql, alignmentRestrict, basePlateSql, soStageStatusSql, woodenBoxSql, basePlateStepsSql, alignmentLotsSql } from "@/lib/assembly";
 import { listTeams } from "@/lib/market-intell";
 import { assignableSql } from "@/lib/so-assignment";
 import { pickedValue, toneFor, type KpiCard, type KpiCardDef, type KpiRequest } from "@/lib/kpis";
@@ -4316,6 +4316,8 @@ function orderListClauses(
     const kind = f.types.length > 0 && f.types.every((t) => t.toLowerCase() === "spare") ? "spare" : "pump";
     clauses.push(`(${f.packingTat.map((v) => packingTatSql(v, kind)).join(" OR ")})`);
   }
+  // Alignment's TAT (To Be Dispatch Date − 1 working day): any of those picked.
+  if (f.alignmentTat?.length) clauses.push(`(${f.alignmentTat.map(alignmentTatSql).join(" OR ")})`);
   // Versioned: a new version made of the SO (v1 on); Not versioned: still v0.
   if (f.versioned === "yes") clauses.push(`COALESCE(o.version_no, 0) > 0`);
   if (f.versioned === "no") clauses.push(`COALESCE(o.version_no, 0) = 0`);
@@ -5268,7 +5270,7 @@ export async function countKpiCardsOver(orderIds: string[], restrict: string, ca
  */
 export function pumpOrderCards(): KpiCardDef[] {
   const open = orderOpenSql("o");
-  const clear = { pk: null, dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null, dtat: null, ptat: null } as Record<string, string | null>;
+  const clear = { pk: null, dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null, dtat: null, ptat: null, atat: null } as Record<string, string | null>;
   const pumps = (cond: string) =>
     `EXISTS (SELECT 1 FROM order_items s WHERE s.order_id = o.id AND NOT (${spareEcSql("s", "o")}) AND ${cond})`;
   const drgOpen = pumps(`NOT ${ecDrawingDoneSql("s", "o")}`);
@@ -5427,7 +5429,7 @@ export function orderListKpiCards(kind: "spare" | "pump", withValue = false): Kp
 
 function orderListStatusCards(kind: "spare" | "pump"): KpiCardDef[] {
   if (kind === "pump") return pumpOrderCards();
-  const clear = { dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null, dtat: null, ptat: null } as Record<string, string | null>;
+  const clear = { dept: null, dstatus: null, pack: null, dsm: null, overdue: null, hold: null, cvtat: null, dtat: null, ptat: null, atat: null } as Record<string, string | null>;
   const open = orderOpenSql("o");
   const card = (group: string, dept: DeptFilterKey, status: string, label: string, extra: Record<string, string> = {}, sql?: string): KpiCardDef => ({
     key: `${dept}:${status}:${extra.pack ?? ""}`,
@@ -5547,7 +5549,7 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
     overdue: null,
     hold: null,
     ...(planning ? { pack: null, over5: null, await24: null, pkd: null, pawait: null, pover: null } : {}),
-    ...(dept === "assembly" ? { pkd: null, nopic: null, ptat: null } : {}),
+    ...(dept === "assembly" ? { pkd: null, nopic: null, ptat: null, atat: null } : {}),
     ...(dept === "dispatch" ? { dstock: null, dtat: null } : {}),
   } as Record<string, string | null>;
   // Planning, Assembly & Packing: how many ECs the SOs hold (of the kind shown), beside the SOs.
@@ -5993,6 +5995,45 @@ export function packingTatCards(clear: Record<string, string | null>, group?: st
     card("running", `${from}, within 24h`, "pending", "Not packed yet"),
     card("pending_late", `${from}, past 24h`, "danger", "Not packed yet"),
     card("sent_late", "Packed after 24h", "part", "Packed late"),
+  ];
+}
+/**
+ * Alignment's TAT: a pump lot aligned by its SO's To Be Dispatch Date less 1
+ * working day (Sunday not counted). Lot by lot; lots not aligned yet count only
+ * while the SO is open and on no hold. No To Be Dispatch Date: no TAT.
+ */
+export function alignmentTatSql(f: NonNullable<OrderListFilter["alignmentTat"]>[number]): string {
+  const due = addWorkdaysSql("o.final_dispatch_target_date", -ALIGNMENT_TAT_DAYS);
+  // The lots needing alignment: every pump lot now (No, or blank and packed, only on one from before).
+  const lots = `FROM order_ready_lots atl JOIN order_items ait ON ait.id = atl.item_id
+          WHERE ait.order_id = o.id AND ait.item_type IN ('Pump', 'ROLB') AND COALESCE(atl.qty, 0) > 0
+            AND (atl.final_alignment = 'Yes' OR (COALESCE(atl.final_alignment, '') = '' AND atl.packed_date IS NULL))`;
+  const aligned = `${lots} AND atl.alignment_date IS NOT NULL`;
+  const late = `${workdaysBetweenSql(due, "atl.alignment_date")} > 0`;
+  const tbd = "o.final_dispatch_target_date IS NOT NULL";
+  if (f === "sent_late") return `(${tbd} AND EXISTS (SELECT 1 ${aligned} AND ${late}))`;
+  if (f === "met") return `(${tbd} AND EXISTS (SELECT 1 ${aligned}) AND NOT EXISTS (SELECT 1 ${aligned} AND ${late}))`;
+  if (f === "reason_pending")
+    return `(${tbd} AND EXISTS (SELECT 1 ${aligned} AND ${late} AND atl.alignment_date >= DATE ${lit(ALIGNMENT_TAT_REASON_FROM)}
+      AND NULLIF(btrim(atl.alignment_tat_reason), '') IS NULL))`;
+  const over = `${workdaysBetweenSql(due, CV_TAT_TODAY)} > 0`;
+  return `(${tbd} AND ${orderOpenSql("o")} AND NOT ${soHoldSql("o", "assembly")}
+    AND EXISTS (SELECT 1 ${lots} AND atl.alignment_date IS NULL) AND ${f === "pending_late" ? over : `NOT (${over})`})`;
+}
+/** Alignment's TAT cards: Assembly's Pump view. */
+export function alignmentTatCards(clear: Record<string, string | null>): KpiCardDef[] {
+  const card = (value: "running" | "pending_late" | "sent_late", label: string, tone: KpiCardDef["tone"], note: string): KpiCardDef => ({
+    key: `atat:${value}`,
+    label,
+    sql: alignmentTatSql(value),
+    params: { ...clear, atat: value },
+    tone,
+    note,
+  });
+  return [
+    card("running", "Align by To Be Dispatch − 1 day", "pending", "Not aligned yet"),
+    card("pending_late", "Alignment past due", "danger", "Not aligned yet"),
+    card("sent_late", "Aligned late", "part", "After To Be Dispatch − 1 day"),
   ];
 }
 /** Dispatch's 24-hour TAT cards: on the Orders page (grouped) and Dispatch's own. */

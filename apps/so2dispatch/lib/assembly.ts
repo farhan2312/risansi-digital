@@ -157,6 +157,9 @@ export type PumpLot = {
   /** Why it was packed past Packing's 24-hour TAT (PACKING_TAT_REASONS), and remarks for Others. */
   packing_tat_reason: string;
   packing_tat_remarks: string;
+  /** Why it was aligned past Alignment's TAT (ALIGNMENT_TAT_REASONS), and remarks for Others. */
+  alignment_tat_reason: string;
+  alignment_tat_remarks: string;
   /** Planning changed the lot after it was packed: what changed; blank when not. */
   recheck_note: string;
   /** Assembly & Packing has checked it: the packing still stands. */
@@ -215,6 +218,8 @@ export function pumpLotsFromEcs(ecRows: Row[]): PumpLot[] {
       pack_remarks: pick("packing_remarks"),
       packing_tat_reason: pick("packing_tat_reason"),
       packing_tat_remarks: pick("packing_tat_remarks"),
+      alignment_tat_reason: pick("alignment_tat_reason"),
+      alignment_tat_remarks: pick("alignment_tat_remarks"),
       recheck_note: rows.some((r) => str(r.recheck_at)) ? pick("recheck_note") || "Planning changed the lot" : "",
     });
   }
@@ -399,7 +404,7 @@ const shortDay = (v: string) => {
 
 /** What Assembly & Packing edits on a lot as a whole: its assembly pending remarks and its packing. */
 export type LotStages = Pick<PumpLot, "n" | "asm_remarks" | "packing_plan_date" | "packing_shift" | "pdi" | "final_alignment" | "alignment_items" | "alignment_plan_date" | "alignment_date" | "packed_date" | "pack_status" | "pack_remarks" | "recheck_ok"> &
-  Partial<Pick<PumpLot, "packing_tat_reason" | "packing_tat_remarks">>;
+  Partial<Pick<PumpLot, "packing_tat_reason" | "packing_tat_remarks" | "alignment_tat_reason" | "alignment_tat_remarks">>;
 
 /** Packing's TAT: a pump lot is packed within 24 hours (1 working day, Sunday not counted) of its alignment. */
 export const PACKING_TAT_DAYS = 1;
@@ -477,6 +482,64 @@ export function packingTatKeep(
   const t = packingTat(start, packed, "");
   const reason = t && t.packed && t.late > 0 ? (reason0 ?? "").trim() : "";
   return { packing_tat_reason: reason, packing_tat_remarks: reason === PACKING_TAT_OTHERS ? (remarks ?? "").trim() : "" };
+}
+
+/**
+ * Alignment's TAT: a pump lot is aligned by its SO's To Be Dispatch Date less
+ * 1 working day (Sunday not counted). No To Be Dispatch Date: no TAT.
+ */
+export const ALIGNMENT_TAT_DAYS = 1;
+/** Lots aligned from this day on owe a reason when late; older ones are not asked for one. */
+export const ALIGNMENT_TAT_REASON_FROM = "2026-12-25";
+export const ALIGNMENT_TAT_OTHERS = "Others";
+/** Why a lot was aligned past Alignment's TAT. Others asks for remarks. */
+export const ALIGNMENT_TAT_REASONS = [
+  "Assembly not complete",
+  "Base plate not available",
+  "Coupling / guard not available",
+  "Motor not available",
+  "Manpower not available",
+  "To Be Dispatch Date brought forward",
+  "Client asked to hold",
+  "SO on hold",
+  "Due to Holiday",
+  ALIGNMENT_TAT_OTHERS,
+];
+
+/**
+ * Alignment's TAT on one lot: its deadline (To Be Dispatch Date − 1 working
+ * day) and working days past it — of its aligned day, or of today while it is
+ * not aligned. Null with no To Be Dispatch Date.
+ */
+export function alignmentTat(toBeDispatch: string, alignedOn: string, today: string): { due: string; late: number; aligned: boolean } | null {
+  const tbd = tatDay(toBeDispatch);
+  const due = tbd ? addWorkdays(tbd, -ALIGNMENT_TAT_DAYS) : null;
+  if (!due) return null;
+  const a = tatDay(alignedOn);
+  const at = a || tatDay(today);
+  return { due, late: at ? Math.max(0, workdaysBetween(due, at) ?? 0) : 0, aligned: !!a };
+}
+
+/**
+ * What a lot being saved still owes Alignment's TAT, as an error, or null: an
+ * aligned day entered or changed past it needs a reason (Others, remarks too).
+ */
+export function alignmentTatMissing(lot: LotStages, savedAligned: string, toBeDispatch: string): string | null {
+  const reason = (lot.alignment_tat_reason ?? "").trim();
+  if (reason && !ALIGNMENT_TAT_REASONS.includes(reason)) return `Lot ${lot.n}: choose why it was aligned late.`;
+  if (!lot.alignment_date || lot.alignment_date === tatDay(savedAligned)) return null;
+  const t = alignmentTat(toBeDispatch, lot.alignment_date, "");
+  if (!t || t.late <= 0) return null;
+  if (!reason) return `Lot ${lot.n} aligned past its TAT (To Be Dispatch Date − 1 working day): choose why.`;
+  if (reason === ALIGNMENT_TAT_OTHERS && !(lot.alignment_tat_remarks ?? "").trim()) return `Lot ${lot.n}: Others needs alignment TAT remarks.`;
+  return null;
+}
+
+/** The lot as saved: its alignment reason kept only when it was aligned late, its remarks only for Others. */
+export function alignmentTatKept(lot: LotStages, toBeDispatch: string): Pick<PumpLot, "alignment_tat_reason" | "alignment_tat_remarks"> {
+  const t = alignmentTat(toBeDispatch, lot.alignment_date, "");
+  const reason = t && t.aligned && t.late > 0 ? (lot.alignment_tat_reason ?? "").trim() : "";
+  return { alignment_tat_reason: reason, alignment_tat_remarks: reason === ALIGNMENT_TAT_OTHERS ? (lot.alignment_tat_remarks ?? "").trim() : "" };
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;

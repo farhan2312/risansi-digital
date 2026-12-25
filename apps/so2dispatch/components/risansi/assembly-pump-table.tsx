@@ -7,6 +7,9 @@ import { AlertTriangle, CheckCircle2, Layers, Loader2, MessageSquare, Moon, Pack
 import { ADD_ON_PUMP_FIELDS, PUMP_LIKE, READY_LOT_LIMIT, lotNotReady } from "@/lib/order-schema";
 import {
   ALIGNMENT_ITEMS,
+  ALIGNMENT_TAT_OTHERS,
+  ALIGNMENT_TAT_REASON_FROM,
+  ALIGNMENT_TAT_REASONS,
   ASSEMBLY_SHIFTS,
   EC_ASSEMBLY_STATUSES,
   PDI_CHOICES,
@@ -14,6 +17,8 @@ import {
   alignmentItemsOf,
   alignmentLotText,
   alignmentNeeded,
+  alignmentTat,
+  alignmentTatMissing,
   ecAlignment,
   ecDone,
   ecReadyLots,
@@ -181,6 +186,39 @@ function PackingTatNote({ lots, held }: { lots: PumpLot[]; held: boolean }) {
   if (items.length === 0) return null;
   return (
     <span className="mt-1 flex max-w-[14rem] flex-col gap-0.5" title="Packing TAT: packed within 24 hours of alignment (Sunday not counted)">
+      {items.map((x) => (
+        <span key={x.n} className={`whitespace-normal text-[11px] ${x.tone}`}>
+          <span className="font-semibold">L{x.n}</span> {x.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Alignment's TAT, lot by lot (the SO's To Be Dispatch Date − 1 working day,
+ * Sunday not counted): a lot not aligned yet — due, or past it (not while the
+ * SO is on hold) — and a lot aligned late, with why or Reason pending.
+ */
+function AlignmentTatNote({ lots, toBeDispatch, held }: { lots: PumpLot[]; toBeDispatch: string; held: boolean }) {
+  const today = todayIso();
+  const items = lots.flatMap((l) => {
+    if (l.ecs.length === 0 || !alignmentNeeded(l)) return [];
+    const t = alignmentTat(toBeDispatch, l.alignment_date, today);
+    if (!t) return [];
+    if (!t.aligned) {
+      if (held) return [];
+      return [{ n: l.n, tone: t.late ? "text-rose-700 dark:text-rose-300" : "text-amber-700", text: t.late ? `Alignment past due by ${t.late}d` : `Align by ${shortDate(t.due)}` }];
+    }
+    if (t.late <= 0) return [{ n: l.n, tone: "text-emerald-700 dark:text-emerald-300", text: "Aligned on time" }];
+    const why = l.alignment_tat_reason
+      ? l.alignment_tat_reason === ALIGNMENT_TAT_OTHERS && l.alignment_tat_remarks ? `Others — ${l.alignment_tat_remarks}` : l.alignment_tat_reason
+      : l.alignment_date >= ALIGNMENT_TAT_REASON_FROM ? "Reason pending" : "";
+    return [{ n: l.n, tone: "text-rose-700 dark:text-rose-300", text: `Aligned late by ${t.late}d${why ? ` · ${why}` : ""}` }];
+  });
+  if (items.length === 0) return null;
+  return (
+    <span className="mt-1 flex max-w-[14rem] flex-col gap-0.5" title="Alignment TAT: aligned by the To Be Dispatch Date less 1 working day (Sunday not counted)">
       {items.map((x) => (
         <span key={x.n} className={`whitespace-normal text-[11px] ${x.tone}`}>
           <span className="font-semibold">L{x.n}</span> {x.text}
@@ -523,7 +561,12 @@ export function AssemblyPumpTable({
             head: "Lot-wise",
             thClass: "border-l border-card-border",
             tdClass: "whitespace-nowrap border-l border-card-border",
-            cell: (g) => <LotAlignment lots={g.lots} onOpen={() => setLotsFor(g.key)} />,
+            cell: (g) => (
+              <>
+                <LotAlignment lots={g.lots} onOpen={() => setLotsFor(g.key)} />
+                <AlignmentTatNote lots={g.lots} toBeDispatch={str(g.head.final_dispatch_target_date)} held={soHeld(g.head)} />
+              </>
+            ),
           },
           // Planned and actual, lot by lot (the lots needing alignment), each sortable.
           ...(["plan", "done"] as const).map(
@@ -846,6 +889,7 @@ export function AssemblyPumpTable({
             canEdit={canEdit}
             onClose={() => setLotsFor(null)}
             stage={stage}
+            toBeDispatch={str(so.ecs[0].final_dispatch_target_date)}
           />
         );
       })()}
@@ -884,6 +928,7 @@ function LotStagesModal({
   onClose,
   stage,
   changed = null,
+  toBeDispatch = "",
 }: {
   orderId: string;
   soLabel: string;
@@ -895,6 +940,8 @@ function LotStagesModal({
   changed?: { at: string; by: string; note: string } | null;
   /** Assembly's half of each lot (its ECs assembled) or Packing's (plan, PDI, status); both when not given. */
   stage?: "assembly" | "packing";
+  /** The SO's To Be Dispatch Date: Alignment's TAT is the working day before it. */
+  toBeDispatch?: string;
 }) {
   const router = useRouter();
   const [lots, setLots] = useState<PumpLot[]>(initialLots);
@@ -981,6 +1028,8 @@ function LotStagesModal({
       pack_remarks: l.pack_remarks,
       packing_tat_reason: l.packing_tat_reason,
       packing_tat_remarks: l.packing_tat_remarks,
+      alignment_tat_reason: l.alignment_tat_reason,
+      alignment_tat_remarks: l.alignment_tat_remarks,
       recheck_ok: l.recheck_ok,
     }));
     const sending: AsmEntry[] = entries.map((e) => ({
@@ -995,6 +1044,9 @@ function LotStagesModal({
     const problem =
       lotStagesError(initialLots, stages, sending) ??
       stages.map((s) => packingTatMissing(s, initialLots.find((x) => x.n === s.n)?.packed_date ?? "")).find(Boolean) ??
+      stages
+        .map((s) => (alignmentNeeded(s) || s.alignment_date ? alignmentTatMissing(s, initialLots.find((x) => x.n === s.n)?.alignment_date ?? "", toBeDispatch) : null))
+        .find(Boolean) ??
       null;
     if (problem) {
       setError(problem);
@@ -1360,6 +1412,53 @@ function LotStagesModal({
                             </Field>
                       </div>
                       {!assembled && <p className="mt-2 text-xs text-muted">Aligned on opens once all of the lot is assembled.</p>}
+                      {(() => {
+                        // Alignment's TAT: the working day before the SO's To Be Dispatch Date.
+                        if (!named) return null;
+                        const t = alignmentTat(toBeDispatch, l.alignment_date, todayIso());
+                        if (!t) return <p className="mt-2 text-xs text-muted">No To Be Dispatch Date yet: no alignment TAT.</p>;
+                        const late = t.aligned && t.late > 0;
+                        const owes = late && l.alignment_date !== (initialLots.find((x) => x.n === l.n)?.alignment_date ?? "");
+                        return (
+                          <>
+                            <p className="mt-2 text-xs text-muted">
+                              To Be Dispatch {shortDate(toBeDispatch)} · TAT: align by {shortDate(t.due)}
+                              {t.late > 0 ? (
+                                <span className="font-semibold text-rose-600"> · {t.aligned ? "aligned" : "now"} late by {t.late} working day{t.late === 1 ? "" : "s"}</span>
+                              ) : t.aligned ? (
+                                <span className="text-emerald-700"> · within TAT</span>
+                              ) : null}
+                            </p>
+                            {late && (
+                              <div className="mt-2 grid grid-cols-3 gap-2">
+                                <div className={l.alignment_tat_reason === ALIGNMENT_TAT_OTHERS ? "col-span-1" : "col-span-3"}>
+                                  <Field label={owes ? "Reason alignment TAT was missed *" : "Reason alignment TAT was missed"}>
+                                    <select value={l.alignment_tat_reason} disabled={ro} onChange={(e) => set(i, { alignment_tat_reason: e.target.value })} className={input}>
+                                      <option value="">—</option>
+                                      {ALIGNMENT_TAT_REASONS.map((s) => (
+                                        <option key={s}>{s}</option>
+                                      ))}
+                                    </select>
+                                  </Field>
+                                </div>
+                                {l.alignment_tat_reason === ALIGNMENT_TAT_OTHERS && (
+                                  <div className="col-span-2">
+                                    <Field label="TAT remarks *">
+                                      <input
+                                        type="text"
+                                        value={l.alignment_tat_remarks}
+                                        disabled={ro}
+                                        onChange={(e) => set(i, { alignment_tat_remarks: e.target.value })}
+                                        className={input}
+                                      />
+                                    </Field>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                       </>
                     </div>
                     )}
