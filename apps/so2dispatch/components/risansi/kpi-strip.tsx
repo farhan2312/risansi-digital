@@ -21,7 +21,7 @@ function Count({ c, className, reserve = false }: { c: KpiCard; className: strin
     <span className="flex flex-col items-start">
       <CountFigures c={c} className={className} />
       {/* Its SOs' pumps split in two (Partial assembled: assembled, pending). */}
-      {c.split ? (
+      {c.split && (c.split.done.count || c.split.pending.count) ? (
         // Wraps onto two lines on a narrow card rather than being cut.
         <span className="mt-0.5 flex flex-wrap gap-x-1.5 text-[10px] font-semibold leading-tight tabular-nums">
           <span className="whitespace-nowrap text-emerald-700 dark:text-emerald-400">{c.split.done.count.toLocaleString("en-IN")} {c.split.done.label}</span>
@@ -46,8 +46,8 @@ function Count({ c, className, reserve = false }: { c: KpiCard; className: strin
 
 /** Rupees as the cards show them: ₹1.23 Cr, ₹45.6 L, or in full below a lakh. */
 function inr(n: number): string {
-  if (n >= 1e7) return `₹${(n / 1e7).toFixed(2)} Cr`;
-  if (n >= 1e5) return `₹${(n / 1e5).toFixed(2)} L`;
+  if (n >= 1e7) return `₹${(n / 1e7).toFixed(2)}\u00a0Cr`;
+  if (n >= 1e5) return `₹${(n / 1e5).toFixed(2)}\u00a0L`;
   return `₹${n.toLocaleString("en-IN")}`;
 }
 
@@ -71,12 +71,12 @@ function CountFigures({ c, className }: { c: KpiCard; className: string }) {
         {c.count}
         <span className="ml-0.5 text-[10px] font-semibold text-muted">SO{c.count === 1 ? "" : "s"}</span>
       </span>
-      <span className="text-[0.8em]" title={c.also.money ? `₹${c.also.count.toLocaleString("en-IN")}` : undefined}>
+      <span className="whitespace-nowrap text-[0.8em]" title={c.also.money ? `₹${c.also.count.toLocaleString("en-IN")}` : undefined}>
         {c.also.money ? inr(c.also.count) : c.also.count}
         <span className="ml-0.5 text-[10px] font-semibold text-muted">{c.also.label}</span>
       </span>
       {c.also2 && (
-        <span className="text-[0.8em]" title={c.also2.money ? `₹${c.also2.count.toLocaleString("en-IN")}` : undefined}>
+        <span className="whitespace-nowrap text-[0.8em]" title={c.also2.money ? `₹${c.also2.count.toLocaleString("en-IN")}` : undefined}>
           {c.also2.money ? inr(c.also2.count) : c.also2.count}
           <span className="ml-0.5 text-[10px] font-semibold text-muted">{c.also2.label}</span>
         </span>
@@ -173,7 +173,7 @@ export function KpiStrip({
               {col.map((g, gi) => (
               <section key={g.name ?? gi} className="flex flex-1 flex-col py-2.5 pr-1">
                 {g.name && <h3 className="px-3 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#2F5496]/80 dark:text-sky-300">{g.name}</h3>}
-                <div className="flex flex-1 items-stretch divide-x divide-card-border">
+                <div className="flex flex-1 flex-wrap items-stretch divide-x divide-card-border">
                   {g.cards.map((c) => {
                     const on = shown === c.key;
                     const tone = c.tone ?? "neutral";
@@ -186,7 +186,7 @@ export function KpiStrip({
                         <Count c={c} reserve={reserve} className={`mt-1 font-sans text-[1.3rem] font-semibold leading-none tracking-tight tabular-nums ${TEXT[tone]}`} />
                       </>
                     );
-                    const cell = "flex min-w-[6.5rem] flex-col justify-between px-3 py-1 text-left";
+                    const cell = "flex min-w-[6.5rem] shrink-0 flex-col justify-between px-3 py-1 text-left";
                     return ro ? (
                       <div key={c.key} title={`${c.label}: a total, not a filter`} className={cell}>
                         {body}

@@ -5579,6 +5579,10 @@ export function deptKpiCards(dept: DeptFilterKey, types: string[] = [], withOver
         sql: `(${deptStatusPredicate(dept, st)}) AND ${orderOpenSql("o")}`,
         params: { ...clear, dstatus: st },
         tone: toneFor(st),
+        // Dispatch's LOT dispatch cards: their SOs' pumps dispatched, and not yet.
+        ...(dept === "dispatch" && !(spare && !pump) && (st === "LOT dispatch" || st === LOT_DISPATCH_PENDING)
+          ? { split: pumpSplit(soPumpsDispatchedSql("o"), "dispatched", "not dispatched") }
+          : {}),
       },
       // Packing's Spare view, after Fully packed: those not Fully dispatch yet.
       ...(dept === "assembly" && spare && !pump && st === "Fully packed"
