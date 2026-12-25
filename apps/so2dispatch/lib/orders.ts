@@ -1654,19 +1654,30 @@ export type PiPayment = {
  */
 export async function savePiPayment(orderId: string, piId: string, p: PiPayment): Promise<boolean> {
   if (!UUID_RE.test(orderId) || !UUID_RE.test(piId)) return false;
-  const r = await query(
-    `UPDATE order_billing_docs
+  const r = await query<{ had: boolean }>(
+    `WITH old AS (
+       SELECT ${PI_PAID_SQL("b")} AS had FROM order_billing_docs b WHERE b.id = $1 AND b.order_id = $2
+     )
+     UPDATE order_billing_docs
         SET pi_payment_status = NULLIF($3, ''),
             pi_confirmed_date = NULLIF($4, '')::date,
             pi_amount_received = NULLIF($5, '')::numeric,
             pi_hold_reason = CASE WHEN $3 = $6 THEN NULLIF($7, '') END
-      WHERE id = $1 AND order_id = $2`,
+      WHERE id = $1 AND order_id = $2
+      RETURNING (SELECT had FROM old) AS had`,
     [piId, orderId, p.payment_status.trim(), p.confirmed_date.trim(), p.amount_received.trim(), PAYMENT_HOLD_VALUE, p.hold_reason.trim()]
   );
   if (!r.rowCount) return false;
-  await rollUpPiPayments(orderId);
+  await rollUpPiPayments(orderId, !!r.rows[0]?.had && !paymentGiven(p));
   return true;
 }
+
+/** A payment line (PI or term line) carries a payment: a status, a confirmed date or an amount. */
+const PI_PAID_SQL = (b: string) =>
+  `(COALESCE(NULLIF(btrim(${b}.pi_payment_status), ''), ${b}.pi_confirmed_date::text, ${b}.pi_amount_received::text) IS NOT NULL)`;
+const TERM_PAID_SQL = (t: string) =>
+  `(COALESCE(NULLIF(btrim(${t}.term_payment_status), ''), ${t}.term_confirmed_date::text, ${t}.term_amount_received::text) IS NOT NULL)`;
+const paymentGiven = (p: PiPayment) => !!(p.payment_status.trim() || p.confirmed_date.trim() || p.amount_received.trim());
 
 /**
  * Accounts records a payment against a payment term line that has no PI yet.
@@ -1674,18 +1685,22 @@ export async function savePiPayment(orderId: string, piId: string, p: PiPayment)
  */
 export async function saveTermPayment(orderId: string, termId: string, p: PiPayment): Promise<boolean> {
   if (!UUID_RE.test(orderId) || !UUID_RE.test(termId)) return false;
-  const r = await query(
-    `UPDATE order_payment_terms t
+  const r = await query<{ had: boolean }>(
+    `WITH old AS (
+       SELECT ${TERM_PAID_SQL("x")} AS had FROM order_payment_terms x WHERE x.id = $1 AND x.order_id = $2
+     )
+     UPDATE order_payment_terms t
         SET term_payment_status = NULLIF($3, ''),
             term_confirmed_date = NULLIF($4, '')::date,
             term_amount_received = NULLIF($5, '')::numeric,
             term_hold_reason = CASE WHEN $3 = $6 THEN NULLIF($7, '') END
       WHERE t.id = $1 AND t.order_id = $2
-        AND NOT EXISTS (SELECT 1 FROM order_billing_docs b WHERE b.payment_term_id = t.id)`,
+        AND NOT EXISTS (SELECT 1 FROM order_billing_docs b WHERE b.payment_term_id = t.id)
+      RETURNING (SELECT had FROM old) AS had`,
     [termId, orderId, p.payment_status.trim(), p.confirmed_date.trim(), p.amount_received.trim(), PAYMENT_HOLD_VALUE, p.hold_reason.trim()]
   );
   if (!r.rowCount) return false;
-  await rollUpPiPayments(orderId);
+  await rollUpPiPayments(orderId, !!r.rows[0]?.had && !paymentGiven(p));
   return true;
 }
 
@@ -1720,9 +1735,11 @@ export async function moveTermPaymentToPi(orderId: string, termId: string, piId:
  * each PI, and each term line with no PI yet: the amount received is their
  * sum, the confirmed date the latest, the hold reason each held line's. The
  * status is the latest payment's (piRollupStatus). An SO whose lines carry no
- * payment yet keeps what was recorded on the SO itself.
+ * payment yet keeps what was recorded on the SO itself — unless a payment was
+ * just taken off a line, or a line carrying one deleted (`paymentRemoved`):
+ * with none left, the SO's payment is cleared too, not left as it was.
  */
-export async function rollUpPiPayments(orderId: string): Promise<void> {
+export async function rollUpPiPayments(orderId: string, paymentRemoved = false): Promise<void> {
   if (!UUID_RE.test(orderId)) return;
   const pis = (
     await query<{ pi_no: string | null; status: string | null; date: string | null; amount: string | null; reason: string | null }>(
@@ -1741,7 +1758,18 @@ export async function rollUpPiPayments(orderId: string): Promise<void> {
       [orderId]
     )
   ).rows;
-  if (!pis.some((p) => p.status || p.date || p.amount)) return;
+  if (!pis.some((p) => p.status || p.date || p.amount)) {
+    if (paymentRemoved) {
+      await query(
+        `UPDATE order_accounts
+            SET payment_status = NULL, payment_confirmed_date = NULL, amount_received = NULL, hold_reason = NULL
+          WHERE order_id = $1`,
+        [orderId]
+      );
+      await recomputeAccountsBalance(orderId);
+    }
+    return;
+  }
 
   const status = piRollupStatus(pis);
   const amounts = pis.map((p) => p.amount).filter((a): a is string => !!a);
@@ -2336,6 +2364,19 @@ export async function deleteChildRow(
     const orderId = owner.rows[0]?.order_id;
     await query(`DELETE FROM ${table} WHERE id = $1`, [id]);
     if (orderId) await recomputeDispatchStatus(orderId);
+    return;
+  }
+  // A PI or term line carrying a payment, deleted: the SO's payment is
+  // worked out again from the lines left (cleared when none carries one).
+  if (table === "order_billing_docs" || table === "order_payment_terms") {
+    const paid = table === "order_billing_docs" ? PI_PAID_SQL("x") : TERM_PAID_SQL("x");
+    const owner = await query<{ order_id: string; had: boolean }>(
+      `SELECT x.order_id, ${paid} AS had FROM ${table} x WHERE x.id = $1`,
+      [id]
+    );
+    await query(`DELETE FROM ${table} WHERE id = $1`, [id]);
+    const o = owner.rows[0];
+    if (o?.had) await rollUpPiPayments(o.order_id, true);
     return;
   }
   // A slip gone changes what "every slip sent" means.
