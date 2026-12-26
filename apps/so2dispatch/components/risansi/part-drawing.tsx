@@ -30,10 +30,10 @@ const keyOf = (p: { section?: unknown; part_no?: unknown; part_name?: unknown })
   [p.section, p.part_no, p.part_name].map((v) => str(v).trim().toLowerCase()).join("|");
 
 const TONE: Record<PartDrawingTone, string> = {
-  done: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  part: "bg-sky-50 text-sky-700 ring-sky-200",
-  pending: "bg-amber-50 text-amber-700 ring-amber-200",
-  awaited: "bg-slate-100 text-slate-600 ring-slate-200",
+  done: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30",
+  part: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/30",
+  pending: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30",
+  awaited: "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-white/10 dark:text-slate-300 dark:ring-white/15",
 };
 
 /** An EC's part drawings on the front: status and parts drawn of parts picked. */
@@ -643,7 +643,7 @@ export function PartProgress({ itemId, parts, canEdit }: { itemId: string; parts
               const r = rows[i];
               const done = r.completed === "Yes";
               return (
-                <tr key={r.id} className={done ? "bg-emerald-50/40" : ""}>
+                <tr key={r.id} className={done ? "bg-emerald-50/40 dark:bg-emerald-500/10" : ""}>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted">{str(p.part_no) || "—"}</td>
                   <td className="px-3 py-2">
                     <span className="font-medium text-foreground">{str(p.part_name)}</span>
@@ -699,7 +699,7 @@ export function PartProgress({ itemId, parts, canEdit }: { itemId: string; parts
                           {prev.map((h, n) => (
                             <li key={n} className="flex flex-wrap items-baseline gap-x-1">
                               <span>Previous:</span>
-                              <a href={str(h.link)} target="_blank" rel="noopener noreferrer" className="max-w-[16rem] truncate text-primary/80 line-through hover:underline">
+                              <a href={str(h.link)} target="_blank" rel="noopener noreferrer" className="max-w-[16rem] truncate text-primary/80 line-through hover:underline dark:text-sky-300">
                                 {str(h.link)}
                               </a>
                               <span>
@@ -755,7 +755,7 @@ export function ShortageCell({ parts }: { parts: Row[] }) {
   const names = parts.map((p) => `${str(p.part_name)}${str(p.qty) ? ` ×${str(p.qty)}` : ""}${str(p.moc) ? ` (${str(p.moc)})` : ""}`);
   return (
     <span title={names.join(", ")} className="flex flex-col items-start gap-0.5">
-      <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-200">
+      <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-500/30">
         {parts.length} short
       </span>
       <span className="max-w-[12rem] truncate text-[11px] text-muted">
