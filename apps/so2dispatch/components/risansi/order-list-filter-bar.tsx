@@ -593,16 +593,14 @@ export function OrderListFilterBar({
             onChange={(next) => setParams({ bmode: next })}
           />
         )}
-        {/* The Dashboard, the Orders list, Purchase and Drawing: Project or Regular order. */}
-        {(!dept || dept === "purchase" || dept === "drawing") && (
-          <MultiSelectFilter
-            label="SO category"
-            allLabel="Any category"
-            options={SO_CATEGORY_FILTER_OPTIONS}
-            selected={filter.categories}
-            onChange={(next) => setParams({ socat: next })}
-          />
-        )}
+        {/* Every page: Project or Regular order. */}
+        <MultiSelectFilter
+          label="SO category"
+          allLabel="Any category"
+          options={SO_CATEGORY_FILTER_OPTIONS}
+          selected={filter.categories}
+          onChange={(next) => setParams({ socat: next })}
+        />
         {/* The Dashboard: Accounts' payment status. */}
         {!dept && !ordersPage && (
           <MultiSelectFilter
