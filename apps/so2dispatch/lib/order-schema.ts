@@ -1982,6 +1982,7 @@ export const PAYMENT_TERM_OPTIONS = opts([
   "Payment Against Documents",
   "Cheque on Delivery",
   "COD",
+  "PDC",
   "Letter of Credit",
 ]);
 

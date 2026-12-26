@@ -9702,6 +9702,7 @@
     "Payment Against Documents",
     "Cheque on Delivery",
     "COD",
+    "PDC",
     "Letter of Credit"
    ],
    "values_source": "app",
