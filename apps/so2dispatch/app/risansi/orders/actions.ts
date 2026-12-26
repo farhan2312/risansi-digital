@@ -133,7 +133,7 @@ import {
   isRep,
   isReadOnlyViewer,
 } from "@/lib/roles";
-import { isView360 } from "@/lib/roles";
+import { isView360, seesReadinessHistory } from "@/lib/roles";
 import { asTester, asTesterOnItem, isTestOrder, asTesterAdmin } from "@/lib/test-orders";
 import { testSoNoProblem } from "@/lib/test-orders-shared";
 import { parsePiWorkbook } from "@/lib/pi-import";
@@ -1419,16 +1419,15 @@ export async function createDispatchAction(
 }
 
 /**
- * An SO's readiness-lot history — Planning and Central only; Assembly &
- * Packing work from the latest lots and are not shown how they moved.
+ * An SO's readiness-lot history: see seesReadinessHistory (a Rep their own SOs only).
  */
 export async function getReadyLotHistoryAction(
   orderId: string
 ): Promise<{ ok: true; events: ReadyLotEvent[] } | { ok: false; error: string }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "You are not signed in." };
-  if (!(isCentral(user.role) || user.role === "planning")) {
-    return { ok: false, error: "Only Planning and Central Visibility see the lot history." };
+  if (!seesReadinessHistory(user.role) || !UUID_RE_ACTION.test(orderId) || !(await repMaySee(user, orderId))) {
+    return { ok: false, error: "You don't have access to this SO's readiness history." };
   }
   try {
     return { ok: true, events: await listReadyLotHistory(orderId) };

@@ -146,6 +146,15 @@ export function isReadOnlyViewer(role: string): boolean {
   return isRep(role) || isCrm(role) || isView360(role) || isOperationView(role) || isProduction(role);
 }
 
+/**
+ * How Planning's readiness dates moved (the lot history): Planning, Central,
+ * Admin, Assembly, and the read-only viewers — a Rep (their own SOs), CRM,
+ * 360° View, Operation and Production.
+ */
+export function seesReadinessHistory(role: string): boolean {
+  return isCentral(role) || role === "planning" || role === "assembly" || isReadOnlyViewer(role);
+}
+
 /** Reads, never talks: no chat for CRM or 360° View. */
 export function hasNoChat(role: string): boolean {
   return isCrm(role) || isView360(role);

@@ -28,7 +28,7 @@ import {
 import { LD_DATE_FIELD, PUMP_SO_PLANNING_FIELDS, SORTABLE_DATE_COLUMNS, isChallanMode, lotNotReady, withLdCombined } from "@/lib/order-schema";
 import { BOI_ITEMS, BOI_STATUSES, PURCHASE_FILTER_KEYS } from "@/lib/purchase-filter";
 import { DRAWING_FILTER_KEYS, GAD_STATUSES, PART_STATUSES, STD_CHOICES } from "@/lib/drawing-filter";
-import { isCentral } from "@/lib/roles";
+import { seesReadinessHistory } from "@/lib/roles";
 import { useRouter } from "next/navigation";
 import {
   ChevronDown,
@@ -621,12 +621,11 @@ export function DepartmentWorkspace({
     const awaitedLate = spareDateAwaitedLate(g);
     return (
       <>
-        {/* Planning and Central can see how the lots moved; Assembly
-            works from the latest. */}
+        {/* How the lots moved, on Planning's page and Assembly's (lib/roles seesReadinessHistory). */}
         {/* A Fully ready SO has no date left to show, but its
             history still says when it moved. */}
-        {table === "order_planning" &&
-        (role === "planning" || role === "central_visibility" || role === "admin") &&
+        {(table === "order_planning" || table === "order_assembly_dispatch") &&
+        seesReadinessHistory(role) &&
         (sum.date !== "—" || sum.status === "Fully ready") ? (
           <ReadyLotHistoryButton
             orderId={String(g.head.order_id)}
@@ -1522,7 +1521,7 @@ export function DepartmentWorkspace({
       canEdit={canEdit}
       fieldApplies={fieldApplies}
       formatPlanning={formatValue}
-      seesReadinessHistory={isCentral(role) || role === "planning"}
+      seesReadinessHistory={seesReadinessHistory(role)}
       summaries={pumpSummaries}
       onEditSo={(orderId, ecs) =>
         setEditSo({

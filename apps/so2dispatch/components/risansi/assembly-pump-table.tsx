@@ -44,6 +44,7 @@ import {
 } from "@/lib/assembly";
 import { keepAssemblyAction, saveLotStagesAction, startAssemblyFreshAction } from "@/app/risansi/orders/assembly-actions";
 import { PackingPlanHistoryButton } from "./packing-plan-history";
+import { ReadyLotHistoryButton } from "./ready-lot-history";
 import { PackingSlipsInline } from "./packing-slips-inline";
 import { AlignmentLotsForm, AlignmentValue } from "./alignment-cell";
 import { AlignDays } from "./pump-dept-cells";
@@ -396,7 +397,14 @@ export function AssemblyPumpTable({
       cell: (g) => (
         <>
           <span className={`block font-medium ${str(g.head.ppc_status) === "Fully ready" ? "text-emerald-700" : ""}`}>{str(g.head.ppc_status) || "—"}</span>
-          <span className="block text-[11px] text-muted">{shortDate(g.head.planning_readiness_date)}</span>
+          {/* How Planning's readiness dates moved. */}
+          <span className="block text-[11px] text-muted">
+            <ReadyLotHistoryButton
+              orderId={g.key}
+              label={str(g.head.planning_readiness_date) ? shortDate(g.head.planning_readiness_date) : "History"}
+              soLabel={g.soLabel}
+            />
+          </span>
         </>
       ),
       list: true,

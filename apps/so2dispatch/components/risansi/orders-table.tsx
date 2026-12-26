@@ -21,7 +21,7 @@ import { OrderInHand, OrderValueDetails } from "./order-value-details";
 import { dispatchRowTone } from "@/lib/dept-view";
 import { QapTag } from "./qap-tag";
 import { isQapSo } from "@/lib/qap";
-import { canAddFollowup, canEditQapFiles, canMakeVersions, canManageEcs, canOpenVersions, isCentral, isReadOnlyViewer, isRep, seesOrderRefs } from "@/lib/roles";
+import { canAddFollowup, canEditQapFiles, canMakeVersions, canManageEcs, canOpenVersions, isCentral, isReadOnlyViewer, isRep, seesOrderRefs, seesReadinessHistory as seesReadinessHistoryFor } from "@/lib/roles";
 import { READY_LOT_LIMIT } from "@/lib/order-schema";
 import { PACKED_FOR, PACKING_IN_PROGRESS, type SoLot } from "@/lib/ready-lots";
 import { ReadyLotHistoryButton } from "./ready-lot-history";
@@ -629,7 +629,7 @@ export function OrdersTable({
   ];
   const baseCols = (pump ? 17 + pumpDeptCols : 25) + 7 - 3 + (split ? 0 : 2) + (split ? 0 : 2 + (refs ? 1 : 0));
   // The readiness history is Planning's and Central's, as on the Planning page.
-  const seesReadinessHistory = isCentral(role) || role === "planning";
+  const seesReadinessHistory = seesReadinessHistoryFor(role);
   // Today in the browser's calendar, to mark a packing plan that has passed.
   const today = new Date().toLocaleDateString("en-CA");
   const colSpan = baseCols + (canDelete || tester ? 1 : 0);
@@ -699,7 +699,7 @@ export function OrdersTable({
                                     ? `${formatDate(order.readiness_from)} – ${formatDate(order.readiness_to)}`
                                     : formatDate(order.readiness_from)
                                   : "—";
-                              // How the readiness dates moved: Planning and Central see it, as on Planning.
+                              // How the readiness dates moved (lib/roles seesReadinessHistory).
                               return seesReadinessHistory && !closed && (readiness !== "—" || hasLots) ? (
                                 <ReadyLotHistoryButton
                                   orderId={order.id}
