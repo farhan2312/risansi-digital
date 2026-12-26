@@ -379,7 +379,7 @@ export function OrderThread({
   function messageBody(m: OrderMessage, tone: "mine" | "plain" | "delay" | "amendment") {
     if (editingId !== m.id) {
       return (
-        <p className={`whitespace-pre-wrap break-words text-sm ${tone === "delay" ? "text-amber-950" : tone === "amendment" ? "text-fuchsia-950" : ""}`}>{withTags(m.body, m.mentions, tone === "mine")}</p>
+        <p className={`whitespace-pre-wrap break-words text-sm ${tone === "delay" ? "text-amber-950 dark:text-amber-100" : tone === "amendment" ? "text-fuchsia-950 dark:text-fuchsia-100" : ""}`}>{withTags(m.body, m.mentions, tone === "mine")}</p>
       );
     }
     return (
@@ -425,9 +425,9 @@ export function OrderThread({
       tone === "mine"
         ? "text-primary-foreground/80 hover:text-primary-foreground"
         : tone === "delay"
-          ? "text-amber-800 hover:text-amber-950"
+          ? "text-amber-800 hover:text-amber-950 dark:text-amber-300 dark:hover:text-amber-100"
           : tone === "amendment"
-            ? "text-fuchsia-800 hover:text-fuchsia-950"
+            ? "text-fuchsia-800 hover:text-fuchsia-950 dark:text-fuchsia-300 dark:hover:text-fuchsia-100"
             : "text-muted-foreground hover:text-foreground";
     const edited = m.edited_at ? <span title={`Edited ${stamp(m.edited_at)}`}>· edited</span> : null;
     if (confirmId === m.id) {
@@ -611,14 +611,14 @@ export function OrderThread({
             </span>
           )}
           {delayCount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
               <AlertTriangle className="h-3 w-3" />
               {delayCount} delay
               {delayCount === 1 ? "" : "s"}
             </span>
           )}
           {amendCount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-100 px-2 py-0.5 text-[11px] font-semibold text-fuchsia-800">
+            <span className="inline-flex items-center gap-1 rounded-full bg-fuchsia-100 px-2 py-0.5 text-[11px] font-semibold text-fuchsia-800 dark:bg-fuchsia-500/15 dark:text-fuchsia-300">
               <FilePen className="h-3 w-3" />
               {amendCount} amendment{amendCount === 1 ? "" : "s"}
               {amendOpen > 0 ? ` · ${amendOpen} open` : ""}
@@ -642,7 +642,7 @@ export function OrderThread({
           {canSeeAmendmentReport(role) && (
             <Link
               href={`/risansi/amendments?order=${orderId}`}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-fuchsia-300 bg-fuchsia-50 px-3 text-xs font-semibold text-fuchsia-900 transition-colors hover:bg-fuchsia-100"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-fuchsia-300 bg-fuchsia-50 px-3 text-xs font-semibold text-fuchsia-900 transition-colors hover:bg-fuchsia-100 dark:border-fuchsia-500/40 dark:bg-fuchsia-500/10 dark:text-fuchsia-200 dark:hover:bg-fuchsia-500/20"
             >
               <FilePen className="h-3.5 w-3.5" />
               Amendments
@@ -652,7 +652,7 @@ export function OrderThread({
             <button
               type="button"
               onClick={() => setShowLogs(true)}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200 dark:hover:bg-amber-500/20"
             >
               <AlertTriangle className="h-3.5 w-3.5" />
               View delay logs
@@ -780,21 +780,21 @@ export function OrderThread({
                         </span>
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            st === "Done" ? "bg-emerald-100 text-emerald-800" : st === "Rejected" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"
+                            st === "Done" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" : st === "Rejected" ? "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300" : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
                           }`}
                         >
                           {st}
                         </span>
                         {a?.ec_nos.map((ec) => (
-                          <span key={ec} className="rounded-md bg-white px-1.5 py-0.5 text-[11px] font-medium text-fuchsia-900 ring-1 ring-inset ring-fuchsia-200">
+                          <span key={ec} className="rounded-md bg-white px-1.5 py-0.5 text-[11px] font-medium text-fuchsia-900 ring-1 ring-inset ring-fuchsia-200 dark:bg-fuchsia-500/15 dark:text-fuchsia-100 dark:ring-fuchsia-500/30">
                             {ec}
                           </span>
                         ))}
-                        <span className="text-[11px] font-semibold text-fuchsia-900">{stamp(m.created_at)}</span>
+                        <span className="text-[11px] font-semibold text-fuchsia-900 dark:text-fuchsia-200">{stamp(m.created_at)}</span>
                       </div>
                       {messageBody(m, "amendment")}
                       {a && st !== "Open" && (
-                        <p className="mt-1.5 text-xs text-fuchsia-950">
+                        <p className="mt-1.5 text-xs text-fuchsia-950 dark:text-fuchsia-100">
                           <span className="font-semibold">{st}</span>
                           {a.status_by_name ? ` by ${a.status_by_name}` : ""}
                           {a.status_at ? ` · ${stamp(a.status_at)}` : ""}
@@ -810,7 +810,7 @@ export function OrderThread({
                             maxLength={1000}
                             autoFocus
                             placeholder={deciding.status === "Rejected" ? "Why is it rejected? (required)" : "Remark (optional)"}
-                            className="w-full rounded-lg border border-fuchsia-300 bg-white px-2.5 py-1.5 text-sm text-foreground focus:border-fuchsia-500 focus:outline-none"
+                            className="w-full rounded-lg border border-fuchsia-300 bg-white px-2.5 py-1.5 text-sm text-foreground focus:border-fuchsia-500 dark:border-fuchsia-500/40 dark:bg-surface focus:outline-none"
                           />
                           <div className="flex justify-end gap-1.5">
                             <button type="button" onClick={() => setDeciding(null)} className="h-7 rounded-md border border-input-border bg-surface px-2.5 text-xs font-medium text-foreground hover:bg-background">
@@ -830,7 +830,7 @@ export function OrderThread({
                           </div>
                         </div>
                       )}
-                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-fuchsia-800">
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-fuchsia-800 dark:text-fuchsia-300">
                         <span>
                           {m.author_name} · {roleLabel(m.author_role)}
                           {a?.sent_to.length ? ` → ${a.sent_to.map(chatLabel).join(", ")}` : ""}
@@ -864,7 +864,7 @@ export function OrderThread({
                                 type="button"
                                 onClick={() => decide(a.id, "Open", "")}
                                 disabled={busy}
-                                className="inline-flex items-center gap-0.5 font-semibold text-fuchsia-800 hover:underline disabled:opacity-60"
+                                className="inline-flex items-center gap-0.5 font-semibold text-fuchsia-800 hover:underline disabled:opacity-60 dark:text-fuchsia-300"
                               >
                                 <RotateCcw className="h-3 w-3" /> Reopen
                               </button>
@@ -881,19 +881,19 @@ export function OrderThread({
                   return (
                     <div
                       key={m.id}
-                      className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3"
+                      className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-500/40 dark:bg-amber-500/10"
                     >
                       <div className="mb-1.5 flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">
                           <AlertTriangle className="h-3 w-3" />
                           Delay
                         </span>
-                        <span className="text-[11px] font-semibold text-amber-900">
+                        <span className="text-[11px] font-semibold text-amber-900 dark:text-amber-200">
                           {stamp(m.created_at)}
                         </span>
                       </div>
                       {messageBody(m, "delay")}
-                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-amber-800">
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-amber-800 dark:text-amber-300">
                         <span>
                           {m.author_name} · {roleLabel(m.author_role)}
                           {central && m.to_role
@@ -1020,7 +1020,7 @@ export function OrderThread({
                           onClick={() => setAmendEcs((xs) => (on ? xs.filter((x) => x !== ec.id) : [...xs, ec.id]))}
                           title={ec.model_no ?? undefined}
                           className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset transition-colors ${
-                            on ? "bg-fuchsia-600 text-white ring-fuchsia-600" : "bg-white text-fuchsia-900 ring-fuchsia-200 hover:bg-fuchsia-100"
+                            on ? "bg-fuchsia-600 text-white ring-fuchsia-600" : "bg-white text-fuchsia-900 ring-fuchsia-200 hover:bg-fuchsia-100 dark:bg-fuchsia-500/10 dark:text-fuchsia-100 dark:ring-fuchsia-500/30 dark:hover:bg-fuchsia-500/20"
                           }`}
                         >
                           {ec.ec_no || "EC"}
