@@ -2,30 +2,49 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Image as ImageIcon, Loader2, Plus, Trash2, X } from "lucide-react";
-import { addSlipPicturesAction, removeSlipPictureAction } from "@/app/risansi/orders/picture-actions";
+import { Ban, Image as ImageIcon, Loader2, Plus, Trash2, Undo2, X } from "lucide-react";
+import { addSlipPicturesAction, removeSlipPictureAction, setSlipPictureNotNeededAction } from "@/app/risansi/orders/picture-actions";
 
 export type PictureLink = { id: string; link: string };
 
 /**
  * The order's pictures on one packing slip: its SharePoint links, each opening
  * directly. Assembly & Packing adds and removes them here; Dispatch and the
- * Orders page see them as they stand.
+ * Orders page see them as they stand. A slip without pictures can be marked
+ * "Not needed": it is then not counted in Packing's "Slip without picture".
  */
 export function SlipPictures({
   slipId,
   label,
   links,
+  notNeeded = false,
   canEdit,
 }: {
   slipId: string;
   /** What the pop-up says it is for: the SO and the slip. */
   label: string;
   links?: PictureLink[] | null;
+  /** Assembly & Packing said this slip needs no picture. */
+  notNeeded?: boolean;
   canEdit: boolean;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const list = links ?? [];
+  const marked = notNeeded && list.length === 0;
+
+  async function setNotNeeded(value: boolean) {
+    if (value && !window.confirm(`Picture not needed${label ? ` for ${label}` : ""}?\nThe slip will not count in "Slip without picture".`)) return;
+    setBusy(true);
+    setError(null);
+    const res = await setSlipPictureNotNeededAction(slipId, value);
+    setBusy(false);
+    if (!res.ok) setError(res.error);
+    else router.refresh();
+  }
+
   return (
     <span className="flex flex-col items-start gap-1">
       {list.map((l, i) => (
@@ -42,21 +61,62 @@ export function SlipPictures({
           Picture {i + 1}
         </a>
       ))}
-      {canEdit ? (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setOpen(true);
-          }}
-          className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-input-border px-1.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-background"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          {list.length ? "Add / remove" : "Add link"}
-        </button>
-      ) : (
-        list.length === 0 && <span className="text-muted-foreground">—</span>
+      {marked && (
+        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600 dark:border-white/15 dark:bg-white/5 dark:text-slate-300">
+          <Ban className="h-3.5 w-3.5 shrink-0" />
+          Not needed
+          {canEdit && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setNotNeeded(false);
+              }}
+              disabled={busy}
+              aria-label="Picture needed after all"
+              title="Picture needed after all"
+              className="-mr-0.5 rounded p-0.5 text-muted transition-colors hover:bg-background hover:text-foreground disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Undo2 className="h-3 w-3" />}
+            </button>
+          )}
+        </span>
       )}
+      {canEdit ? (
+        !marked && (
+          <>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpen(true);
+              }}
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-input-border px-1.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-background"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {list.length ? "Add / remove" : "Add link"}
+            </button>
+            {list.length === 0 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setNotNeeded(true);
+                }}
+                disabled={busy}
+                title="This slip needs no picture: it will not count in Slip without picture"
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-input-border px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
+                Not needed
+              </button>
+            )}
+          </>
+        )
+      ) : (
+        list.length === 0 && !marked && <span className="text-muted-foreground">—</span>
+      )}
+      {error && <span className="max-w-[12rem] whitespace-normal text-[11px] text-danger">{error}</span>}
       {open && <PicturesDialog slipId={slipId} label={label} links={list} onClose={() => setOpen(false)} />}
     </span>
   );
@@ -64,10 +124,10 @@ export function SlipPictures({
 
 /**
  * Several slips' pictures, read-only: what Dispatch and the Orders page show.
- * Each set is named by its slip once more than one slip has pictures.
+ * Each set is named by its slip once more than one slip has pictures (or none needed).
  */
 export function SlipsPictures({ slips }: { slips: Record<string, unknown>[] }) {
-  const withLinks = slips.filter((s) => ((s.picture_links as PictureLink[] | undefined) ?? []).length > 0);
+  const withLinks = slips.filter((s) => ((s.picture_links as PictureLink[] | undefined) ?? []).length > 0 || s.picture_not_needed === true);
   if (withLinks.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <span className="flex flex-col items-start gap-2">
@@ -76,7 +136,13 @@ export function SlipsPictures({ slips }: { slips: Record<string, unknown>[] }) {
           {withLinks.length > 1 && (
             <span className="whitespace-nowrap text-[11px] text-muted">Slip {String(s.packing_slip_no ?? "").trim() || "—"}</span>
           )}
-          <SlipPictures slipId={String(s.id)} label="" links={s.picture_links as PictureLink[]} canEdit={false} />
+          <SlipPictures
+            slipId={String(s.id)}
+            label=""
+            links={s.picture_links as PictureLink[]}
+            notNeeded={s.picture_not_needed === true}
+            canEdit={false}
+          />
         </span>
       ))}
     </span>

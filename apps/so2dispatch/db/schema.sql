@@ -4902,3 +4902,8 @@ $$;
 -- (Others with remarks), on every EC's row of the lot. Additive.
 ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS alignment_tat_reason TEXT;
 ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS alignment_tat_remarks TEXT;
+
+-- 0071_slip_picture_not_needed
+-- A packing slip whose order pictures are not needed: Assembly & Packing marks
+-- it so, and it no longer counts in Packing's "Slip without picture". Additive.
+ALTER TABLE order_packing_slips ADD COLUMN IF NOT EXISTS picture_not_needed BOOLEAN NOT NULL DEFAULT false;

@@ -862,7 +862,7 @@
     "Which lots are packed but not dispatched?",
     "Assembly plan for this week"
    ],
-   "column_count": 28,
+   "column_count": 30,
    "primary_key": [
     "id"
    ],
@@ -1000,7 +1000,7 @@
    "typical_questions": [
     "Packing slips waiting to be dispatched"
    ],
-   "column_count": 17,
+   "column_count": 18,
    "primary_key": [
     "id"
    ],
@@ -16059,6 +16059,29 @@
    "on_delete": null,
    "sensitivity": "none",
    "notes": "Background: Which readiness lots a packing slip carries — lot numbers across the SO (\"Lot 1\" is Lot 1 of every EC).",
+   "documented": false
+  },
+  {
+   "table_name": "order_packing_slips",
+   "column_name": "picture_not_needed",
+   "ordinal": 18,
+   "data_type": "boolean",
+   "is_nullable": false,
+   "column_default": "false",
+   "description": "Assembly & Packing said this packing slip needs no order picture.",
+   "description_source": "authored",
+   "unit": null,
+   "scale_warning": null,
+   "allowed_values": null,
+   "values_source": null,
+   "is_primary_key": false,
+   "is_unique": false,
+   "is_indexed": false,
+   "references_table": null,
+   "references_column": null,
+   "on_delete": null,
+   "sensitivity": "none",
+   "notes": "Packing's 'Slip without picture' counts actual slips made from 24 Dec 2026 (IST) with no order_picture_links row and picture_not_needed = false. Only a slip without pictures can be marked; adding a picture sets it back to false.",
    "documented": false
   },
   {

@@ -123,6 +123,7 @@ export function PackingSlipsInline({
                     slipId={str(s.id)}
                     label={`SO ${soLabel} · Packing Slip ${str(s.packing_slip_no) || "—"}`}
                     links={s.picture_links as PictureLink[] | undefined}
+                    notNeeded={s.picture_not_needed === true}
                     canEdit={canEdit}
                   />
                 </td>

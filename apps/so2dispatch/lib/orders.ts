@@ -3223,7 +3223,7 @@ const DISPATCH_INVOICES_SQL = () => `
                         'slips', COALESCE((SELECT jsonb_agg(jsonb_build_object(
                          'id', ps.id, 'packing_slip_no', ps.packing_slip_no,
                          'packing_slip_date', ps.packing_slip_date, 'quantity', ps.quantity, 'lot_nos', ps.lot_nos,
-                         'picture_links', ${SLIP_PICTURES_SQL("ps")})
+                         'picture_links', ${SLIP_PICTURES_SQL("ps")}, 'picture_not_needed', ps.picture_not_needed)
                          ORDER BY ps.seq)
                        FROM order_invoice_slips l JOIN order_packing_slips ps ON ps.id = l.packing_slip_id
                       WHERE l.invoice_id = inv.id), '[]'::jsonb)) ORDER BY inv.seq)
@@ -3232,7 +3232,7 @@ const DISPATCH_INVOICES_SQL = () => `
             COALESCE((SELECT jsonb_agg(jsonb_build_object(
                         'id', ps.id, 'packing_slip_no', ps.packing_slip_no,
                         'packing_slip_date', ps.packing_slip_date, 'quantity', ps.quantity, 'lot_nos', ps.lot_nos,
-                        'picture_links', ${SLIP_PICTURES_SQL("ps")},
+                        'picture_links', ${SLIP_PICTURES_SQL("ps")}, 'picture_not_needed', ps.picture_not_needed,
                         'packed_on', to_char(${SLIP_PACKED_ON_SQL("ps")}, 'YYYY-MM-DD'),
                         'invoice_id', (SELECT l.invoice_id FROM order_invoice_slips l WHERE l.packing_slip_id = ps.id))
                         ORDER BY ps.seq)
@@ -3985,11 +3985,15 @@ export const STOCK_SO_SQL = `(COALESCE(o.dispatch_for_stock, '') = 'Yes' OR COAL
 /** Packing slips made from this day (IST) are counted when they have no picture link. */
 export const SLIP_PICTURE_FROM = "2026-12-24";
 
-/** The SO (alias o) has a packing slip made from SLIP_PICTURE_FROM with no picture link yet. */
+/**
+ * The SO (alias o) has a packing slip made from SLIP_PICTURE_FROM with no picture link yet.
+ * A slip Assembly & Packing marked "Picture not needed" is not counted.
+ */
 export const SLIP_WITHOUT_PICTURE_SQL = `EXISTS (
   SELECT 1 FROM order_packing_slips nps
    WHERE nps.order_id = o.id AND nps.kind = 'actual'
      AND (nps.created_at AT TIME ZONE 'Asia/Kolkata')::date >= DATE '${SLIP_PICTURE_FROM}'
+     AND NOT nps.picture_not_needed
      AND NOT EXISTS (SELECT 1 FROM order_picture_links npl WHERE npl.packing_slip_id = nps.id))`;
 
 /** Packing's card: SOs with a slip from SLIP_PICTURE_FROM that has no picture. */

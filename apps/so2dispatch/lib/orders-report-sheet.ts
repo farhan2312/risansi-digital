@@ -131,6 +131,7 @@ function docCells(docs: OrderDocs | undefined): [string, string, string, string,
     slips
       .flatMap((p) => {
         const links = ((p.picture_links ?? []) as Row[]).map((l) => str(l.link));
+        if (!links.length && p.picture_not_needed === true) return [`Slip ${str(p.packing_slip_no) || "—"}`, "Not needed"];
         return links.length ? [`Slip ${str(p.packing_slip_no) || "—"}`, ...links] : [];
       })
       .join("\n"),

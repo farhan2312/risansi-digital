@@ -25,7 +25,8 @@ function refresh(orderId?: string) {
 /**
  * Add the order's pictures to a packing slip: SharePoint links, one or several
  * at once (each on its own line). Whoever may edit packing slips may. A link the
- * slip already has is not added twice.
+ * slip already has is not added twice. A slip marked "Picture not needed" is
+ * needed again once it has a picture.
  */
 export async function addSlipPicturesAction(slipId: string, text: string): Promise<PictureResult> {
   const user = await asTesterAdmin(await getCurrentUser(), { table: "order_packing_slips", id: slipId });
@@ -50,6 +51,7 @@ export async function addSlipPicturesAction(slipId: string, text: string): Promi
        ON CONFLICT (packing_slip_id, link) DO NOTHING`,
       [slipId, links, user.id]
     );
+    await query(`UPDATE order_packing_slips SET picture_not_needed = false WHERE id = $1 AND picture_not_needed`, [slipId]);
   } catch (error) {
     console.error("addSlipPicturesAction failed:", error);
     return { ok: false, error: "Could not save the links." };
@@ -63,6 +65,44 @@ export async function addSlipPicturesAction(slipId: string, text: string): Promi
     subject: await subjectForOrder(orderId),
   });
   refresh(orderId);
+  return { ok: true };
+}
+
+/**
+ * Mark a packing slip's order pictures not needed, or needed again. A slip
+ * marked so is not counted in Packing's "Slip without picture". Only a slip
+ * without pictures can be marked.
+ */
+export async function setSlipPictureNotNeededAction(slipId: string, notNeeded: boolean): Promise<PictureResult> {
+  const user = await asTesterAdmin(await getCurrentUser(), { table: "order_packing_slips", id: slipId });
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!canEditChild(user.role, "order_packing_slips")) return { ok: false, error: "Only Assembly & Packing can say a picture is not needed." };
+  if (!UUID_RE.test(slipId)) return { ok: false, error: "Packing slip not found." };
+  let row: { order_id: string; packing_slip_no: string | null } | undefined;
+  try {
+    row = (
+      await query<{ order_id: string; packing_slip_no: string | null }>(
+        `UPDATE order_packing_slips ps SET picture_not_needed = $2
+          WHERE ps.id = $1
+            AND ($2 = false OR NOT EXISTS (SELECT 1 FROM order_picture_links pl WHERE pl.packing_slip_id = ps.id))
+          RETURNING ps.order_id, ps.packing_slip_no`,
+        [slipId, !!notNeeded]
+      )
+    ).rows[0];
+  } catch (error) {
+    console.error("setSlipPictureNotNeededAction failed:", error);
+    return { ok: false, error: "Could not save." };
+  }
+  if (!row) return { ok: false, error: notNeeded ? "This slip has pictures: remove them first." : "Packing slip not found." };
+  await logAudit({
+    actor: { id: user.id, email: user.email, role: user.role },
+    action: "order.update",
+    category: "activity",
+    target: (await getOrderLabel(row.order_id)) ?? row.order_id,
+    details: `Packing slip ${row.packing_slip_no?.trim() || "(blank)"}: order picture ${notNeeded ? "not needed" : "needed again"}`,
+    subject: await subjectForOrder(row.order_id),
+  });
+  refresh(row.order_id);
   return { ok: true };
 }
 
