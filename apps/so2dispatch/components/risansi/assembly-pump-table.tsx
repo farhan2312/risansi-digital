@@ -199,15 +199,15 @@ function PackingTatNote({ lots, held }: { lots: PumpLot[]; held: boolean }) {
 }
 
 /**
- * Alignment's TAT, lot by lot (the lot's To Be Dispatch Date, else the SO's, − 1 working day,
+ * Alignment's TAT, lot by lot (the lot's To Be Dispatch Date − 1 working day,
  * Sunday not counted): a lot not aligned yet — due, or past it (not while the
  * SO is on hold) — and a lot aligned late, with why or Reason pending.
  */
-function AlignmentTatNote({ lots, toBeDispatch, held }: { lots: PumpLot[]; toBeDispatch: string; held: boolean }) {
+function AlignmentTatNote({ lots, held }: { lots: PumpLot[]; held: boolean }) {
   const today = todayIso();
   const items = lots.flatMap((l) => {
     if (l.ecs.length === 0 || !alignmentNeeded(l)) return [];
-    const t = alignmentTat(lotToBeDispatch(l, toBeDispatch), l.alignment_date, today);
+    const t = alignmentTat(lotToBeDispatch(l), l.alignment_date, today);
     if (!t) return [];
     if (!t.aligned) {
       if (held) return [];
@@ -417,7 +417,7 @@ export function AssemblyPumpTable({
       label: "To Be Dispatch Date",
       head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
       tdClass: "whitespace-nowrap",
-      cell: (g) => <LotTbdCell lots={g.head.lot_tbd} so={g.head.final_dispatch_target_date} />,
+      cell: (g) => <LotTbdCell lots={g.head.lot_tbd} />,
       list: true,
     },
   ];
@@ -571,7 +571,7 @@ export function AssemblyPumpTable({
             cell: (g) => (
               <>
                 <LotAlignment lots={g.lots} onOpen={() => setLotsFor(g.key)} />
-                <AlignmentTatNote lots={g.lots} toBeDispatch={str(g.head.final_dispatch_target_date)} held={soHeld(g.head)} />
+                <AlignmentTatNote lots={g.lots} held={soHeld(g.head)} />
               </>
             ),
           },
@@ -896,7 +896,6 @@ export function AssemblyPumpTable({
             canEdit={canEdit}
             onClose={() => setLotsFor(null)}
             stage={stage}
-            toBeDispatch={str(so.ecs[0].final_dispatch_target_date)}
           />
         );
       })()}
@@ -935,7 +934,6 @@ function LotStagesModal({
   onClose,
   stage,
   changed = null,
-  toBeDispatch = "",
 }: {
   orderId: string;
   soLabel: string;
@@ -947,8 +945,6 @@ function LotStagesModal({
   changed?: { at: string; by: string; note: string } | null;
   /** Assembly's half of each lot (its ECs assembled) or Packing's (plan, PDI, status); both when not given. */
   stage?: "assembly" | "packing";
-  /** The SO's To Be Dispatch Date: Alignment's TAT is the working day before it. */
-  toBeDispatch?: string;
 }) {
   const router = useRouter();
   const [lots, setLots] = useState<PumpLot[]>(initialLots);
@@ -1054,7 +1050,7 @@ function LotStagesModal({
       stages
         .map((s) => {
           const was = initialLots.find((x) => x.n === s.n);
-          return alignmentNeeded(s) || s.alignment_date ? alignmentTatMissing(s, was?.alignment_date ?? "", lotToBeDispatch(was, toBeDispatch)) : null;
+          return alignmentNeeded(s) || s.alignment_date ? alignmentTatMissing(s, was?.alignment_date ?? "", lotToBeDispatch(was)) : null;
         })
         .find(Boolean) ??
       null;
@@ -1423,10 +1419,9 @@ function LotStagesModal({
                       </div>
                       {!assembled && <p className="mt-2 text-xs text-muted">Aligned on opens once all of the lot is assembled.</p>}
                       {(() => {
-                        // Alignment's TAT: the working day before the lot's To Be Dispatch Date (else the SO's).
+                        // Alignment's TAT: the working day before the lot's To Be Dispatch Date.
                         if (!named) return null;
-                        const own = initialLots.find((x) => x.n === l.n)?.dispatch_target ?? "";
-                        const tbdLot = own || toBeDispatch;
+                        const tbdLot = lotToBeDispatch(initialLots.find((x) => x.n === l.n));
                         const t = alignmentTat(tbdLot, l.alignment_date, todayIso());
                         if (!t) return <p className="mt-2 text-xs text-muted">No To Be Dispatch Date yet: no alignment TAT.</p>;
                         const late = t.aligned && t.late > 0;
@@ -1434,7 +1429,7 @@ function LotStagesModal({
                         return (
                           <>
                             <p className="mt-2 text-xs text-muted">
-                              {own ? "Lot's" : ""} To Be Dispatch {shortDate(tbdLot)} · TAT: align by {shortDate(t.due)}
+                              To Be Dispatch {shortDate(tbdLot)} · TAT: align by {shortDate(t.due)}
                               {t.late > 0 ? (
                                 <span className="font-semibold text-rose-600"> · {t.aligned ? "aligned" : "now"} late by {t.late} working day{t.late === 1 ? "" : "s"}</span>
                               ) : t.aligned ? (

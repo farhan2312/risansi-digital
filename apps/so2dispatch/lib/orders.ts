@@ -1170,6 +1170,16 @@ export async function saveReadyLots(
         await log(i + 1, "changed", lot, was);
       }
     }
+    // The SO's first lots (none on any EC yet) take its SO-wide To Be Dispatch
+    // Date from before lot-wise dates (migration 0073); later ones do not.
+    const firstLots =
+      (
+        await c.query<{ first: boolean }>(
+          `SELECT NOT EXISTS (SELECT 1 FROM order_ready_lots rl JOIN order_items oi ON oi.id = rl.item_id
+                              WHERE oi.order_id = (SELECT order_id FROM order_items WHERE id = $1)) AS first`,
+          [itemId]
+        )
+      ).rows[0]?.first === true;
     for (let i = 0; i < lots.length; i++) {
       const lot = lots[i];
       const id = existing.rows[i]?.id;
@@ -1202,10 +1212,28 @@ export async function saveReadyLots(
         if (upd.rows[0]?.flagged) flagged++;
       } else {
         await c.query(
-          // A pump lot is always aligned (Assembly says what it covers).
-          `INSERT INTO order_ready_lots (item_id, status, ready_date, qty, final_alignment)
-           SELECT $1, $2, $3, $4, CASE WHEN it.item_type IN ('Pump', 'ROLB') THEN 'Yes' END FROM order_items it WHERE it.id = $1`,
-          [itemId, lot.status, lot.ready_date, lot.qty ?? null]
+          // A pump lot is always aligned (Assembly says what it covers). Its To
+          // Be Dispatch Date: the lot's, where the SO's other ECs of its kind
+          // have it dated (lot n is every EC's n-th row); the SO's first lots,
+          // its SO-wide date from before; else none until Central sets it.
+          `INSERT INTO order_ready_lots (item_id, status, ready_date, qty, final_alignment, final_dispatch_target_date, final_dispatch_target_by)
+           SELECT $1, $2, $3, $4, CASE WHEN it.item_type IN ('Pump', 'ROLB') THEN 'Yes' END, t.d, t.by
+             FROM order_items it
+             LEFT JOIN LATERAL (
+                  SELECT c.d, c.by FROM (
+                    SELECT x.d, x.by, 1 AS pri FROM (
+                      SELECT rl.final_dispatch_target_date AS d, rl.final_dispatch_target_by AS by,
+                             row_number() OVER (PARTITION BY rl.item_id ORDER BY rl.seq) AS n
+                        FROM order_ready_lots rl JOIN order_items oi ON oi.id = rl.item_id
+                       WHERE oi.order_id = it.order_id AND oi.id <> it.id
+                         AND (oi.item_type IN ('Pump', 'ROLB')) = (it.item_type IN ('Pump', 'ROLB'))) x
+                     WHERE x.n = $5 AND x.d IS NOT NULL
+                    UNION ALL
+                    SELECT o.final_dispatch_target_date, o.final_dispatch_target_by, 2 FROM orders o
+                     WHERE o.id = it.order_id AND $6::boolean AND o.final_dispatch_target_date IS NOT NULL) c
+                  ORDER BY c.pri, c.d LIMIT 1) t ON true
+            WHERE it.id = $1`,
+          [itemId, lot.status, lot.ready_date, lot.qty ?? null, i + 1, firstLots]
         );
       }
     }
@@ -6012,13 +6040,13 @@ export function packingTatCards(clear: Record<string, string | null>, group?: st
   ];
 }
 /**
- * Alignment's TAT: a pump lot aligned by its To Be Dispatch Date — the lot's
- * own (Dispatch Plan), else its SO's — less 1 working day (Sunday not
- * counted). Lot by lot; lots not aligned yet count only while the SO is open
- * and on no hold. No To Be Dispatch Date: no TAT.
+ * Alignment's TAT: a pump lot aligned by its To Be Dispatch Date (the lot's,
+ * set on the Dispatch Plan) less 1 working day (Sunday not counted). Lot by
+ * lot; lots not aligned yet count only while the SO is open and on no hold.
+ * No To Be Dispatch Date: no TAT.
  */
 export function alignmentTatSql(f: NonNullable<OrderListFilter["alignmentTat"]>[number]): string {
-  const tbdDate = "COALESCE(atl.final_dispatch_target_date, o.final_dispatch_target_date)";
+  const tbdDate = "atl.final_dispatch_target_date";
   const due = addWorkdaysSql(tbdDate, -ALIGNMENT_TAT_DAYS);
   // The lots needing alignment, with a To Be Dispatch Date: every pump lot now (No, or blank and packed, only on one from before).
   const lots = `FROM order_ready_lots atl JOIN order_items ait ON ait.id = atl.item_id
@@ -7116,13 +7144,14 @@ export const invoiceDispatchedSql = DISPATCHED;
 /**
  * An SO's lots with their To Be Dispatch Date, a row a lot (a FROM item):
  * n, the lot's number (its ECs' n-th lot rows by seq — a pump EC's with a
- * quantity, a spare EC's); d, Central Visibility's date for it (the lot's
- * own, else the SO's); gone, on a dispatch gone out (a numbered packing slip
+ * quantity, a spare EC's); d, Central Visibility's date for it (set lot by
+ * lot; null until set); gone, on a dispatch gone out (a numbered packing slip
  * naming it, its invoice filled and its Delivery Mode), as the Dispatch Plan
- * reads it. An SO without lots has no rows: its own date stands.
+ * reads it. An SO without lots has no rows, and no date: the SO-wide date
+ * from before (orders.final_dispatch_target_date) is not read (migration 0073).
  */
 export function soLotsTbdSql(o: string): string {
-  return `(SELECT x.n, COALESCE(min(x.own), ${o}.final_dispatch_target_date) AS d,
+  return `(SELECT x.n, min(x.own) AS d,
          EXISTS (SELECT 1 FROM order_packing_slips tps
                    JOIN order_invoice_slips tis ON tis.packing_slip_id = tps.id
                    JOIN order_invoices tiv ON tiv.id = tis.invoice_id
@@ -7142,16 +7171,14 @@ export function lotTbdJsonSql(o: string): string {
        FROM ${soLotsTbdSql(o)} t)`;
 }
 
-/** The SO's To Be Dispatch Date to sort by: its earliest lot still to go; an SO without lots, its own. */
+/** The SO's To Be Dispatch Date to sort by: its earliest lot still to go. */
 export function soToBeDispatchSql(o: string): string {
-  return `COALESCE((SELECT min(t.d) FROM ${soLotsTbdSql(o)} t WHERE NOT t.gone),
-      CASE WHEN NOT EXISTS (SELECT 1 FROM ${soLotsTbdSql(o)} t) THEN ${o}.final_dispatch_target_date END)`;
+  return `(SELECT min(t.d) FROM ${soLotsTbdSql(o)} t WHERE NOT t.gone)`;
 }
 
-/** A To Be Dispatch Date range: any of the SO's lots dated in it; an SO without lots, its own date. */
+/** A To Be Dispatch Date range: any of the SO's lots dated in it. */
 function tbdRangeSql(o: string, range: (column: string) => string): string {
-  return `(EXISTS (SELECT 1 FROM ${soLotsTbdSql(o)} t WHERE ${range("t.d")})
-      OR (NOT EXISTS (SELECT 1 FROM ${soLotsTbdSql(o)} t) AND ${range(`${o}.final_dispatch_target_date`)}))`;
+  return `EXISTS (SELECT 1 FROM ${soLotsTbdSql(o)} t WHERE ${range("t.d")})`;
 }
 
 /** A dispatch's Invoice step is done: Invoice No. and Date (Challan No. and Date on a Challan order). */

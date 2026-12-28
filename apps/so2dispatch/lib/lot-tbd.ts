@@ -1,13 +1,13 @@
 /**
  * The To Be Dispatch Date as every department shows it: lot by lot (Central
- * Visibility's, on the Dispatch Plan — the lot's own, else its SO's), from
- * the rows' lot_tbd (lib/orders lotTbdJsonSql); an SO without lots, its own.
+ * Visibility's, set on the Dispatch Plan), from the rows' lot_tbd (lib/orders
+ * lotTbdJsonSql). An SO without lots, or a lot not dated yet, has none.
  */
 
 /** One of the SO's lots: its number, its date, and whether it has gone out. */
 export type LotTbd = { n: number; d: string | null; gone: boolean };
 
-/** A line of the column: the lot ("L2"; none for the SO's own or one date for all), its date, gone out. */
+/** A line of the column: the lot ("L2"; none when one date stands for all), its date, gone out. */
 export type TbdLine = { label: string | null; d: string | null; gone: boolean };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -27,11 +27,11 @@ export function lotTbdOf(v: unknown): LotTbd[] {
 
 /**
  * The lines: a lot a line (one gone out marked); one date when every lot is
- * still to go on the same day; an SO without lots, its own date.
+ * still to go on the same day; none without lots.
  */
-export function tbdLines(lots: unknown, soDate: unknown): TbdLine[] {
+export function tbdLines(lots: unknown): TbdLine[] {
   const all = lotTbdOf(lots);
-  if (all.length === 0) return [{ label: null, d: iso(soDate), gone: false }];
+  if (all.length === 0) return [{ label: null, d: null, gone: false }];
   if (all.every((l) => !l.gone) && new Set(all.map((l) => l.d ?? "")).size === 1) return [{ label: null, d: all[0].d, gone: false }];
   return all.map((l) => ({ label: `L${l.n}`, d: l.d, gone: l.gone }));
 }
@@ -54,8 +54,8 @@ export function tbdDay(d: string | null): string {
 }
 
 /** For the reports: "L1 05 Jan 2027 (dispatched)\nL2 09 Jan 2027"; "—" lines with no date. Late: any line past its date. */
-export function tbdReportCell(lots: unknown, soDate: unknown, today: string): { text: string; late: boolean } {
-  const lines = tbdLines(lots, soDate);
+export function tbdReportCell(lots: unknown, today: string): { text: string; late: boolean } {
+  const lines = tbdLines(lots);
   const text = lines
     .filter((l) => l.d || l.label)
     .map((l) => [l.label, tbdDay(l.d) || "—", l.gone ? "(dispatched)" : ""].filter(Boolean).join(" "))

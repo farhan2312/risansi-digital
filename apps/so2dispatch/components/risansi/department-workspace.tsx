@@ -414,6 +414,8 @@ export function DepartmentWorkspace({
   // carries the history behind it — a date that has moved twice reads very
   // differently from one that never has.
   function contextCell(f: OrderField, row: Row) {
+    // The To Be Dispatch Date, lot by lot (Central Visibility's, on the Dispatch Plan).
+    if (f.column === "final_dispatch_target_date") return <LotTbdCell lots={row.lot_tbd} />;
     // LD with its date under it.
     if (f.column === "ld") {
       const date = toInput(row.ld_date) ? contextValue(LD_DATE_FIELD, row) : null;
@@ -454,6 +456,8 @@ export function DepartmentWorkspace({
   // context columns to sit there); Accounts' Client Code sits under the name.
   const soDateField = soContext.find((f) => f.column === "so_date");
   const soCols = soContext.filter((f) => f.column !== "so_date" && !(acctPinned && f.column === "client_code"));
+  // Planning and Assembly have the To Be Dispatch Date among their fields (shown lot by lot); the rest get the column.
+  const tbdInContext = soContext.some((f) => f.column === "final_dispatch_target_date");
 
   // SO-scope sections (Billing/Accounts) have no per-EC breakdown, so EC No.
   // would always be blank — hide the column entirely.
@@ -942,15 +946,19 @@ export function DepartmentWorkspace({
         ]
       : []),
     ...(!acctPinned ? [flatChat] : []),
-    // Central Visibility's date for it to go out (Dispatch Plan), lot by lot.
-    {
-      key: "tbd",
-      label: "To Be Dispatch Date",
-      head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
-      thClass: "px-3 py-3 whitespace-nowrap",
-      tdClass: "px-3 py-3 whitespace-nowrap",
-      cell: (order: Row) => <LotTbdCell lots={order.lot_tbd} so={order.final_dispatch_target_date} />,
-    },
+    // Central Visibility's date for it to go out (Dispatch Plan), lot by lot — where the page's own fields do not have it already.
+    ...(tbdInContext
+      ? []
+      : [
+          {
+            key: "tbd",
+            label: "To Be Dispatch Date",
+            head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
+            thClass: "px-3 py-3 whitespace-nowrap",
+            tdClass: "px-3 py-3 whitespace-nowrap",
+            cell: (order: Row) => <LotTbdCell lots={order.lot_tbd} />,
+          },
+        ]),
     ...(showEcNo
       ? [{ key: "ec", label: "EC No.", thClass: "px-4 py-3", tdClass: "px-4 py-3 whitespace-nowrap", cell: (order: Row) => <>{toInput(order.ec_no) || "—"}{ecClip(order)}</> }]
       : []),
@@ -1168,15 +1176,19 @@ export function DepartmentWorkspace({
           ...(table === "order_planning" && soEdit ? [readinessCol] : []),
         ]
       : []),
-    // Central Visibility's date for it to go out (Dispatch Plan), lot by lot.
-    {
-      key: "tbd",
-      label: "To Be Dispatch Date",
-      head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
-      thClass: "px-3 py-3 whitespace-nowrap",
-      tdClass: "px-3 py-3 whitespace-nowrap",
-      cell: (g: SoGroup) => <LotTbdCell lots={g.head.lot_tbd} so={g.head.final_dispatch_target_date} />,
-    },
+    // Central Visibility's date for it to go out (Dispatch Plan), lot by lot — where the page's own fields do not have it already.
+    ...(tbdInContext
+      ? []
+      : [
+          {
+            key: "tbd",
+            label: "To Be Dispatch Date",
+            head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
+            thClass: "px-3 py-3 whitespace-nowrap",
+            tdClass: "px-3 py-3 whitespace-nowrap",
+            cell: (g: SoGroup) => <LotTbdCell lots={g.head.lot_tbd} />,
+          },
+        ]),
     { key: "chat", label: "Chat", thClass: "px-4 py-3", tdClass: "px-4 py-3", cell: (g) => chatOf(g.head) },
     ...(showParty
       ? [{ key: "party", label: "Client Name", thClass: "px-4 py-3", tdClass: "px-4 py-3", cell: (g: SoGroup) => toInput(g.head.client_name) || "—" }]
@@ -2295,7 +2307,13 @@ function EditSectionModal({
                   {f.label}
                 </div>
                 <div className="text-sm text-muted">
-                  {f.column === "order_value_details" ? <OrderValueDetails row={data} /> : contextValue(f, data, data[f.column])}
+                  {f.column === "order_value_details" ? (
+                    <OrderValueDetails row={data} />
+                  ) : f.column === "final_dispatch_target_date" ? (
+                    <LotTbdCell lots={data.lot_tbd} />
+                  ) : (
+                    contextValue(f, data, data[f.column])
+                  )}
                 </div>
               </div>
             ))}

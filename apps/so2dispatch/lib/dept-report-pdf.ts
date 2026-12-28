@@ -284,7 +284,7 @@ export function assemblyReport(rows: Row[], filterLine: string, title = "Assembl
       { text: late > 0 ? `${late} d` : "", color: C.red, bold: late > 0 },
       // Central Visibility's To Be Dispatch Date, lot by lot, red once past.
       (() => {
-        const t = tbdReportCell(head.lot_tbd, head.final_dispatch_target_date, todayIst());
+        const t = tbdReportCell(head.lot_tbd, todayIst());
         return { text: t.text.split("\n").join(" · "), color: t.late ? C.red : undefined };
       })(),
       { text: lotLines.length ? "lots" : "", lines: lotLines },

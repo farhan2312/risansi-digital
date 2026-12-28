@@ -171,48 +171,28 @@ function packing(rows: Row[]): WeekPlanItem[] {
 
 /**
  * Dispatch Plan: each lot on the plan on its To Be Dispatch Date (Central
- * Visibility's: the lot's own, else its SO's), with its ECs and pumps; an SO
- * without lots, as a whole — done once fully dispatched. Rows are the plan's SOs.
+ * Visibility's, set lot by lot), with its ECs and pumps. A lot without a date,
+ * or an SO without lots, has no day. Rows are the plan's SOs.
  */
 function dispatch(rows: Row[]): WeekPlanItem[] {
-  return rows.flatMap((r): WeekPlanItem[] => {
-    const lots = Array.isArray(r.lots) ? (r.lots as Row[]) : [];
-    if (lots.length > 0) {
-      return lots.flatMap((l): WeekPlanItem[] => {
-        const d = day(l.tbd) || day(r.final_dispatch_target);
-        if (!d) return [];
-        const ecs = (Array.isArray(l.ecs) ? (l.ecs as Row[]) : []).map((e) => str(e.ec_no)).filter(Boolean);
-        return [{
-          day: d,
-          order_id: str(r.id),
-          so: str(r.so_no),
-          lot: Number(l.n) || null,
-          ecs,
-          qty: Number(l.qty ?? 0) || 0,
-          shift: "",
-          done: false,
-          done_on: "",
-          status: str(l.status),
-        }];
-      });
-    }
-    const d = day(r.final_dispatch_target);
-    if (!d) return [];
-    const ecs = (Array.isArray(r.ecs) ? (r.ecs as Row[]) : []).map((e) => str(e.ec_no)).filter(Boolean);
-    const status = str(r.status);
-    return [{
-      day: d,
-      order_id: str(r.id),
-      so: str(r.so_no),
-      lot: null,
-      ecs,
-      qty: Number(r.pumps ?? 0) || 0,
-      shift: "",
-      done: /^fully dispatch/i.test(status),
-      done_on: "",
-      status,
-    }];
-  });
+  return rows.flatMap((r): WeekPlanItem[] =>
+    (Array.isArray(r.lots) ? (r.lots as Row[]) : []).flatMap((l): WeekPlanItem[] => {
+      const d = day(l.tbd);
+      if (!d) return [];
+      return [{
+        day: d,
+        order_id: str(r.id),
+        so: str(r.so_no),
+        lot: Number(l.n) || null,
+        ecs: (Array.isArray(l.ecs) ? (l.ecs as Row[]) : []).map((e) => str(e.ec_no)).filter(Boolean),
+        qty: Number(l.qty ?? 0) || 0,
+        shift: "",
+        done: false,
+        done_on: "",
+        status: str(l.status),
+      }];
+    })
+  );
 }
 
 /** The plan of this kind over the page's rows (ECs, with their lots; the Dispatch Plan's SOs). */

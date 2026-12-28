@@ -160,7 +160,7 @@ export type PumpLot = {
   /** Why it was aligned past Alignment's TAT (ALIGNMENT_TAT_REASONS), and remarks for Others. */
   alignment_tat_reason: string;
   alignment_tat_remarks: string;
-  /** Central Visibility's To Be Dispatch Date for the lot (Dispatch Plan), and who set it; blank: the SO's stands. */
+  /** Central Visibility's To Be Dispatch Date for the lot (Dispatch Plan), and who set it; blank until set. */
   dispatch_target: string;
   dispatch_target_by: string;
   /** Planning changed the lot after it was packed: what changed; blank when not. */
@@ -516,9 +516,9 @@ export const ALIGNMENT_TAT_REASONS = [
  * day) and working days past it — of its aligned day, or of today while it is
  * not aligned. Null with no To Be Dispatch Date.
  */
-/** A lot's To Be Dispatch Date: its own (set on the Dispatch Plan), else its SO's. */
-export function lotToBeDispatch(lot: Pick<PumpLot, "dispatch_target"> | undefined | null, soDate: string): string {
-  return lot?.dispatch_target || soDate;
+/** A lot's To Be Dispatch Date (set lot by lot on the Dispatch Plan); blank until set. */
+export function lotToBeDispatch(lot: Pick<PumpLot, "dispatch_target"> | undefined | null): string {
+  return lot?.dispatch_target ?? "";
 }
 
 export function alignmentTat(toBeDispatch: string, alignedOn: string, today: string): { due: string; late: number; aligned: boolean } | null {

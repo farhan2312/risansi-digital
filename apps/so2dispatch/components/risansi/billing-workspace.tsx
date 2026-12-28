@@ -183,7 +183,7 @@ export function BillingWorkspace({
       head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
       thClass: "whitespace-nowrap",
       tdClass: "whitespace-nowrap",
-      cell: (row) => <LotTbdCell lots={(row as Record<string, unknown>).lot_tbd} so={row.final_dispatch_target_date} />,
+      cell: (row) => <LotTbdCell lots={(row as Record<string, unknown>).lot_tbd} />,
       list: true,
     },
     // Planning's readiness date (a range when the ECs differ), and the status

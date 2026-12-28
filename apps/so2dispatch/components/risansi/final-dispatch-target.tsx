@@ -3,12 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { History, Loader2, X } from "lucide-react";
-import {
-  listDispatchDateHistoryAction,
-  setFinalDispatchTargetAction,
-  setLotDispatchTargetAction,
-  type DispatchDateChange,
-} from "@/app/risansi/dispatch-plan/actions";
+import { listDispatchDateHistoryAction, setLotDispatchTargetAction, type DispatchDateChange } from "@/app/risansi/dispatch-plan/actions";
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
@@ -17,10 +12,9 @@ function formatDate(value: string | null): string {
 }
 
 /**
- * Central Visibility's To Be Dispatch Date on the Dispatch Plan: a date it
- * sets on the row (saved as it is picked); everyone else reads it. With
- * `lot`, the lot's own: `value` is the lot's date, and a lot without one
- * shows its SO's (`lot.so`); clearing it goes back to the SO's.
+ * Central Visibility's To Be Dispatch Date on the Dispatch Plan, lot by lot:
+ * a date it sets on the lot's row (saved as it is picked); everyone else
+ * reads it. Blank until set; clearing it leaves the lot without one.
  */
 export function FinalDispatchTarget({
   orderId,
@@ -35,13 +29,12 @@ export function FinalDispatchTarget({
   by: string | null;
   canEdit: boolean;
   late: boolean;
-  lot?: { n: number; spare: boolean; so: string | null };
+  lot: { n: number; spare: boolean };
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // What it reads: the lot's own date, else its SO's.
-  const shown = value || lot?.so || null;
+  const shown = value || null;
   const [v, setV] = useState(shown ?? "");
   const who = value && by ? by : null;
   if (!canEdit) {
@@ -59,7 +52,7 @@ export function FinalDispatchTarget({
     if (next === (shown ?? "")) return;
     setSaving(true);
     setError(null);
-    const res = lot ? await setLotDispatchTargetAction(orderId, lot.n, lot.spare, next) : await setFinalDispatchTargetAction(orderId, next);
+    const res = await setLotDispatchTargetAction(orderId, lot.n, lot.spare, next);
     setSaving(false);
     if (!res.ok) setError(res.error);
     else router.refresh();
@@ -76,7 +69,7 @@ export function FinalDispatchTarget({
           // A half-typed date is not a clearing: left as it was.
           onBlur={(e) => !e.currentTarget.validity.badInput && save(v)}
           onKeyDown={(e) => e.key === "Enter" && save(v)}
-          aria-label={lot ? `Lot ${lot.n} To Be Dispatch Date` : "To Be Dispatch Date"}
+          aria-label={`Lot ${lot.n} To Be Dispatch Date`}
           className={`h-8 rounded-md border bg-surface px-2 text-xs ${late ? "border-rose-300 text-rose-700" : "border-input-border text-foreground"}`}
         />
         {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" /> : <DispatchDateHistory orderId={orderId} />}
@@ -156,7 +149,7 @@ function HistoryDialog({ orderId, onClose }: { orderId: string; onClose: () => v
                   <span className="mr-1.5 rounded bg-background px-1.5 py-0.5 text-[10px] font-semibold text-muted">{h.lot_no ? `Lot ${h.lot_no}` : "SO"}</span>
                   {h.prev_date ? <span className="text-muted line-through">{formatDate(h.prev_date)}</span> : <span className="text-muted">Set</span>}
                   {" → "}
-                  {h.new_date ? formatDate(h.new_date) : h.lot_no ? "Cleared (SO's date)" : "Cleared"}
+                  {h.new_date ? formatDate(h.new_date) : "Cleared"}
                   {rows.findIndex((x) => x.lot_no === h.lot_no) === i && (
                     <span className="ml-2 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Current</span>
                   )}

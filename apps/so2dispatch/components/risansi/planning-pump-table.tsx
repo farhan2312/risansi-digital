@@ -228,14 +228,6 @@ export function PlanningPumpTable({
       cell: (g) => (str(g.head.so_date) ? shortDate(str(g.head.so_date)) : "—"),
     },
     {
-      // Central Visibility's date for it to go out (Dispatch Plan), lot by lot.
-      key: "tbd",
-      label: "To Be Dispatch Date",
-      head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
-      tdClass: "whitespace-nowrap",
-      cell: (g) => <LotTbdCell lots={g.head.lot_tbd} so={g.head.final_dispatch_target_date} />,
-    },
-    {
       key: "chat",
       label: "Chat",
       cell: (g) => {
@@ -328,7 +320,11 @@ export function PlanningPumpTable({
         // The SO's own dates sort the queue.
         head: f.type === "date" && SORTABLE_DATE_COLUMNS.has(f.column) ? <SortHeader label={f.label} sortKey={f.column} /> : undefined,
         tdClass: "whitespace-nowrap text-muted",
-        cell: (g) => (
+        cell: (g) =>
+          // The To Be Dispatch Date, lot by lot (Central Visibility's, on the Dispatch Plan).
+          f.column === "final_dispatch_target_date" ? (
+            <LotTbdCell lots={g.head.lot_tbd} />
+          ) : (
           <>
             {formatDisplay(f, g.head[f.column]) || "—"}
             {/* LD with its date under it. */}

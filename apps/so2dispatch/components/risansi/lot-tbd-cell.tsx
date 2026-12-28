@@ -2,12 +2,12 @@ import { tbdDay, tbdLineLate, tbdLines, tbdToday } from "@/lib/lot-tbd";
 
 /**
  * The To Be Dispatch Date column of every department: a lot a line (red once
- * past its date; a lot gone out greyed), one date when all share it, or the
- * SO's own when it has no lots.
+ * past its date; a lot gone out struck through), one date when all share it;
+ * "—" when none is set (or the SO has no lots yet).
  */
-export function LotTbdCell({ lots, so }: { lots: unknown; so: unknown }) {
+export function LotTbdCell({ lots }: { lots: unknown }) {
   const today = tbdToday();
-  const lines = tbdLines(lots, so);
+  const lines = tbdLines(lots);
   if (lines.every((l) => !l.d)) return <span className="text-muted">—</span>;
   return (
     <span className="flex flex-col gap-0.5 whitespace-nowrap">

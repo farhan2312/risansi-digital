@@ -17,6 +17,7 @@ import { partDrawingStatus } from "@/lib/part-drawings";
 import { lotOnSlip, lotsFromRows } from "@/lib/ready-lots";
 import type { PumpSummary } from "@/lib/pump-summary";
 import type { ReadyLotEvent } from "@/lib/orders";
+import { tbdReportCell } from "@/lib/lot-tbd";
 
 // Planning's report as a sheet — what the Excel holds and what the pop-up's
 // Excel view shows, cell for cell. Spare: the PDF's lines, one per SO. Pump:
@@ -216,7 +217,14 @@ export function pumpSheet(
       [Number(head.sl_no) || str(head.sl_no) || null, null],
       [str(head.so_no) || `#${str(head.sl_no)}`, null],
       [day(head.so_date), null],
-      ...SO_FIELDS.map((f): [SheetCell, Tone | null] => [fieldText(f, head[f.column]) || null, null]),
+      ...SO_FIELDS.map((f): [SheetCell, Tone | null] => {
+        // The To Be Dispatch Date, lot by lot (a line a lot), red once past.
+        if (f.column === "final_dispatch_target_date") {
+          const t = tbdReportCell(head.lot_tbd, new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
+          return [t.text || null, t.late ? "red" : null];
+        }
+        return [fieldText(f, head[f.column]) || null, null];
+      }),
       [status, statusTone(status)],
       [str(head.pump_readiness_remarks) || null, null],
       [

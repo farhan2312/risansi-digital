@@ -279,7 +279,7 @@ export function PurchaseWorkspace({
       head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
       thClass: "whitespace-nowrap",
       tdClass: "whitespace-nowrap",
-      cell: (g) => <LotTbdCell lots={(g.head as Record<string, unknown>).lot_tbd} so={g.head.final_dispatch_target_date} />,
+      cell: (g) => <LotTbdCell lots={(g.head as Record<string, unknown>).lot_tbd} />,
     },
     {
       key: "state",

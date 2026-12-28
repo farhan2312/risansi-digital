@@ -54,9 +54,9 @@ export type AlertRow = {
 };
 
 // One escalation only: a lot not dispatched whose To Be Dispatch Date
-// (Central Visibility's, on the Dispatch Plan: the lot's own, else its SO's)
-// has passed, lot by lot ("Lot n" in the EC's place); an SO without lots, by
-// its own date. Never on a fully dispatched SO. (Until 2026-11-18 there were
+// (Central Visibility's, set lot by lot on the Dispatch Plan) has passed, lot
+// by lot ("Lot n" in the EC's place). Never on a fully dispatched SO. (Until
+// 2026-12-28 it was SO-wide, on orders.final_dispatch_target_date; until 2026-11-18 there were
 // per-department arms too — Drawing, Purchase, Quality, Assembly & Packing,
 // the Dispatch target and Accounts holds; see git history.)
 const ALERTS_SQL = `
@@ -66,15 +66,6 @@ const ALERTS_SQL = `
          (${TODAY_IST} - t.d)::int AS days_overdue, t.n AS lot_no
     FROM orders o, LATERAL ${soLotsTbdSql("o")} t
    WHERE t.d < ${TODAY_IST} AND NOT t.gone
-     AND lower(${orderStatusSql("o")}) <> 'fully dispatch'
-  UNION ALL
-  SELECT o.id, NULL::uuid AS item_id, o.sl_no::int AS sl_no, o.so_no, NULL::text AS ec_no, o.client_name,
-         'Dispatch'::text AS department, 'overdue'::text AS type,
-         to_char(o.final_dispatch_target_date, 'YYYY-MM-DD') AS due_date,
-         (${TODAY_IST} - o.final_dispatch_target_date)::int AS days_overdue, NULL::int AS lot_no
-    FROM orders o
-   WHERE o.final_dispatch_target_date < ${TODAY_IST}
-     AND NOT EXISTS (SELECT 1 FROM ${soLotsTbdSql("o")} t)
      AND lower(${orderStatusSql("o")}) <> 'fully dispatch'
 `;
 

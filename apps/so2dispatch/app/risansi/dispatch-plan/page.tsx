@@ -604,26 +604,20 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                     </td>
                     </>
                     )}
-                    {/* To Be Dispatch Date: lot by lot (a lot without its own goes by the SO's); an SO without lots, the SO's. */}
+                    {/* To Be Dispatch Date: lot by lot only; an SO without lots gets its dates once Planning makes them. */}
                     <td className="whitespace-nowrap px-4 py-3">
                       {l ? (
                         <FinalDispatchTarget
-                          key={`${l.n}:${l.tbd ?? ""}:${r.final_dispatch_target ?? ""}`}
+                          key={`${l.n}:${l.tbd ?? ""}`}
                           orderId={r.id}
                           value={l.tbd}
                           by={l.tbd_by}
                           canEdit={isCentral(user.role)}
-                          late={(l.tbd ?? r.final_dispatch_target ?? "9999") < now}
-                          lot={{ n: l.n, spare, so: r.final_dispatch_target }}
+                          late={!!l.tbd && l.tbd < now}
+                          lot={{ n: l.n, spare }}
                         />
                       ) : (
-                        <FinalDispatchTarget
-                          orderId={r.id}
-                          value={r.final_dispatch_target}
-                          by={r.final_dispatch_target_by}
-                          canEdit={isCentral(user.role)}
-                          late={!!r.final_dispatch_target && r.final_dispatch_target < now}
-                        />
+                        <span className="text-xs text-muted">No lots yet</span>
                       )}
                     </td>
                     {first && (

@@ -136,17 +136,15 @@ async function writeLotStages(user: Actor, orderId: string, clean: LotStages[], 
     const tatProblem = clean.map((l) => packingTatMissing(l, before.find((x) => x.n === l.n)?.packed_date ?? "")).find(Boolean);
     if (tatProblem) return { ok: false, error: tatProblem };
     clean = clean.map((l) => ({ ...l, ...packingTatKept(l) }));
-    // Alignment's TAT: a lot aligned past its To Be Dispatch Date (its own, else the SO's) − 1 working day says why.
-    const tbd =
-      (await query<{ d: string | null }>(`SELECT to_char(final_dispatch_target_date, 'YYYY-MM-DD') AS d FROM orders WHERE id = $1`, [orderId])).rows[0]?.d ?? "";
+    // Alignment's TAT: a lot aligned past its To Be Dispatch Date − 1 working day says why.
     const alignProblem = clean
       .map((l) => {
         const b = before.find((x) => x.n === l.n);
-        return l.final_alignment === "Yes" ? alignmentTatMissing(l, b?.alignment_date ?? "", lotToBeDispatch(b, tbd)) : null;
+        return l.final_alignment === "Yes" ? alignmentTatMissing(l, b?.alignment_date ?? "", lotToBeDispatch(b)) : null;
       })
       .find(Boolean);
     if (alignProblem) return { ok: false, error: alignProblem };
-    clean = clean.map((l) => ({ ...l, ...alignmentTatKept(l, lotToBeDispatch(before.find((x) => x.n === l.n), tbd)) }));
+    clean = clean.map((l) => ({ ...l, ...alignmentTatKept(l, lotToBeDispatch(before.find((x) => x.n === l.n))) }));
     const blocked = await unpackBlockedBySlip(
       orderId,
       clean.filter((l) => !l.packed_date).flatMap((l) => ecs.flatMap((ec) => (ec.ready_lots[l.n - 1] ? [String(ec.ready_lots[l.n - 1].id)] : [])))

@@ -129,7 +129,7 @@ function alignDaysText(lots: PumpLot[], which: "plan" | "done"): string {
  */
 /** Central Visibility's To Be Dispatch Date, lot by lot (a line a lot), and whether any is past (IST). */
 function tbdCell(head: Row): { text: string; late: boolean } {
-  return tbdReportCell(head.lot_tbd, head.final_dispatch_target_date, new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
+  return tbdReportCell(head.lot_tbd, new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
 }
 
 export function assemblyPumpSheet(rows: Row[], filterLine: string, stage?: "assembly" | "packing"): ReportSheet {

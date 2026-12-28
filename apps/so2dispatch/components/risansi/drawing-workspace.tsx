@@ -306,7 +306,7 @@ export function DrawingWorkspace({
       head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
       thClass: "whitespace-nowrap",
       tdClass: "whitespace-nowrap",
-      cell: (g) => <LotTbdCell lots={g.head.lot_tbd} so={g.head.final_dispatch_target_date} />,
+      cell: (g) => <LotTbdCell lots={g.head.lot_tbd} />,
       list: true,
     },
     {

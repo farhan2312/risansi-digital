@@ -49,7 +49,7 @@ export type DispatchPlanLot = {
   packing: { status: string; plan: string | null; done: string | null };
   /** The numbered packing slips naming it, and whether each is on a dispatch (invoice) yet. */
   slips: { no: string; invoiced: boolean }[];
-  /** Central Visibility's To Be Dispatch Date for this lot, and who set it; null: the SO's stands. */
+  /** Central Visibility's To Be Dispatch Date for this lot, and who set it; null: not set yet. */
   tbd: string | null;
   tbd_by: string | null;
 };
@@ -120,12 +120,10 @@ export type DispatchPlanRow = {
   assembly: DispatchPlanStage;
   packing: DispatchPlanStage;
   dispatch_target: string | null;
-  /** Central Visibility's To Be Dispatch Date (final_dispatch_target_date), and who set it. */
-  final_dispatch_target: string | null;
-  final_dispatch_target_by: string | null;
   /**
-   * The To Be Dispatch Date the plan goes by: the earliest of its lots' (each
-   * its own, else the SO's); without lots, the SO's. The filter, cards and sort read it.
+   * The To Be Dispatch Date the plan goes by: the earliest of its lots' on the
+   * plan (Central Visibility sets it lot by lot); an SO without lots has none.
+   * The filter, cards and sort read it.
    */
   to_be_dispatch: string | null;
   /** Central Visibility's Remarks: reasons from the list, a note, and who set them. */
@@ -293,8 +291,6 @@ export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise
               'last', (SELECT to_char(max(rl.packed_date), 'YYYY-MM-DD') ${LOTS}),
               'planned', (SELECT to_char(max(rl.packing_plan_date), 'YYYY-MM-DD') ${LOTS})) AS packing,
             to_char(COALESCE(so.dispatch_target_revised_date, so.dispatch_target_date), 'YYYY-MM-DD') AS dispatch_target,
-            to_char(so.final_dispatch_target_date, 'YYYY-MM-DD') AS final_dispatch_target,
-            so.final_dispatch_target_by,
             so.dispatch_plan_remarks AS remarks_raw, so.dispatch_plan_note AS remarks_note, so.dispatch_plan_remarks_by AS remarks_by,
             jsonb_build_object(
               'base_plate', ${basePlateSql("so")}, 'base_plate_status', so.base_plate_status,
@@ -350,7 +346,7 @@ export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise
       lots: [],
       later_lots: 0,
       dispatched_lots: [],
-      to_be_dispatch: r.final_dispatch_target,
+      to_be_dispatch: null,
     };
     const withLots = byLots(row, lot_ecs ?? [], slips ?? [], horizon, spare);
     return withLots ? [withLots] : [];
@@ -421,7 +417,7 @@ function byLots(row: DispatchPlanRow, lotEcs: Row[], slips: RawSlip[], horizon: 
     lots,
     later_lots: open.length - shown.length,
     dispatched_lots: [...gone].filter((n) => all.some((l) => l.n === n)).sort((a, b) => a - b),
-    to_be_dispatch: dates(lots.map((l) => l.tbd ?? row.final_dispatch_target))[0] ?? null,
+    to_be_dispatch: dates(lots.map((l) => l.tbd))[0] ?? null,
     // A Spare lot keeps no quantity: the SO's stands.
     pumps: spare ? row.pumps : lots.reduce((t, l) => t + (l.qty ?? 0), 0),
     fully_ready: fully,

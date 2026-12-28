@@ -31,48 +31,10 @@ export async function listDispatchDateHistoryAction(orderId: string): Promise<Di
   return r.rows;
 }
 
-/** Central Visibility's To Be Dispatch Date on an SO (blank clears it). */
-export async function setFinalDispatchTargetAction(orderId: string, date: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await asTesterAdmin(await getCurrentUser(), orderId);
-  if (!user) return { ok: false, error: "You are not signed in." };
-  if (!isCentral(user.role)) return { ok: false, error: "Only Central Visibility sets the To Be Dispatch Date." };
-  if (!UUID_RE.test(orderId)) return { ok: false, error: "SO not found." };
-  const day = (date ?? "").trim();
-  if (day && !DAY_RE.test(day)) return { ok: false, error: "Enter a valid date." };
-  const r = await query<{ prev: string | null }>(
-    `WITH old AS (SELECT to_char(final_dispatch_target_date, 'YYYY-MM-DD') AS prev FROM orders WHERE id = $1)
-     UPDATE orders SET final_dispatch_target_date = NULLIF($2, '')::date,
-                       final_dispatch_target_by = $3, final_dispatch_target_at = now(), updated_at = now()
-      WHERE id = $1
-     RETURNING (SELECT prev FROM old)`,
-    [orderId, day, user.full_name || user.email]
-  );
-  if (r.rows.length === 0) return { ok: false, error: "SO not found." };
-  const prev = r.rows[0].prev;
-  // Its history: each change, from what to what, by whom.
-  if ((prev ?? "") !== day) {
-    await query(
-      `INSERT INTO order_dispatch_date_history (order_id, prev_date, new_date, changed_by, changed_by_name, changed_at)
-       VALUES ($1, $2::date, NULLIF($3, '')::date, $4, $5, clock_timestamp())`,
-      [orderId, prev, day, user.id, user.full_name || user.email]
-    );
-  }
-  await logAudit({
-    actor: { id: user.id, email: user.email, role: user.role },
-    action: "order.update",
-    category: "activity",
-    target: (await getOrderLabel(orderId)) ?? orderId,
-    details: `To Be Dispatch Date: ${prev ?? "—"} → ${day || "—"}`,
-    subject: await subjectForOrder(orderId),
-  });
-  revalidatePath("/risansi/dispatch-plan");
-  return { ok: true };
-}
-
 /**
  * Central Visibility's To Be Dispatch Date for one lot of an SO (the pump or
- * spare plan's lot n): kept on every EC's n-th lot row. Blank clears it: the
- * lot goes by the SO's date again.
+ * spare plan's lot n): kept on every EC's n-th lot row. Blank clears it.
+ * (The SO-wide date from before is not set any more: see migration 0073.)
  */
 export async function setLotDispatchTargetAction(
   orderId: string,
@@ -115,7 +77,7 @@ export async function setLotDispatchTargetAction(
       action: "order.update",
       category: "activity",
       target: (await getOrderLabel(orderId)) ?? orderId,
-      details: `To Be Dispatch Date, Lot ${lotNo}${spare ? " (spare)" : ""}: ${prev ?? "—"} → ${day || "— (SO's date)"}`,
+      details: `To Be Dispatch Date, Lot ${lotNo}${spare ? " (spare)" : ""}: ${prev ?? "—"} → ${day || "—"}`,
       subject: await subjectForOrder(orderId),
     });
   }

@@ -202,7 +202,7 @@
    "table_name": "order_dispatch_date_history",
    "domain": "Sales order",
    "relevance": "supporting",
-   "purpose": "Every change to the Dispatch Plan's To Be Dispatch Date: the SO's (orders.final_dispatch_target_date, lot_no NULL) or a lot's (order_ready_lots.final_dispatch_target_date, lot_no set): from, to, who, when. Seeded from the audit log, then from the date as it stands where the log has none.",
+   "purpose": "Every change to the Dispatch Plan's To Be Dispatch Date: a lot's (order_ready_lots.final_dispatch_target_date, lot_no set) or, before 28 Dec 2026, the SO-wide one (orders.final_dispatch_target_date, lot_no NULL): from, to, who, when.",
    "grain": null,
    "join_hints": null,
    "gotchas": null,
@@ -5871,7 +5871,7 @@
    "data_type": "date",
    "is_nullable": true,
    "column_default": null,
-   "description": "Dispatch Plan's \"To Be Dispatched\" date, set by Dispatch. Different from the dispatch target.",
+   "description": "Legacy: the SO-wide To Be Dispatch Date, set on the Dispatch Plan until 28 Dec 2026. Not set or read since: the To Be Dispatch Date is per lot (order_ready_lots.final_dispatch_target_date).",
    "description_source": "authored",
    "unit": "date (IST)",
    "scale_warning": null,
@@ -5884,7 +5884,7 @@
    "references_column": null,
    "on_delete": null,
    "sensitivity": "none",
-   "notes": "Portal label: To Be Dispatch Date. A lot can have its own (order_ready_lots.final_dispatch_target_date); this one is the fallback for lots without one.",
+   "notes": "Copied onto the SO's lots on 28 Dec 2026 (migration 0073), and onto an SO's first lots when Planning makes them. For any To Be Dispatch question use order_ready_lots.final_dispatch_target_date.",
    "documented": true
   },
   {
@@ -6760,7 +6760,7 @@
    "data_type": "integer",
    "is_nullable": true,
    "column_default": null,
-   "description": "The lot whose To Be Dispatch Date changed (its number among the SO's lots); NULL: the SO's own date.",
+   "description": "The lot whose To Be Dispatch Date changed (its number among the SO's lots); NULL: a change to the SO-wide date from before 28 Dec 2026.",
    "description_source": "authored",
    "unit": null,
    "scale_warning": null,
@@ -14563,7 +14563,7 @@
    "data_type": "date",
    "is_nullable": true,
    "column_default": null,
-   "description": "Central Visibility's To Be Dispatch Date for this lot, set on the Dispatch Plan. NULL: the lot goes by its SO's (orders.final_dispatch_target_date).",
+   "description": "Central Visibility's To Be Dispatch Date for this lot, set lot by lot on the Dispatch Plan. NULL: not set yet.",
    "description_source": "authored",
    "unit": "date (IST)",
    "scale_warning": null,
@@ -14576,7 +14576,7 @@
    "references_column": null,
    "on_delete": null,
    "sensitivity": "none",
-   "notes": "Kept on every EC's row of the lot (the EC's n-th row by seq). Effective lot date = COALESCE(order_ready_lots.final_dispatch_target_date, orders.final_dispatch_target_date). Alignment TAT and the Dispatch Plan read the effective date.",
+   "notes": "Kept on every EC's row of the lot (the EC's n-th row by seq). Dates from before 28 Dec 2026 were copied from the SO (orders.final_dispatch_target_date); a new lot row takes the same lot's date from the SO's other ECs. Overdue escalations (a lot not dispatched past it), Alignment TAT (aligned by it less 1 working day) and every department's To Be Dispatch Date column read it.",
    "documented": false
   },
   {
