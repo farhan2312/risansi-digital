@@ -19,6 +19,7 @@ import {
   alignmentNeeded,
   alignmentTat,
   alignmentTatMissing,
+  lotToBeDispatch,
   ecAlignment,
   ecDone,
   ecReadyLots,
@@ -197,7 +198,7 @@ function PackingTatNote({ lots, held }: { lots: PumpLot[]; held: boolean }) {
 }
 
 /**
- * Alignment's TAT, lot by lot (the SO's To Be Dispatch Date − 1 working day,
+ * Alignment's TAT, lot by lot (the lot's To Be Dispatch Date, else the SO's, − 1 working day,
  * Sunday not counted): a lot not aligned yet — due, or past it (not while the
  * SO is on hold) — and a lot aligned late, with why or Reason pending.
  */
@@ -205,7 +206,7 @@ function AlignmentTatNote({ lots, toBeDispatch, held }: { lots: PumpLot[]; toBeD
   const today = todayIso();
   const items = lots.flatMap((l) => {
     if (l.ecs.length === 0 || !alignmentNeeded(l)) return [];
-    const t = alignmentTat(toBeDispatch, l.alignment_date, today);
+    const t = alignmentTat(lotToBeDispatch(l, toBeDispatch), l.alignment_date, today);
     if (!t) return [];
     if (!t.aligned) {
       if (held) return [];
@@ -1053,7 +1054,10 @@ function LotStagesModal({
       lotStagesError(initialLots, stages, sending) ??
       stages.map((s) => packingTatMissing(s, initialLots.find((x) => x.n === s.n)?.packed_date ?? "")).find(Boolean) ??
       stages
-        .map((s) => (alignmentNeeded(s) || s.alignment_date ? alignmentTatMissing(s, initialLots.find((x) => x.n === s.n)?.alignment_date ?? "", toBeDispatch) : null))
+        .map((s) => {
+          const was = initialLots.find((x) => x.n === s.n);
+          return alignmentNeeded(s) || s.alignment_date ? alignmentTatMissing(s, was?.alignment_date ?? "", lotToBeDispatch(was, toBeDispatch)) : null;
+        })
         .find(Boolean) ??
       null;
     if (problem) {
@@ -1421,16 +1425,18 @@ function LotStagesModal({
                       </div>
                       {!assembled && <p className="mt-2 text-xs text-muted">Aligned on opens once all of the lot is assembled.</p>}
                       {(() => {
-                        // Alignment's TAT: the working day before the SO's To Be Dispatch Date.
+                        // Alignment's TAT: the working day before the lot's To Be Dispatch Date (else the SO's).
                         if (!named) return null;
-                        const t = alignmentTat(toBeDispatch, l.alignment_date, todayIso());
+                        const own = initialLots.find((x) => x.n === l.n)?.dispatch_target ?? "";
+                        const tbdLot = own || toBeDispatch;
+                        const t = alignmentTat(tbdLot, l.alignment_date, todayIso());
                         if (!t) return <p className="mt-2 text-xs text-muted">No To Be Dispatch Date yet: no alignment TAT.</p>;
                         const late = t.aligned && t.late > 0;
                         const owes = late && l.alignment_date !== (initialLots.find((x) => x.n === l.n)?.alignment_date ?? "");
                         return (
                           <>
                             <p className="mt-2 text-xs text-muted">
-                              To Be Dispatch {shortDate(toBeDispatch)} · TAT: align by {shortDate(t.due)}
+                              {own ? "Lot's" : ""} To Be Dispatch {shortDate(tbdLot)} · TAT: align by {shortDate(t.due)}
                               {t.late > 0 ? (
                                 <span className="font-semibold text-rose-600"> · {t.aligned ? "aligned" : "now"} late by {t.late} working day{t.late === 1 ? "" : "s"}</span>
                               ) : t.aligned ? (

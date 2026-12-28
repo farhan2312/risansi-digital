@@ -4907,3 +4907,12 @@ ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS alignment_tat_remarks TEXT
 -- A packing slip whose order pictures are not needed: Assembly & Packing marks
 -- it so, and it no longer counts in Packing's "Slip without picture". Additive.
 ALTER TABLE order_packing_slips ADD COLUMN IF NOT EXISTS picture_not_needed BOOLEAN NOT NULL DEFAULT false;
+
+-- 0072_lot_to_be_dispatch_date
+-- Central Visibility's To Be Dispatch Date lot by lot, on the Dispatch Plan:
+-- kept on every EC's row of the lot, with who set it. A lot without one reads
+-- its SO's (orders.final_dispatch_target_date). Its changes go in the SO's
+-- To Be Dispatch Date history, with the lot's number. Additive.
+ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS final_dispatch_target_date DATE;
+ALTER TABLE order_ready_lots ADD COLUMN IF NOT EXISTS final_dispatch_target_by TEXT;
+ALTER TABLE order_dispatch_date_history ADD COLUMN IF NOT EXISTS lot_no INT;

@@ -3,7 +3,12 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { History, Loader2, X } from "lucide-react";
-import { listDispatchDateHistoryAction, setFinalDispatchTargetAction, type DispatchDateChange } from "@/app/risansi/dispatch-plan/actions";
+import {
+  listDispatchDateHistoryAction,
+  setFinalDispatchTargetAction,
+  setLotDispatchTargetAction,
+  type DispatchDateChange,
+} from "@/app/risansi/dispatch-plan/actions";
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
@@ -13,7 +18,9 @@ function formatDate(value: string | null): string {
 
 /**
  * Central Visibility's To Be Dispatch Date on the Dispatch Plan: a date it
- * sets on the row (saved as it is picked); everyone else reads it.
+ * sets on the row (saved as it is picked); everyone else reads it. With
+ * `lot`, the lot's own: `value` is the lot's date, and a lot without one
+ * shows its SO's (`lot.so`), marked so; clearing it goes back to the SO's.
  */
 export function FinalDispatchTarget({
   orderId,
@@ -21,33 +28,39 @@ export function FinalDispatchTarget({
   by,
   canEdit,
   late,
+  lot,
 }: {
   orderId: string;
   value: string | null;
   by: string | null;
   canEdit: boolean;
   late: boolean;
+  lot?: { n: number; spare: boolean; so: string | null };
 }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [v, setV] = useState(value ?? "");
+  // What it reads: the lot's own date, else its SO's.
+  const shown = value || lot?.so || null;
+  const inherited = !!lot && !value && !!lot.so;
+  const [v, setV] = useState(shown ?? "");
+  const who = value && by ? by : inherited ? "SO's date" : null;
   if (!canEdit) {
     return (
       <span className={`inline-flex items-start gap-1 ${late ? "font-medium text-rose-700 dark:text-rose-300" : ""}`}>
         <span>
-          {formatDate(value)}
-          {value && by && <span className="block text-[11px] font-normal text-muted">{by}</span>}
+          {formatDate(shown)}
+          {shown && who && <span className="block text-[11px] font-normal text-muted">{who}</span>}
         </span>
         <DispatchDateHistory orderId={orderId} />
       </span>
     );
   }
   async function save(next: string) {
-    if (next === (value ?? "")) return;
+    if (next === (shown ?? "")) return;
     setSaving(true);
     setError(null);
-    const res = await setFinalDispatchTargetAction(orderId, next);
+    const res = lot ? await setLotDispatchTargetAction(orderId, lot.n, lot.spare, next) : await setFinalDispatchTargetAction(orderId, next);
     setSaving(false);
     if (!res.ok) setError(res.error);
     else router.refresh();
@@ -64,12 +77,12 @@ export function FinalDispatchTarget({
           // A half-typed date is not a clearing: left as it was.
           onBlur={(e) => !e.currentTarget.validity.badInput && save(v)}
           onKeyDown={(e) => e.key === "Enter" && save(v)}
-          aria-label="To Be Dispatch Date"
+          aria-label={lot ? `Lot ${lot.n} To Be Dispatch Date` : "To Be Dispatch Date"}
           className={`h-8 rounded-md border bg-surface px-2 text-xs ${late ? "border-rose-300 text-rose-700" : "border-input-border text-foreground"}`}
         />
         {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" /> : <DispatchDateHistory orderId={orderId} />}
       </span>
-      {value && by && <span className="text-[11px] text-muted">{by}</span>}
+      {shown && who && <span className="text-[11px] text-muted">{who}</span>}
       {error && <span className="text-[11px] text-rose-600">{error}</span>}
     </span>
   );
@@ -140,10 +153,14 @@ function HistoryDialog({ orderId, onClose }: { orderId: string; onClose: () => v
             {rows.map((h, i) => (
               <li key={h.id} className="rounded-lg border border-card-border px-3 py-2 text-sm">
                 <div className="font-medium text-foreground">
+                  {/* The SO's date, or a lot's own. */}
+                  <span className="mr-1.5 rounded bg-background px-1.5 py-0.5 text-[10px] font-semibold text-muted">{h.lot_no ? `Lot ${h.lot_no}` : "SO"}</span>
                   {h.prev_date ? <span className="text-muted line-through">{formatDate(h.prev_date)}</span> : <span className="text-muted">Set</span>}
                   {" → "}
-                  {h.new_date ? formatDate(h.new_date) : "Cleared"}
-                  {i === 0 && <span className="ml-2 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Current</span>}
+                  {h.new_date ? formatDate(h.new_date) : h.lot_no ? "Cleared (SO's date)" : "Cleared"}
+                  {rows.findIndex((x) => x.lot_no === h.lot_no) === i && (
+                    <span className="ml-2 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Current</span>
+                  )}
                 </div>
                 <div className="mt-0.5 text-[11px] text-muted">
                   {h.by || "—"} · {when(h.at)}

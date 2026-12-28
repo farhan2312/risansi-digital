@@ -93,7 +93,7 @@ export function dateOf(r: DispatchPlanRow, key: string): string | null {
     case "dispatch_target":
       return r.dispatch_target;
     case "final_target":
-      return r.final_dispatch_target;
+      return r.to_be_dispatch;
     case "readiness":
       return readinessOf(r);
     case "so_date":
@@ -130,9 +130,9 @@ export const dispatchWord = (r: DispatchPlanRow) => (r.dispatch_hold ? "Dispatch
 export const boiWord = (r: DispatchPlanRow) => (r.boi_total === 0 ? "No BOI" : r.boi_in_hand >= r.boi_total ? "All in hand" : "To arrive");
 export const plateWord = (r: DispatchPlanRow) =>
   r.alignment.base_plate === "Yes" ? r.alignment.base_plate_status || "Pending" : r.alignment.base_plate === "No" ? "No" : NOT_SET;
-/** Central Visibility's To Be Dispatch Date against today: passed, within the next 7 days, later, or not set. */
+/** Central Visibility's To Be Dispatch Date against today (the earliest of its lots'): passed, within the next 7 days, later, or not set. */
 export function tbdWord(r: DispatchPlanRow, today: string): string {
-  const d = r.final_dispatch_target;
+  const d = r.to_be_dispatch;
   if (!d) return "Not set";
   if (d < today) return "Past date";
   const week = new Date(`${today}T00:00:00Z`);

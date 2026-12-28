@@ -602,15 +602,32 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                     <td rowSpan={span} className={`whitespace-nowrap px-4 py-3 ${targetLate ? "font-medium text-rose-700 dark:text-rose-300" : ""}`}>
                       {formatDate(r.dispatch_target)}
                     </td>
-                    <td rowSpan={span} className="whitespace-nowrap px-4 py-3">
-                      <FinalDispatchTarget
-                        orderId={r.id}
-                        value={r.final_dispatch_target}
-                        by={r.final_dispatch_target_by}
-                        canEdit={isCentral(user.role)}
-                        late={!!r.final_dispatch_target && r.final_dispatch_target < now}
-                      />
+                    </>
+                    )}
+                    {/* To Be Dispatch Date: lot by lot (a lot without its own goes by the SO's); an SO without lots, the SO's. */}
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {l ? (
+                        <FinalDispatchTarget
+                          key={`${l.n}:${l.tbd ?? ""}:${r.final_dispatch_target ?? ""}`}
+                          orderId={r.id}
+                          value={l.tbd}
+                          by={l.tbd_by}
+                          canEdit={isCentral(user.role)}
+                          late={(l.tbd ?? r.final_dispatch_target ?? "9999") < now}
+                          lot={{ n: l.n, spare, so: r.final_dispatch_target }}
+                        />
+                      ) : (
+                        <FinalDispatchTarget
+                          orderId={r.id}
+                          value={r.final_dispatch_target}
+                          by={r.final_dispatch_target_by}
+                          canEdit={isCentral(user.role)}
+                          late={!!r.final_dispatch_target && r.final_dispatch_target < now}
+                        />
+                      )}
                     </td>
+                    {first && (
+                    <>
                     <td rowSpan={span} className="whitespace-nowrap px-4 py-3 text-xs">{billModeWord(r)}</td>
                     <td rowSpan={span} className="px-4 py-3">
                       <PaymentTerms r={r} />

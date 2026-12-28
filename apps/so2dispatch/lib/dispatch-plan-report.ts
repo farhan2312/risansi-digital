@@ -184,10 +184,13 @@ export function dispatchPlanSheet(rows: DispatchPlanRow[], spare: boolean, filte
     {
       label: "To Be Dispatch Date",
       width: 16,
-      cell: (r) => [
-        [day(r.final_dispatch_target), r.final_dispatch_target && r.final_dispatch_target_by && `by ${r.final_dispatch_target_by}`].filter(Boolean).join("\n"),
-        r.final_dispatch_target && r.final_dispatch_target < now ? "red" : null,
-      ],
+      // Each lot's on the plan (its own, else the SO's), one a line; an SO without lots, the SO's.
+      cell: (r) => {
+        const lines = r.lots.length
+          ? r.lots.map((l) => `Lot ${l.n}: ${day(l.tbd ?? r.final_dispatch_target) || "—"}`)
+          : [day(r.final_dispatch_target), r.final_dispatch_target && r.final_dispatch_target_by && `by ${r.final_dispatch_target_by}`];
+        return [lines.filter(Boolean).join("\n"), r.to_be_dispatch && r.to_be_dispatch < now ? "red" : null];
+      },
     },
     { label: "Bill Mode", width: 16, cell: (r) => billModeWord(r) },
     { label: "Payment Terms", width: 36, cell: (r) => termsText(r) },

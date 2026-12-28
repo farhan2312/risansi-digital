@@ -8,19 +8,21 @@ import { canSeeDispatchPlan, isCentral } from "@/lib/roles";
 import { logAudit } from "@/lib/audit";
 import { subjectForOrder } from "@/lib/audit-subject";
 import { getOrderLabel } from "@/lib/orders";
+import { PUMP_LIKE } from "@/lib/order-schema";
 import { DISPATCH_PLAN_NOTE_MAX, DISPATCH_PLAN_REMARKS, parseDispatchPlanRemarks } from "@/lib/dispatch-plan-remarks";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export type DispatchDateChange = { id: string; prev_date: string | null; new_date: string | null; by: string | null; at: string };
+/** A change to the To Be Dispatch Date: the SO's (lot_no null) or a lot's. */
+export type DispatchDateChange = { id: string; lot_no: number | null; prev_date: string | null; new_date: string | null; by: string | null; at: string };
 
-/** Every change to the SO's To Be Dispatch Date, the latest first. */
+/** Every change to the SO's To Be Dispatch Date and its lots', the latest first. */
 export async function listDispatchDateHistoryAction(orderId: string): Promise<DispatchDateChange[]> {
   const user = await getCurrentUser();
   if (!user || !canSeeDispatchPlan(user.role) || !UUID_RE.test(orderId)) return [];
   const r = await query<DispatchDateChange>(
-    `SELECT id, to_char(prev_date, 'YYYY-MM-DD') AS prev_date, to_char(new_date, 'YYYY-MM-DD') AS new_date,
+    `SELECT id, lot_no, to_char(prev_date, 'YYYY-MM-DD') AS prev_date, to_char(new_date, 'YYYY-MM-DD') AS new_date,
             changed_by_name AS by, to_char(changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
        FROM order_dispatch_date_history WHERE order_id = $1
       ORDER BY changed_at DESC`,
@@ -63,6 +65,60 @@ export async function setFinalDispatchTargetAction(orderId: string, date: string
     details: `To Be Dispatch Date: ${prev ?? "—"} → ${day || "—"}`,
     subject: await subjectForOrder(orderId),
   });
+  revalidatePath("/risansi/dispatch-plan");
+  return { ok: true };
+}
+
+/**
+ * Central Visibility's To Be Dispatch Date for one lot of an SO (the pump or
+ * spare plan's lot n): kept on every EC's n-th lot row. Blank clears it: the
+ * lot goes by the SO's date again.
+ */
+export async function setLotDispatchTargetAction(
+  orderId: string,
+  lotNo: number,
+  spare: boolean,
+  date: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await asTesterAdmin(await getCurrentUser(), orderId);
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!isCentral(user.role)) return { ok: false, error: "Only Central Visibility sets the To Be Dispatch Date." };
+  if (!UUID_RE.test(orderId) || !Number.isInteger(lotNo) || lotNo < 1) return { ok: false, error: "Lot not found." };
+  const day = (date ?? "").trim();
+  if (day && !DAY_RE.test(day)) return { ok: false, error: "Enter a valid date." };
+  const by = user.full_name || user.email;
+  const r = await query<{ prev: string | null }>(
+    `WITH lot AS (
+       SELECT id, final_dispatch_target_date FROM (
+         SELECT rl.id, rl.final_dispatch_target_date, row_number() OVER (PARTITION BY rl.item_id ORDER BY rl.seq) AS n
+           FROM order_ready_lots rl JOIN order_items it ON it.id = rl.item_id
+          WHERE it.order_id = $1 AND it.item_type = ANY($2::text[])) x
+        WHERE n = $3),
+     old AS (SELECT to_char(min(final_dispatch_target_date), 'YYYY-MM-DD') AS prev FROM lot)
+     UPDATE order_ready_lots rl
+        SET final_dispatch_target_date = NULLIF($4, '')::date,
+            final_dispatch_target_by = CASE WHEN $4 = '' THEN NULL ELSE $5 END
+       FROM lot WHERE rl.id = lot.id
+     RETURNING (SELECT prev FROM old)`,
+    [orderId, spare ? ["Spare"] : PUMP_LIKE, lotNo, day, by]
+  );
+  if (r.rows.length === 0) return { ok: false, error: "Lot not found." };
+  const prev = r.rows[0].prev;
+  if ((prev ?? "") !== day) {
+    await query(
+      `INSERT INTO order_dispatch_date_history (order_id, lot_no, prev_date, new_date, changed_by, changed_by_name, changed_at)
+       VALUES ($1, $2, $3::date, NULLIF($4, '')::date, $5, $6, clock_timestamp())`,
+      [orderId, lotNo, prev, day, user.id, by]
+    );
+    await logAudit({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "order.update",
+      category: "activity",
+      target: (await getOrderLabel(orderId)) ?? orderId,
+      details: `To Be Dispatch Date, Lot ${lotNo}${spare ? " (spare)" : ""}: ${prev ?? "—"} → ${day || "— (SO's date)"}`,
+      subject: await subjectForOrder(orderId),
+    });
+  }
   revalidatePath("/risansi/dispatch-plan");
   return { ok: true };
 }

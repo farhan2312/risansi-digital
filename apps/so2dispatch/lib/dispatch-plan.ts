@@ -49,6 +49,9 @@ export type DispatchPlanLot = {
   packing: { status: string; plan: string | null; done: string | null };
   /** The numbered packing slips naming it, and whether each is on a dispatch (invoice) yet. */
   slips: { no: string; invoiced: boolean }[];
+  /** Central Visibility's To Be Dispatch Date for this lot, and who set it; null: the SO's stands. */
+  tbd: string | null;
+  tbd_by: string | null;
 };
 
 /** A bought-out item as order_boi_items keeps it: lib/dept-view boiStatus reads it. */
@@ -120,6 +123,11 @@ export type DispatchPlanRow = {
   /** Central Visibility's To Be Dispatch Date (final_dispatch_target_date), and who set it. */
   final_dispatch_target: string | null;
   final_dispatch_target_by: string | null;
+  /**
+   * The To Be Dispatch Date the plan goes by: the earliest of its lots' (each
+   * its own, else the SO's); without lots, the SO's. The filter, cards and sort read it.
+   */
+  to_be_dispatch: string | null;
   /** Central Visibility's Remarks: reasons from the list, a note, and who set them. */
   remarks: string[];
   remarks_note: string | null;
@@ -176,7 +184,7 @@ const LOTS = `FROM order_ready_lots rl JOIN order_items ri ON ri.id = rl.item_id
 export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise<DispatchPlanRow[]> {
   const spare = kind === "spare";
   const result = await query<
-    Omit<DispatchPlanRow, "remarks" | "lots" | "later_lots" | "dispatched_lots"> & {
+    Omit<DispatchPlanRow, "remarks" | "lots" | "later_lots" | "dispatched_lots" | "to_be_dispatch"> & {
       remarks_raw: string | null;
       lot_ecs: Row[] | null;
       slips: RawSlip[] | null;
@@ -336,7 +344,14 @@ export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise
     [spare ? ["Spare"] : PUMP_LIKE, DISPATCH_PLAN_DAYS]
   );
   return result.rows.flatMap(({ remarks_raw, lot_ecs, slips, horizon, ...r }) => {
-    const row = { ...r, remarks: parseDispatchPlanRemarks(remarks_raw), lots: [], later_lots: 0, dispatched_lots: [] };
+    const row = {
+      ...r,
+      remarks: parseDispatchPlanRemarks(remarks_raw),
+      lots: [],
+      later_lots: 0,
+      dispatched_lots: [],
+      to_be_dispatch: r.final_dispatch_target,
+    };
     const withLots = byLots(row, lot_ecs ?? [], slips ?? [], horizon, spare);
     return withLots ? [withLots] : [];
   });
@@ -379,6 +394,8 @@ function byLots(row: DispatchPlanRow, lotEcs: Row[], slips: RawSlip[], horizon: 
       aligned: spare ? null : l.alignment_date || null,
       packing: { status: l.packed_date ? "Packed" : "Pending", plan: l.packing_plan_date || null, done: l.packed_date || null },
       slips: slips.filter((s) => !s.dispatched && s.lots.map(Number).includes(l.n)).map((s) => ({ no: s.no, invoiced: s.invoiced })),
+      tbd: l.dispatch_target || null,
+      tbd_by: l.dispatch_target_by || null,
     };
   });
   const dates = (xs: (string | null)[]) => xs.filter((d): d is string => !!d).sort();
@@ -404,6 +421,7 @@ function byLots(row: DispatchPlanRow, lotEcs: Row[], slips: RawSlip[], horizon: 
     lots,
     later_lots: open.length - shown.length,
     dispatched_lots: [...gone].filter((n) => all.some((l) => l.n === n)).sort((a, b) => a - b),
+    to_be_dispatch: dates(lots.map((l) => l.tbd ?? row.final_dispatch_target))[0] ?? null,
     // A Spare lot keeps no quantity: the SO's stands.
     pumps: spare ? row.pumps : lots.reduce((t, l) => t + (l.qty ?? 0), 0),
     fully_ready: fully,
@@ -419,7 +437,17 @@ function byLots(row: DispatchPlanRow, lotEcs: Row[], slips: RawSlip[], horizon: 
 /** A lot as byLots reads it: a pump lot (lib/assembly PumpLot), or a Spare lot (spareLots). */
 type LotIn = Pick<
   ReturnType<typeof pumpLotsFromEcs>[number],
-  "n" | "status" | "ready_date" | "ecs" | "assembly_plan_date" | "assembled_date" | "alignment_date" | "packing_plan_date" | "packed_date"
+  | "n"
+  | "status"
+  | "ready_date"
+  | "ecs"
+  | "assembly_plan_date"
+  | "assembled_date"
+  | "alignment_date"
+  | "packing_plan_date"
+  | "packed_date"
+  | "dispatch_target"
+  | "dispatch_target_by"
 >;
 
 /**
@@ -443,6 +471,8 @@ function spareLots(lotEcs: Row[]): LotIn[] {
       alignment_date: "",
       packing_plan_date: pick("packing_plan_date").slice(0, 10),
       packed_date: pick("packed_date").slice(0, 10),
+      dispatch_target: pick("final_dispatch_target_date").slice(0, 10),
+      dispatch_target_by: pick("final_dispatch_target_by"),
     });
   }
   return out;

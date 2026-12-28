@@ -6006,27 +6006,32 @@ export function packingTatCards(clear: Record<string, string | null>, group?: st
   ];
 }
 /**
- * Alignment's TAT: a pump lot aligned by its SO's To Be Dispatch Date less 1
- * working day (Sunday not counted). Lot by lot; lots not aligned yet count only
- * while the SO is open and on no hold. No To Be Dispatch Date: no TAT.
+ * Alignment's TAT: a pump lot aligned by its To Be Dispatch Date — the lot's
+ * own (Dispatch Plan), else its SO's — less 1 working day (Sunday not
+ * counted). Lot by lot; lots not aligned yet count only while the SO is open
+ * and on no hold. No To Be Dispatch Date: no TAT.
  */
 export function alignmentTatSql(f: NonNullable<OrderListFilter["alignmentTat"]>[number]): string {
-  const due = addWorkdaysSql("o.final_dispatch_target_date", -ALIGNMENT_TAT_DAYS);
-  // The lots needing alignment: every pump lot now (No, or blank and packed, only on one from before).
+  const tbdDate = "COALESCE(atl.final_dispatch_target_date, o.final_dispatch_target_date)";
+  const due = addWorkdaysSql(tbdDate, -ALIGNMENT_TAT_DAYS);
+  // The lots needing alignment, with a To Be Dispatch Date: every pump lot now (No, or blank and packed, only on one from before).
   const lots = `FROM order_ready_lots atl JOIN order_items ait ON ait.id = atl.item_id
           WHERE ait.order_id = o.id AND ait.item_type IN ('Pump', 'ROLB') AND COALESCE(atl.qty, 0) > 0
-            AND (atl.final_alignment = 'Yes' OR (COALESCE(atl.final_alignment, '') = '' AND atl.packed_date IS NULL))`;
+            AND (atl.final_alignment = 'Yes' OR (COALESCE(atl.final_alignment, '') = '' AND atl.packed_date IS NULL))
+            AND ${tbdDate} IS NOT NULL`;
   const aligned = `${lots} AND atl.alignment_date IS NOT NULL`;
   const late = `${workdaysBetweenSql(due, "atl.alignment_date")} > 0`;
-  const tbd = "o.final_dispatch_target_date IS NOT NULL";
-  if (f === "sent_late") return `(${tbd} AND EXISTS (SELECT 1 ${aligned} AND ${late}))`;
-  if (f === "met") return `(${tbd} AND EXISTS (SELECT 1 ${aligned}) AND NOT EXISTS (SELECT 1 ${aligned} AND ${late}))`;
+  if (f === "sent_late") return `EXISTS (SELECT 1 ${aligned} AND ${late})`;
+  if (f === "met") return `(EXISTS (SELECT 1 ${aligned}) AND NOT EXISTS (SELECT 1 ${aligned} AND ${late}))`;
   if (f === "reason_pending")
-    return `(${tbd} AND EXISTS (SELECT 1 ${aligned} AND ${late} AND atl.alignment_date >= DATE ${lit(ALIGNMENT_TAT_REASON_FROM)}
-      AND NULLIF(btrim(atl.alignment_tat_reason), '') IS NULL))`;
+    return `EXISTS (SELECT 1 ${aligned} AND ${late} AND atl.alignment_date >= DATE ${lit(ALIGNMENT_TAT_REASON_FROM)}
+      AND NULLIF(btrim(atl.alignment_tat_reason), '') IS NULL)`;
+  // Not aligned yet: past due once any such lot is past its own date; else still within it.
   const over = `${workdaysBetweenSql(due, CV_TAT_TODAY)} > 0`;
-  return `(${tbd} AND ${orderOpenSql("o")} AND NOT ${soHoldSql("o", "assembly")}
-    AND EXISTS (SELECT 1 ${lots} AND atl.alignment_date IS NULL) AND ${f === "pending_late" ? over : `NOT (${over})`})`;
+  const pendingLate = `EXISTS (SELECT 1 ${lots} AND atl.alignment_date IS NULL AND ${over})`;
+  return `(${orderOpenSql("o")} AND NOT ${soHoldSql("o", "assembly")} AND ${
+    f === "pending_late" ? pendingLate : `EXISTS (SELECT 1 ${lots} AND atl.alignment_date IS NULL) AND NOT ${pendingLate}`
+  })`;
 }
 /** Alignment's TAT cards: Assembly's Pump view. */
 export function alignmentTatCards(clear: Record<string, string | null>): KpiCardDef[] {
