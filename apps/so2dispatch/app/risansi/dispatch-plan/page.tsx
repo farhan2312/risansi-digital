@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import { redirect } from "next/navigation";
 import { CalendarRange } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
 import { canSeeDispatchPlan, isCentral } from "@/lib/roles";
 import { FinalDispatchTarget } from "@/components/risansi/final-dispatch-target";
 import { DispatchPlanRemarks } from "@/components/risansi/dispatch-plan-remarks";
-import { DISPATCH_PLAN_DAYS, type DispatchPlanRow, type DispatchPlanStage } from "@/lib/dispatch-plan";
+import { DISPATCH_PLAN_DAYS, type DispatchPlanLot, type DispatchPlanRow, type DispatchPlanStage } from "@/lib/dispatch-plan";
 import { selectDispatchPlan } from "@/lib/dispatch-plan-report";
 import { ReportDialogButton } from "@/components/risansi/report-dialog";
 import { WeekPlanButton } from "@/components/risansi/week-plan-dialog";
@@ -251,6 +252,82 @@ function Chip({ tone, children }: { tone: "done" | "part" | "pending" | "danger"
   return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
 }
 
+/** A lot's number and its ECs (how many of each; a Spare lot keeps no quantity). */
+function LotEcs({ l }: { l: DispatchPlanLot }) {
+  return (
+    <>
+      <div className="mb-1 font-semibold text-foreground">Lot {l.n}</div>
+      <ul className="space-y-1 text-xs">
+        {l.ecs.map((e) => (
+          <li key={e.id} className="whitespace-nowrap">
+            <span className="font-medium text-foreground">{e.ec_no ?? "EC"}</span>
+            {e.qty != null && <span className="text-muted"> ×{e.qty}</span>}
+            {e.model_no && <div className="text-muted">{e.model_no}</div>}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** Planning's word on the lot, and its date (an In plan date past today is overdue). */
+function LotReadiness({ l, now }: { l: DispatchPlanLot; now: string }) {
+  if (l.status === "Fully ready" || l.status === "Partial ready") {
+    return (
+      <>
+        <Chip tone={l.status === "Fully ready" ? "done" : "part"}>{l.status === "Fully ready" ? "Fully ready" : "Partially ready"}</Chip>
+        {l.ready_date && <div className="mt-1 text-xs text-muted">{formatDate(l.ready_date)}</div>}
+      </>
+    );
+  }
+  const overdue = !!l.ready_date && l.ready_date < now;
+  return (
+    <>
+      <Chip tone={overdue ? "danger" : "part"}>{overdue ? "In plan · overdue" : "In plan"}</Chip>
+      <div className="mt-1 text-xs text-muted">{formatDate(l.ready_date)}</div>
+    </>
+  );
+}
+
+/** A lot's stage (assembly or packing): its status and the day done (aligned too, for assembly). */
+function LotStage({ st, aligned }: { st: DispatchPlanLot["packing"]; aligned?: string | null }) {
+  const tone = st.status === "Assembled" || st.status === "Packed" ? "done" : /^partial/i.test(st.status) ? "part" : "pending";
+  return (
+    <>
+      <Chip tone={tone}>{st.status}</Chip>
+      {st.done && <div className="mt-1 text-xs text-muted">Done {formatDate(st.done)}</div>}
+      {aligned && <div className="text-xs text-muted">Aligned {formatDate(aligned)}</div>}
+    </>
+  );
+}
+
+/** A lot's plan date for a stage: red once past and not done. */
+function LotPlan({ st, now }: { st: DispatchPlanLot["packing"]; now: string }) {
+  if (!st.plan) return <span className="text-muted">—</span>;
+  const late = !st.done && st.plan < now;
+  return (
+    <span className={late ? "font-medium text-rose-700 dark:text-rose-300" : ""}>
+      {formatDate(st.plan)}
+      {late && <span className="block text-xs">overdue</span>}
+    </span>
+  );
+}
+
+/** The numbered packing slips naming the lot, and whether each is on a dispatch yet. */
+function LotSlips({ l }: { l: DispatchPlanLot }) {
+  if (l.slips.length === 0) return null;
+  return (
+    <div className="mt-1 space-y-0.5 text-xs">
+      {l.slips.map((s) => (
+        <div key={s.no} className="whitespace-nowrap">
+          <span className="text-muted">Slip</span> <span className="font-medium text-foreground">{s.no}</span>
+          <span className="text-muted">{s.invoiced ? " · on a dispatch" : " · at Dispatch"}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default async function DispatchPlanPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -267,6 +344,7 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
   const billModes = uniq(searched.map(billModeWord));
   const statuses = uniq(searched.map(dispatchWord));
   const pumpCount = rows.reduce((n, r) => n + r.pumps, 0);
+  const lotCount = rows.reduce((n, r) => n + r.lots.length, 0);
 
 
   return (
@@ -274,7 +352,7 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
       <PageHeading
         icon={<CalendarRange />}
         title="Dispatch Plan"
-        description={<>{spare ? "Spare" : "Pump"} SOs that can go out in the next {DISPATCH_PLAN_DAYS} days: Fully ready, Partially ready or In plan{spare ? "" : ", BOI in hand or expected"}. SOs on CV hold are left out; those on Accounts or Dispatch hold are marked. Filled in automatically.</>}
+        description={<>{spare ? "Spare" : "Pump"} SOs that can go out in the next {DISPATCH_PLAN_DAYS} days, lot by lot: Fully ready, Partially ready or In plan{spare ? "" : ", BOI in hand or expected"}. A lot leaves once it is dispatched, the SO with its last lot. SOs on CV hold are left out; those on Accounts or Dispatch hold are marked. Filled in automatically.</>}
       />
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -296,11 +374,14 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
 
       <DispatchPlanFilters reps={reps} billModes={billModes} statuses={statuses} total={rows.length} spare={spare} />
       <DispatchPlanCards cards={planCards(rows, spare, now)} showPumps={!spare} />
-      {!spare && (
-        <p className="-mt-2 mb-3 text-xs text-muted">
-          <span className="font-semibold text-foreground">{pumpCount}</span> pump{pumpCount === 1 ? "" : "s"} on these SOs
-        </p>
-      )}
+      <p className="-mt-2 mb-3 text-xs text-muted">
+        {!spare && (
+          <>
+            <span className="font-semibold text-foreground">{pumpCount}</span> pump{pumpCount === 1 ? "" : "s"} still to go on these SOs ·{" "}
+          </>
+        )}
+        <span className="font-semibold text-foreground">{lotCount}</span> lot{lotCount === 1 ? "" : "s"} on the plan
+      </p>
 
       {rows.length === 0 ? (
         <div className="rounded-xl border border-card-border bg-surface px-6 py-16 text-center shadow-sm">
@@ -323,7 +404,7 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                 <th className="px-4 py-3">Rep · Zone</th>
                 <th className="px-4 py-3"><SortHeader label="PO / Date" sortKey="po_date" /></th>
                 <th className="whitespace-nowrap px-4 py-3"><SortHeader label="SO Sent to PPC" sortKey="ppc" /></th>
-                <th className="px-4 py-3">ECs · Model</th>
+                <th className="px-4 py-3">Lot · ECs</th>
                 {!spare && <th className="px-4 py-3 text-right">Pumps</th>}
                 <th className="px-4 py-3"><SortHeader label="Readiness" sortKey="readiness" /></th>
                 {!spare && <th className="px-4 py-3">BOI</th>}
@@ -353,11 +434,31 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                 const boiPending = r.boi_total - r.boi_in_hand;
                 const manyEcs = r.ecs.length > 1;
                 const targetLate = !!r.dispatch_target && r.dispatch_target < now;
+                // One row per lot on the plan, the SO's own cells spanning them; an SO without lots, one row.
+                const lotRows: (DispatchPlanLot | null)[] = r.lots.length ? r.lots : [null];
+                const span = lotRows.length;
                 return (
-                  <tr key={r.id} className="align-top text-foreground">
-                    <td className="sticky left-0 z-10 w-16 min-w-16 bg-surface px-4 py-3 font-medium tabular-nums">{r.sl_no}</td>
-                    <td className="sticky left-16 z-10 whitespace-nowrap bg-surface px-4 py-3 shadow-[1px_0_0_var(--color-card-border)]">
+                  <Fragment key={r.id}>
+                  {lotRows.map((l, li) => {
+                  const first = li === 0;
+                  return (
+                  <tr key={l ? l.n : "so"} className={`align-top text-foreground ${li < span - 1 ? "border-dashed" : ""}`}>
+                    {first && (
+                    <>
+                    <td rowSpan={span} className="sticky left-0 z-10 w-16 min-w-16 bg-surface px-4 py-3 font-medium tabular-nums">{r.sl_no}</td>
+                    <td rowSpan={span} className="sticky left-16 z-10 whitespace-nowrap bg-surface px-4 py-3 shadow-[1px_0_0_var(--color-card-border)]">
                       <div className="font-medium">{r.so_no ?? "—"}</div>
+                      {/* The lots already gone, and those still to go later (beyond two weeks, or on Hold). */}
+                      {r.dispatched_lots.length > 0 && (
+                        <div className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-300">
+                          Dispatched: {r.dispatched_lots.map((n) => `Lot ${n}`).join(", ")}
+                        </div>
+                      )}
+                      {r.later_lots > 0 && (
+                        <div className="text-xs text-muted">
+                          +{r.later_lots} lot{r.later_lots === 1 ? "" : "s"} later
+                        </div>
+                      )}
                       {r.cv_hold && (
                         <div className="mt-1" title={r.cv_reason ?? undefined}>
                           <Chip tone="danger">CV hold</Chip>
@@ -371,17 +472,20 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                         </div>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">{formatDate(r.so_date)}</td>
-                    <td className="px-4 py-3">
+                    <td rowSpan={span} className="whitespace-nowrap px-4 py-3">{formatDate(r.so_date)}</td>
+                    <td rowSpan={span} className="px-4 py-3">
                       <div>{r.reps ?? "—"}</div>
                       {r.zone && <div className="text-xs text-muted">{r.zone}</div>}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td rowSpan={span} className="whitespace-nowrap px-4 py-3">
                       <div>{r.po_no ?? "—"}</div>
                       {r.po_date && <div className="text-xs text-muted">{formatDate(r.po_date)}</div>}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">{formatDate(r.ppc_date)}</td>
+                    <td rowSpan={span} className="whitespace-nowrap px-4 py-3">{formatDate(r.ppc_date)}</td>
+                    </>
+                    )}
                     <td className="px-4 py-3">
+                      {l ? <LotEcs l={l} /> : (
                       <ul className="space-y-1 text-xs">
                         {r.ecs.map((e) => (
                           <li key={e.id} className="whitespace-nowrap">
@@ -391,10 +495,13 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                           </li>
                         ))}
                       </ul>
+                      )}
                     </td>
-                    {!spare && <td className="px-4 py-3 text-right font-semibold tabular-nums">{r.pumps}</td>}
+                    {!spare && <td className="px-4 py-3 text-right font-semibold tabular-nums">{l ? l.qty : r.pumps}</td>}
                     <td className="whitespace-nowrap px-4 py-3">
-                      {r.fully_ready ? (
+                      {l ? (
+                        <LotReadiness l={l} now={now} />
+                      ) : r.fully_ready ? (
                         <>
                           <Chip tone="done">Fully ready</Chip>
                           {r.ready_date && <div className="mt-1 text-xs text-muted">{formatDate(r.ready_date)}</div>}
@@ -417,9 +524,9 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                         </>
                       )}
                     </td>
-                    {/* BOI: pumps only. */}
-                    {!spare && (
-                    <td className="px-4 py-3">
+                    {/* BOI: pumps only, the SO's. */}
+                    {!spare && first && (
+                    <td rowSpan={span} className="px-4 py-3">
                       {r.boi_total === 0 ? (
                         <span className="text-xs text-muted">No BOI</span>
                       ) : (
@@ -459,30 +566,43 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                     {/* Base plate and wooden box, as Assembly & Packing has them (pumps only). */}
                     {!spare && (
                       <>
-                        <td className="px-4 py-3">
-                          <BasePlate a={r.alignment} />
-                        </td>
-                        <td className="px-4 py-3">
-                          <WoodenBox a={r.alignment} />
+                        {first && (
+                          <>
+                            <td rowSpan={span} className="px-4 py-3">
+                              <BasePlate a={r.alignment} />
+                            </td>
+                            <td rowSpan={span} className="px-4 py-3">
+                              <WoodenBox a={r.alignment} />
+                            </td>
+                          </>
+                        )}
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {l ? <LotStage st={l.assembly} aligned={l.aligned} /> : <Stage st={r.assembly} />}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
-                          <Stage st={r.assembly} />
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <PlanDate st={r.assembly} now={now} />
+                          {l ? <LotPlan st={l.assembly} now={now} /> : <PlanDate st={r.assembly} now={now} />}
                         </td>
                       </>
                     )}
                     <td className="whitespace-nowrap px-4 py-3">
-                      <Stage st={r.packing} />
+                      {l ? (
+                        <>
+                          <LotStage st={l.packing} />
+                          <LotSlips l={l} />
+                        </>
+                      ) : (
+                        <Stage st={r.packing} />
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
-                      <PlanDate st={r.packing} now={now} />
+                      {l ? <LotPlan st={l.packing} now={now} /> : <PlanDate st={r.packing} now={now} />}
                     </td>
-                    <td className={`whitespace-nowrap px-4 py-3 ${targetLate ? "font-medium text-rose-700 dark:text-rose-300" : ""}`}>
+                    {first && (
+                    <>
+                    <td rowSpan={span} className={`whitespace-nowrap px-4 py-3 ${targetLate ? "font-medium text-rose-700 dark:text-rose-300" : ""}`}>
                       {formatDate(r.dispatch_target)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td rowSpan={span} className="whitespace-nowrap px-4 py-3">
                       <FinalDispatchTarget
                         orderId={r.id}
                         value={r.final_dispatch_target}
@@ -491,11 +611,11 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                         late={!!r.final_dispatch_target && r.final_dispatch_target < now}
                       />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs">{billModeWord(r)}</td>
-                    <td className="px-4 py-3">
+                    <td rowSpan={span} className="whitespace-nowrap px-4 py-3 text-xs">{billModeWord(r)}</td>
+                    <td rowSpan={span} className="px-4 py-3">
                       <PaymentTerms r={r} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td rowSpan={span} className="whitespace-nowrap px-4 py-3">
                       {r.dispatch_hold ? (
                         <>
                           <Chip tone="danger">Dispatch hold</Chip>
@@ -512,10 +632,15 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                         </>
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td rowSpan={span} className="px-4 py-3">
                       <DispatchPlanRemarks orderId={r.id} remarks={r.remarks} note={r.remarks_note} by={r.remarks_by} canEdit={isCentral(user.role)} />
                     </td>
+                    </>
+                    )}
                   </tr>
+                  );
+                  })}
+                  </Fragment>
                 );
               })}
             </tbody>

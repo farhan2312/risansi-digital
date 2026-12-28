@@ -7095,6 +7095,8 @@ const INVOICE_STARTED = (i: string) => `(${i}.invoice_no IS NOT NULL OR ${i}.cha
  * Lot or Fully dispatched.
  */
 const DISPATCHED = (i: string) => `(${INVOICE_STARTED(i)} AND NULLIF(btrim(${i}.delivery_mode), '') IS NOT NULL)`;
+/** The same, for the Dispatch Plan: a lot on a dispatch gone out leaves it. */
+export const invoiceDispatchedSql = DISPATCHED;
 
 /** A dispatch's Invoice step is done: Invoice No. and Date (Challan No. and Date on a Challan order). */
 const INVOICE_STEP_DONE = (i: string, o: string) => `(CASE WHEN btrim(COALESCE(${o}.bill_type, '')) = 'Challan'

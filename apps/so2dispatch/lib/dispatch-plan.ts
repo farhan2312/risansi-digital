@@ -3,7 +3,8 @@ import { query } from "@/lib/db";
 import { PUMP_LIKE } from "@/lib/order-schema";
 import { parseDispatchPlanRemarks } from "@/lib/dispatch-plan-remarks";
 
-import { SO_PACKING_STATUSES, basePlateSql, basePlateStepsSql, soStageStatusSql, woodenBoxSql } from "@/lib/assembly";
+import { SO_PACKING_STATUSES, basePlateSql, basePlateStepsSql, ecStageStatus, pumpLotsFromEcs, soStageStatus, soStageStatusSql, woodenBoxSql } from "@/lib/assembly";
+import { invoiceDispatchedSql } from "@/lib/orders";
 import { boiReceivedSql, omClearSql, onlyBillingSql, orderOpenSql, orderStatusSql, releasedSql } from "@/lib/dept-view";
 
 // The Dispatch Plan: the pump SOs that can go out within the next two weeks,
@@ -20,11 +21,35 @@ import { boiReceivedSql, omClearSql, onlyBillingSql, orderOpenSql, orderStatusSq
 // Central Visibility (CV hold), cancelled, diverted, Only Billing, or already
 // fully dispatched. An SO on Accounts hold or Dispatch hold stays on, marked so
 // with its reason (it is ready, waiting on a payment or a slip — what Central chases).
+//
+// Lot by lot: under each SO, its lots that can go out — Fully or Partial ready,
+// or In plan up to two weeks out. A lot leaves once a packing slip naming it is
+// on a dispatch gone out (Invoice and Delivery Mode); the SO leaves with its
+// last lot. An SO whose ECs have no lots is shown as a whole, as before.
 
 /** How far ahead the plan looks, in days. */
 export const DISPATCH_PLAN_DAYS = 14;
 
 export type DispatchPlanEc = { id: string; ec_no: string | null; model_no: string | null; quantity: number; status: string | null };
+
+/** One of the SO's lots on the plan: Lot n of every EC (lib/assembly pumpLotsFromEcs). */
+export type DispatchPlanLot = {
+  n: number;
+  /** Its ECs and how many of each (a Spare lot: its ECs, no quantity kept, so null). */
+  ecs: { id: string; ec_no: string | null; model_no: string | null; qty: number | null }[];
+  qty: number | null;
+  /** Planning's status for it (In plan, Partial ready, Fully ready) and its date. */
+  status: string;
+  ready_date: string | null;
+  /** Its assembly (EC words: Pending, Partially assembled, Assembled), next plan date and the day done. */
+  assembly: { status: string; plan: string | null; done: string | null };
+  /** Aligned on (pump lots). */
+  aligned: string | null;
+  /** Packed or not (Pending, Packed), its packing plan date and the day packed. */
+  packing: { status: string; plan: string | null; done: string | null };
+  /** The numbered packing slips naming it, and whether each is on a dispatch (invoice) yet. */
+  slips: { no: string; invoiced: boolean }[];
+};
 
 /** A bought-out item as order_boi_items keeps it: lib/dept-view boiStatus reads it. */
 export type DispatchPlanBoi = Record<string, unknown> & {
@@ -63,6 +88,13 @@ export type DispatchPlanRow = {
   term_lines: Record<string, unknown>[];
   pi_docs: Record<string, unknown>[];
   ecs: DispatchPlanEc[];
+  /** Its lots on the plan, in lot order; empty when its ECs have no lots (the SO as a whole). */
+  lots: DispatchPlanLot[];
+  /** Lots still to go but not on the plan: In plan beyond two weeks, or on Hold. */
+  later_lots: number;
+  /** Lots already dispatched (gone from the plan). */
+  dispatched_lots: number[];
+  /** Pumps (a Spare SO: quantity) still to go: its lots on the plan, or all of it without lots. */
   pumps: number;
   /** Every pump EC Fully ready. */
   fully_ready: boolean;
@@ -143,7 +175,14 @@ const LOTS = `FROM order_ready_lots rl JOIN order_items ri ON ri.id = rl.item_id
 
 export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise<DispatchPlanRow[]> {
   const spare = kind === "spare";
-  const result = await query<Omit<DispatchPlanRow, "remarks"> & { remarks_raw: string | null }>(
+  const result = await query<
+    Omit<DispatchPlanRow, "remarks" | "lots" | "later_lots" | "dispatched_lots"> & {
+      remarks_raw: string | null;
+      lot_ecs: Row[] | null;
+      slips: RawSlip[] | null;
+      horizon: string;
+    }
+  >(
     `WITH so AS (
        SELECT o.*
          FROM orders o
@@ -174,7 +213,10 @@ export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise
                 min(pl.planning_readiness_date) FILTER (
                   WHERE pl.actual_spare_status = 'In plan' AND pl.planning_readiness_date <= ${HORIZON}
                     AND NOT EXISTS (SELECT 1 FROM order_ready_lots x WHERE x.item_id = it.id))
-              ) AS plan_date
+              ) AS plan_date,
+              -- A lot Fully or Partial ready (what the lots show, whatever the EC's own status).
+              bool_or(EXISTS (SELECT 1 FROM order_ready_lots l WHERE l.item_id = it.id AND COALESCE(l.qty, 0) > 0
+                                 AND l.status IN ('Fully ready', 'Partial ready'))) AS lot_ready
          FROM order_items it
          JOIN so ON so.id = it.order_id
          LEFT JOIN order_planning pl ON pl.item_id = it.id
@@ -266,15 +308,149 @@ export async function listDispatchPlan(kind: DispatchPlanKind = "pump"): Promise
             EXISTS (SELECT 1 FROM order_packing_slips ps WHERE ps.order_id = so.id AND ps.kind = 'actual'
                        AND NULLIF(btrim(ps.packing_slip_no), '') IS NOT NULL) AS in_dispatch,
             CASE WHEN so.status_override = 'Hold' THEN NULLIF(btrim(so.status_reason), '') END AS hold_reason,
-            ${orderStatusSql("so")} AS status
+            ${orderStatusSql("so")} AS status,
+            -- The plan's ECs with their lot rows and each row's assembly entries (lib/assembly pumpLotsFromEcs).
+            (SELECT jsonb_agg(jsonb_build_object('id', s.id, 'ec_no', s.ec_no, 'model_no', s.model_no,
+                      'ready_lots', COALESCE((
+                        SELECT jsonb_agg(to_jsonb(rl) || jsonb_build_object('asm', COALESCE((
+                                 SELECT jsonb_agg(jsonb_build_object('id', la.id, 'qty', la.qty, 'plan_date', la.plan_date,
+                                          'shift', la.shift, 'assembled_date', la.assembled_date) ORDER BY la.seq)
+                                   FROM order_lot_assembly la WHERE la.lot_row_id = rl.id), '[]'::jsonb)) ORDER BY rl.seq)
+                          FROM order_ready_lots rl WHERE rl.item_id = s.id), '[]'::jsonb)) ORDER BY s.seq)
+               FROM order_items s WHERE s.order_id = so.id AND s.item_type = ANY($1::text[])) AS lot_ecs,
+            -- Its numbered packing slips: the lots each names, on a dispatch yet, gone out.
+            COALESCE((SELECT jsonb_agg(jsonb_build_object('no', btrim(ps.packing_slip_no), 'lots', COALESCE(ps.lot_nos, '{}'),
+                        'invoiced', EXISTS (SELECT 1 FROM order_invoice_slips l WHERE l.packing_slip_id = ps.id),
+                        'dispatched', EXISTS (SELECT 1 FROM order_invoice_slips l JOIN order_invoices iv ON iv.id = l.invoice_id
+                                               WHERE l.packing_slip_id = ps.id AND ${invoiceDispatchedSql("iv")})) ORDER BY ps.seq)
+                        FROM order_packing_slips ps
+                       WHERE ps.order_id = so.id AND ps.kind = 'actual' AND NULLIF(btrim(ps.packing_slip_no), '') IS NOT NULL), '[]'::jsonb) AS slips,
+            to_char(${HORIZON}, 'YYYY-MM-DD') AS horizon
        FROM so
        JOIN ready r ON r.order_id = so.id
        LEFT JOIN boi b ON b.order_id = so.id
-      WHERE (r.fully_ready OR r.partial_ready OR r.plan_date IS NOT NULL)
+      WHERE (r.fully_ready OR r.partial_ready OR r.plan_date IS NOT NULL OR r.lot_ready)
         -- Pumps wait on their BOI; spares do not.
         ${spare ? "" : "AND COALESCE(b.boi_ok, TRUE)"}
       ORDER BY r.fully_ready DESC, COALESCE(r.partial_ready, false) DESC, r.plan_date NULLS FIRST, so.sl_no`,
     [spare ? ["Spare"] : PUMP_LIKE, DISPATCH_PLAN_DAYS]
   );
-  return result.rows.map(({ remarks_raw, ...r }) => ({ ...r, remarks: parseDispatchPlanRemarks(remarks_raw) }));
+  return result.rows.flatMap(({ remarks_raw, lot_ecs, slips, horizon, ...r }) => {
+    const row = { ...r, remarks: parseDispatchPlanRemarks(remarks_raw), lots: [], later_lots: 0, dispatched_lots: [] };
+    const withLots = byLots(row, lot_ecs ?? [], slips ?? [], horizon, spare);
+    return withLots ? [withLots] : [];
+  });
+}
+
+type RawSlip = { no: string; lots: number[]; invoiced: boolean; dispatched: boolean };
+type Row = Record<string, unknown>;
+const READY = ["Fully ready", "Partial ready"];
+
+/**
+ * The SO lot by lot: its lots still to go within the window, the rest counted;
+ * its readiness, assembly, packing and pumps read again from those lots (the
+ * dispatched ones are gone). Null when every lot has gone or none is due: off
+ * the plan. An SO whose ECs have no lots stays as it was.
+ */
+function byLots(row: DispatchPlanRow, lotEcs: Row[], slips: RawSlip[], horizon: string, spare: boolean): DispatchPlanRow | null {
+  const ecById = new Map(lotEcs.map((e) => [String(e.id), e]));
+  const all = spare ? spareLots(lotEcs) : pumpLotsFromEcs(lotEcs).filter((l) => l.ecs.some((e) => e.qty > 0));
+  if (all.length === 0) return row;
+  const gone = new Set(slips.filter((s) => s.dispatched).flatMap((s) => s.lots.map(Number)));
+  const open = all.filter((l) => !gone.has(l.n));
+  const due = (l: LotIn) => READY.includes(l.status) || (l.status === "In plan" && !!l.ready_date && l.ready_date <= horizon);
+  const shown = open.filter(due);
+  if (shown.length === 0) return null;
+  const lots: DispatchPlanLot[] = shown.map((l) => {
+    const qty = l.ecs.reduce((t, e) => t + e.qty, 0);
+    const assembled = l.ecs.reduce((t, e) => t + Math.min(e.assembled, e.qty), 0);
+    return {
+      n: l.n,
+      ecs: l.ecs.map((e) => {
+        const ec = ecById.get(e.id);
+        return { id: e.id, ec_no: (ec?.ec_no as string | null) ?? null, model_no: (ec?.model_no as string | null) ?? null, qty: spare ? null : e.qty };
+      }),
+      qty: spare ? null : qty,
+      status: l.status,
+      ready_date: l.ready_date || null,
+      assembly: spare
+        ? { status: "", plan: null, done: null }
+        : { status: ecStageStatus(assembled, qty, "assembly"), plan: l.assembly_plan_date || null, done: l.assembled_date || null },
+      aligned: spare ? null : l.alignment_date || null,
+      packing: { status: l.packed_date ? "Packed" : "Pending", plan: l.packing_plan_date || null, done: l.packed_date || null },
+      slips: slips.filter((s) => !s.dispatched && s.lots.map(Number).includes(l.n)).map((s) => ({ no: s.no, invoiced: s.invoiced })),
+    };
+  });
+  const dates = (xs: (string | null)[]) => xs.filter((d): d is string => !!d).sort();
+  const ready = lots.filter((l) => READY.includes(l.status));
+  // Every lot still to go is Fully ready (none later or on Hold).
+  const fully = open.length === shown.length && lots.every((l) => l.status === "Fully ready");
+  const plan = dates(lots.filter((l) => l.status === "In plan").map((l) => l.ready_date))[0] ?? null;
+  const stage = (pick: (l: DispatchPlanLot) => DispatchPlanLot["packing"], words: "assembly" | "packing"): DispatchPlanStage => {
+    const st = lots.map(pick);
+    const done = (s: DispatchPlanLot["packing"]) => !!s.done;
+    return {
+      status: soStageStatus(
+        st.map((s) => s.status),
+        words
+      ),
+      next: dates(st.filter((s) => !done(s)).map((s) => s.plan))[0] ?? null,
+      last: dates(st.map((s) => s.done)).pop() ?? null,
+      planned: dates(st.map((s) => s.plan)).pop() ?? null,
+    };
+  };
+  return {
+    ...row,
+    lots,
+    later_lots: open.length - shown.length,
+    dispatched_lots: [...gone].filter((n) => all.some((l) => l.n === n)).sort((a, b) => a - b),
+    // A Spare lot keeps no quantity: the SO's stands.
+    pumps: spare ? row.pumps : lots.reduce((t, l) => t + (l.qty ?? 0), 0),
+    fully_ready: fully,
+    ready_date: fully ? (dates(lots.map((l) => l.ready_date)).pop() ?? null) : row.ready_date,
+    partial_ready: !fully && ready.length > 0,
+    partial_date: !fully && ready.length > 0 ? (dates(ready.map((l) => l.ready_date)).pop() ?? null) : null,
+    plan_date: fully ? null : plan,
+    assembly: spare ? row.assembly : stage((l) => l.assembly, "assembly"),
+    packing: spare ? { ...stage((l) => l.packing, "packing"), status: spareWord(lots) } : stage((l) => l.packing, "packing"),
+  };
+}
+
+/** A lot as byLots reads it: a pump lot (lib/assembly PumpLot), or a Spare lot (spareLots). */
+type LotIn = Pick<
+  ReturnType<typeof pumpLotsFromEcs>[number],
+  "n" | "status" | "ready_date" | "ecs" | "assembly_plan_date" | "assembled_date" | "alignment_date" | "packing_plan_date" | "packed_date"
+>;
+
+/**
+ * A Spare SO's lots: lot n is each EC's n-th lot row, every EC that has one.
+ * A Spare lot keeps no quantity (it is packed against the ECs'), and no assembly.
+ */
+function spareLots(lotEcs: Row[]): LotIn[] {
+  const per = lotEcs.map((ec) => ({ id: String(ec.id), rows: Array.isArray(ec.ready_lots) ? (ec.ready_lots as Row[]) : [] }));
+  const count = Math.max(0, ...per.map((p) => p.rows.length));
+  const out: LotIn[] = [];
+  for (let i = 0; i < count; i++) {
+    const rows = per.map((p) => p.rows[i]).filter(Boolean);
+    const pick = (k: string) => rows.map((r) => (r[k] == null ? "" : String(r[k]))).find(Boolean) ?? "";
+    out.push({
+      n: i + 1,
+      status: pick("status"),
+      ready_date: pick("ready_date").slice(0, 10),
+      ecs: per.filter((p) => p.rows[i]).map((p) => ({ id: p.id, qty: 0, row_id: String(p.rows[i].id), assembled: 0 })),
+      assembly_plan_date: "",
+      assembled_date: "",
+      alignment_date: "",
+      packing_plan_date: pick("packing_plan_date").slice(0, 10),
+      packed_date: pick("packed_date").slice(0, 10),
+    });
+  }
+  return out;
+}
+
+/** A Spare SO's packing from its lots on the plan, in the SO's words. */
+function spareWord(lots: DispatchPlanLot[]): string {
+  const [pending, partial, full] = SO_PACKING_STATUSES;
+  const packed = lots.filter((l) => l.packing.done).length;
+  return packed === 0 ? pending : packed === lots.length ? full : partial;
 }
