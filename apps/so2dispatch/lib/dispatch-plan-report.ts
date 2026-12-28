@@ -1,5 +1,5 @@
 import "server-only";
-import { listDispatchPlan, type DispatchPlanRow, type DispatchPlanStage } from "@/lib/dispatch-plan";
+import { listDispatchPlan, type DispatchPlanLot, type DispatchPlanRow, type DispatchPlanStage } from "@/lib/dispatch-plan";
 import { boiStatus } from "@/lib/dept-view";
 import { LOT_DISPATCH_PENDING, termPaymentStatus } from "@/lib/order-schema";
 import { day, type ReportSheet, type SheetCell, type Tone } from "@/lib/planning-report-sheet";
@@ -145,12 +145,41 @@ function statusCell(r: DispatchPlanRow): [string, Tone | null] {
   return [word, r.status.startsWith("LOT dispatch") ? "blue" : "amber"];
 }
 
-type Col = { label: string; width: number; numeric?: boolean; pumpOnly?: boolean; cell: (r: DispatchPlanRow) => SheetCell | [SheetCell, Tone | null] };
+/** A lot's readiness: Planning's word and its date (In plan past today, overdue). */
+function lotReadinessCell(l: DispatchPlanLot, now: string): [string, Tone] {
+  if (l.status === "Fully ready") return [["Fully ready", day(l.ready_date)].filter(Boolean).join("\n"), "green"];
+  if (l.status === "Partial ready") return [["Partially ready", day(l.ready_date)].filter(Boolean).join("\n"), "blue"];
+  const overdue = !!l.ready_date && l.ready_date < now;
+  return [[overdue ? "In plan · overdue" : "In plan", day(l.ready_date)].filter(Boolean).join("\n"), overdue ? "red" : "amber"];
+}
+
+/** A lot's stage: its status, the day done (and aligned, for assembly). */
+function lotStageCell(st: DispatchPlanLot["packing"], extra: string[] = []): [string, Tone] {
+  const tone: Tone = st.status === "Assembled" || st.status === "Packed" ? "green" : /^partial/i.test(st.status) ? "blue" : "amber";
+  return [[st.status, st.done && `Done ${day(st.done)}`, ...extra].filter(Boolean).join("\n"), tone];
+}
+
+/** A lot's plan date for a stage: overdue once past and not done. */
+function lotPlanCell(st: DispatchPlanLot["packing"], now: string): [string, Tone | null] {
+  if (!st.plan) return ["", null];
+  return !st.done && st.plan < now ? [`${day(st.plan)}\noverdue`, "red"] : [day(st.plan), null];
+}
+
+/** A column: the SO's (on its first lot's line only) or the lot's (`lot`: given the lot, null for an SO without lots). */
+type Col = {
+  label: string;
+  width: number;
+  numeric?: boolean;
+  pumpOnly?: boolean;
+  lot?: boolean;
+  cell: (r: DispatchPlanRow, l: DispatchPlanLot | null) => SheetCell | [SheetCell, Tone | null];
+};
 
 /**
- * The Dispatch Plan as a report: a line per SO, every column the page shows
- * (Spare: no Pumps, BOI, Alignment or Assembly), a cell's details on lines
- * of their own.
+ * The Dispatch Plan as a report, lot by lot as the page has it: a line per
+ * lot on the plan under its SO (an SO without lots, one line), the SO's own
+ * columns on its first line only; every column the page shows (Spare: no
+ * Pumps, BOI, Alignment or Assembly), a cell's details on lines of their own.
  */
 export function dispatchPlanSheet(rows: DispatchPlanRow[], spare: boolean, filterLine: string, now: string): ReportSheet {
   // An SO on CV hold is off the plan: Accounts' hold is the one to show.
@@ -158,7 +187,19 @@ export function dispatchPlanSheet(rows: DispatchPlanRow[], spare: boolean, filte
     r.accounts_hold ? [["Accounts hold", r.accounts_hold_reason].filter(Boolean).join("\n"), "red"] : ["", null];
   const all: Col[] = [
     { label: "Sl.", width: 6, numeric: true, cell: (r) => r.sl_no },
-    { label: "SO No.", width: 16, cell: (r) => r.so_no ?? "" },
+    {
+      label: "SO No.",
+      width: 16,
+      // With its lots gone out and those to come later, as the page has them.
+      cell: (r) =>
+        [
+          r.so_no ?? "",
+          r.dispatched_lots.length ? `Dispatched: Lot ${r.dispatched_lots.join(", ")}` : "",
+          r.later_lots ? `+${r.later_lots} lot${r.later_lots === 1 ? "" : "s"} later` : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+    },
     { label: "Accounts Hold", width: 22, cell: accountsHold },
     { label: "SO Date", width: 11, cell: (r) => day(r.so_date) },
     { label: "Rep", width: 16, cell: (r) => r.reps ?? "" },
@@ -167,25 +208,45 @@ export function dispatchPlanSheet(rows: DispatchPlanRow[], spare: boolean, filte
     { label: "PO Date", width: 11, cell: (r) => day(r.po_date) },
     { label: "SO Sent to PPC", width: 12, cell: (r) => day(r.ppc_date) },
     {
-      label: "ECs · Model",
+      label: "Lot · ECs",
       width: 30,
-      cell: (r) => r.ecs.map((e) => `${e.ec_no ?? "EC"} ×${e.quantity}${e.status ? ` · ${e.status}` : ""}${e.model_no ? ` · ${e.model_no}` : ""}`).join("\n"),
+      lot: true,
+      cell: (r, l) =>
+        l
+          ? [`Lot ${l.n}`, ...l.ecs.map((e) => `${e.ec_no ?? "EC"}${e.qty != null ? ` ×${e.qty}` : ""}${e.model_no ? ` · ${e.model_no}` : ""}`)].join("\n")
+          : r.ecs.map((e) => `${e.ec_no ?? "EC"} ×${e.quantity}${e.status ? ` · ${e.status}` : ""}${e.model_no ? ` · ${e.model_no}` : ""}`).join("\n"),
     },
-    { label: "Pumps", width: 7, numeric: true, pumpOnly: true, cell: (r) => r.pumps },
-    { label: "Readiness", width: 22, cell: (r) => readinessCell(r, now) },
+    { label: "Pumps", width: 7, numeric: true, pumpOnly: true, lot: true, cell: (r, l) => (l ? (l.qty ?? 0) : r.pumps) },
+    { label: "Readiness", width: 22, lot: true, cell: (r, l) => (l ? lotReadinessCell(l, now) : readinessCell(r, now)) },
     { label: "BOI", width: 38, pumpOnly: true, cell: (r) => boiCell(r, now) },
     { label: "Base Plate", width: 22, pumpOnly: true, cell: (r) => plateCell(r.alignment) },
     { label: "Wooden Box", width: 32, pumpOnly: true, cell: (r) => boxCell(r.alignment) },
-    { label: "Assembly", width: 18, pumpOnly: true, cell: (r) => [stageText(r.assembly), stageTone(r.assembly.status)] },
-    { label: "Assembly Plan Date", width: 13, pumpOnly: true, cell: (r) => planDate(r.assembly, now) },
-    { label: "Packing", width: 18, cell: (r) => [stageText(r.packing), stageTone(r.packing.status)] },
-    { label: "Packing Plan Date", width: 13, cell: (r) => planDate(r.packing, now) },
+    {
+      label: "Assembly",
+      width: 18,
+      pumpOnly: true,
+      lot: true,
+      cell: (r, l) => (l ? lotStageCell(l.assembly, l.aligned ? [`Aligned ${day(l.aligned)}`] : []) : [stageText(r.assembly), stageTone(r.assembly.status)]),
+    },
+    { label: "Assembly Plan Date", width: 13, pumpOnly: true, lot: true, cell: (r, l) => (l ? lotPlanCell(l.assembly, now) : planDate(r.assembly, now)) },
+    {
+      label: "Packing",
+      width: 22,
+      lot: true,
+      // The lot's, with the numbered slips naming it.
+      cell: (r, l) =>
+        l
+          ? lotStageCell(l.packing, l.slips.map((s) => `Slip ${s.no} · ${s.invoiced ? "on a dispatch" : "at Dispatch"}`))
+          : [stageText(r.packing), stageTone(r.packing.status)],
+    },
+    { label: "Packing Plan Date", width: 13, lot: true, cell: (r, l) => (l ? lotPlanCell(l.packing, now) : planDate(r.packing, now)) },
     { label: "Dispatch Target", width: 12, cell: (r) => [day(r.dispatch_target), r.dispatch_target && r.dispatch_target < now ? "red" : null] },
     {
       label: "To Be Dispatch Date",
       width: 16,
-      // Each lot's on the plan, one a line (an SO without lots has none yet).
-      cell: (r) => [r.lots.map((l) => `Lot ${l.n}: ${day(l.tbd) || "—"}`).join("\n"), r.to_be_dispatch && r.to_be_dispatch < now ? "red" : null],
+      lot: true,
+      // The lot's, with who set it (an SO without lots has none yet).
+      cell: (_r, l) => (l?.tbd ? [[day(l.tbd), l.tbd_by && `by ${l.tbd_by}`].filter(Boolean).join("\n"), l.tbd < now ? "red" : null] : ""),
     },
     { label: "Bill Mode", width: 16, cell: (r) => billModeWord(r) },
     { label: "Payment Terms", width: 36, cell: (r) => termsText(r) },
@@ -193,17 +254,25 @@ export function dispatchPlanSheet(rows: DispatchPlanRow[], spare: boolean, filte
     { label: "Remarks", width: 36, cell: (r) => [...r.remarks, r.remarks_note ?? ""].filter(Boolean).join("\n") },
   ];
   const cols = all.filter((c) => !spare || !c.pumpOnly);
-  const out = rows.map((r) => {
-    const cells: SheetCell[] = [];
-    const tones: (Tone | null)[] = [];
-    for (const c of cols) {
-      const v = c.cell(r);
-      const [cell, tone] = Array.isArray(v) ? v : [v, null];
-      cells.push(cell);
-      tones.push(tone);
-    }
-    return { cells, tones, bold: cols.map((c) => c.label === "SO No.") };
-  });
+  // A line per lot; the SO's own cells on its first only.
+  const out = rows.flatMap((r) =>
+    (r.lots.length ? r.lots : [null]).map((l, i) => {
+      const cells: SheetCell[] = [];
+      const tones: (Tone | null)[] = [];
+      for (const c of cols) {
+        if (i > 0 && !c.lot) {
+          cells.push("");
+          tones.push(null);
+          continue;
+        }
+        const v = c.cell(r, l);
+        const [cell, tone] = Array.isArray(v) ? v : [v, null];
+        cells.push(cell);
+        tones.push(tone);
+      }
+      return { cells, tones, bold: cols.map((c) => c.label === "SO No.") };
+    })
+  );
 
   const tally = (word: (r: DispatchPlanRow) => string) => {
     const m = new Map<string, number>();
@@ -213,6 +282,7 @@ export function dispatchPlanSheet(rows: DispatchPlanRow[], spare: boolean, filte
   const n = (f: (r: DispatchPlanRow) => boolean) => rows.filter(f).length;
   const tiles: ReportSheet["summary"]["tiles"] = [
     { label: "SOs", value: rows.length },
+    { label: "Lots", value: rows.reduce((t, r) => t + r.lots.length, 0) },
     ...(spare ? [] : [{ label: "Pumps", value: rows.reduce((t, r) => t + r.pumps, 0) }]),
     { label: "Fully ready", value: n((r) => r.fully_ready), tone: "green" },
     { label: "Partially ready", value: n((r) => !r.fully_ready && r.partial_ready), tone: "blue" },
