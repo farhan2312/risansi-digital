@@ -56,6 +56,7 @@ import {
 } from "@/lib/order-schema";
 import { OrderChildList } from "./order-children";
 import { SortHeader } from "./sort-header";
+import { LotTbdCell } from "./lot-tbd-cell";
 import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { OrderStatusPill } from "./order-status-pill";
@@ -941,6 +942,15 @@ export function DepartmentWorkspace({
         ]
       : []),
     ...(!acctPinned ? [flatChat] : []),
+    // Central Visibility's date for it to go out (Dispatch Plan), lot by lot.
+    {
+      key: "tbd",
+      label: "To Be Dispatch Date",
+      head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
+      thClass: "px-3 py-3 whitespace-nowrap",
+      tdClass: "px-3 py-3 whitespace-nowrap",
+      cell: (order: Row) => <LotTbdCell lots={order.lot_tbd} so={order.final_dispatch_target_date} />,
+    },
     ...(showEcNo
       ? [{ key: "ec", label: "EC No.", thClass: "px-4 py-3", tdClass: "px-4 py-3 whitespace-nowrap", cell: (order: Row) => <>{toInput(order.ec_no) || "—"}{ecClip(order)}</> }]
       : []),
@@ -1158,6 +1168,15 @@ export function DepartmentWorkspace({
           ...(table === "order_planning" && soEdit ? [readinessCol] : []),
         ]
       : []),
+    // Central Visibility's date for it to go out (Dispatch Plan), lot by lot.
+    {
+      key: "tbd",
+      label: "To Be Dispatch Date",
+      head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
+      thClass: "px-3 py-3 whitespace-nowrap",
+      tdClass: "px-3 py-3 whitespace-nowrap",
+      cell: (g: SoGroup) => <LotTbdCell lots={g.head.lot_tbd} so={g.head.final_dispatch_target_date} />,
+    },
     { key: "chat", label: "Chat", thClass: "px-4 py-3", tdClass: "px-4 py-3", cell: (g) => chatOf(g.head) },
     ...(showParty
       ? [{ key: "party", label: "Client Name", thClass: "px-4 py-3", tdClass: "px-4 py-3", cell: (g: SoGroup) => toInput(g.head.client_name) || "—" }]

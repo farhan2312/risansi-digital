@@ -18,6 +18,7 @@ import { addOrderChildAction, deleteOrderChildAction, updateOrderChildAction } f
 import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { SortHeader } from "./sort-header";
+import { LotTbdCell } from "./lot-tbd-cell";
 import { UrlPagination, UrlSearchInput, useUrlTable } from "./url-table";
 import { OrderListFilterBar } from "./order-list-filter-bar";
 import { useConsumeFocusParam, useFocusRow } from "./use-focus-row";
@@ -296,6 +297,16 @@ export function DrawingWorkspace({
       thClass: "whitespace-nowrap",
       tdClass: "whitespace-nowrap text-muted",
       cell: (g) => formatDate(g.head.drg_target_date),
+      list: true,
+    },
+    {
+      // Central Visibility's date for it to go out (Dispatch Plan), lot by lot.
+      key: "tbd",
+      label: "To Be Dispatch Date",
+      head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
+      thClass: "whitespace-nowrap",
+      tdClass: "whitespace-nowrap",
+      cell: (g) => <LotTbdCell lots={g.head.lot_tbd} so={g.head.final_dispatch_target_date} />,
       list: true,
     },
     {

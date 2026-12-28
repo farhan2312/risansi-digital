@@ -20,6 +20,7 @@ import { HoldBadge } from "./hold-badge";
 import { AssemblyCounts } from "./lot-cell";
 import { VersionTag } from "./version-tag";
 import { SortHeader } from "./sort-header";
+import { LotTbdCell } from "./lot-tbd-cell";
 import type { PumpSummary } from "@/lib/pump-summary";
 import { gadStandardOf } from "@/lib/part-drawings";
 import { ReadinessReasonPicker } from "./readiness-reason-picker";
@@ -225,6 +226,14 @@ export function PlanningPumpTable({
       head: <SortHeader label="SO Date" sortKey="so_date" />,
       tdClass: "whitespace-nowrap",
       cell: (g) => (str(g.head.so_date) ? shortDate(str(g.head.so_date)) : "—"),
+    },
+    {
+      // Central Visibility's date for it to go out (Dispatch Plan), lot by lot.
+      key: "tbd",
+      label: "To Be Dispatch Date",
+      head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
+      tdClass: "whitespace-nowrap",
+      cell: (g) => <LotTbdCell lots={g.head.lot_tbd} so={g.head.final_dispatch_target_date} />,
     },
     {
       key: "chat",

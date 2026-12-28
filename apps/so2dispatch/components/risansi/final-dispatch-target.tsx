@@ -20,7 +20,7 @@ function formatDate(value: string | null): string {
  * Central Visibility's To Be Dispatch Date on the Dispatch Plan: a date it
  * sets on the row (saved as it is picked); everyone else reads it. With
  * `lot`, the lot's own: `value` is the lot's date, and a lot without one
- * shows its SO's (`lot.so`), marked so; clearing it goes back to the SO's.
+ * shows its SO's (`lot.so`); clearing it goes back to the SO's.
  */
 export function FinalDispatchTarget({
   orderId,
@@ -42,9 +42,8 @@ export function FinalDispatchTarget({
   const [error, setError] = useState<string | null>(null);
   // What it reads: the lot's own date, else its SO's.
   const shown = value || lot?.so || null;
-  const inherited = !!lot && !value && !!lot.so;
   const [v, setV] = useState(shown ?? "");
-  const who = value && by ? by : inherited ? "SO's date" : null;
+  const who = value && by ? by : null;
   if (!canEdit) {
     return (
       <span className={`inline-flex items-start gap-1 ${late ? "font-medium text-rose-700 dark:text-rose-300" : ""}`}>

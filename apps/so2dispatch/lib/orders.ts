@@ -2872,6 +2872,9 @@ export async function listOrdersForSection(
             ${SO_REACHED_DISPATCH} AS in_dispatch,
             -- With the holds above, the SO's Order Status (Accounts' column).
             o.om_status,
+            -- Central Visibility's To Be Dispatch Date and its lots' (every department's column).
+            to_char(o.final_dispatch_target_date, 'YYYY-MM-DD') AS final_dispatch_target_date,
+            ${lotTbdJsonSql("o")} AS lot_tbd,
             -- Accounts sees Dispatch's dispatches (read-only).
             ${table === "order_accounts" ? `${DISPATCH_INVOICES_SQL()}, o.bill_type AS dispatch_bill_type,` : ""}
             -- The order value's currency, shown beside it (Accounts).
@@ -3120,8 +3123,9 @@ export async function listItemsForSection(
             o.status_override, o.status_reason,
             -- Dispatch has it (a numbered packing slip): before that, Not at Dispatch yet.
             ${SO_REACHED_DISPATCH} AS in_dispatch,
-            -- Central Visibility's To Be Dispatch Date (Dispatch Plan): Quality reads it.
+            -- Central Visibility's To Be Dispatch Date (Dispatch Plan), and its lots' (every department's column).
             to_char(o.final_dispatch_target_date, 'YYYY-MM-DD') AS final_dispatch_target_date,
+            ${lotTbdJsonSql("o")} AS lot_tbd,
             o.version_no, o.accounts_hold_status, o.accounts_hold_reason, o.accounts_hold_remarks
             ${childSelect}${qcSelect}${soChildSelect}${readyLotsSelect}${detailSelects ? `,\n            ${detailSelects}` : ""}${contextSelects}
        FROM order_items it
@@ -3291,6 +3295,7 @@ export async function listOrdersForBilling(
             NULLIF(o.status_override, '') AS status_override,
             o.status_reason,
             to_char(o.final_dispatch_target_date, 'YYYY-MM-DD') AS final_dispatch_target_date,
+            ${lotTbdJsonSql("o")} AS lot_tbd,
             COALESCE(NULLIF(o.invoice_dispatch_status, ''), NULLIF(o.dispatch_status, ''), 'Pending') AS invoice_dispatch_status,
             COALESCE((SELECT jsonb_agg(to_jsonb(d) ORDER BY d.seq)
                       FROM order_billing_docs d WHERE d.order_id = o.id),
@@ -3415,6 +3420,7 @@ export async function listItemsForPurchase(
             to_char(o.ld_date, 'YYYY-MM-DD') AS ld_date,
             to_char(o.purchase_target_date, 'YYYY-MM-DD') AS purchase_target_date,
             to_char(o.final_dispatch_target_date, 'YYYY-MM-DD') AS final_dispatch_target_date,
+            ${lotTbdJsonSql("o")} AS lot_tbd,
             COALESCE((SELECT jsonb_agg(to_jsonb(bi) || jsonb_build_object('expected_history', COALESCE((
                         SELECT jsonb_agg(jsonb_build_object(
                                  'prev', to_char(h.prev_date, 'YYYY-MM-DD'),
@@ -4358,7 +4364,7 @@ function orderListClauses(
       clauses.push(column ? range(column) : "FALSE");
     } else if (f.dateField === "so_date") clauses.push(range("o.so_date"));
     else if (f.dateField === "dispatch_target") clauses.push(range("o.dispatch_target_date"));
-    else if (f.dateField === "to_be_dispatch") clauses.push(range("o.final_dispatch_target_date"));
+    else if (f.dateField === "to_be_dispatch") clauses.push(tbdRangeSql("o", range));
     else if (f.dateField === "dispatch_date") {
       // Any of the SO's dispatches that went out in the range.
       clauses.push(`EXISTS (SELECT 1 FROM order_invoices dd WHERE dd.order_id = o.id AND ${range("dd.dispatch_date")})`);
@@ -6398,8 +6404,8 @@ const DATE_SORT_SQL = new Map<string, string>([
     `(SELECT max(al.alignment_date) FROM order_items s JOIN order_ready_lots al ON al.item_id = s.id
        WHERE s.order_id = o.id AND s.item_type IN ('Pump', 'ROLB') AND al.final_alignment = 'Yes')`,
   ],
-  // Central Visibility's To Be Dispatch Date (Dispatch Plan).
-  ["final_dispatch_target_date", "o.final_dispatch_target_date"],
+  // Central Visibility's To Be Dispatch Date (Dispatch Plan): the SO's earliest lot still to go.
+  ["final_dispatch_target_date", soToBeDispatchSql("o")],
   ["qc_submitted", "(SELECT max(ql.submitted_date) FROM order_items s JOIN order_qc_doc_links ql ON ql.item_id = s.id WHERE s.order_id = o.id)"],
   ...["ril_po_date", "vendor_so_date", "expected_receipt_date", "receipt_date"].map((c): [string, string] => [
     c,
@@ -7089,19 +7095,64 @@ async function syncTargetColumns(
   ]);
 }
 
-/** A dispatch started: its invoice or challan side has something filled in. */
-const INVOICE_STARTED = (i: string) => `(${i}.invoice_no IS NOT NULL OR ${i}.challan_no IS NOT NULL
+/** A dispatch started: its invoice or challan side has something filled in. (Declared, so SQL built earlier in the file may use it.) */
+function INVOICE_STARTED(i: string): string {
+  return `(${i}.invoice_no IS NOT NULL OR ${i}.challan_no IS NOT NULL
       OR ${i}.invoice_date IS NOT NULL OR ${i}.challan_date IS NOT NULL
       OR ${i}.invoice_value IS NOT NULL OR ${i}.challan_value IS NOT NULL)`;
+}
 
 /**
  * A dispatch gone out: its invoice (or challan) filled and its Dispatch step
  * too — how it went (Delivery Mode). An invoice alone does not make the SO
  * Lot or Fully dispatched.
  */
-const DISPATCHED = (i: string) => `(${INVOICE_STARTED(i)} AND NULLIF(btrim(${i}.delivery_mode), '') IS NOT NULL)`;
+function DISPATCHED(i: string): string {
+  return `(${INVOICE_STARTED(i)} AND NULLIF(btrim(${i}.delivery_mode), '') IS NOT NULL)`;
+}
 /** The same, for the Dispatch Plan: a lot on a dispatch gone out leaves it. */
 export const invoiceDispatchedSql = DISPATCHED;
+
+/**
+ * An SO's lots with their To Be Dispatch Date, a row a lot (a FROM item):
+ * n, the lot's number (its ECs' n-th lot rows by seq — a pump EC's with a
+ * quantity, a spare EC's); d, Central Visibility's date for it (the lot's
+ * own, else the SO's); gone, on a dispatch gone out (a numbered packing slip
+ * naming it, its invoice filled and its Delivery Mode), as the Dispatch Plan
+ * reads it. An SO without lots has no rows: its own date stands.
+ */
+export function soLotsTbdSql(o: string): string {
+  return `(SELECT x.n, COALESCE(min(x.own), ${o}.final_dispatch_target_date) AS d,
+         EXISTS (SELECT 1 FROM order_packing_slips tps
+                   JOIN order_invoice_slips tis ON tis.packing_slip_id = tps.id
+                   JOIN order_invoices tiv ON tiv.id = tis.invoice_id
+                  WHERE tps.order_id = ${o}.id AND tps.kind = 'actual' AND NULLIF(btrim(tps.packing_slip_no), '') IS NOT NULL
+                    AND x.n = ANY(tps.lot_nos) AND ${DISPATCHED("tiv")}) AS gone
+       FROM (SELECT trl.final_dispatch_target_date AS own, trl.qty, tit.item_type,
+                    (row_number() OVER (PARTITION BY trl.item_id ORDER BY trl.seq))::int AS n
+               FROM order_ready_lots trl JOIN order_items tit ON tit.id = trl.item_id
+              WHERE tit.order_id = ${o}.id) x
+      WHERE (x.item_type IN ('Pump', 'ROLB') AND COALESCE(x.qty, 0) > 0) OR x.item_type = 'Spare'
+      GROUP BY x.n)`;
+}
+
+/** The SO's lots and their To Be Dispatch Dates, as JSON [{ n, d, gone }] (null: no lots) — the departments' column. */
+export function lotTbdJsonSql(o: string): string {
+  return `(SELECT jsonb_agg(jsonb_build_object('n', t.n, 'd', to_char(t.d, 'YYYY-MM-DD'), 'gone', t.gone) ORDER BY t.n)
+       FROM ${soLotsTbdSql(o)} t)`;
+}
+
+/** The SO's To Be Dispatch Date to sort by: its earliest lot still to go; an SO without lots, its own. */
+export function soToBeDispatchSql(o: string): string {
+  return `COALESCE((SELECT min(t.d) FROM ${soLotsTbdSql(o)} t WHERE NOT t.gone),
+      CASE WHEN NOT EXISTS (SELECT 1 FROM ${soLotsTbdSql(o)} t) THEN ${o}.final_dispatch_target_date END)`;
+}
+
+/** A To Be Dispatch Date range: any of the SO's lots dated in it; an SO without lots, its own date. */
+function tbdRangeSql(o: string, range: (column: string) => string): string {
+  return `(EXISTS (SELECT 1 FROM ${soLotsTbdSql(o)} t WHERE ${range("t.d")})
+      OR (NOT EXISTS (SELECT 1 FROM ${soLotsTbdSql(o)} t) AND ${range(`${o}.final_dispatch_target_date`)}))`;
+}
 
 /** A dispatch's Invoice step is done: Invoice No. and Date (Challan No. and Date on a Challan order). */
 const INVOICE_STEP_DONE = (i: string, o: string) => `(CASE WHEN btrim(COALESCE(${o}.bill_type, '')) = 'Challan'
@@ -7651,7 +7702,7 @@ function pipelineRowWhere(f: OrderListFilter): { where: string; params: unknown[
       clauses.push(column ? range(column) : "FALSE");
     } else if (f.dateField === "so_date") clauses.push(range("o.so_date"));
     else if (f.dateField === "dispatch_target") clauses.push(range("o.dispatch_target_date"));
-    else if (f.dateField === "to_be_dispatch") clauses.push(range("o.final_dispatch_target_date"));
+    else if (f.dateField === "to_be_dispatch") clauses.push(tbdRangeSql("o", range));
     else if (f.dateField === "dispatch_date") {
       // Any of the SO's dispatches that went out in the range.
       clauses.push(`EXISTS (SELECT 1 FROM order_invoices dd WHERE dd.order_id = o.id AND ${range("dd.dispatch_date")})`);

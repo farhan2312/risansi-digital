@@ -10,6 +10,7 @@ import { VendorsModal } from "./vendors-modal";
 import { isCentral } from "@/lib/roles";
 import { BoiItemForm } from "./boi-item-form";
 import { SortHeader } from "./sort-header";
+import { LotTbdCell } from "./lot-tbd-cell";
 import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { boiInHand, boiStatus, dispatchRowTone } from "@/lib/dept-view";
@@ -277,8 +278,8 @@ export function PurchaseWorkspace({
       label: "To Be Dispatch Date",
       head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
       thClass: "whitespace-nowrap",
-      tdClass: "whitespace-nowrap text-muted",
-      cell: (g) => formatDate(g.head.final_dispatch_target_date ?? null),
+      tdClass: "whitespace-nowrap",
+      cell: (g) => <LotTbdCell lots={(g.head as Record<string, unknown>).lot_tbd} so={g.head.final_dispatch_target_date} />,
     },
     {
       key: "state",

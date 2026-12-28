@@ -1,4 +1,5 @@
 import "server-only";
+import { tbdReportCell } from "@/lib/lot-tbd";
 import { C, assemblyReport, type Cell, type Report } from "@/lib/dept-report-pdf";
 import { sheetReport } from "@/lib/sheet-report";
 import { alignmentText, asmLotText, day, statusTone, type ReportSheet, type SheetCell, type Tone } from "@/lib/planning-report-sheet";
@@ -126,10 +127,9 @@ function alignDaysText(lots: PumpLot[], which: "plan" | "done"): string {
  * its assembly, base plate and alignment; Packing's its packing, wooden box,
  * slips and dispatch (stage); both without one.
  */
-/** Central Visibility's To Be Dispatch Date is past (IST). */
-function tbdLate(head: Row): boolean {
-  const d = str(head.final_dispatch_target_date).slice(0, 10);
-  return !!d && d < new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+/** Central Visibility's To Be Dispatch Date, lot by lot (a line a lot), and whether any is past (IST). */
+function tbdCell(head: Row): { text: string; late: boolean } {
+  return tbdReportCell(head.lot_tbd, head.final_dispatch_target_date, new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
 }
 
 export function assemblyPumpSheet(rows: Row[], filterLine: string, stage?: "assembly" | "packing"): ReportSheet {
@@ -215,8 +215,8 @@ export function assemblyPumpSheet(rows: Row[], filterLine: string, stage?: "asse
       [day(head.so_date) || null, null],
       [ppc || null, ppc ? statusTone(ppc) : null],
       [day(head.planning_readiness_date) || null, null],
-      // Central Visibility's To Be Dispatch Date, red once past.
-      [day(head.final_dispatch_target_date) || null, tbdLate(head) ? "red" : null],
+      // Central Visibility's To Be Dispatch Date, lot by lot, red once past.
+      [tbdCell(head).text || null, tbdCell(head).late ? "red" : null],
       ...lotNs.map((n): [SheetCell, Tone | null] => {
         const t = lotText(lots.find((l) => l.n === n));
         return [t || null, t ? (t.endsWith("No slip") ? "red" : statusTone(t)) : null];

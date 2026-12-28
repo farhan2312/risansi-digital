@@ -14,6 +14,7 @@ import { billModeLabel } from "@/lib/order-schema";
 import { OrderDetailsModal } from "./order-details-modal";
 import { DispatchInline } from "./dispatch-inline";
 import { SortHeader } from "./sort-header";
+import { LotTbdCell } from "./lot-tbd-cell";
 import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { DispatchStatusPill, NotAtDispatch, atDispatch } from "./dispatch-status-pill";
@@ -175,16 +176,16 @@ export function BillingWorkspace({
         </button>
       ),
     },
-    // Central Visibility's date for it to go out (Dispatch Plan).
-    ...only(dispatch, {
+    // Central Visibility's date for it to go out (Dispatch Plan), lot by lot.
+    {
       key: "tbd",
       label: "To Be Dispatch Date",
       head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
       thClass: "whitespace-nowrap",
       tdClass: "whitespace-nowrap",
-      cell: (row) => formatDate(row.final_dispatch_target_date ?? null),
+      cell: (row) => <LotTbdCell lots={(row as Record<string, unknown>).lot_tbd} so={row.final_dispatch_target_date} />,
       list: true,
-    }),
+    },
     // Planning's readiness date (a range when the ECs differ), and the status
     // when they all share it.
     ...only(billing, {

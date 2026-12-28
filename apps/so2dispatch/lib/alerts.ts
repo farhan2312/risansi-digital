@@ -1,5 +1,6 @@
 import { query } from "@/lib/db";
 import { onlyBillingSql, orderOpenSql, orderStatusSql, releasedSql } from "@/lib/dept-view";
+import { soLotsTbdSql } from "@/lib/orders";
 
 /**
  * Which SOs can raise an escalation (`a.id` is the SO): open (not cancelled
@@ -15,7 +16,8 @@ const OPEN_ONLY = `EXISTS (SELECT 1 FROM orders oo WHERE oo.id = a.id AND ${orde
   AND (a.type = 'hold' OR COALESCE(oo.clearance_status, '') <> 'Hold'))`;
 
 /** Which escalation a row is, for who has opened it: kind, department, SO, EC and due date. */
-const ALERT_KEY = `concat_ws('|', a.type, a.department, a.id::text, COALESCE(a.item_id::text, ''), COALESCE(a.due_date, ''))`;
+// A lot's escalation adds its number (concat_ws skips the NULL of an SO's, so those keys stay as they were).
+const ALERT_KEY = `concat_ws('|', a.type, a.department, a.id::text, COALESCE(a.item_id::text, ''), COALESCE(a.due_date, ''), a.lot_no::text)`;
 import {
   likePattern,
   offsetFor,
@@ -51,17 +53,28 @@ export type AlertRow = {
   seen: boolean;
 };
 
-// One escalation only: an SO not fully dispatched whose To Be Dispatch Date
-// (Central Visibility's, on the Dispatch Plan) has passed. SO-level. (Until
-// 2026-11-18 there were per-department arms too — Drawing, Purchase, Quality,
-// Assembly & Packing, the Dispatch target and Accounts holds; see git history.)
+// One escalation only: a lot not dispatched whose To Be Dispatch Date
+// (Central Visibility's, on the Dispatch Plan: the lot's own, else its SO's)
+// has passed, lot by lot ("Lot n" in the EC's place); an SO without lots, by
+// its own date. Never on a fully dispatched SO. (Until 2026-11-18 there were
+// per-department arms too — Drawing, Purchase, Quality, Assembly & Packing,
+// the Dispatch target and Accounts holds; see git history.)
 const ALERTS_SQL = `
+  SELECT o.id, NULL::uuid AS item_id, o.sl_no::int AS sl_no, o.so_no, 'Lot ' || t.n AS ec_no, o.client_name,
+         'Dispatch'::text AS department, 'overdue'::text AS type,
+         to_char(t.d, 'YYYY-MM-DD') AS due_date,
+         (${TODAY_IST} - t.d)::int AS days_overdue, t.n AS lot_no
+    FROM orders o, LATERAL ${soLotsTbdSql("o")} t
+   WHERE t.d < ${TODAY_IST} AND NOT t.gone
+     AND lower(${orderStatusSql("o")}) <> 'fully dispatch'
+  UNION ALL
   SELECT o.id, NULL::uuid AS item_id, o.sl_no::int AS sl_no, o.so_no, NULL::text AS ec_no, o.client_name,
          'Dispatch'::text AS department, 'overdue'::text AS type,
          to_char(o.final_dispatch_target_date, 'YYYY-MM-DD') AS due_date,
-         (${TODAY_IST} - o.final_dispatch_target_date)::int AS days_overdue
+         (${TODAY_IST} - o.final_dispatch_target_date)::int AS days_overdue, NULL::int AS lot_no
     FROM orders o
    WHERE o.final_dispatch_target_date < ${TODAY_IST}
+     AND NOT EXISTS (SELECT 1 FROM ${soLotsTbdSql("o")} t)
      AND lower(${orderStatusSql("o")}) <> 'fully dispatch'
 `;
 
@@ -193,15 +206,17 @@ export type EscalationRow = {
   status: string | null;
 };
 
-/** Every active escalation, the most overdue first (the same rule as the Escalations list). */
+/** Every active escalation, the most overdue first (the same rule as the Escalations list): an SO once, by its most overdue lot. */
 export async function listAllEscalations(): Promise<EscalationRow[]> {
   const r = await query<EscalationRow>(
-    `SELECT a.id::text AS id, a.sl_no, a.so_no, a.client_name, a.due_date, a.days_overdue,
-            ${orderStatusSql("oo")} AS status
-       FROM (${ALERTS_SQL}) a
-       JOIN orders oo ON oo.id = a.id
-      WHERE ${OPEN_ONLY}
-      ORDER BY a.days_overdue DESC NULLS LAST, a.sl_no ASC`
+    `SELECT * FROM (
+       SELECT DISTINCT ON (a.id) a.id::text AS id, a.sl_no, a.so_no, a.client_name, a.due_date, a.days_overdue,
+              ${orderStatusSql("oo")} AS status
+         FROM (${ALERTS_SQL}) a
+         JOIN orders oo ON oo.id = a.id
+        WHERE ${OPEN_ONLY}
+        ORDER BY a.id, a.days_overdue DESC NULLS LAST) e
+      ORDER BY e.days_overdue DESC NULLS LAST, e.sl_no ASC`
   );
   return r.rows.map((x) => ({ ...x, sl_no: Number(x.sl_no), days_overdue: Number(x.days_overdue ?? 0) }));
 }

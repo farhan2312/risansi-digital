@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB }
 import { sanitize, wrap } from "@/lib/pdf-text";
 import { PACKED_FOR, PACKING_IN_PROGRESS, lotNosLabel, packingLotsFromRows, parseLotNos } from "@/lib/ready-lots";
 import { stepsDone } from "@/lib/dispatch-steps";
+import { tbdReportCell } from "@/lib/lot-tbd";
 import { isUsd } from "@/lib/order-schema";
 import { billModeLabel } from "@/lib/order-schema";
 
@@ -281,8 +282,11 @@ export function assemblyReport(rows: Row[], filterLine: string, title = "Assembl
       { text: status, color: status === "Fully packed" ? C.green : status === PACKING_IN_PROGRESS ? C.amber : undefined },
       { text: next },
       { text: late > 0 ? `${late} d` : "", color: C.red, bold: late > 0 },
-      // Central Visibility's To Be Dispatch Date, red once past.
-      { text: day(head.final_dispatch_target_date), color: daysLate(str(head.final_dispatch_target_date).slice(0, 10)) > 0 ? C.red : undefined },
+      // Central Visibility's To Be Dispatch Date, lot by lot, red once past.
+      (() => {
+        const t = tbdReportCell(head.lot_tbd, head.final_dispatch_target_date, todayIst());
+        return { text: t.text.split("\n").join(" · "), color: t.late ? C.red : undefined };
+      })(),
       { text: lotLines.length ? "lots" : "", lines: lotLines },
       { text: slipLines.length ? "slips" : "", lines: slipLines },
       { text: dispatch, color: dispatchColor(dispatch) },

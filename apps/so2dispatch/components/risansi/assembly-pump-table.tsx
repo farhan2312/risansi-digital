@@ -55,6 +55,7 @@ import { HoldBadge } from "./hold-badge";
 import { VersionTag } from "./version-tag";
 import { DispatchStatusWithReason, NotAtDispatch } from "./dispatch-status-pill";
 import { SortHeader } from "./sort-header";
+import { LotTbdCell } from "./lot-tbd-cell";
 import { GadCell } from "./gad-cell";
 import { BoiDetailModal } from "./boi-detail-modal";
 import { BoiItemsCell } from "./boi-items-cell";
@@ -416,10 +417,7 @@ export function AssemblyPumpTable({
       label: "To Be Dispatch Date",
       head: <SortHeader label="To Be Dispatch Date" sortKey="final_dispatch_target_date" />,
       tdClass: "whitespace-nowrap",
-      cell: (g) => {
-        const d = str(g.head.final_dispatch_target_date).slice(0, 10);
-        return <span className={d && d < todayIso() ? "font-medium text-rose-700 dark:text-rose-300" : d ? "" : "text-muted"}>{d ? shortDate(d) : "—"}</span>;
-      },
+      cell: (g) => <LotTbdCell lots={g.head.lot_tbd} so={g.head.final_dispatch_target_date} />,
       list: true,
     },
   ];
