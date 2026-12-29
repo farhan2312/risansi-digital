@@ -256,7 +256,8 @@ export function buildSpareQuoteHtml(sheet: SpareQuoteSheet, logoUrl = "/logo.png
     ...(d.discountPct > 0 || d.packing > 0 ? [`<tr class="total"><td colspan="${cols - 1}" class="r">Total</td><td class="r">${d.fmt(d.subtotal)}</td></tr>`] : []),
     ...(d.discountPct > 0 ? [`<tr class="total"><td colspan="${cols - 1}" class="r">Discount (${d.discountPct}%)</td><td class="r">-${d.fmt(d.discount)}</td></tr>`] : []),
     ...(d.packing > 0 ? [`<tr class="total"><td colspan="${cols - 1}" class="r">${esc(SPARE_PACKING_LABEL)}</td><td class="r">${d.fmt(d.packing)}</td></tr>`] : []),
-    `<tr class="total"><td colspan="${cols - 1}" class="r">Grand Total</td><td class="r">${d.fmt(d.total)}</td></tr>`,
+    // With the Exportworthy packing charges, no Grand Total row (user, 2026-12-29).
+    ...(d.packing > 0 ? [] : [`<tr class="total"><td colspan="${cols - 1}" class="r">Grand Total</td><td class="r">${d.fmt(d.total)}</td></tr>`]),
     ...d.after.map((r) => `<tr class="after"><td colspan="${cols - 1}" class="r">${esc(r.label)}</td><td class="r">${esc(r.value)}</td></tr>`),
     ...(d.note ? [`<tr class="meta"><td colspan="${cols}" style="white-space:pre-line"><b>Note:</b> ${esc(d.note)}</td></tr>`] : []),
     ...termRows(TERMS_HEADING, d.terms),
@@ -327,7 +328,8 @@ export function downloadSpareQuoteExcel(sheet: SpareQuoteSheet): string {
     ...(d.discountPct > 0 || d.packing > 0 ? [[{ value: "Total", colSpan: cols - 1, ...ROW_LABEL }, { value: d.fmt(d.subtotal), ...ROW_LABEL }]] : []),
     ...(d.discountPct > 0 ? [[{ value: `Discount (${d.discountPct}%)`, colSpan: cols - 1, ...ROW_LABEL }, { value: `-${d.fmt(d.discount)}`, ...ROW_LABEL }]] : []),
     ...(d.packing > 0 ? [[{ value: SPARE_PACKING_LABEL, colSpan: cols - 1, ...ROW_LABEL }, { value: d.fmt(d.packing), ...ROW_LABEL }]] : []),
-    [{ value: "Grand Total", colSpan: cols - 1, ...ROW_LABEL }, { value: d.fmt(d.total), ...ROW_LABEL }],
+    // With the Exportworthy packing charges, no Grand Total row (user, 2026-12-29).
+    ...(d.packing > 0 ? [] : [[{ value: "Grand Total", colSpan: cols - 1, ...ROW_LABEL }, { value: d.fmt(d.total), ...ROW_LABEL }]]),
     ...d.after.map((r): XlsxCell[] => [{ value: r.label, colSpan: cols - 1, wrap: true }, { value: r.value, wrap: true }]),
     ...(d.note ? [[{ value: `Note: ${d.note}`, colSpan: cols, wrap: true, rowHeight: heightOf(`Note: ${d.note}`, allWidth) }]] : []),
     ...termRows(TERMS_HEADING, d.terms),
