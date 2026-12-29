@@ -217,7 +217,6 @@ const RecommendationStep = ({
   const liquidParametersItems: FieldItem[] = [
     ["Liquid / Application", formData.media],
     ["Type of Pump", pumpTypeLabel(formData.pumpType)],
-    ["Pump Model", confirmedPump ? confirmedPump.model : ""],
     ["Capacity", formData.capacity ? `${formData.capacity} ${formData.capacityUnit || ""}`.trim() : ""],
     ["Head", formData.head ? `${formData.head} ${formData.headUnit || ""}`.trim() : ""],
     ["Specific Gravity", formData.sg],
@@ -238,6 +237,8 @@ const RecommendationStep = ({
     ],
     ["AG / BK", withRemarks(formData.agBk, formData.agBkRemarks)],
     ["RPM Range", formData.rpmRange ? RPM_RANGE_LABELS[formData.rpmRange] ?? formData.rpmRange : ""],
+    // Pump Model always the last of Liquid Parameters (user, 2026-12-29).
+    ["Pump Model", confirmedPump ? confirmedPump.model : ""],
   ];
 
   const materialOfConstructionItems: FieldItem[] = [
