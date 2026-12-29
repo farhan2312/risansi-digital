@@ -61,7 +61,8 @@ const SECTIONS: Section[] = [
       { name: "client_type", label: "Client Type", type: "text" },
       { name: "market_type", label: "Market Type", type: "text" },
       { name: "zone", label: "Zone", type: "text" },
-      { name: "reps", label: "Rep(s)", type: "text" },
+      { name: "reps", label: "Primary Rep", type: "text" },
+      { name: "secondary_reps", label: "Secondary Rep(s)", type: "text" },
     ],
   },
   {
@@ -392,6 +393,7 @@ export function OrderForm() {
       industry_type: client.industry ?? "",
       zone: client.zone ?? "",
       reps: client.rep_name ?? "",
+      secondary_reps: client.secondary_rep_names ?? "",
     }));
     setError(null);
   }

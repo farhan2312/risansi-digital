@@ -254,6 +254,7 @@ export async function enrichClients(rows: ImportRow[]): Promise<void> {
     row.values.industry_type = client.industry ?? undefined;
     row.values.zone = client.zone ?? undefined;
     row.values.reps = client.rep_name ?? undefined;
+    row.values.secondary_reps = client.secondary_rep_names ?? undefined;
   }
 }
 

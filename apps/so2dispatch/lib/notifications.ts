@@ -10,6 +10,7 @@ import { SECTION_BY_TABLE, type OrderTable } from "@/lib/order-schema";
 import { versionLabel } from "@/lib/dept-view";
 import { canSeeClient } from "@/lib/roles";
 import { isTestOrder } from "@/lib/test-orders";
+import { repMatchSql } from "@/lib/rep-sql";
 
 type Row = Record<string, unknown> | null;
 
@@ -92,7 +93,7 @@ export function recipientRolesForUser(role: string): string[] {
  */
 const REP_SCOPE = (n: string, param: string) =>
   `(${param}::text[] IS NULL OR EXISTS (SELECT 1 FROM orders ro WHERE ro.id = ${n}.order_id
-     AND lower(btrim(COALESCE(ro.reps, ''))) = ANY(${param}::text[])))`;
+     AND ${repMatchSql("ro", param)}))`;
 
 /** A reader's rep names as REP_SCOPE compares them, or null for no limit. */
 function repScopeParam(repNames: readonly string[] | null): string[] | null {

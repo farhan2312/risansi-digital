@@ -48,6 +48,8 @@ export type RepAccount = {
   linked: boolean;
   /** SOs whose rep is this account's own name. */
   orders: number;
+  /** SOs with this account's own name among their secondary reps. */
+  secondary_orders: number;
   /** Latest thing this account did here (audit log), or null. */
   last_active: string | null;
   /**
@@ -55,7 +57,7 @@ export type RepAccount = {
    * Rep Manager; set for a Rep too when the sales portal has them managing
    * somebody — they need the Rep Manager role at the hub to see those SOs.
    */
-  team: { name: string; orders: number }[] | null;
+  team: { name: string; orders: number; secondary_orders: number }[] | null;
 };
 
 /** A rep name on orders that is nobody's own name here. */
@@ -69,12 +71,15 @@ export async function listReps(): Promise<{
 }> {
   // Roles are the hub's: read them fresh before listing who is a Rep or a Rep Manager.
   await syncRolesFromHub();
-  const [accounts, onOrders, teams] = await Promise.all([
+  const [accounts, onOrders, onSecondary, teams] = await Promise.all([
     query<Omit<RepAccount, "team">>(
       `SELECT u.id, u.full_name, u.email, u.role,
               (u.identity_user_id IS NOT NULL) AS linked,
               (SELECT count(*)::int FROM orders o
                 WHERE lower(trim(o.reps)) = lower(trim(u.full_name)) AND NOT o.is_test) AS orders,
+              (SELECT count(*)::int FROM orders o
+                WHERE NOT o.is_test AND EXISTS (SELECT 1 FROM unnest(string_to_array(o.secondary_reps, ',')) AS sr(n)
+                                                 WHERE lower(trim(sr.n)) = lower(trim(u.full_name)))) AS secondary_orders,
               (SELECT max(a.created_at) FROM audit_log a WHERE a.user_id = u.id) AS last_active
          FROM users u
         WHERE u.role IN ('rep', 'rep_manager')
@@ -85,6 +90,12 @@ export async function listReps(): Promise<{
          FROM orders
         WHERE trim(coalesce(reps, '')) <> '' AND NOT is_test
         GROUP BY trim(reps)`
+    ),
+    query<{ rep_name: string; orders: number }>(
+      `SELECT lower(trim(sr.n)) AS rep_name, count(DISTINCT o.id)::int AS orders
+         FROM orders o, unnest(string_to_array(o.secondary_reps, ',')) AS sr(n)
+        WHERE trim(sr.n) <> '' AND NOT o.is_test
+        GROUP BY lower(trim(sr.n))`
     ),
     listTeams().then(
       (t) => t,
@@ -101,10 +112,16 @@ export async function listReps(): Promise<{
     ordersByRep.set(key, (ordersByRep.get(key) ?? 0) + r.orders);
   }
 
+  const secondaryByRep = new Map(onSecondary.rows.map((r) => [r.rep_name, r.orders]));
+
   const withTeams: RepAccount[] = accounts.rows.map((a) => {
     const names = teams?.get(a.email.trim().toLowerCase());
     const team = names
-      ? names.map((name) => ({ name, orders: ordersByRep.get(name.toLowerCase()) ?? 0 }))
+      ? names.map((name) => ({
+          name,
+          orders: ordersByRep.get(name.toLowerCase()) ?? 0,
+          secondary_orders: secondaryByRep.get(name.trim().toLowerCase()) ?? 0,
+        }))
       : a.role === "rep_manager"
         ? []
         : null;

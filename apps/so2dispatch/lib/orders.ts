@@ -23,6 +23,7 @@ import {
   spareEcSql,
   assemblyDueSql,
 } from "@/lib/dept-view";
+import { repKeys, repMatchSql } from "@/lib/rep-sql";
 import { autoTargets, spareDeliveryDate } from "@/lib/target-rules";
 import { TEST_SL_NO_BASE } from "@/lib/test-orders-shared";
 import { DEFAULT_GST_RATE, type PackingItem, type PartItem } from "@/lib/order-validation";
@@ -183,6 +184,8 @@ export type OrderListRow = {
   client_name: string | null;
   client_code: string | null;
   reps: string | null;
+  /** Secondary rep(s), comma-separated. */
+  secondary_reps: string | null;
   zone: string | null;
   po_no: string | null;
   customer_po_date?: string | null;
@@ -261,6 +264,7 @@ export type NewOrderInput = {
   client_type?: string;
   client_name?: string;
   reps?: string;
+  secondary_reps?: string;
   market_type?: string;
   zone?: string;
   industry_type?: string;
@@ -441,13 +445,13 @@ export async function createOrder(
           complaint_ec_no, file_no, discount_percent, gst_percent, taxable_value,
           po_received_date, ec_sent_operation_date, packing_forwarding_percent,
           performance_curve_required, qc_documents, so_category, project_details,
-          purchase_docs_required, purchase_docs
+          purchase_docs_required, purchase_docs, secondary_reps
        ) VALUES (
           -- The next free number, under the lock above (a test order's, from 900001).
           ${test ? `(SELECT COALESCE(max(sl_no), ${TEST_SL_NO_BASE}) + 1 FROM orders WHERE is_test)` : "(SELECT COALESCE(max(sl_no), 0) + 1 FROM orders WHERE NOT is_test)"},
           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,
           $22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,
-          $37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55
+          $37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56
        )
        RETURNING id, sl_no::int AS sl_no`,
       [
@@ -519,6 +523,7 @@ export async function createOrder(
         // Purchase documents: not on a Spare, and which only with a Yes.
         input.order_type === "Spare" ? null : nullify(input.purchase_docs_required),
         input.order_type !== "Spare" && input.purchase_docs_required === "Yes" ? nullify(input.purchase_docs) : null,
+        nullify(input.secondary_reps),
       ]
     );
     // Only Billing: the switch the departments read follows the Bill Mode,
@@ -1502,10 +1507,16 @@ export async function logReadinessChange(
   );
 }
 
-/** An SO's Rep (orders.reps), for checking a Rep may see it. */
+/**
+ * An SO's reps — its primary (orders.reps) and secondary reps, comma-separated
+ * — for checking a Rep may see it (repMatches).
+ */
 export async function getOrderRep(orderId: string): Promise<string | null> {
   if (!UUID_RE.test(orderId)) return null;
-  const r = await query<{ reps: string | null }>(`SELECT reps FROM orders WHERE id = $1`, [orderId]);
+  const r = await query<{ reps: string | null }>(
+    `SELECT NULLIF(concat_ws(',', NULLIF(btrim(reps), ''), NULLIF(btrim(secondary_reps), '')), '') AS reps FROM orders WHERE id = $1`,
+    [orderId]
+  );
   return r.rows[0]?.reps ?? null;
 }
 
@@ -2581,6 +2592,8 @@ export type OrderOverviewRow = {
   // Filter dimensions: who owns the order, where it is, and when it started.
   zone: string | null;
   reps: string | null;
+  /** Secondary rep(s), comma-separated. */
+  secondary_reps: string | null;
   order_type: string | null;
   bill_type: string | null;
   so_date: string | null;
@@ -2650,7 +2663,7 @@ const overviewColumns = () => `it.id,
             o.industry_type,
             o.market_type,
             o.zone,
-            o.reps,
+            o.reps, o.secondary_reps,
             o.order_type,
             o.spare_type,
             o.bill_type,
@@ -3144,7 +3157,7 @@ export async function listItemsForSection(
             it.gad_remarks,
             o.client_name,
             -- The SO's Rep(s) and Zone, beside the client.
-            o.reps, o.zone,
+            o.reps, o.secondary_reps, o.zone,
             o.clearance_status, o.clearance_hold_reason, o.clearance_remarks,
             ${DISPATCH_STATUS} AS so_dispatch_status,
             -- Dispatch's Hold / Final lot pending and why, under the Dispatch Status.
@@ -4193,7 +4206,8 @@ function orderListClauses(
 
   if (f.search) clauses.push(orderSearchSql(p(likePattern(f.search))));
   if (f.zones.length) clauses.push(facet("o.zone", f.zones));
-  if (f.reps.length) clauses.push(facet("o.reps", f.reps));
+  // Either of the SO's reps, or the one "Rep as" names.
+  if (f.reps.length) clauses.push(repMatchSql("o", p(repKeys(f.reps)), f.repAs));
   if (f.markets.length) clauses.push(facet("o.market_type", f.markets));
   if (f.clients?.length) clauses.push(facet("o.client_name", f.clients));
   // How the SO is paid: any of the chosen terms among its lines, or "Not set"
@@ -4658,6 +4672,8 @@ async function allOrderListOptions(): Promise<OrderListOptions> {
   const r = await query<{ facet: string; value: string }>(
     `SELECT DISTINCT 'zone' AS facet, TRIM(zone) AS value FROM orders WHERE TRIM(COALESCE(zone, '')) <> ''
      UNION SELECT DISTINCT 'rep', TRIM(reps) FROM orders WHERE TRIM(COALESCE(reps, '')) <> ''
+     -- A secondary rep too: picking them shows the SOs they are on.
+     UNION SELECT DISTINCT 'rep', TRIM(sr.n) FROM orders, unnest(string_to_array(secondary_reps, ',')) AS sr(n) WHERE TRIM(sr.n) <> ''
      -- A Rep Manager, even with no SOs of their own: picking them shows their team's.
      UNION SELECT DISTINCT 'rep', TRIM(full_name) FROM users WHERE role = 'rep_manager' AND TRIM(COALESCE(full_name, '')) <> ''
      UNION SELECT DISTINCT 'market', TRIM(market_type) FROM orders WHERE TRIM(COALESCE(market_type, '')) <> ''
@@ -4752,7 +4768,7 @@ export async function listOrdersPage(opts: {
             to_char(o.so_date, 'YYYY-MM-DD') AS so_date,
             o.client_name,
             o.client_code,
-            o.reps,
+            o.reps, o.secondary_reps,
             o.zone,
             o.clearance_status,
             o.clearance_hold_reason, o.only_billing, o.only_billing_remarks,
@@ -4928,7 +4944,7 @@ export async function listOrders(): Promise<OrderListRow[]> {
             to_char(o.so_date, 'YYYY-MM-DD') AS so_date,
             o.client_name,
             o.client_code,
-            o.reps,
+            o.reps, o.secondary_reps,
             o.zone,
             o.clearance_status,
             o.clearance_hold_reason, o.only_billing, o.only_billing_remarks,
@@ -7672,7 +7688,8 @@ function pipelineRowWhere(f: OrderListFilter): { where: string; params: unknown[
     clauses.push(`(o.po_no ILIKE ${r} OR o.quotation_no ILIKE ${r})`);
   }
   if (f.zones.length) clauses.push(facet("o.zone", f.zones));
-  if (f.reps.length) clauses.push(facet("o.reps", f.reps));
+  // Either of the SO's reps, or the one "Rep as" names.
+  if (f.reps.length) clauses.push(repMatchSql("o", p(repKeys(f.reps)), f.repAs));
   if (f.markets.length) clauses.push(facet("o.market_type", f.markets));
   if (f.clients?.length) clauses.push(facet("o.client_name", f.clients));
   // An EC is read by its own item type, falling back to the order's.

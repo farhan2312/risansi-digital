@@ -177,6 +177,7 @@ export function ClientLookup({
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     {c.rep_name ?? "—"}
+                    {c.secondary_rep_names && <div className="text-xs text-muted">+ {c.secondary_rep_names}</div>}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     {c.client_type ?? "—"}

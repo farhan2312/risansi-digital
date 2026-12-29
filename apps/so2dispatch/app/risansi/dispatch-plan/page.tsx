@@ -103,6 +103,7 @@ function planCards(rows: DispatchPlanRow[], spare: boolean, today: string): DpCa
   ].map((c) => (c.key === "bp" ? { ...c, splits: c.splits.map((s) => (s.label === "No" ? { ...s, text: "Not needed" } : s)) } : c));
 }
 import { termPaymentStatus } from "@/lib/order-schema";
+import { secondaryRepNames } from "@/lib/rep-sql";
 
 /** "30% Advance Against PI · 45 days": a payment term line as it reads. */
 function termText(t: Record<string, unknown>): string {
@@ -340,7 +341,8 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
   const reportQuery = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => typeof e[1] === "string")).toString();
   // The filters' choices: what the plan holds.
   const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
-  const reps = uniq(searched.map((r) => r.reps));
+  // Primary and secondary reps alike.
+  const reps = uniq(searched.flatMap((r) => [r.reps?.trim() ?? null, ...secondaryRepNames(r.secondary_reps)]));
   const billModes = uniq(searched.map(billModeWord));
   const statuses = uniq(searched.map(dispatchWord));
   const pumpCount = rows.reduce((n, r) => n + r.pumps, 0);
@@ -475,6 +477,7 @@ export default async function DispatchPlanPage({ searchParams }: { searchParams:
                     <td rowSpan={span} className="whitespace-nowrap px-4 py-3">{formatDate(r.so_date)}</td>
                     <td rowSpan={span} className="px-4 py-3">
                       <div>{r.reps ?? "—"}</div>
+                      {r.secondary_reps && <div className="text-xs text-muted">+ {r.secondary_reps}</div>}
                       {r.zone && <div className="text-xs text-muted">{r.zone}</div>}
                     </td>
                     <td rowSpan={span} className="whitespace-nowrap px-4 py-3">

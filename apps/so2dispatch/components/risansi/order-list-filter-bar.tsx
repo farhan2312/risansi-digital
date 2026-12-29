@@ -51,6 +51,7 @@ import {
 import type { OrderListOptions } from "@/lib/orders";
 import { SIGN_OFF_ENABLED } from "@/lib/dept-completion";
 import { DISPATCH_STAGES } from "@/lib/dispatch-steps";
+import { REP_AS_OPTIONS } from "@/lib/rep-sql";
 import { DISPATCH_HOLD_REASONS } from "@/lib/order-schema";
 import { ALIGNMENT_STATUSES, BASE_PLATE_FILTER, WOODEN_BOX_FILTER } from "@/lib/assembly";
 
@@ -72,6 +73,7 @@ const FILTER_KEYS = [
   "zone",
   "rep",
   "repteam",
+  "repas",
   "market",
   "client",
   // The Pump card picked on the Orders page.
@@ -375,6 +377,16 @@ export function OrderListFilterBar({
             options={teamOptions}
             selected={filter.repTeam ?? []}
             onChange={(next) => setParams({ repteam: next })}
+          />
+        )}
+        {/* Primary, secondary or either: a Rep always; anyone else once a Rep is picked. */}
+        {(options.repScope || filter.reps.length > 0) && (
+          <SingleSelectFilter
+            label="Rep as"
+            allLabel="Primary or secondary"
+            options={REP_AS_OPTIONS}
+            selected={filter.repAs ?? null}
+            onChange={(next) => setParams({ repas: next })}
           />
         )}
         </>

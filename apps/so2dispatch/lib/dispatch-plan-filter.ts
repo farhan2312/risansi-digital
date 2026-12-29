@@ -4,6 +4,7 @@
 import { BASE_PLATE_STATUSES, SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, WOODEN_BOX_STATUSES } from "@/lib/assembly";
 import type { DispatchPlanRow } from "@/lib/dispatch-plan";
 import { BILL_MODE_OPTIONS } from "@/lib/order-schema";
+import { parseRepAs, secondaryRepNames, type RepAs } from "@/lib/rep-sql";
 
 /** The SO's Bill Mode as it reads ("Billing / Tax Invoice", "Challan / FR"), or Not set. */
 export const billModeWord = (r: Pick<DispatchPlanRow, "bill_mode">) =>
@@ -35,7 +36,7 @@ export const DP_DATE_FIELDS = [
 ] as const;
 
 /** Every URL key the bar sets: Clear all clears them. */
-export const DP_KEYS = ["rdy", "tbd", "boi", "hold", "asm", "pkg", "bp", "wb", "rep", "bm", "st", "df", "from", "to"] as const;
+export const DP_KEYS = ["rdy", "tbd", "boi", "hold", "asm", "pkg", "bp", "wb", "rep", "repas", "bm", "st", "df", "from", "to"] as const;
 
 export type DispatchPlanFilter = {
   rdy: string[];
@@ -47,6 +48,8 @@ export type DispatchPlanFilter = {
   bp: string[];
   wb: string[];
   rep: string[];
+  /** Which of the SO's reps the Rep filter reads: the primary only, the secondary only; unset, either. */
+  repas?: RepAs;
   /** Bill Mode, as it reads (billModeWord). */
   bm: string[];
   st: string[];
@@ -76,6 +79,7 @@ export function parseDispatchPlanFilter(get: (key: string) => string | undefined
     bp: list(get("bp"), DP_OPTIONS.bp),
     wb: list(get("wb"), DP_OPTIONS.wb),
     rep: list(get("rep")),
+    repas: parseRepAs(get("repas")),
     bm: list(get("bm")),
     st: list(get("st")),
     df: DP_DATE_FIELDS.some((f) => f.value === df) ? (df as string) : DP_DATE_FIELDS[0].value,
@@ -163,7 +167,13 @@ export function applyDispatchPlanFilter(rows: DispatchPlanRow[], f: DispatchPlan
     if (!any(f.pkg, r.packing.status)) return false;
     if (!any(f.bp, plateWord(r))) return false;
     if (!any(f.wb, boxWord(r))) return false;
-    if (!any(f.rep, r.reps)) return false;
+    if (f.rep.length) {
+      // Either of its reps, or the one "Rep as" names.
+      const primary = r.reps?.trim() ? [r.reps.trim()] : [];
+      const secondary = secondaryRepNames(r.secondary_reps);
+      const names = f.repas === "primary" ? primary : f.repas === "secondary" ? secondary : [...primary, ...secondary];
+      if (!names.some((n) => f.rep.includes(n))) return false;
+    }
     if (!any(f.bm, billModeWord(r))) return false;
     if (!any(f.st, dispatchWord(r))) return false;
     if (f.from || f.to) {

@@ -1376,6 +1376,7 @@ const SECTION_TONE: Record<string, { strip: string; icon: string; title: string;
                       {!split && refs && <td className="px-4 py-3 align-top">{cell(order.quotation_no ?? null)}</td>}
                       <td className="px-4 py-3">
                         {cell(order.reps)}
+                        {order.secondary_reps && <div className="text-[11px] text-muted">+ {order.secondary_reps}</div>}
                         {order.zone && <div className="text-[11px] whitespace-nowrap text-muted">{order.zone}</div>}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">{billModeLabel(order.bill_mode, order.bill_type) || "—"}</td>

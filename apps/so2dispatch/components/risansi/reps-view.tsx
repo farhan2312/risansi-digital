@@ -40,7 +40,10 @@ function TeamCell({ account, teamsRead }: { account: RepAccount; teamsRead: bool
         {account.team.map((t) => (
           <li key={t.name}>
             <span className="text-foreground">{t.name}</span>
-            <span className="text-muted"> · {t.orders} SOs</span>
+            <span className="text-muted">
+              {" "}
+              · {t.orders} SOs{t.secondary_orders > 0 && ` · ${t.secondary_orders} as secondary`}
+            </span>
           </li>
         ))}
       </ul>
@@ -72,8 +75,8 @@ export function RepsView({
           {unclaimed.length > 0 && ` · ${unclaimed.length} rep${unclaimed.length === 1 ? "" : "s"} on orders with no account`}
         </p>
         <p className="mt-2 max-w-3xl text-sm text-muted">
-          A Rep sees the SOs whose rep is their name. A Rep Manager also sees the SOs of the reps under them in the
-          sales portal. Accounts and roles are managed at Risansi Digital; teams in the sales portal.
+          A Rep sees the SOs whose primary or secondary rep is their name. A Rep Manager also sees the SOs of the reps
+          under them in the sales portal. Accounts and roles are managed at Risansi Digital; teams in the sales portal.
         </p>
         {!teamsRead && (
           <p className="mt-2 text-sm text-danger">
@@ -115,6 +118,7 @@ export function RepsView({
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {a.orders > 0 ? a.orders : <span className="text-muted">0</span>}
+                    {a.secondary_orders > 0 && <div className="text-xs text-muted">+ {a.secondary_orders} as secondary</div>}
                   </td>
                   <td className="px-4 py-3">
                     <TeamCell account={a} teamsRead={teamsRead} />

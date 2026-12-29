@@ -395,7 +395,7 @@ function SoDetails({ orderId, soLabel, role, onNavigate }: { orderId: string; so
       </div>
       {so ? (
         <>
-          <p className="mt-0.5 text-xs text-muted">{[so.client_name, so.reps && `Rep: ${so.reps}`, so.order_type].filter(Boolean).join(" · ")}</p>
+          <p className="mt-0.5 text-xs text-muted">{[so.client_name, so.reps && `Rep: ${so.reps}${so.secondary_reps ? ` (+ ${so.secondary_reps})` : ""}`, so.order_type].filter(Boolean).join(" · ")}</p>
           {so.depts.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {so.depts.map((d) => (

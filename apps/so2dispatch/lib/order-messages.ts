@@ -4,6 +4,7 @@ import { ALL_ROLES, canSeeClientInChat, chatLane, hasNoChat, isCentral, isRep, p
 import { deptQueueSql, deptViewForRole, orderOpenSql, orderStatusSql, releasedSql } from "@/lib/dept-view";
 import type { AmendmentInfo } from "@/lib/amendments-shared";
 import { seesTestOrders } from "@/lib/test-orders-shared";
+import { repMatchSql } from "@/lib/rep-sql";
 
 /**
  * Per-SO discussion, as two-party conversations.
@@ -438,6 +439,7 @@ export type ChatSummary = {
   sl_no: number;
   client_name: string | null;
   reps: string | null;
+  secondary_reps: string | null;
   so_assignee_id: string | null;
   /** The other side, from the viewer's (the viewer's own lane: their own team). */
   peer: string;
@@ -502,7 +504,7 @@ export async function listAllChats(
   const params: unknown[] = [viewer.id, peers];
   const add = (v: unknown) => `$${params.push(v)}`;
   const scope: string[] = [];
-  if (opts.repNames) scope.push(`lower(btrim(COALESCE(o.reps, ''))) = ANY(${add(opts.repNames.map((n) => n.trim().toLowerCase()))}::text[])`);
+  if (opts.repNames) scope.push(repMatchSql("o", add(opts.repNames.map((n) => n.trim().toLowerCase()))));
   if (opts.assigneeId) scope.push(`o.so_assignee_id = ${add(opts.assigneeId)}`);
   // A chat they were tagged into is theirs whatever their SOs.
   const scopeSql = scope.length ? `AND (${scope.join(" AND ")} OR ${guestSql("$1")})` : "";
@@ -527,7 +529,7 @@ export async function listAllChats(
   const peerOf = peerOfSql(viewer.role, param);
   const result = await query<ChatSummary & { all_unread: number; all_waiting: number }>(
     `WITH c AS (
-       SELECT m.order_id, o.so_no, o.sl_no::int AS sl_no, o.client_name, o.reps,
+       SELECT m.order_id, o.so_no, o.sl_no::int AS sl_no, o.client_name, o.reps, o.secondary_reps,
               o.so_assignee_id::text AS so_assignee_id,
               ${peerOf} AS peer,
               COUNT(*)::int AS total,
@@ -551,7 +553,7 @@ export async function listAllChats(
                AND r.dept_role = ${peerOf}
         WHERE ${visibleSql(viewer.role, param, "$1")}
           ${scopeSql}
-        GROUP BY m.order_id, o.so_no, o.sl_no, o.client_name, o.reps, o.so_assignee_id, 7
+        GROUP BY m.order_id, o.so_no, o.sl_no, o.client_name, o.reps, o.secondary_reps, o.so_assignee_id, 7
      ),
      -- Only conversations the viewer may still open.
      v AS (SELECT c.*, (c.so_live AND c.peer <> ${ownPeer}::text AND c.peer NOT LIKE 'g:%'
@@ -589,7 +591,7 @@ export async function searchSosForChat(viewer: { id: string; role: string }, ter
   const add = (v: unknown) => `$${params.push(v)}`;
   const view = deptViewForRole(viewer.role);
   const reach = scope.repNames
-    ? `lower(btrim(COALESCE(o.reps, ''))) = ANY(${add(scope.repNames.map((n) => n.trim().toLowerCase()))}::text[])`
+    ? repMatchSql("o", add(scope.repNames.map((n) => n.trim().toLowerCase())))
     : scope.assigneeId
       ? `o.so_assignee_id = ${add(scope.assigneeId)}`
       : isCentral(viewer.role) || viewer.role === "order_making"
@@ -620,7 +622,7 @@ export async function markAllChatsRead(viewer: { id: string; role: string }, sco
   const { param, params } = withRole(viewer, base);
   const add = (v: unknown) => `$${params.push(v)}`;
   const conds: string[] = [];
-  if (scope.repNames) conds.push(`lower(btrim(COALESCE(o.reps, ''))) = ANY(${add(scope.repNames.map((n) => n.trim().toLowerCase()))}::text[])`);
+  if (scope.repNames) conds.push(repMatchSql("o", add(scope.repNames.map((n) => n.trim().toLowerCase()))));
   if (scope.assigneeId) conds.push(`o.so_assignee_id = ${add(scope.assigneeId)}`);
   const scopeSql = conds.length ? `AND (${conds.join(" AND ")} OR ${guestSql("$1")})` : "";
   const peerOf = peerOfSql(viewer.role, param);
@@ -657,7 +659,7 @@ function unreadFrom(viewer: UnreadViewer): { sql: string; params: unknown[] } {
   const { param, params } = withRole(viewer, [viewer.id]);
   const repScope = isRep(viewer.role)
     ? `AND (${guestSql("$1")} OR EXISTS (SELECT 1 FROM orders so WHERE so.id = m.order_id
-         AND lower(btrim(COALESCE(so.reps, ''))) = ANY($${params.push((viewer.rep_names ?? []).map((n) => n.trim().toLowerCase()))}::text[])))`
+         AND ${repMatchSql("so", `$${params.push((viewer.rep_names ?? []).map((n) => n.trim().toLowerCase()))}`)}))`
     : "";
   const sql = `FROM order_messages m
        LEFT JOIN order_message_reads r

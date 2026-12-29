@@ -237,7 +237,7 @@ export function ordersSheet(opts: {
       ...(pump ? [] : [[str(o.order_type) || null, null] as [SheetCell, Tone | null]]),
       [str(o.client_name) || null, null],
       [str(o.client_code) || null, null],
-      [str(o.reps) || null, null],
+      [[str(o.reps), str(o.secondary_reps) && `+ ${str(o.secondary_reps)}`].filter(Boolean).join("\n") || null, null],
       [str(o.zone) || null, null],
       [billModeLabel(o.bill_mode, o.bill_type) || null, null],
       [orderStatusOf(o), statusTone(orderStatusOf(o))],

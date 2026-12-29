@@ -8,6 +8,7 @@
 import { DEPT_VIEWS } from "@/lib/dept-view";
 import { pickedCard } from "@/lib/kpis";
 import { isRep } from "@/lib/roles";
+import { parseRepAs, type RepAs } from "@/lib/rep-sql";
 import { DISPATCH_STAGES } from "@/lib/dispatch-steps";
 import { pickAlignment } from "@/lib/assembly";
 import {
@@ -211,6 +212,11 @@ export type OrderListFilter = {
   repTeam?: string[];
   /** Set for a Rep or Rep Manager: the only reps they may see (their own, and a manager's team). */
   repScope?: string[];
+  /**
+   * Which of an SO's reps the Rep filter reads: the primary only, the secondary
+   * only; unset, either. URL `repas`.
+   */
+  repAs?: RepAs;
   markets: string[];
   /** Client names (any of them). */
   clients?: string[];
@@ -434,6 +440,7 @@ export function parseOrderListFilter(
     zones: list(get("zone")),
     reps: list(get("rep")),
     repTeam: list(get("repteam")),
+    repAs: parseRepAs(get("repas")),
     markets: list(get("market")),
     // Client names can hold commas, so they are kept apart by "|".
     clients: [...new Set((get("client") ?? "").split("|").map((v) => v.trim()).filter(Boolean))],
@@ -615,6 +622,7 @@ export function isOrderListFiltered(f: OrderListFilter): boolean {
     f.refSearch ||
     f.zones.length ||
     f.reps.length ||
+    !!f.repAs ||
     f.markets.length ||
     (f.clients?.length ?? 0) > 0 ||
     f.types.length ||
@@ -632,6 +640,7 @@ export function orderListFilterParams(f: OrderListFilter): URLSearchParams {
   if (f.zones.length) p.set("zone", f.zones.join(","));
   if (f.reps.length) p.set("rep", f.reps.join(","));
   if (f.repTeam?.length) p.set("repteam", f.repTeam.join(","));
+  if (f.repAs) p.set("repas", f.repAs);
   if (f.markets.length) p.set("market", f.markets.join(","));
   if (f.clients?.length) p.set("client", f.clients.join("|"));
   if (f.types.length) p.set("type", f.types.join(","));
@@ -741,6 +750,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.internalModels.length) parts.push(`Internal model: ${f.internalModels.join(", ")}`);
   if (f.zones.length) parts.push(`Zone: ${f.zones.join(", ")}`);
   if (f.reps.length) parts.push(`Rep: ${f.reps.join(", ")}`);
+  if (f.repAs) parts.push(f.repAs === "primary" ? "As primary rep" : "As secondary rep");
   // A Rep Manager's own login: Rep above already says who.
   if (f.repTeam?.length && !f.repScope) parts.push(`Under Rep Manager: ${f.repTeam.join(", ")}`);
   if (f.markets.length) parts.push(`Market: ${f.markets.join(", ")}`);

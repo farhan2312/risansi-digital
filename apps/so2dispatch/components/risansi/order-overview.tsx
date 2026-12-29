@@ -258,6 +258,7 @@ export function OrderOverview({
                 {str(order.client_name) || "—"}
                 {str(order.client_code) ? ` · ${str(order.client_code)}` : ""}
                 {str(order.reps) ? ` · ${str(order.reps)}` : ""}
+                {str(order.secondary_reps) ? ` (+ ${str(order.secondary_reps)})` : ""}
               </p>
             )}
             <div className="mt-2 flex flex-wrap gap-1.5">

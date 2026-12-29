@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { MultiSelectFilter, SingleSelectFilter } from "./multi-select-filter";
 import { useUrlTable } from "./url-table";
+import { REP_AS_OPTIONS } from "@/lib/rep-sql";
 import { DP_DATE_FIELDS, DP_KEYS, DP_OPTIONS, dispatchPlanFiltered, parseDispatchPlanFilter } from "@/lib/dispatch-plan-filter";
 
 /** The Dispatch Plan's filter bar: what it shows, and a date range on a date picked. */
@@ -45,6 +46,15 @@ export function DispatchPlanFilters({
       {multi("pkg", "Packing", DP_OPTIONS.pkg, "Any packing")}
       {multi("st", "Status", statuses, "Any status")}
       {multi("rep", "Rep", reps, "All reps")}
+      {f.rep.length > 0 && (
+        <SingleSelectFilter
+          label="Rep as"
+          allLabel="Primary or secondary"
+          options={REP_AS_OPTIONS}
+          selected={f.repas ?? null}
+          onChange={(next) => setParams({ repas: next })}
+        />
+      )}
       {multi("bm", "Bill mode", billModes, "Any bill mode")}
       <SingleSelectFilter
         label="Date"
