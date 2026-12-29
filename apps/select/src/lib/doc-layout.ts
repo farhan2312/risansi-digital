@@ -22,6 +22,9 @@ export interface DocLayout {
   fontPt?: number;
   /** Space above and below each row's text, in pixels. */
   padPx?: number;
+  /** The sheets with one column per tag: this many tags per set, each set a page of its own
+   *  (user, 2026-12-29); unset = all tags in one. */
+  tagsPerSet?: number;
 }
 
 /** Slider ranges and the automatic value each starts from. */
@@ -31,6 +34,7 @@ export const LAYOUT_RANGE = {
   fontPt: { min: 6.5, max: 11, step: 0.5, auto: 8.5 },
   padPx: { min: 1, max: 10, step: 1, auto: 3 },
   colPct: { min: 3, max: 60, step: 1 },
+  tagsPerSet: { min: 1, max: 20 },
 } as const;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -53,6 +57,8 @@ export function normalizeDocLayout(raw: unknown): DocLayout | undefined {
   set("headerPct", num(raw.headerPct, LAYOUT_RANGE.headerPct));
   set("fontPt", num(raw.fontPt, LAYOUT_RANGE.fontPt));
   set("padPx", num(raw.padPx, LAYOUT_RANGE.padPx));
+  const per = num(raw.tagsPerSet, LAYOUT_RANGE.tagsPerSet);
+  set("tagsPerSet", per === undefined ? undefined : Math.round(per));
   if (isObj(raw.cols)) {
     const cols: NonNullable<DocLayout["cols"]> = {};
     for (const [k, v] of Object.entries(raw.cols).slice(0, 20)) {
@@ -64,6 +70,16 @@ export function normalizeDocLayout(raw: unknown): DocLayout | undefined {
     if (Object.keys(cols).length) out.cols = cols;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** The tag columns in sets of `layout.tagsPerSet` (user, 2026-12-29): [first, end) of each,
+ *  in order. Unset, or no more tags than that: one set of all. */
+export function tagSets(count: number, layout: DocLayout | undefined): [number, number][] {
+  const per = layout?.tagsPerSet;
+  if (!per || count <= per) return [[0, count]];
+  const out: [number, number][] = [];
+  for (let i = 0; i < count; i += per) out.push([i, Math.min(count, i + per)]);
+  return out;
 }
 
 /** Anything set by hand. */

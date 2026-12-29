@@ -409,6 +409,7 @@ export default function TechnoCommercialModal({
                     blocks={buildTechDoc(sheets.tech.tags, techConfig, { includeHidden: true })}
                     config={techConfig}
                     onChange={updateTech}
+                    layout={offerConfig.technoLayout}
                   />
                   <p className={partTitle}>Commercial part (Commercial Offer)</p>
                   <TechDocEditor
@@ -420,12 +421,17 @@ export default function TechnoCommercialModal({
                     config={offerConfig}
                     onChange={updateOffer}
                     valueHint="Saved price"
+                    layout={offerConfig.technoLayout}
                   />
                 </div>
               ) : (
                 <>
                   {mode === "layout" && !readOnly && (
-                    <DocLayoutEditor layout={offerConfig.technoLayout} onChange={(l) => updateOffer({ ...offerConfig, technoLayout: l })} />
+                    <DocLayoutEditor
+                      layout={offerConfig.technoLayout}
+                      onChange={(l) => updateOffer({ ...offerConfig, technoLayout: l })}
+                      tagCount={sheets ? new Set([...sheets.tech.tags, ...sheets.offer.tags].map((t) => t.tagId)).size : undefined}
+                    />
                   )}
                   <iframe title={TECHNO_COMMERCIAL_TITLE} srcDoc={html} className="min-h-[62vh] w-full flex-1 rounded-md border border-border bg-white" />
                 </>

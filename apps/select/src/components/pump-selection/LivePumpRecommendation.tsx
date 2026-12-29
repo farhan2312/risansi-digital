@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import "./LivePumpRecommendation.css";
+import { pumpTypeLabel } from "../../lib/pump-type";
 import { previewRecommendations } from "../../services/recommendationService";
 import { saveWizardInput } from "../../services/wizardInputService";
 import type { HeadPoint, PumpRecommendation } from "../../data/Recommendations";
@@ -313,7 +314,7 @@ const LivePumpRecommendation = ({
             as it's chosen on its step. */}
         {(formData.pumpType || agBkCode || seal) && (
           <span className="live-rec-card-type">
-            {[formData.pumpType, agBkCode, seal].filter(Boolean).join(" · ")}
+            {[pumpTypeLabel(formData.pumpType), agBkCode, seal].filter(Boolean).join(" · ")}
           </span>
         )}
         {showAction && (

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import "./GeneralInformationStep.css";
 import Stepper from "./Stepper";
+import { pumpTypeLabel } from "../../lib/pump-type";
 import StepApprovalBadge from "./approval/StepApprovalBadge";
 import { actions, btnGhost, btnPrimary, control, fieldWrap, grid, hint, label } from "./formStyles";
 import { Err, ErrorBanner, Req, hasErrors } from "./fieldBits";
@@ -232,7 +233,7 @@ const OperatingConditionsStep = ({
               onChange={(e) => handlePumpTypeChange(e.target.value)}
             >
               <option value="">Select Pump Type</option>
-              <option value="Horizontal Standard">Horizontal Standard</option>
+              <option value="Horizontal Standard">{pumpTypeLabel("Horizontal Standard")}</option>
               <option value="Horizontal Bucket with Auger">
                 Horizontal Bucket with Auger
               </option>

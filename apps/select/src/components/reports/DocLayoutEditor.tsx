@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlignCenter, AlignLeft, AlignRight } from "lucide-react";
 
-import { DOC_ALIGNS, LAYOUT_RANGE, hasDocLayout, normalizeDocLayout, type DocAlign, type DocLayout } from "../../lib/doc-layout";
+import { DOC_ALIGNS, LAYOUT_RANGE, hasDocLayout, normalizeDocLayout, tagSets, type DocAlign, type DocLayout } from "../../lib/doc-layout";
 
 // The Layout card on a document's Edit mode (user, 2026-12-22): sliders for the column
 // widths, the header blocks' split, text size and row spacing, and buttons for the text
@@ -95,6 +95,7 @@ export default function DocLayoutEditor({
   onChange,
   columns,
   labelAuto = LAYOUT_RANGE.labelPct.auto,
+  tagCount,
 }: {
   layout: DocLayout | undefined;
   onChange: (next: DocLayout | undefined) => void;
@@ -103,6 +104,8 @@ export default function DocLayoutEditor({
   columns?: { key: string; label: string; align: DocAlign; pct: number }[];
   /** The parameter column's automatic width (%). */
   labelAuto?: number;
+  /** The tags the sheet prints, for Tags per set. */
+  tagCount?: number;
 }) {
   // A drag moves the draft at once and saves when it settles.
   const [draft, setDraft] = useState<DocLayout | undefined>(layout);
@@ -204,6 +207,47 @@ export default function DocLayoutEditor({
           </>
         ) : (
           <>
+            {/* Tags per set (user, 2026-12-29): each set of tags on a page of its own. */}
+            <div className="grid grid-cols-1 items-center gap-x-3 gap-y-1 px-3 py-2 sm:grid-cols-[200px_1fr_110px]">
+              <span className="text-[12.5px] font-semibold text-fg" title="Each set of tags prints as its own table, on a page of its own, with the letterhead and header again.">
+                Tags per set
+              </span>
+              <span className="flex flex-wrap items-center gap-2">
+                <select
+                  className="h-8 rounded-md border border-line bg-paper px-2 text-[12.5px] text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent-soft"
+                  value={draft?.tagsPerSet ?? ""}
+                  onChange={(e) => set("tagsPerSet", e.target.value ? Number(e.target.value) : undefined, true)}
+                  aria-label="Tags per set"
+                >
+                  <option value="">All tags</option>
+                  {Array.from({ length: L.tagsPerSet.max - L.tagsPerSet.min + 1 }, (_, i) => L.tagsPerSet.min + i).map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+                {tagCount !== undefined && (
+                  <span className="text-[11.5px] text-fg-3">
+                    {(() => {
+                      const sets = tagSets(tagCount, draft);
+                      return sets.length > 1
+                        ? `${tagCount} tags → ${sets.length} sets (${sets.map(([a, b]) => b - a).join(", ")})`
+                        : `${tagCount} tag${tagCount === 1 ? "" : "s"} in one set`;
+                    })()}
+                  </span>
+                )}
+              </span>
+              <span className="flex items-center justify-end">
+                <button
+                  type="button"
+                  className={`${linkBtn} text-fg-3 hover:text-accent`}
+                  disabled={draft?.tagsPerSet === undefined}
+                  onClick={() => set("tagsPerSet", undefined, true)}
+                >
+                  Reset
+                </button>
+              </span>
+            </div>
             <SliderRow
               label="Parameter column width"
               hint="The first column (the row names); the tag columns share the rest equally."

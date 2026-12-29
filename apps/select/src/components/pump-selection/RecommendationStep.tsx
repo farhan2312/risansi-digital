@@ -27,6 +27,7 @@ import {
   type SelectionSummaryPdfSection,
 } from "../../lib/selection-summary-pdf";
 import { computeRecheck, finalPumpRpm, recheckTables } from "../../lib/recheck-calc";
+import { pumpTypeLabel } from "../../lib/pump-type";
 import { mechSealDescription } from "./SealingDetailsStep";
 import { frequencyText, voltageText } from "../../lib/rating-plate";
 import { getReportSummary, saveReportSummary, uploadFinalReport } from "../../services/reportsService";
@@ -215,7 +216,7 @@ const RecommendationStep = ({
 
   const liquidParametersItems: FieldItem[] = [
     ["Liquid / Application", formData.media],
-    ["Type of Pump", formData.pumpType],
+    ["Type of Pump", pumpTypeLabel(formData.pumpType)],
     ["Pump Model", confirmedPump ? confirmedPump.model : ""],
     ["Capacity", formData.capacity ? `${formData.capacity} ${formData.capacityUnit || ""}`.trim() : ""],
     ["Head", formData.head ? `${formData.head} ${formData.headUnit || ""}`.trim() : ""],
@@ -465,7 +466,7 @@ const RecommendationStep = ({
     const suction = sizeOverride(formData.suctionSize, cardSize);
     const discharge = sizeOverride(formData.dischargeSize, cardSize);
     const agBk = formData.agBk === AG_BK_NOT_REQUIRED ? "" : formData.agBk;
-    const typeLine = [formData.pumpType, agBk, sealingShort(formData.sealingType)].filter(Boolean).join(" · ");
+    const typeLine = [pumpTypeLabel(formData.pumpType), agBk, sealingShort(formData.sealingType)].filter(Boolean).join(" · ");
     return {
       model: confirmedPump.model,
       badges: [

@@ -26,6 +26,7 @@ import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 import { cn } from "@/lib/utils";
+import { pumpTypeLabel } from "../../lib/pump-type";
 
 type Tone = "warning" | "info" | "success" | "neutral" | "danger" | "primary" | "hold";
 
@@ -327,7 +328,7 @@ function TatSection({ tat, windowLabel, onOpen }: { tat: DashboardTat | undefine
 }
 
 function TagRow({ tag, onOpen }: { tag: DashboardTag; onOpen: () => void }) {
-  const details = [tag.model && `Model ${tag.model}`, tag.duty, tag.liquid, tag.pumpType].filter(Boolean) as string[];
+  const details = [tag.model && `Model ${tag.model}`, tag.duty, tag.liquid, pumpTypeLabel(tag.pumpType)].filter(Boolean) as string[];
   return (
     <button
       type="button"

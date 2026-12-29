@@ -19,8 +19,9 @@ import { finalPumpRpm, fmtRecheckNum, GEARED_DRIVE, rpmAtHz, VBELT_DRIVE } from 
 import { phDisplay, rangeText, solidSizeDisplay, temperatureDisplay } from "./fluid-inputs";
 import { ratingPlateNumber } from "./rating-plate";
 import { DRIVE_GROUP_LABEL, driveGroupOf, groupsIn, versionText, type DriveGroup } from "./commercial";
-import { docLayoutCss, normalizeDocLayout, type DocLayout } from "./doc-layout";
+import { docLayoutCss, normalizeDocLayout, tagSets, type DocLayout } from "./doc-layout";
 import { HIGHLIGHT_CSS, richHtml } from "./rich-text";
+import { pumpTypeLabel } from "./pump-type";
 
 // --- Letterhead (from the Risansi quotation sheet) ---------------------------
 
@@ -322,7 +323,7 @@ export const TECH_DOC_FIELDS: TechDocField[] = [
   // Liquid Parameters
   { key: "tagNo", label: "Tag No.", section: "Liquid Parameters", value: (c) => c.tagName },
   { key: "liquid", label: "Liquid / Application", section: "Liquid Parameters", value: (c) => s(c.f.media) },
-  { key: "pumpType", label: "Type of Pump", section: "Liquid Parameters", value: (c) => s(c.f.pumpType) },
+  { key: "pumpType", label: "Type of Pump", section: "Liquid Parameters", value: (c) => pumpTypeLabel(s(c.f.pumpType)) },
   { key: "capacity", label: "Capacity", section: "Liquid Parameters", value: (c) => withUnit(c.f.capacity, c.f.capacityUnit) },
   { key: "head", label: "Head / Discharge Pressure", section: "Liquid Parameters", value: (c) => withUnit(c.f.head, c.f.headUnit) },
   {
@@ -693,25 +694,31 @@ export const cellHtml = (v: string): string => esc(v || "-").replace(/\r?\n/g, "
 /** The whole sheet as a standalone HTML document (light, print-ready). Paper
  *  size / orientation stay the user's choice in the print dialog. */
 export function buildTechDocHtml(data: TechDocSheet, logoUrl = "/logo.png"): string {
-  const cols = Math.max(data.tags.length, 1) + 1;
-  const body = buildTechDoc(data.tags, data.config)
-    .filter((b) => b.rows.length > 0)
-    .map(
-      (b) =>
-        `<tr class="band"><td colspan="${cols}">${esc(b.title)}</td></tr>` +
-        b.rows
-          .map(
-            (r) => `<tr><th scope="row">${esc(r.label)}</th>${r.values.map((v) => `<td>${cellHtml(v)}</td>`).join("")}</tr>`,
-          )
-          .join(""),
-    )
-    .join("");
+  const blocks = buildTechDoc(data.tags, data.config).filter((b) => b.rows.length > 0);
+  // Tags per set (layout): each set its own table; the scope lines after the last one.
+  const ranges = tagSets(data.tags.length, data.config.layout);
+  const sets = ranges.map(([a, b], i) => {
+    const cols = Math.max(b - a, 1) + 1;
+    const body = blocks
+      .map(
+        (blk) =>
+          `<tr class="band"><td colspan="${cols}">${esc(blk.title)}</td></tr>` +
+          blk.rows
+            .map(
+              (r) => `<tr><th scope="row">${esc(r.label)}</th>${r.values.slice(a, b).map((v) => `<td>${cellHtml(v)}</td>`).join("")}</tr>`,
+            )
+            .join(""),
+      )
+      .join("");
+    return { tagCount: b - a, body: body + (i === ranges.length - 1 ? scopeRowsHtml(data.scope, cols) : "") };
+  });
   return sheetHtml({
     projectCode: data.projectCode,
     title: "Technical Data Sheet",
     header: data.header,
     tagCount: data.tags.length,
-    body: body + scopeRowsHtml(data.scope, cols),
+    body: sets[0]?.body ?? "",
+    sets,
     logoUrl,
     css: SCOPE_CSS,
     layout: data.config.layout,
@@ -752,6 +759,9 @@ export function sheetHtml(opts: {
   tagCount: number;
   /** <tr> rows for the table body. */
   body: string;
+  /** The tags in sets (layout.tagsPerSet, user 2026-12-29): one table each, its own page,
+   *  with the letterhead and header again; given, tagCount / body are not used. */
+  sets?: { tagCount: number; body: string }[];
   logoUrl?: string;
   /** Extra CSS for the sheet's own row kinds. */
   css?: string;
@@ -760,18 +770,29 @@ export function sheetHtml(opts: {
   /** Set by hand on the document (lib/doc-layout); its CSS comes after the sheet's own. */
   layout?: DocLayout;
 }): string {
-  const n = Math.max(opts.tagCount, 1);
-  const cols = n + 1;
-  // Enquiry takes the label column + half the tag columns; quotation the rest.
-  const leftSpan = opts.enquirySpan ?? 1 + Math.floor(n / 2);
-  const rightSpan = cols - leftSpan;
   const L = LETTERHEAD;
   const logoUrl = opts.logoUrl ?? "/logo.png";
-  // **bold** / ==highlight== marks in any text print as bold / highlighted (lib/rich-text.ts).
-  const body = richHtml(opts.body);
   const data = { projectCode: opts.projectCode, header: opts.header };
-
-  const colgroup = `<colgroup><col class="lbl">${Array.from({ length: n }, () => "<col>").join("")}</colgroup>`;
+  const sets = opts.sets?.length ? opts.sets : [{ tagCount: opts.tagCount, body: opts.body }];
+  // One set's letterhead and table.
+  const setHtml = (set: { tagCount: number; body: string }, i: number) => {
+    const n = Math.max(set.tagCount, 1);
+    const cols = n + 1;
+    // Enquiry takes the label column + half the tag columns; quotation the rest.
+    const leftSpan = Math.min(opts.enquirySpan ?? 1 + Math.floor(n / 2), cols - 1);
+    const rightSpan = cols - leftSpan;
+    const colgroup = `<colgroup><col class="lbl">${Array.from({ length: n }, () => "<col>").join("")}</colgroup>`;
+    const of = sets.length > 1 ? ` (Set ${i + 1} of ${sets.length})` : "";
+    // **bold** / ==highlight== marks in any text print as bold / highlighted (lib/rich-text.ts).
+    return `<div class="sheet">
+  ${letterheadHtml(logoUrl)}
+  <table>${colgroup}<tbody>
+    <tr class="title"><td colspan="${cols}">${esc(L.company)} - ${esc(opts.title)}${of}</td></tr>
+    ${richHtml(headerRowsHtml(data.header, cols, leftSpan, rightSpan, opts.layout?.headerPct))}
+    ${richHtml(set.body)}
+  </tbody></table>
+</div>`;
+  };
 
   return `<!doctype html>
 <html><head><meta charset="utf-8">
@@ -783,6 +804,9 @@ export function sheetHtml(opts: {
   body { margin: 0; padding: 12px; background: #fff; font-family: Arial, Helvetica, sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   @media print { body { padding: 0; } }
   .sheet { max-width: 1100px; margin: 0 auto; }
+  /* Each set of tags on a page of its own. */
+  .sheet + .sheet { margin-top: 28px; break-before: page; page-break-before: always; }
+  @media print { .sheet + .sheet { margin-top: 0; } }
   ${LETTERHEAD_CSS}
   table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.5pt; }
   col.lbl { width: 22%; }
@@ -797,14 +821,7 @@ export function sheetHtml(opts: {
   ${opts.css ?? ""}
   ${docLayoutCss(opts.layout)}
 </style></head>
-<body><div class="sheet">
-  ${letterheadHtml(logoUrl)}
-  <table>${colgroup}<tbody>
-    <tr class="title"><td colspan="${cols}">${esc(L.company)} - ${esc(opts.title)}</td></tr>
-    ${richHtml(headerRowsHtml(data.header, cols, leftSpan, rightSpan, opts.layout?.headerPct))}
-    ${body}
-  </tbody></table>
-</div></body></html>`;
+<body>${sets.map(setHtml).join("\n")}</body></html>`;
 }
 
 const LETTERHEAD_CSS = `
