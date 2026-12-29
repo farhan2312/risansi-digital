@@ -226,8 +226,9 @@ export function OrderListFilterBar({
   // Who the customer is does not change what these departments do: they work
   // to dates and statuses, so the party facets are noise on their queues.
   const showsParty = !dept || !DEPTS_WITHOUT_PARTY.has(dept);
-  // Planning and Assembly & Packing still pick out a rep's SOs.
-  const showsRep = showsParty || dept === "planning" || dept === "assembly";
+  // Planning and Assembly & Packing still pick out a rep's SOs; a Rep's own
+  // login, everywhere (their name and Rep as: primary, either or secondary).
+  const showsRep = showsParty || dept === "planning" || dept === "assembly" || !!options.repScope;
   const { get, setParams } = useUrlTable();
   // Dispatch no longer dates by, or chases, its dispatch target.
   const hasTarget = hasTargetProp && dept !== "dispatch";
