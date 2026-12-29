@@ -57,12 +57,26 @@ export function ComplaintMoveBar({ complaintId, status, canMove, gate }: {
               title={!canMove ? 'Only the Complaint Team, QC, or the person a stage is assigned to can move a complaint'
                 : held ? `Not yet: ${need.join(' · ')}` : isReopen ? 'Reopen — a reason is asked for' : `Move to ${statusLabel(to)}`}
               onClick={() => { if (held) { setBlocked({ to, need }); return; } if (isReopen) { setAsking(to); setErr(''); return; } go(to); }}
-              style={{ ...BTN, ...(held || !canMove ? { opacity: 0.55 } : TONE[to] ?? {}), ...(isReopen ? { color: 'var(--warn)', borderColor: 'var(--warn)', background: 'var(--bg-paper)' } : {}) }}>
+              style={{ ...BTN, ...(held || !canMove ? { opacity: 0.55 } : TONE[to] ?? {}), ...(isReopen ? { color: 'var(--warn)', borderColor: 'var(--warn)', background: 'var(--bg-paper)' } : {}), ...(!canMove || pending ? { cursor: 'not-allowed' } : {}) }}>
               {isReopen ? '↩ Reopen' : statusLabel(to)}{held && <span aria-hidden style={{ marginLeft: 6, fontSize: 10 }}>🔒</span>}
             </button>
           );
         })}
       </div>
+
+      {/* Said in words, not only in a title attribute. A person who cannot move
+          a complaint used to see two ordinary-looking buttons that did nothing
+          when clicked — disabled, so not even the click handler ran, and the
+          one explanation was a tooltip nobody hovers. The reason it is a
+          sentence rather than a hidden button: the buttons say where the
+          complaint can go next, which is worth reading whoever you are. */}
+      {!canMove && (
+        <div style={{ ...MSG, background: 'var(--bg-sunk)', border: '1px solid var(--line)', color: 'var(--fg-3)' }}>
+          Greyed out for you. A complaint is moved by the Complaint Team, by QC, or by whoever a
+          stage is assigned to — ask one of them to move it on, or ask an administrator to put you
+          in a department.
+        </div>
+      )}
 
       {blocked && (
         <div style={{ ...MSG, background: 'var(--warn-soft)', border: '1px solid var(--warn)', color: 'var(--warn-strong, var(--warn))' }}>
