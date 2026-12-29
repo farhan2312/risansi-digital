@@ -220,6 +220,9 @@ export interface TechDocField {
   drives?: DriveKind[];
   /** Row only exists when a tag runs on a VFD (blank for the other tags). */
   vfdOnly?: boolean;
+  /** Row only exists when some tag has a value for it (user, 2026-12-29): shown by itself,
+   *  not an optional row to tick. */
+  whenFilled?: boolean;
   value: (c: Ctx) => string;
 }
 
@@ -336,15 +339,16 @@ export const TECH_DOC_FIELDS: TechDocField[] = [
   { key: "sg", label: "Sp. Gravity", section: "Liquid Parameters", value: (c) => s(c.f.sg) },
   { key: "pumpModel", label: "Pump Model", section: "Liquid Parameters", value: (c) => s(c.f.productCode) || s(c.f.selectedModel) },
   { key: "x_model", label: "Pump Model (Technical)", section: "Liquid Parameters", extra: true, value: (c) => s(c.f.selectedModel) },
-  { key: "x_ph", label: "pH", section: "Liquid Parameters", extra: true, value: (c) => phDisplay(c.f as never) },
-  { key: "x_temperature", label: "Temperature", section: "Liquid Parameters", extra: true, value: (c) => temperatureDisplay(c.f as never) },
-  { key: "x_viscosityRange", label: "Viscosity Range", section: "Liquid Parameters", extra: true, value: (c) => withUnit(c.f.viscosityRange, s(c.f.viscosityRange) ? "cP" : "") },
-  { key: "x_solids", label: "Solids (%)", section: "Liquid Parameters", extra: true, value: (c) => s(c.f.solidPercentage) },
+  // pH to Particle Size: shown when filled for some tag, no tick needed (user, 2026-12-29).
+  { key: "x_ph", label: "pH", section: "Liquid Parameters", whenFilled: true, value: (c) => phDisplay(c.f as never) },
+  { key: "x_temperature", label: "Temperature", section: "Liquid Parameters", whenFilled: true, value: (c) => temperatureDisplay(c.f as never) },
+  { key: "x_viscosityRange", label: "Viscosity Range", section: "Liquid Parameters", whenFilled: true, value: (c) => withUnit(c.f.viscosityRange, s(c.f.viscosityRange) ? "cP" : "") },
+  { key: "x_solids", label: "Solids (%)", section: "Liquid Parameters", whenFilled: true, value: (c) => s(c.f.solidPercentage) },
   {
     key: "x_particle",
     label: "Particle Size",
     section: "Liquid Parameters",
-    extra: true,
+    whenFilled: true,
     value: (c) => (solidSizeDisplay(c.f as never) ? `${solidSizeDisplay(c.f as never)} mm${s(c.f.solidType) ? ` (${s(c.f.solidType)})` : ""}` : ""),
   },
   { key: "x_agBk", label: "AG / BK", section: "Liquid Parameters", extra: true, value: (c) => s(c.f.agBk) },
@@ -384,7 +388,8 @@ export const TECH_DOC_FIELDS: TechDocField[] = [
 
   // Sealing Type — one row with everything
   { key: "sealing", label: "Sealing Type", section: "Sealing Type", value: (c) => sealingText(c.f) },
-  { key: "x_sealMake", label: "Seal / Packing Make", section: "Sealing Type", extra: true, value: (c) => s(c.f.mechSealMake) || s(c.f.glandPackingMake) },
+  // Seal Make: always on the sheet (user, 2026-12-29); a gland packing tag shows its packing make.
+  { key: "x_sealMake", label: "Seal Make", section: "Sealing Type", value: (c) => s(c.f.mechSealMake) || s(c.f.glandPackingMake) },
 
   // Pump Details
   { key: "suctionSize", label: "Suction Size", section: "Pump Details", value: (c) => sizeText(c.f.suctionSize, c.f.suctionFlangeStd) },
@@ -661,7 +666,10 @@ export function buildTechDoc(
       const auto = tags.map((t, i) =>
         field.drives && !field.drives.includes(kinds[i]) ? "" : field.value({ f: t.form, pump: t.pump, tagName: t.tagName }),
       );
-      rows.push(finish(field.key, field.extra ? "extra" : "fixed", field.label, auto));
+      const row = finish(field.key, field.extra ? "extra" : "fixed", field.label, auto);
+      // Shown when filled: an edit typed on the document counts too.
+      if (field.whenFilled && row.values.every((v) => !String(v ?? "").trim())) continue;
+      rows.push(row);
     }
     for (const c of config.custom.filter((c) => c.section === title)) {
       const key = customKey(c.id);
@@ -669,6 +677,9 @@ export function buildTechDoc(
       const row = finish(key, "custom", c.label, tags.map((t) => c.values[t.tagId] ?? ""));
       rows.push(row);
     }
+    // Pump Model always the last row of Liquid Parameters, after any extra or added row (user, 2026-12-29).
+    const pm = rows.findIndex((r) => r.key === "pumpModel");
+    if (pm >= 0) rows.push(...rows.splice(pm, 1));
     return { title, rows: opts.includeHidden ? rows : rows.filter((r) => !r.hidden) };
   });
 }
