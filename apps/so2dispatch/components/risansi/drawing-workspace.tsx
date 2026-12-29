@@ -252,6 +252,7 @@ export function DrawingWorkspace({
       cell: (g) => (
         <span className="block w-28 text-xs leading-snug">
           <span className="block">{str(g.head.reps) || "—"}</span>
+          {str(g.head.secondary_reps) && <span className="block text-[11px] text-muted">+ {str(g.head.secondary_reps)}</span>}
           {str(g.head.zone) && <span className="block whitespace-nowrap text-[11px] text-muted">{str(g.head.zone)}</span>}
         </span>
       ),

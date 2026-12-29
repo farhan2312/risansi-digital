@@ -422,6 +422,7 @@ export type ChatSoDetails = {
   status: string;
   client_name: string | null;
   reps: string | null;
+  secondary_reps: string | null;
   order_type: string | null;
   depts: { name: string; label: string; done: boolean }[];
 };
@@ -436,13 +437,14 @@ export async function chatSoDetailsAction(orderId: string): Promise<{ ok: true; 
     const r = await query<{
       client_name: string | null;
       reps: string | null;
+      secondary_reps: string | null;
       order_type: string | null;
       dispatch_status: string | null;
       clearance_status: string | null;
       om_status: string | null;
       accounts_hold_status: string | null;
     }>(
-      `SELECT o.client_name, o.reps, o.order_type, ${orderStatusSql("o")} AS dispatch_status,
+      `SELECT o.client_name, o.reps, o.secondary_reps, o.order_type, ${orderStatusSql("o")} AS dispatch_status,
               o.clearance_status, o.om_status, o.accounts_hold_status
          FROM orders o WHERE o.id = $1`,
       [orderId]
@@ -467,6 +469,7 @@ export async function chatSoDetailsAction(orderId: string): Promise<{ ok: true; 
         // Planning, Assembly & Packing, Purchase and Quality: no client name in the chat.
         client_name: canSeeClientInChat(user.role) ? row.client_name : null,
         reps: row.reps,
+        secondary_reps: row.secondary_reps,
         order_type: row.order_type,
         depts: cells.flatMap(([name, c]) => (c && c.state !== "na" ? [{ name, label: c.label, done: c.state === "done" }] : [])),
       },

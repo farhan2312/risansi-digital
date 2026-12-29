@@ -538,13 +538,17 @@ export const FULLY_DISPATCHED_ROW =
   "bg-emerald-50 hover:bg-emerald-100/70 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/15 [--row-tint:var(--color-emerald-50)] dark:[--row-tint:color-mix(in_oklab,var(--color-emerald-500)_10%,transparent)]";
 
 /**
- * Whether an SO's Rep is one of this Rep's names (trimmed, case-insensitive):
- * their own, or for a Rep Manager anyone in their team (User.rep_names). No
- * names sees nothing.
+ * Whether one of an SO's reps is one of this Rep's names (trimmed,
+ * case-insensitive): their own, or for a Rep Manager anyone in their team
+ * (User.rep_names). `orderRep` is the SO's rep names, comma-separated — its
+ * primary and its secondary reps (getOrderRep). No names sees nothing.
  */
 export function repMatches(orderRep: unknown, repNames: readonly string[] | null | undefined): boolean {
-  const theirs = String(orderRep ?? "").trim().toLowerCase();
-  return !!theirs && (repNames ?? []).some((n) => n.trim().toLowerCase() === theirs);
+  const theirs = String(orderRep ?? "")
+    .split(",")
+    .map((n) => n.trim().toLowerCase())
+    .filter(Boolean);
+  return theirs.some((t) => (repNames ?? []).some((n) => n.trim().toLowerCase() === t));
 }
 
 export function roleSeesOrder(
@@ -552,6 +556,8 @@ export function roleSeesOrder(
   order: {
     /** The SO's rep — a Rep sees only their own SOs. */
     reps?: unknown;
+    /** Its secondary reps, comma-separated: they see it as the primary does. */
+    secondary_reps?: unknown;
     boi?: unknown;
     qc_required?: unknown;
     bill_type?: unknown;
@@ -577,7 +583,7 @@ export function roleSeesOrder(
   // pages carry everything else.
   if (role === "order_making" || role === "order_making_so") return false;
   // A Rep: their own SOs only; a Rep Manager, their team's too.
-  if (isRep(role)) return repMatches(order.reps, repNames);
+  if (isRep(role)) return repMatches([order.reps, order.secondary_reps].filter(Boolean).join(","), repNames);
   const view = deptViewForRole(role);
   if (!view) return true;
   // Not yet cleared or held by Central Visibility: not theirs to see. A

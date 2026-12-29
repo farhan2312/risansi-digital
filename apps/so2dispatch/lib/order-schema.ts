@@ -685,7 +685,9 @@ export const ORDER_SECTIONS: OrderSection[] = [
       { column: "client_type", label: "Client Type", type: "text", group: "Client" },
       { column: "market_type", label: "Market Type", type: "text", group: "Client" },
       { column: "zone", label: "Zone", type: "text", group: "Client" },
-      { column: "reps", label: "Rep(s)", type: "text", group: "Client" },
+      { column: "reps", label: "Primary Rep", type: "text", group: "Client" },
+      // The client's secondary reps in the sales portal, comma-separated: they see the SO as the primary does.
+      { column: "secondary_reps", label: "Secondary Rep(s)", type: "text", group: "Client" },
 
       // Purchase Order Details — SO Order Type is inherited by every EC.
       // First: when the PO (or, on a Challan / FR, the order) came in.

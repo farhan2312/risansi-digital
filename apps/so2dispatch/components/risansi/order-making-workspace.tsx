@@ -1393,6 +1393,7 @@ function OrderMakingEdit({
       industry_type: client.industry ?? "",
       zone: client.zone ?? "",
       reps: client.rep_name ?? "",
+      secondary_reps: client.secondary_rep_names ?? "",
     }));
   }
 

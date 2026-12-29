@@ -524,7 +524,7 @@ function buildRow(o: OrderListRow, status: SoDeptStatus | undefined, billing?: B
       type: [{ text: str(o.order_type) }],
       client: [{ text: str(o.client_name) }],
       code: [{ text: str(o.client_code) }],
-      rep: [{ text: str(o.reps) }],
+      rep: [{ text: str(o.reps) }, ...(str(o.secondary_reps) ? [{ text: `+ ${str(o.secondary_reps)}`, color: C.muted }] : [])],
       zone: [{ text: str(o.zone) }],
       bill: [{ text: billModeLabel(o.bill_mode, o.bill_type) || "" }],
       value,

@@ -3798,7 +3798,7 @@
    "data_type": "text",
    "is_nullable": true,
    "column_default": null,
-   "description": "Sales rep(s) / agent on the SO, as text. Can hold more than one name.",
+   "description": "The SO's primary sales rep, as text: the client's primary rep in the sales portal when the SO was created.",
    "description_source": "authored",
    "unit": null,
    "scale_warning": null,
@@ -3811,7 +3811,7 @@
    "references_column": null,
    "on_delete": null,
    "sensitivity": "none",
-   "notes": "Portal label: Rep(s). Excel tracker column M (AGENT). Use ILIKE '%name%'.",
+   "notes": "Portal label: Primary Rep. Excel tracker column M (AGENT). Its secondary rep(s) are in secondary_reps. A rep's SOs are those where they are the primary OR a secondary rep: lower(btrim(reps)) = lower(name) OR secondary_reps ILIKE '%name%'. Use ILIKE '%name%'.",
    "documented": true
   },
   {
@@ -6591,6 +6591,29 @@
    "sensitivity": "none",
    "notes": null,
    "documented": false
+  },
+  {
+   "table_name": "orders",
+   "column_name": "secondary_reps",
+   "ordinal": 787,
+   "data_type": "text",
+   "is_nullable": true,
+   "column_default": null,
+   "description": "The SO's secondary sales rep(s), comma-separated: the client's secondary reps in the sales portal (client_secondary_reps), the primary left out. NULL when none. A secondary rep sees the SO as the primary does.",
+   "description_source": "authored",
+   "unit": null,
+   "scale_warning": null,
+   "allowed_values": null,
+   "values_source": null,
+   "is_primary_key": false,
+   "is_unique": false,
+   "is_indexed": false,
+   "references_table": null,
+   "references_column": null,
+   "on_delete": null,
+   "sensitivity": "none",
+   "notes": "Portal label: Secondary Rep(s). Filled from the sales portal when the SO is created from the client directory (or Replace client details); editable on the SO. Filter \"Rep as\": primary only (reps), secondary only (this), or either. Match a name with secondary_reps ILIKE '%name%'.",
+   "documented": true
   },
   {
    "table_name": "order_dispatch_date_history",

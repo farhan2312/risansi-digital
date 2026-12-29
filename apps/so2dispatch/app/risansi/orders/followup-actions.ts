@@ -9,6 +9,7 @@ import { subjectForOrder } from "@/lib/audit-subject";
 import { getOrderLabel, getOrderRep } from "@/lib/orders";
 import { canAddFollowup, canViewAll, isRep } from "@/lib/roles";
 import { orderOpenSql, repMatches } from "@/lib/dept-view";
+import { repMatchSql } from "@/lib/rep-sql";
 
 export type Followup = {
   id: string;
@@ -113,7 +114,7 @@ async function followupsDue(user: { role: string; rep_names?: string[] }, countO
   let rep = "";
   if (isRep(user.role)) {
     params.push((user.rep_names ?? []).map((n) => n.trim().toLowerCase()));
-    rep = `AND LOWER(TRIM(COALESCE(o.reps, ''))) = ANY($1::text[])`;
+    rep = `AND ${repMatchSql("o", "$1")}`;
   }
   const base = `
       FROM orders o

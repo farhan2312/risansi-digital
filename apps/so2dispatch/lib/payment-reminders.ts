@@ -1,5 +1,6 @@
 import { query } from "@/lib/db";
 import { deptQueueSql, orderStatusSql } from "@/lib/dept-view";
+import { repKeys, repMatchSql } from "@/lib/rep-sql";
 
 /** Days after the PI date by which its payment should be in. */
 export const PAYMENT_REMINDER_DAYS = 7;
@@ -36,7 +37,7 @@ export type PaymentReminder = {
  */
 export async function listPaymentReminders(reps?: string[]): Promise<PaymentReminder[]> {
   const params: unknown[] = [PAYMENT_REMINDER_DAYS, [...PAYMENT_SETTLED_STATUSES]];
-  const repClause = reps?.length ? `AND TRIM(COALESCE(o.reps, '')) = ANY($${params.push(reps)}::text[])` : "";
+  const repClause = reps?.length ? `AND ${repMatchSql("o", `$${params.push(repKeys(reps))}`)}` : "";
   const r = await query<PaymentReminder>(
     `SELECT d.id::text AS pi_id, o.id::text AS order_id,
             COALESCE(o.so_no, '') AS so_no, COALESCE(o.client_name, '') AS client_name,

@@ -380,6 +380,7 @@ export async function createOrderFromClientAction(
     industry_type: client.industry ?? undefined,
     zone: client.zone ?? undefined,
     reps: client.rep_name ?? undefined,
+    secondary_reps: client.secondary_rep_names ?? undefined,
   });
 }
 

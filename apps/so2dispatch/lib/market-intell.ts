@@ -65,6 +65,11 @@ export type MarketIntellClient = {
   zone: string | null;
   /** Primary rep's display name (clients.primary_rep_id → users). */
   rep_name: string | null;
+  /**
+   * Secondary reps' names, comma-separated (client_secondary_reps → users),
+   * oldest first, the primary left out; null when none.
+   */
+  secondary_rep_names: string | null;
 };
 
 // Zone comes from the client's tour route, not from the rep — `users.zone` is
@@ -75,7 +80,13 @@ const SELECT_COLUMNS = `c.code,
         c.client_type,
         c.industry,
         tr.zone      AS zone,
-        u.name       AS rep_name`;
+        u.name       AS rep_name,
+        (SELECT string_agg(btrim(su.name), ', ' ORDER BY s.added_at, su.name)
+           FROM public.client_secondary_reps s
+           JOIN public.users su ON su.id = s.rep_id
+          WHERE s.client_id = c.id
+            AND s.rep_id IS DISTINCT FROM c.primary_rep_id
+            AND NULLIF(btrim(su.name), '') IS NOT NULL) AS secondary_rep_names`;
 
 // Soft-deleted clients must never surface in this app. The predicate lives
 // in the shared FROM clause — every reader below starts from `LIVE_CLIENTS`

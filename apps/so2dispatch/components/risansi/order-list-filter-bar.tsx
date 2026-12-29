@@ -51,6 +51,7 @@ import {
 import type { OrderListOptions } from "@/lib/orders";
 import { SIGN_OFF_ENABLED } from "@/lib/dept-completion";
 import { DISPATCH_STAGES } from "@/lib/dispatch-steps";
+import { REP_AS_DEFAULT_LABEL, REP_AS_OPTIONS } from "@/lib/rep-sql";
 import { DISPATCH_HOLD_REASONS } from "@/lib/order-schema";
 import { ALIGNMENT_STATUSES, BASE_PLATE_FILTER, WOODEN_BOX_FILTER } from "@/lib/assembly";
 
@@ -72,6 +73,7 @@ const FILTER_KEYS = [
   "zone",
   "rep",
   "repteam",
+  "repas",
   "market",
   "client",
   // The Pump card picked on the Orders page.
@@ -224,8 +226,9 @@ export function OrderListFilterBar({
   // Who the customer is does not change what these departments do: they work
   // to dates and statuses, so the party facets are noise on their queues.
   const showsParty = !dept || !DEPTS_WITHOUT_PARTY.has(dept);
-  // Planning and Assembly & Packing still pick out a rep's SOs.
-  const showsRep = showsParty || dept === "planning" || dept === "assembly";
+  // Planning and Assembly & Packing still pick out a rep's SOs; a Rep's own
+  // login, everywhere (their name and Rep as: primary, either or secondary).
+  const showsRep = showsParty || dept === "planning" || dept === "assembly" || !!options.repScope;
   const { get, setParams } = useUrlTable();
   // Dispatch no longer dates by, or chases, its dispatch target.
   const hasTarget = hasTargetProp && dept !== "dispatch";
@@ -375,6 +378,17 @@ export function OrderListFilterBar({
             options={teamOptions}
             selected={filter.repTeam ?? []}
             onChange={(next) => setParams({ repteam: next })}
+          />
+        )}
+        {/* Primary, secondary or either: a Rep always; anyone else once a Rep is picked. */}
+        {(options.repScope || filter.reps.length > 0) && (
+          <SingleSelectFilter
+            label="Rep as"
+            allLabel={REP_AS_DEFAULT_LABEL}
+            showDefault
+            options={REP_AS_OPTIONS}
+            selected={filter.repAs ?? null}
+            onChange={(next) => setParams({ repas: next })}
           />
         )}
         </>

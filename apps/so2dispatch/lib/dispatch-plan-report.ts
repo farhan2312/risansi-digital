@@ -21,7 +21,7 @@ export const dispatchPlanToday = () => new Date().toLocaleDateString("en-CA", { 
 
 /** What the search reads: the SO, rep, zone, PO, PIs, its ECs and models, and its BOI items. */
 const haystack = (r: DispatchPlanRow) =>
-  [r.so_no, r.reps, r.zone, r.po_no, ...r.pi_docs.map((p) => (p.pi_no == null ? null : String(p.pi_no))), ...r.ecs.flatMap((e) => [e.ec_no, e.model_no]), ...r.boi_items.map((b) => b.name)]
+  [r.so_no, r.reps, r.secondary_reps, r.zone, r.po_no, ...r.pi_docs.map((p) => (p.pi_no == null ? null : String(p.pi_no))), ...r.ecs.flatMap((e) => [e.ec_no, e.model_no]), ...r.boi_items.map((b) => b.name)]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -56,7 +56,7 @@ export function describeDispatchPlanFilter(f: DispatchPlanFilter, q: string, spa
         ] as [string, string[]][])),
     ["Packing", f.pkg],
     ["Hold", f.hold],
-    ["Rep", f.rep],
+    [f.repas === "both" ? "Rep (primary or secondary)" : f.repas === "secondary" ? "Rep (secondary)" : "Rep", f.rep],
     ["Bill mode", f.bm],
     ["Status", f.st],
   ];
@@ -202,7 +202,7 @@ export function dispatchPlanSheet(rows: DispatchPlanRow[], spare: boolean, filte
     },
     { label: "Accounts Hold", width: 22, cell: accountsHold },
     { label: "SO Date", width: 11, cell: (r) => day(r.so_date) },
-    { label: "Rep", width: 16, cell: (r) => r.reps ?? "" },
+    { label: "Rep", width: 16, cell: (r) => [r.reps ?? "", r.secondary_reps ? `+ ${r.secondary_reps}` : ""].filter(Boolean).join("\n") },
     { label: "Zone", width: 11, cell: (r) => r.zone ?? "" },
     { label: "PO No.", width: 16, cell: (r) => r.po_no ?? "" },
     { label: "PO Date", width: 11, cell: (r) => day(r.po_date) },
