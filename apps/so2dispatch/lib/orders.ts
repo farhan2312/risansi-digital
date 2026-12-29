@@ -23,7 +23,7 @@ import {
   spareEcSql,
   assemblyDueSql,
 } from "@/lib/dept-view";
-import { repKeys, repMatchSql } from "@/lib/rep-sql";
+import { repAsOf, repKeys, repMatchSql } from "@/lib/rep-sql";
 import { autoTargets, spareDeliveryDate } from "@/lib/target-rules";
 import { TEST_SL_NO_BASE } from "@/lib/test-orders-shared";
 import { DEFAULT_GST_RATE, type PackingItem, type PartItem } from "@/lib/order-validation";
@@ -4206,8 +4206,8 @@ function orderListClauses(
 
   if (f.search) clauses.push(orderSearchSql(p(likePattern(f.search))));
   if (f.zones.length) clauses.push(facet("o.zone", f.zones));
-  // Either of the SO's reps, or the one "Rep as" names.
-  if (f.reps.length) clauses.push(repMatchSql("o", p(repKeys(f.reps)), f.repAs));
+  // The SO's primary rep, unless "Rep as" asks for either or the secondary.
+  if (f.reps.length) clauses.push(repMatchSql("o", p(repKeys(f.reps)), repAsOf(f.repAs)));
   if (f.markets.length) clauses.push(facet("o.market_type", f.markets));
   if (f.clients?.length) clauses.push(facet("o.client_name", f.clients));
   // How the SO is paid: any of the chosen terms among its lines, or "Not set"
@@ -7688,8 +7688,8 @@ function pipelineRowWhere(f: OrderListFilter): { where: string; params: unknown[
     clauses.push(`(o.po_no ILIKE ${r} OR o.quotation_no ILIKE ${r})`);
   }
   if (f.zones.length) clauses.push(facet("o.zone", f.zones));
-  // Either of the SO's reps, or the one "Rep as" names.
-  if (f.reps.length) clauses.push(repMatchSql("o", p(repKeys(f.reps)), f.repAs));
+  // The SO's primary rep, unless "Rep as" asks for either or the secondary.
+  if (f.reps.length) clauses.push(repMatchSql("o", p(repKeys(f.reps)), repAsOf(f.repAs)));
   if (f.markets.length) clauses.push(facet("o.market_type", f.markets));
   if (f.clients?.length) clauses.push(facet("o.client_name", f.clients));
   // An EC is read by its own item type, falling back to the order's.

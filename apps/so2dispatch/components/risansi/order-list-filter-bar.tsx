@@ -51,7 +51,7 @@ import {
 import type { OrderListOptions } from "@/lib/orders";
 import { SIGN_OFF_ENABLED } from "@/lib/dept-completion";
 import { DISPATCH_STAGES } from "@/lib/dispatch-steps";
-import { REP_AS_OPTIONS } from "@/lib/rep-sql";
+import { REP_AS_DEFAULT_LABEL, REP_AS_OPTIONS } from "@/lib/rep-sql";
 import { DISPATCH_HOLD_REASONS } from "@/lib/order-schema";
 import { ALIGNMENT_STATUSES, BASE_PLATE_FILTER, WOODEN_BOX_FILTER } from "@/lib/assembly";
 
@@ -383,7 +383,8 @@ export function OrderListFilterBar({
         {(options.repScope || filter.reps.length > 0) && (
           <SingleSelectFilter
             label="Rep as"
-            allLabel="Primary or secondary"
+            allLabel={REP_AS_DEFAULT_LABEL}
+            showDefault
             options={REP_AS_OPTIONS}
             selected={filter.repAs ?? null}
             onChange={(next) => setParams({ repas: next })}

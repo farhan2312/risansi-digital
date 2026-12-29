@@ -8,7 +8,7 @@
 import { DEPT_VIEWS } from "@/lib/dept-view";
 import { pickedCard } from "@/lib/kpis";
 import { isRep } from "@/lib/roles";
-import { parseRepAs, type RepAs } from "@/lib/rep-sql";
+import { parseRepAs, type RepAsChoice } from "@/lib/rep-sql";
 import { DISPATCH_STAGES } from "@/lib/dispatch-steps";
 import { pickAlignment } from "@/lib/assembly";
 import {
@@ -213,10 +213,10 @@ export type OrderListFilter = {
   /** Set for a Rep or Rep Manager: the only reps they may see (their own, and a manager's team). */
   repScope?: string[];
   /**
-   * Which of an SO's reps the Rep filter reads: the primary only, the secondary
-   * only; unset, either. URL `repas`.
+   * Which of an SO's reps the Rep filter reads: unset, the primary only (the
+   * default); both, either; secondary, the secondary only. URL `repas`.
    */
-  repAs?: RepAs;
+  repAs?: RepAsChoice;
   markets: string[];
   /** Client names (any of them). */
   clients?: string[];
@@ -750,7 +750,7 @@ export function describeOrderListFilter(f: OrderListFilter): string {
   if (f.internalModels.length) parts.push(`Internal model: ${f.internalModels.join(", ")}`);
   if (f.zones.length) parts.push(`Zone: ${f.zones.join(", ")}`);
   if (f.reps.length) parts.push(`Rep: ${f.reps.join(", ")}`);
-  if (f.repAs) parts.push(f.repAs === "primary" ? "As primary rep" : "As secondary rep");
+  if (f.repAs) parts.push(f.repAs === "both" ? "As primary or secondary rep" : "As secondary rep");
   // A Rep Manager's own login: Rep above already says who.
   if (f.repTeam?.length && !f.repScope) parts.push(`Under Rep Manager: ${f.repTeam.join(", ")}`);
   if (f.markets.length) parts.push(`Market: ${f.markets.join(", ")}`);

@@ -56,7 +56,7 @@ export function describeDispatchPlanFilter(f: DispatchPlanFilter, q: string, spa
         ] as [string, string[]][])),
     ["Packing", f.pkg],
     ["Hold", f.hold],
-    [f.repas ? `Rep (as ${f.repas})` : "Rep", f.rep],
+    [f.repas === "both" ? "Rep (primary or secondary)" : f.repas === "secondary" ? "Rep (secondary)" : "Rep", f.rep],
     ["Bill mode", f.bm],
     ["Status", f.st],
   ];

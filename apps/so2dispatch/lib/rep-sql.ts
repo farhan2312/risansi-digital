@@ -2,24 +2,38 @@
 // (orders.secondary_reps, comma-separated). A secondary rep sees the SO as the
 // primary does. Plain module: no imports.
 
-/** Which of an SO's reps a Rep filter reads: both (unset), the primary only, the secondary only. */
-export type RepAs = "primary" | "secondary";
+/** Which of an SO's reps to match: the primary, the secondary, or either (both). */
+export type RepAs = "primary" | "secondary" | "both";
 
-/** "Rep as" choices, for a filter bar (nothing picked: either). */
-export const REP_AS_OPTIONS: { value: RepAs; label: string }[] = [
-  { value: "primary", label: "Primary only" },
+/**
+ * A Rep filter's "Rep as" (URL `repas`): unset is the primary only — the
+ * default — else either rep (both) or the secondary only.
+ */
+export type RepAsChoice = "both" | "secondary";
+
+/** What "Rep as" reads with nothing picked. */
+export const REP_AS_DEFAULT_LABEL = "Primary only";
+
+/** "Rep as" choices beside the default, for a filter bar. */
+export const REP_AS_OPTIONS: { value: RepAsChoice; label: string }[] = [
+  { value: "both", label: "Primary or secondary" },
   { value: "secondary", label: "Secondary only" },
 ];
 
-/** The URL value of "Rep as", or undefined for both. */
-export function parseRepAs(v: string | null | undefined): RepAs | undefined {
-  return v === "primary" || v === "secondary" ? v : undefined;
+/** The URL value of "Rep as", or undefined for the default (primary only). */
+export function parseRepAs(v: string | null | undefined): RepAsChoice | undefined {
+  return v === "both" || v === "secondary" ? v : undefined;
+}
+
+/** What a Rep filter matches: its "Rep as", else the primary only. */
+export function repAsOf(choice: RepAsChoice | null | undefined): RepAs {
+  return choice ?? "primary";
 }
 
 /**
  * Whether the SO (alias `o`) has one of the names in `param` — a text[] of
- * names lower-cased and trimmed — as its rep: primary or secondary, or only
- * the one `as` names.
+ * names lower-cased and trimmed — as its rep: primary or secondary (unset or
+ * both: who may see the SO), or only the one `as` names.
  */
 export function repMatchSql(o: string, param: string, as?: RepAs | null): string {
   const primary = `lower(btrim(COALESCE(${o}.reps, ''))) = ANY(${param}::text[])`;

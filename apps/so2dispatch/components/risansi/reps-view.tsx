@@ -75,7 +75,8 @@ export function RepsView({
           {unclaimed.length > 0 && ` · ${unclaimed.length} rep${unclaimed.length === 1 ? "" : "s"} on orders with no account`}
         </p>
         <p className="mt-2 max-w-3xl text-sm text-muted">
-          A Rep sees the SOs whose primary or secondary rep is their name. A Rep Manager also sees the SOs of the reps
+          A Rep sees the SOs whose primary or secondary rep is their name; lists show their primary SOs, and Rep as adds
+          the secondary ones. A Rep Manager also sees the SOs of the reps
           under them in the sales portal. Accounts and roles are managed at Risansi Digital; teams in the sales portal.
         </p>
         {!teamsRead && (

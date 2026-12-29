@@ -4,7 +4,7 @@
 import { BASE_PLATE_STATUSES, SO_ASSEMBLY_STATUSES, SO_PACKING_STATUSES, WOODEN_BOX_STATUSES } from "@/lib/assembly";
 import type { DispatchPlanRow } from "@/lib/dispatch-plan";
 import { BILL_MODE_OPTIONS } from "@/lib/order-schema";
-import { parseRepAs, secondaryRepNames, type RepAs } from "@/lib/rep-sql";
+import { parseRepAs, secondaryRepNames, type RepAsChoice } from "@/lib/rep-sql";
 
 /** The SO's Bill Mode as it reads ("Billing / Tax Invoice", "Challan / FR"), or Not set. */
 export const billModeWord = (r: Pick<DispatchPlanRow, "bill_mode">) =>
@@ -48,8 +48,8 @@ export type DispatchPlanFilter = {
   bp: string[];
   wb: string[];
   rep: string[];
-  /** Which of the SO's reps the Rep filter reads: the primary only, the secondary only; unset, either. */
-  repas?: RepAs;
+  /** Which of the SO's reps the Rep filter reads: unset, the primary only (the default); both, either; secondary, the secondary only. */
+  repas?: RepAsChoice;
   /** Bill Mode, as it reads (billModeWord). */
   bm: string[];
   st: string[];
@@ -168,10 +168,10 @@ export function applyDispatchPlanFilter(rows: DispatchPlanRow[], f: DispatchPlan
     if (!any(f.bp, plateWord(r))) return false;
     if (!any(f.wb, boxWord(r))) return false;
     if (f.rep.length) {
-      // Either of its reps, or the one "Rep as" names.
+      // Its primary rep, unless "Rep as" asks for either or the secondary.
       const primary = r.reps?.trim() ? [r.reps.trim()] : [];
       const secondary = secondaryRepNames(r.secondary_reps);
-      const names = f.repas === "primary" ? primary : f.repas === "secondary" ? secondary : [...primary, ...secondary];
+      const names = f.repas === "both" ? [...primary, ...secondary] : f.repas === "secondary" ? secondary : primary;
       if (!names.some((n) => f.rep.includes(n))) return false;
     }
     if (!any(f.bm, billModeWord(r))) return false;
