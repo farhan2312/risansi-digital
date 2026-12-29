@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { customKey, type TechDocRow } from "../../lib/tech-doc";
+import { tagSets, type DocLayout } from "../../lib/doc-layout";
 
 // Edit mode of a Risansi sheet (Technical Data Sheet, Commercial Offer): every
 // row, per section, as editable cells. For this document only — the wizard
@@ -108,6 +109,7 @@ export default function TechDocEditor<C extends EditableDocConfig>({
   config,
   onChange: emit,
   valueHint = "Wizard value",
+  layout,
 }: {
   tags: { tagId: string; tagName: string }[];
   /** The sheet's rows, built with removed rows included. */
@@ -116,8 +118,16 @@ export default function TechDocEditor<C extends EditableDocConfig>({
   onChange: (next: C) => void;
   /** Tooltip prefix on a cell's Reset ("Wizard value", "Saved price"). */
   valueHint?: string;
+  /** The document's layout: with Tags per set, one set's tags at a time (user, 2026-12-29). */
+  layout?: DocLayout;
 }) {
   const onChange = (next: EditableDocConfig) => emit(next as C);
+  // Tags per set: the set shown, its tags' indexes.
+  const sets = tagSets(tags.length, layout);
+  const [setNo, setSetNo] = useState(0);
+  const current = Math.min(setNo, sets.length - 1);
+  const [from, to] = sets[current] ?? [0, tags.length];
+  const shown = Array.from({ length: to - from }, (_, k) => from + k);
 
   // --- config updates ---------------------------------------------------------
   const setLabel = (row: TechDocRow, label: string) => {
@@ -173,6 +183,28 @@ export default function TechDocEditor<C extends EditableDocConfig>({
         Changes here apply to this enquiry&apos;s document only — the pump selection itself is not changed.{" "}
         <span className="rounded bg-[var(--warn-soft)] px-1 text-warn">Highlighted</span> cells were edited by hand.
       </p>
+      {sets.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[12px] font-semibold text-fg-2">Tags per set:</span>
+          <span className="inline-flex items-center gap-0.5 rounded-md bg-muted p-0.5 ring-1 ring-border ring-inset" role="tablist" aria-label="Tag set">
+            {sets.map(([a, b], i) => (
+              <button
+                key={a}
+                type="button"
+                role="tab"
+                aria-selected={current === i}
+                onClick={() => setSetNo(i)}
+                title={tags.slice(a, b).map((t) => t.tagName).join(", ")}
+                className={`h-7 rounded-[5px] px-2.5 text-[12px] font-semibold transition-colors ${
+                  current === i ? "bg-card text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.1)]" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Set {i + 1} <span className="font-normal text-fg-3">({b - a})</span>
+              </button>
+            ))}
+          </span>
+        </div>
+      )}
       {blocks.map((block) => (
         <section key={block.title} className="overflow-hidden rounded-lg border border-line">
           <h4 className="bg-[#dcebfb] px-3 py-1.5 text-center text-[12.5px] font-semibold text-[#0b3d7e]">{block.title}</h4>
@@ -181,9 +213,9 @@ export default function TechDocEditor<C extends EditableDocConfig>({
               <thead>
                 <tr className="border-b border-line bg-sunk text-left text-[11px] font-semibold tracking-[0.06em] text-fg-3 uppercase">
                   <th className="w-[26%] px-2 py-1.5">Parameter</th>
-                  {tags.map((t) => (
-                    <th key={t.tagId} className="px-2 py-1.5">
-                      {t.tagName}
+                  {shown.map((i) => (
+                    <th key={tags[i].tagId} className="px-2 py-1.5">
+                      {tags[i].tagName}
                     </th>
                   ))}
                   <th className="w-[96px] px-2 py-1.5" />
@@ -209,10 +241,12 @@ export default function TechDocEditor<C extends EditableDocConfig>({
                       )}
                       {row.kind === "custom" && <span className="mt-0.5 block text-[10.5px] text-fg-3">Added by hand</span>}
                     </td>
-                    {row.values.map((v, i) => (
+                    {(row.span ? [0] : shown).map((i) => {
+                      const v = row.values[i] ?? "";
+                      return (
                       <td
                         key={row.span ? "all" : tags[i].tagId}
-                        colSpan={row.span ? Math.max(tags.length, 1) : undefined}
+                        colSpan={row.span ? Math.max(shown.length, 1) : undefined}
                         className="px-2 py-1 align-top"
                       >
                         {/* A value of several lines (the VFD row) keeps its lines. */}
@@ -247,7 +281,8 @@ export default function TechDocEditor<C extends EditableDocConfig>({
                           </button>
                         )}
                       </td>
-                    ))}
+                      );
+                    })}
                     <td className="px-2 py-1 text-right align-top">
                       {row.kind === "custom" ? (
                         <button type="button" className={`${linkBtn} text-neg`} onClick={() => deleteCustom(row)}>
@@ -265,7 +300,7 @@ export default function TechDocEditor<C extends EditableDocConfig>({
                     </td>
                   </tr>
                 ))}
-                <AddRow onAdd={(label) => addCustom(block.title, label)} colSpan={tags.length + 2} />
+                <AddRow onAdd={(label) => addCustom(block.title, label)} colSpan={shown.length + 2} />
               </tbody>
             </table>
           </div>

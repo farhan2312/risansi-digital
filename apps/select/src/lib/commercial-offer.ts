@@ -46,7 +46,7 @@ import {
   type QuoteFx,
   type TagTech,
 } from "./commercial";
-import { normalizeDocLayout, type DocLayout } from "./doc-layout";
+import { normalizeDocLayout, tagSets, type DocLayout } from "./doc-layout";
 import { SCOPE_CSS, esc, headerHiddenList, hiddenTagList, scopeRowsHtml, sheetHtml, type HeaderKey, type TechDocHeader, type TechDocRow } from "./tech-doc";
 
 export const OFFER_TITLE = "Commercial Offer";
@@ -513,30 +513,36 @@ export const MAX_SCOPE_LINE = 1000;
 export const sheetGroup = (sheet: OfferSheet): string | null => sheet.driveGroup ?? (sheet.geared ? "GB" : null);
 
 export function buildOfferHtml(sheet: OfferSheet, logoUrl = "/logo.png"): string {
-  const n = Math.max(sheet.tags.length, 1);
-  const cols = n + 1;
   const [block] = buildOffer(sheet.tags, sheet.config, sheet.geared, { fx: sheet.fx });
-  const tagHead = `<tr class="tags"><th scope="row">Tag No.</th>${sheet.tags.map((t) => `<td>${esc(t.tagName)}</td>`).join("")}</tr>`;
-  const rows = block.rows
-    .map((r) =>
-      r.span
-        ? `<tr><th scope="row">${esc(r.label)}</th><td colspan="${n}"><b>${esc(r.values[0] || "-")}</b></td></tr>`
-        : `<tr><th scope="row">${esc(r.label)}</th>${r.values.map((v) => `<td>${esc(v || "-")}</td>`).join("")}</tr>`,
-    )
-    .join("");
   const scope = offerScope(sheet.config, sheetGroup(sheet));
   const out = offerOutOfScope(sheet.config);
-  const body =
-    `<tr class="offer-band"><td colspan="${cols}">${esc(OFFER_TITLE)}</td></tr>` +
-    tagHead +
-    rows +
-    scopeRowsHtml({ scope, out }, cols);
+  // Tags per set (layout): each set its own table; a row across all tags (the total, for
+  // every tag) and the scope lines in the last one.
+  const ranges = tagSets(sheet.tags.length, sheet.config.layout);
+  const sets = ranges.map(([a, b], i) => {
+    const last = i === ranges.length - 1;
+    const n = Math.max(b - a, 1);
+    const cols = n + 1;
+    const tagHead = `<tr class="tags"><th scope="row">Tag No.</th>${sheet.tags.slice(a, b).map((t) => `<td>${esc(t.tagName)}</td>`).join("")}</tr>`;
+    const rows = block.rows
+      .filter((r) => !r.span || last)
+      .map((r) =>
+        r.span
+          ? `<tr><th scope="row">${esc(r.label)}</th><td colspan="${n}"><b>${esc(r.values[0] || "-")}</b></td></tr>`
+          : `<tr><th scope="row">${esc(r.label)}</th>${r.values.slice(a, b).map((v) => `<td>${esc(v || "-")}</td>`).join("")}</tr>`,
+      )
+      .join("");
+    const body =
+      `<tr class="offer-band"><td colspan="${cols}">${esc(OFFER_TITLE)}</td></tr>` + tagHead + rows + (last ? scopeRowsHtml({ scope, out }, cols) : "");
+    return { tagCount: b - a, body };
+  });
   return sheetHtml({
     projectCode: sheet.projectCode,
     title: OFFER_TITLE,
     header: sheet.header,
     tagCount: sheet.tags.length,
-    body,
+    body: sets[0]?.body ?? "",
+    sets,
     logoUrl,
     css: `
   tr.offer-band td { background: #dcebfb; color: #0b3d7e; font-weight: bold; text-align: center; font-size: 10.5pt; padding: 6px; }

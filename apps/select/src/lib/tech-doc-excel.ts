@@ -4,7 +4,7 @@
  * quotation rows, then the section bands and rows, one column per tag.
  */
 import { downloadXlsx, type XlsxCell } from "./xlsx";
-import { excelAlign, headerSpanFor, labelSheetWidths } from "./doc-layout";
+import { excelAlign, headerSpanFor, labelSheetWidths, tagSets, type DocLayout } from "./doc-layout";
 import { LETTERHEAD, buildTechDoc, headerCells, techDocFileStem, type TechDocHeader, type TechDocSheet } from "./tech-doc";
 
 /** Sheet colours (as the printed sheet): navy title bar, light-blue section
@@ -30,6 +30,23 @@ export function sheetHeaderRows(title: string, header: TechDocHeader, tagCount: 
   ];
 }
 
+/** One set's header rows (tags per set, user 2026-12-29): a blank row before every set but
+ *  the first, the title "(Set 2 of 3)" when there are sets, the header split for the set's
+ *  own columns. `widths`: the sheet's columns (the widest set). */
+export function setHeaderRows(
+  title: string,
+  header: TechDocHeader,
+  tagCount: number,
+  widths: number[],
+  layout: DocLayout | undefined,
+  index: number,
+  total: number,
+): XlsxCell[][] {
+  const own = widths.slice(0, Math.max(tagCount, 1) + 1);
+  const rows = sheetHeaderRows(total > 1 ? `${title} (Set ${index + 1} of ${total})` : title, header, tagCount, headerSpanFor(own, layout));
+  return index > 0 ? [[{ value: "" }], ...rows] : rows;
+}
+
 /** Client row + enquiry / quotation row, minus removed lines (as the printed sheet). */
 function headerRows(header: TechDocHeader, width: number, leftSpan: number): XlsxCell[][] {
   const c = headerCells(header);
@@ -52,27 +69,32 @@ function headerRows(header: TechDocHeader, width: number, leftSpan: number): Xls
 }
 
 export function downloadTechDocExcel(data: TechDocSheet): string {
-  const n = Math.max(data.tags.length, 1);
-  const width = n + 1;
   const layout = data.config.layout;
-  const widths = labelSheetWidths(30, 28, n, layout);
+  // Tags per set (layout): the sets one under another on the one sheet, a blank row between.
+  const ranges = tagSets(data.tags.length, layout);
+  const widths = labelSheetWidths(30, 28, Math.max(...ranges.map(([a, b]) => b - a), 1), layout);
   const value = excelAlign(layout?.valueAlign, "center");
-  const rows: XlsxCell[][] = sheetHeaderRows("Technical Data Sheet", data.header, data.tags.length, headerSpanFor(widths, layout));
+  const blocks = buildTechDoc(data.tags, data.config);
+  const rows: XlsxCell[][] = [];
 
-  for (const block of buildTechDoc(data.tags, data.config)) {
-    if (block.rows.length === 0) continue;
-    rows.push([{ value: block.title, colSpan: width, ...BAND }]);
-    for (const r of block.rows) {
-      rows.push([
-        { value: r.label, ...ROW_LABEL, align: layout?.labelAlign },
-        ...r.values.map((v) => ({ value: v || "-", align: value, wrap: true }) as XlsxCell),
-      ]);
+  ranges.forEach(([a, b], i) => {
+    const width = Math.max(b - a, 1) + 1;
+    rows.push(...setHeaderRows("Technical Data Sheet", data.header, b - a, widths, layout, i, ranges.length));
+    for (const block of blocks) {
+      if (block.rows.length === 0) continue;
+      rows.push([{ value: block.title, colSpan: width, ...BAND }]);
+      for (const r of block.rows) {
+        rows.push([
+          { value: r.label, ...ROW_LABEL, align: layout?.labelAlign },
+          ...r.values.slice(a, b).map((v) => ({ value: v || "-", align: value, wrap: true }) as XlsxCell),
+        ]);
+      }
     }
-  }
-
-  if (data.scope?.scope)
-    rows.push([{ value: `Scope of supply :- ${data.scope.scope}`, colSpan: width, color: "C00000", bold: true, align: "center", wrap: true }]);
-  if (data.scope?.out) rows.push([{ value: `Out Of Scope :- ${data.scope.out}`, colSpan: width, align: "center", wrap: true }]);
+    if (i < ranges.length - 1) return;
+    if (data.scope?.scope)
+      rows.push([{ value: `Scope of supply :- ${data.scope.scope}`, colSpan: width, color: "C00000", bold: true, align: "center", wrap: true }]);
+    if (data.scope?.out) rows.push([{ value: `Out Of Scope :- ${data.scope.out}`, colSpan: width, align: "center", wrap: true }]);
+  });
 
   const filename = `${techDocFileStem(data)}.xlsx`;
   downloadXlsx(filename, [

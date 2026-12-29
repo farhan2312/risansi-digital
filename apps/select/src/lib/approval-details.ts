@@ -14,6 +14,7 @@ import { PUMP_SUPPORT_LABEL, pumpSupportComponentName } from "./pump-support";
 import { frequencyText, voltageText } from "./rating-plate";
 import { RPM_BANDS } from "./rpm-bands";
 import { gearboxRateItems, upliftedPriceLabel } from "./motor-price";
+import { pumpTypeLabel } from "./pump-type";
 
 /** The tag's wizard values, every field as a string ("" when unset). */
 export type ApprovalForm = Record<string, string>;
@@ -118,7 +119,7 @@ export function approvalStepGroups(step: number, f: ApprovalForm): DetailGroup[]
       return clean([
         {
           items: [
-            ["Type of Pump", f.pumpType],
+            ["Type of Pump", pumpTypeLabel(f.pumpType as string | undefined)],
             ["AG / BK", withRemarks(f.agBk, f.agBkRemarks)],
             [PUMP_SUPPORT_LABEL, f.bearingHousing],
             ["Suction Housing", f.suctionHousing],

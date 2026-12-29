@@ -333,11 +333,12 @@ export default function CommercialOfferModal({
                     config={config}
                     onChange={update}
                     valueHint="Saved price"
+                    layout={config.layout}
                   />
                 </div>
               ) : (
                 <>
-                  {editable && mode === "layout" && <DocLayoutEditor layout={config.layout} onChange={(l) => update({ ...config, layout: l })} />}
+                  {editable && mode === "layout" && <DocLayoutEditor layout={config.layout} onChange={(l) => update({ ...config, layout: l })} tagCount={shownTags.length} />}
                   <iframe title="Commercial Offer" srcDoc={html} className="min-h-[62vh] w-full flex-1 rounded-md border border-border bg-white" />
                 </>
               )}

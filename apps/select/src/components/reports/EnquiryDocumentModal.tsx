@@ -483,12 +483,13 @@ const EnquiryDocumentModal = ({
                     blocks={buildTechDoc(doc.tags, config, { includeHidden: true })}
                     config={config}
                     onChange={updateConfig}
+                    layout={config.layout}
                   />
                 </div>
               ) : (
                 /* The printable sheet itself, so what you see is what prints. */
                 <>
-                  {mode === "layout" && doc && !locked && <DocLayoutEditor layout={config.layout} onChange={(l) => updateConfig({ ...config, layout: l })} />}
+                  {mode === "layout" && doc && !locked && <DocLayoutEditor layout={config.layout} onChange={(l) => updateConfig({ ...config, layout: l })} tagCount={doc.tags.length} />}
                   <iframe title="Technical Data Sheet" srcDoc={html} className="min-h-[62vh] w-full flex-1 rounded-md border border-border bg-white" />
                 </>
               )}

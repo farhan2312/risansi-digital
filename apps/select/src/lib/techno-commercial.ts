@@ -7,11 +7,11 @@
  * sheet itself. Client-safe.
  */
 import { buildOffer, offerOutOfScope, offerScope, sheetGroup, type OfferSheet } from "./commercial-offer";
-import { BAND, ROW_LABEL, sheetHeaderRows } from "./tech-doc-excel";
+import { BAND, ROW_LABEL, setHeaderRows } from "./tech-doc-excel";
 import { SCOPE_CSS, buildTechDoc, cellHtml, esc, scopeRowsHtml, sheetFileStem, sheetHtml, type TechDocHeader, type TechDocSheet } from "./tech-doc";
 import { downloadXlsx, type XlsxCell } from "./xlsx";
 import { withoutVersionSuffix } from "./commercial";
-import { excelAlign, headerSpanFor, labelSheetWidths } from "./doc-layout";
+import { excelAlign, labelSheetWidths, tagSets } from "./doc-layout";
 
 export const TECHNO_COMMERCIAL_TITLE = "Techno-Commercial Offer";
 
@@ -78,28 +78,37 @@ export function technoHeader(tech: TechDocSheet, offer: OfferSheet): TechDocHead
 
 export function buildTechnoCommercialHtml(tech: TechDocSheet, offer: OfferSheet, logoUrl = "/logo.png"): string {
   const tc = technoCommercial(tech, offer);
-  const n = Math.max(tc.columns.length, 1);
-  const cols = n + 1;
-  const body =
-    tc.sections
-      .map(
-        (s) =>
-          `<tr class="band"><td colspan="${cols}">${esc(s.title)}</td></tr>` +
-          s.rows
-            .map((r) =>
-              r.span
-                ? `<tr><th scope="row">${esc(r.label)}</th><td colspan="${n}"><b>${esc(r.values[0] || "-")}</b></td></tr>`
-                : `<tr><th scope="row">${esc(r.label)}</th>${r.values.map((v) => `<td>${cellHtml(v)}</td>`).join("")}</tr>`,
-            )
-            .join(""),
-      )
-      .join("") + scopeRowsHtml(tc.scope, cols);
+  // Tags per set (layout): each set its own table; a row across all tags and the scope
+  // lines in the last one.
+  const ranges = tagSets(tc.columns.length, offer.config.technoLayout);
+  const sets = ranges.map(([a, b], i) => {
+    const last = i === ranges.length - 1;
+    const n = Math.max(b - a, 1);
+    const cols = n + 1;
+    const body =
+      tc.sections
+        .map(
+          (s) =>
+            `<tr class="band"><td colspan="${cols}">${esc(s.title)}</td></tr>` +
+            s.rows
+              .filter((r) => !r.span || last)
+              .map((r) =>
+                r.span
+                  ? `<tr><th scope="row">${esc(r.label)}</th><td colspan="${n}"><b>${esc(r.values[0] || "-")}</b></td></tr>`
+                  : `<tr><th scope="row">${esc(r.label)}</th>${r.values.slice(a, b).map((v) => `<td>${cellHtml(v)}</td>`).join("")}</tr>`,
+              )
+              .join(""),
+        )
+        .join("") + (last ? scopeRowsHtml(tc.scope, cols) : "");
+    return { tagCount: b - a, body };
+  });
   return sheetHtml({
     projectCode: offer.projectCode,
     title: TECHNO_COMMERCIAL_TITLE,
     header: technoHeader(tech, offer),
     tagCount: tc.columns.length,
-    body,
+    body: sets[0]?.body ?? "",
+    sets,
     logoUrl,
     css: SCOPE_CSS,
     layout: offer.config.technoLayout,
@@ -108,24 +117,32 @@ export function buildTechnoCommercialHtml(tech: TechDocSheet, offer: OfferSheet,
 
 export function downloadTechnoCommercialExcel(tech: TechDocSheet, offer: OfferSheet): string {
   const tc = technoCommercial(tech, offer);
-  const n = Math.max(tc.columns.length, 1);
-  const width = n + 1;
   const layout = offer.config.technoLayout;
-  const widths = labelSheetWidths(40, 26, n, layout);
+  // Tags per set (layout): the sets one under another on the one sheet, a blank row between.
+  const ranges = tagSets(tc.columns.length, layout);
+  const widths = labelSheetWidths(40, 26, Math.max(...ranges.map(([a, b]) => b - a), 1), layout);
   const value = excelAlign(layout?.valueAlign, "center");
-  const rows: XlsxCell[][] = sheetHeaderRows(TECHNO_COMMERCIAL_TITLE, technoHeader(tech, offer), tc.columns.length, headerSpanFor(widths, layout));
-  for (const s of tc.sections) {
-    rows.push([{ value: s.title, colSpan: width, ...BAND }]);
-    for (const r of s.rows)
-      rows.push(
-        r.span
-          ? [{ value: r.label, ...ROW_LABEL, align: layout?.labelAlign }, { value: r.values[0] || "-", bold: true, align: value, colSpan: n }]
-          : [{ value: r.label, ...ROW_LABEL, align: layout?.labelAlign, wrap: true }, ...r.values.map((v) => ({ value: v || "-", align: value, wrap: true }) as XlsxCell)],
-      );
-  }
-  if (tc.scope.scope)
-    rows.push([{ value: `Scope of supply :- ${tc.scope.scope}`, colSpan: width, color: "C00000", bold: true, align: "center", wrap: true }]);
-  if (tc.scope.out) rows.push([{ value: `Out Of Scope :- ${tc.scope.out}`, colSpan: width, align: "center", wrap: true }]);
+  const rows: XlsxCell[][] = [];
+  ranges.forEach(([a, b], i) => {
+    const last = i === ranges.length - 1;
+    const n = Math.max(b - a, 1);
+    const width = n + 1;
+    rows.push(...setHeaderRows(TECHNO_COMMERCIAL_TITLE, technoHeader(tech, offer), b - a, widths, layout, i, ranges.length));
+    for (const s of tc.sections) {
+      rows.push([{ value: s.title, colSpan: width, ...BAND }]);
+      for (const r of s.rows) {
+        if (r.span && !last) continue;
+        rows.push(
+          r.span
+            ? [{ value: r.label, ...ROW_LABEL, align: layout?.labelAlign }, { value: r.values[0] || "-", bold: true, align: value, colSpan: n }]
+            : [{ value: r.label, ...ROW_LABEL, align: layout?.labelAlign, wrap: true }, ...r.values.slice(a, b).map((v) => ({ value: v || "-", align: value, wrap: true }) as XlsxCell)],
+        );
+      }
+    }
+    if (last && tc.scope.scope)
+      rows.push([{ value: `Scope of supply :- ${tc.scope.scope}`, colSpan: width, color: "C00000", bold: true, align: "center", wrap: true }]);
+    if (last && tc.scope.out) rows.push([{ value: `Out Of Scope :- ${tc.scope.out}`, colSpan: width, align: "center", wrap: true }]);
+  });
 
   const filename = `${sheetFileStem("Techno-Commercial-Offer", offer)}.xlsx`;
   downloadXlsx(filename, [{ name: TECHNO_COMMERCIAL_TITLE, columnWidths: widths, rows }]);

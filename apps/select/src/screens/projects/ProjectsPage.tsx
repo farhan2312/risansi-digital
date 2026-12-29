@@ -23,6 +23,7 @@ import { usePageTitle } from "../../components/layout/PageTitle";
 import { HOLD_STATUS, hasEnquiryFilters, heldStatus, type EnquiryFilters, type EnquiryKpis, type EnquirySort, type EnquirySortKey } from "../../lib/enquiry-filters";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
 import { ASSIGNABLE_ROLES, canManageEnquiries, canWorkOn, editsStatusOnly, isRepRole, isView360Role, isViewOnlyRole, orderSubtypeLabel, orderTypeLabel, worksOnAnyEnquiry } from "../../lib/roles";
+import { pumpTypeLabel } from "../../lib/pump-type";
 import RepPicker from "../../components/projects/RepPicker";
 import EmptyState from "../../components/ui/EmptyState";
 import EnquiryReviewModal from "../../components/projects/EnquiryReviewModal";
@@ -1348,7 +1349,7 @@ const ProjectsPage = () => {
                                         Liquid <span className="text-foreground">{tag.liquid || "—"}</span>
                                       </span>
                                       <span>
-                                        Pump type <span className="text-foreground">{tag.pump_type || "—"}</span>
+                                        Pump type <span className="text-foreground">{pumpTypeLabel(tag.pump_type) || "—"}</span>
                                       </span>
                                     </div>
                                   </div>

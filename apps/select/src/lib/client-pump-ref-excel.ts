@@ -7,6 +7,7 @@ import { DRIVE_GROUP_LABEL, SPARE_GROUP, boiTotal, isDriveGroup } from "./commer
 import { discountOf } from "./commercial-offer";
 import type { ClientQuoteHistory } from "./client-quotes";
 import type { XlsxCell, XlsxSheet } from "./xlsx";
+import { pumpTypeLabel } from "./pump-type";
 
 // The SharePoint sheets' colours.
 const TITLE = "FCE4D6";
@@ -80,7 +81,7 @@ export function clientPumpRefSheet(history: ClientQuoteHistory, now = new Date()
         `V${v.version}`,
         q.projectCode,
         t.tagName || null,
-        t.tech?.pumpType || null,
+        pumpTypeLabel(t.tech?.pumpType) || null,
         t.tech?.liquid || null,
         t.productCode ?? t.model ?? null,
         isDriveGroup(q.info.driveGroup) ? DRIVE_GROUP_LABEL[q.info.driveGroup] : null,
