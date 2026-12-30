@@ -22,6 +22,8 @@ import {
   type MocComponentSuggestions,
 } from "../../services/mocRecommendationService";
 import { downloadMocReportPdf } from "../../lib/moc-pdf-report";
+import { OTHER_RUBBER_SEGMENT, rubberLists } from "../../lib/pump-code";
+import { addPumpCodeOption, listPumpCodeOptions } from "../../services/pumpCodeService";
 import PdfPreviewModal, { type PdfPreview } from "../ui/PdfPreviewModal";
 import ViewButton from "./ViewButton";
 import { useCurrentUser } from "../../contexts/CurrentUserContext";
@@ -151,6 +153,10 @@ type ComponentRow = {
   // The text fields only (not the componentChoices object).
   aiKey: Exclude<keyof MocComponentSuggestions, "componentChoices" | "usage">;
   options: readonly string[];
+  /** Stator rubber (user, 2026-12-31): the other rubbers, listed under an "Others"
+   *  heading, and how to add one (returns an error message, or null). */
+  others?: readonly string[];
+  onAddOther?: (name: string) => Promise<string | null>;
 };
 
 // Component rows. Which group the Stator Sleeve lands in - and what the base
@@ -378,6 +384,38 @@ const MocDetailsStep = ({
   ];
 
   const { user } = useCurrentUser();
+
+  // Stator rubber from the database (user, 2026-12-31): the Pump & Qty rubbers, and the
+  // other rubbers added here (code "X" in the product code). The built-in list until loaded.
+  const [rubbers, setRubbers] = useState<{ main: string[]; others: string[] } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    listPumpCodeOptions()
+      .then((opts) => !cancelled && setRubbers(rubberLists(opts)))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const addOtherRubber = async (name: string): Promise<string | null> => {
+    try {
+      const o = await addPumpCodeOption(OTHER_RUBBER_SEGMENT, name, name);
+      setRubbers((r) => {
+        const cur = r ?? { main: MOC_AI_ELASTOMERS.filter((x) => x !== OTHERS), others: [] };
+        return cur.others.includes(o.label) ? cur : { ...cur, others: [...cur.others, o.label] };
+      });
+      setFormData((f: Record<string, unknown>) => ({ ...f, mocAiStatorRubber: o.label }));
+      return null;
+    } catch (e) {
+      return (e as { response?: { data?: { error?: string } } })?.response?.data?.error || "Couldn't add it.";
+    }
+  };
+  const elastomerRows: ComponentRow[] = ELASTOMER_ROWS.map((row) => ({
+    ...row,
+    options: rubbers ? [...rubbers.main, OTHERS] : row.options,
+    others: rubbers?.others ?? [],
+    onAddOther: addOtherRubber,
+  }));
 
   // Client requirements is now an uploaded file (image or PDF), not free text.
   // Bytes live on the server; only the metadata is in formData so the panel
@@ -1031,7 +1069,7 @@ const MocDetailsStep = ({
             />
             <MocComponentTable
               title="Elastomer"
-              rows={ELASTOMER_ROWS}
+              rows={elastomerRows}
               ai={aiSuggestion}
               formData={formData}
               setFormData={setFormData}
@@ -1136,7 +1174,7 @@ const MocComponentTable = ({
                     // or named by the AI) shows as "Others" with its text in
                     // the box below. Bare "Others" = picked, not typed yet.
                     const value: string = formData[row.key] ?? "";
-                    const listed = value !== "" && value !== OTHERS && row.options.includes(value);
+                    const listed = value !== "" && value !== OTHERS && (row.options.includes(value) || !!row.others?.includes(value));
                     const selectValue = value === "" ? "" : listed ? value : OTHERS;
                     return (
                       <>
@@ -1146,13 +1184,32 @@ const MocComponentTable = ({
                           onChange={(e) => setFormData({ ...formData, [row.key]: e.target.value })}
                         >
                           <option value="">Select</option>
-                          {row.options.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
+                          {row.options.map((opt) =>
+                            opt === OTHERS && row.onAddOther ? (
+                              // Stator rubber: the added rubbers under "Others", then add a new one.
+                              <optgroup key={opt} label="Others">
+                                {(row.others ?? []).map((o) => (
+                                  <option key={`other:${o}`} value={o}>
+                                    {o}
+                                  </option>
+                                ))}
+                                <option value={OTHERS}>+ Add other rubber…</option>
+                              </optgroup>
+                            ) : (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ),
+                          )}
                         </select>
-                        {selectValue === OTHERS && (
+                        {selectValue === OTHERS && row.onAddOther && (
+                          <AddOtherRubber
+                            typed={value === OTHERS ? "" : value}
+                            onType={(text) => setFormData({ ...formData, [row.key]: text.trim() ? text : OTHERS })}
+                            onAdd={row.onAddOther}
+                          />
+                        )}
+                        {selectValue === OTHERS && !row.onAddOther && (
                           <input
                             type="text"
                             className={`${control} mt-1.5`}
@@ -1196,6 +1253,67 @@ const MocComponentTable = ({
     </div>
   </div>
 );
+
+/** Stator rubber "+ Add other rubber…": the name, and Add puts it in the list under
+ *  "Others" for everyone (code "X" in the product code). A name typed but not added
+ *  stays as typed, as before. */
+function AddOtherRubber({
+  typed,
+  onType,
+  onAdd,
+}: {
+  typed: string;
+  onType: (text: string) => void;
+  onAdd: (name: string) => Promise<string | null>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const add = async () => {
+    if (!typed.trim() || busy) return;
+    setBusy(true);
+    setErr("");
+    const e = await onAdd(typed.trim());
+    setBusy(false);
+    if (e) setErr(e);
+  };
+  return (
+    <div className="mt-1.5">
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
+          className={control}
+          placeholder="Type the rubber"
+          maxLength={100}
+          value={typed}
+          onChange={(e) => {
+            setErr("");
+            onType(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void add();
+            }
+          }}
+          aria-label="Other rubber"
+        />
+        <button
+          type="button"
+          className="shrink-0 rounded-md border border-line bg-paper px-2.5 py-1 text-[12px] font-semibold text-accent hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={() => void add()}
+          disabled={!typed.trim() || busy}
+        >
+          {busy ? "Adding…" : "Add"}
+        </button>
+      </div>
+      {err ? (
+        <span className="mt-1 block text-[11.5px] text-neg">{err}</span>
+      ) : (
+        <span className="mt-1 block text-[11px] text-fg-3">Added under Others for everyone; X in the pump code.</span>
+      )}
+    </div>
+  );
+}
 
 /** One material in the AI Recommendation cell: the AI's pick (green) or an
  *  alternative. Click = use it as the manual pick; hover/focus = the AI's

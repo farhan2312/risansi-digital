@@ -252,7 +252,7 @@ export async function middleware(req: NextRequest) {
   if (isView360Role(role as string | undefined)) {
     const reports = pathname === "/selection-summary" || pathname.startsWith("/selection-summary/");
     if (reports) return NextResponse.redirect(new URL("/client-operation-docs", req.url));
-    const systemAdmin = ["/admin/users", "/admin/bug-tracker", "/admin/audit"].some((p) => pathname === p || pathname.startsWith(`${p}/`));
+    const systemAdmin = ["/admin/users", "/admin/bug-tracker", "/admin/audit", "/admin/settings"].some((p) => pathname === p || pathname.startsWith(`${p}/`));
     return systemAdmin ? NextResponse.redirect(new URL("/dashboard", req.url)) : NextResponse.next();
   }
   // Rep / Rep Manager: read-only Dashboard, Enquiries, Pump Selection and
@@ -299,7 +299,8 @@ export async function middleware(req: NextRequest) {
   if (
     pathname.startsWith("/admin/users") ||
     pathname.startsWith("/admin/bug-tracker") ||
-    pathname.startsWith("/admin/audit")
+    pathname.startsWith("/admin/audit") ||
+    pathname.startsWith("/admin/settings")
   ) {
     if (role !== "system_admin") {
       return NextResponse.redirect(new URL("/dashboard", req.url));

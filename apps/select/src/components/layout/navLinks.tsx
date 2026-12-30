@@ -86,6 +86,13 @@ export const navIcons: Record<string, ReactNode> = {
       <path d="M17 4v16M20.5 7.5c0-1.4-1.6-2.5-3.5-2.5s-3.5 1.1-3.5 2.5 1.6 2.3 3.5 2.5 3.5 1.1 3.5 2.5-1.6 2.5-3.5 2.5-3.5-1.1-3.5-2.5" />
     </>,
   ),
+  // Sliders (Admin > Settings, the dropdown lists).
+  settings: icon(
+    <>
+      <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" />
+      <path d="M1 14h6M9 8h6M17 16h6" />
+    </>,
+  ),
 };
 
 export type NavLink = {
@@ -144,6 +151,8 @@ export const SYSTEM_ADMIN_LINKS: NavLink[] = [
   { href: "/admin/users", label: "Users & Access", icon: "users" },
   { href: "/admin/audit", label: "Audit Log", icon: "database" },
   { href: "/admin/bug-tracker", label: "Bug Tracker", icon: "database" },
+  // The dropdown lists users add to: check, add, edit, hide (user, 2026-12-31).
+  { href: "/admin/settings", label: "Settings", icon: "settings" },
 ];
 
 /** Everyone except system_admin (who has the full Bug Tracker): their own

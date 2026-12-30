@@ -1,4 +1,4 @@
-import { asc, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
 import { AuthError, decodeToken } from "@/lib/auth";
@@ -25,6 +25,7 @@ async function list(): Promise<string[]> {
   const rows = await db
     .select({ value: flangeStandardMaster.value })
     .from(flangeStandardMaster)
+    .where(eq(flangeStandardMaster.active, true)) // hidden in Admin > Settings: left out
     .orderBy(asc(flangeStandardMaster.sortOrder), asc(flangeStandardMaster.value));
   return rows.map((r) => r.value);
 }
@@ -61,10 +62,12 @@ export async function POST(req: Request) {
 
   // Case-insensitive match first, so "BSP Type" doesn't become a second "BSP type".
   const [existing] = await db
-    .select({ value: flangeStandardMaster.value })
+    .select({ id: flangeStandardMaster.id, value: flangeStandardMaster.value, active: flangeStandardMaster.active })
     .from(flangeStandardMaster)
     .where(sql`lower(${flangeStandardMaster.value}) = lower(${value})`)
     .limit(1);
+  // Hidden in Admin > Settings: added again, it is back on the list.
+  if (existing && !existing.active) await db.update(flangeStandardMaster).set({ active: true }).where(eq(flangeStandardMaster.id, existing.id));
 
   if (!existing) {
     await db.insert(flangeStandardMaster).values({ value, createdBy: claims.sub });

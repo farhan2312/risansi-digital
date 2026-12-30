@@ -63,7 +63,8 @@ export interface PaInputs {
   model: string | null;
   /** Code-builder MOC, e.g. "ABB". */
   moc: string | null;
-  /** Code-builder rubber code: N / E / V / H / FGN (Food Grade Nitrile, was FGM) / FGE (Food Grade EPDM). */
+  /** Code-builder rubber code: N / E / V / H / FGN (Food Grade Nitrile, was FGM) / FGE (Food Grade EPDM) /
+   *  X (an other rubber: no rubber adjustment). */
   rubber: string | null;
   /** "AG" | "BAG" | null. */
   subCategory: string | null;
@@ -393,7 +394,7 @@ export function paBasisText(s: PaSuggestion, level: PaLevelKey, on: Set<string>,
 
 // --- Inputs from a tag ----------------------------------------------------------------
 
-const MOC_RE = /(SD2507|ALLOY825|HASTELLOY|AB1B1|AC1C1|AAA|AAB|ABB|BBB|CCC|ACC|SSS)(FGN|FGM|FGE|N|E|V|H)?/g;
+const MOC_RE = /(SD2507|ALLOY825|HASTELLOY|AB1B1|AC1C1|AAA|AAB|ABB|BBB|CCC|ACC|SSS)(FGN|FGM|FGE|N|E|V|H|X)?/g;
 
 /** MOC, rubber and sub-category read from a product code picked from the
  *  list (e.g. RTOHAGV6OF4152BBBN → AG, BBB, N). */

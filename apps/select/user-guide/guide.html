@@ -205,7 +205,7 @@
     <tr><td>CRM</td><td>Customer relations</td><td>View only, every enquiry: Dashboard, Enquiries, Pump Selection, Client Operation Docs.</td></tr>
     <tr><td>Rep / Rep Manager</td><td>Sales reps</td><td>View only, only their own clients' enquiries (a manager: their team's too): Dashboard, Enquiries, Pump Selection, Reports.</td></tr>
     <tr><td>360° View</td><td>Management</td><td>Sees every page and every enquiry (not the System Admin pages), view only.</td></tr>
-    <tr><td>System Admin</td><td>Portal owner / IT</td><td>Everything, including Approvals, all masters, Users &amp; Access, Audit Log and Bug Tracker.</td></tr>
+    <tr><td>System Admin</td><td>Portal owner / IT</td><td>Everything, including Approvals, all masters, Users &amp; Access, Audit Log, Bug Tracker and Settings.</td></tr>
   </tbody>
 </table>
 <div class="note"><b>Note:</b> Everyone who can open Enquiries sees every enquiry (reps: only their clients'). Only some can change it. Older versions of an enquiry are view only for everyone.</div>
@@ -282,7 +282,7 @@
     <tr><td>1 General Information</td><td>Capacity + unit (m3/hr, TPH, MT/Hr...), head + unit, media (from the MOC reference list), SG, RPM range. The <b>Head Calculator</b> opens from here: Suction (NPSH) and Discharge tabs, each with its own <span class="ui">Save</span> that stores the result with the tag; optional rows for the Technical Data Sheet; a PDF report with Print / Save PDF.</td></tr>
     <tr><td>2 Fluid Properties</td><td>Viscosity + unit and range, solids % and size (models must pass it), solid type, pH, temperature; suction / discharge size, with a remark when they differ from the model's.</td></tr>
     <tr><td>3 Operating Conditions</td><td>Type of pump (Horizontal Mounted Screw Pump / Vertical / Bucket with Auger / Auger only), which sets AG/BK and suction housing; flanges and connections.</td></tr>
-    <tr><td>4 MOC &amp; Elastomer</td><td>Client requirements (text or file). <b>AI Recommendation</b> suggests materials and a seal type - advice only, never applied by itself. Pick each component's material (Cast Iron, SS304, SS316, SS316L...) with remarks. Stator rubber: Nitrile, EPDM, Viton, HNBR, Food Grade Nitrile, Food Grade EPDM (the Pump &amp; Qty rubber list; Food Grade fills FGN / FGE there).</td></tr>
+    <tr><td>4 MOC &amp; Elastomer</td><td>Client requirements (text or file). <b>AI Recommendation</b> suggests materials and a seal type - advice only, never applied by itself. Pick each component's material (Cast Iron, SS304, SS316, SS316L...) with remarks. Stator rubber: the Pump &amp; Qty rubber list (Nitrile, EPDM, Viton, HNBR, Food Grade Nitrile, Food Grade EPDM...; Food Grade fills FGN / FGE there), then the <b>Others</b> heading: rubbers added with <span class="ui">+ Add other rubber…</span> (type the name, <span class="ui">Add</span>; for everyone). Any other rubber is <b>X</b> in the pump code, with no rubber price adjustment.</td></tr>
     <tr><td>5 Sealing Details</td><td>Gland Packing or Mechanical Seal (MSA / SCG / DCG / MSK, make, MOC, face), with a hint from the media's usual seal.</td></tr>
     <tr><td>6 Motor Rating (kW)</td><td>BKW = Capacity x Head / 367 / (ME/100); Motor kW = BKW x 1.2; recommended = the next standard rating. Any other choice needs a remark.</td></tr>
     <tr><td>7 Drive Details</td><td>Direct, V-Belt or Geared (Gear Box + Motor or Geared Motor). Pick V-belt / gearbox / motor cards (or enter them by hand), then <b>Confirm</b>. Motor plate details, starter, power supply, VFD (Hz range). <span class="ui">Recheck</span> re-runs the pump at the final speed.</td></tr>
@@ -577,7 +577,7 @@
 <div class="role">
   <h3>360° View <small>Management</small></h3>
   <div class="cols">
-    <div><h4>You see</h4><ul><li>Every page and every enquiry, including Pump / Spare Docs, Approvals and the masters - not Users &amp; Access, Audit Log or Bug Tracker</li></ul></div>
+    <div><h4>You see</h4><ul><li>Every page and every enquiry, including Pump / Spare Docs, Approvals and the masters - not Users &amp; Access, Audit Log, Bug Tracker or Settings</li></ul></div>
     <div><h4>Note</h4><ul><li>View only everywhere: buttons that would save are hidden or refused</li><li>The Dashboard's TAT section shows performance by person</li></ul></div>
   </div>
 </div>
@@ -585,7 +585,7 @@
 <div class="role">
   <h3>System Admin <small>Portal owner</small></h3>
   <div class="cols">
-    <div><h4>You see</h4><ul><li>Everything: Approvals, all masters, and <b>System Admin</b>: Users &amp; Access, Audit Log, Bug Tracker</li></ul></div>
+    <div><h4>You see</h4><ul><li>Everything: Approvals, all masters, and <b>System Admin</b>: Users &amp; Access, Audit Log, Bug Tracker, Settings</li></ul></div>
     <div><h4>Your day</h4><ul><li>Grant access and roles at Risansi Digital</li><li>Triage reported bugs; check the Audit Log</li><li>Can do anything a User-Master does</li></ul></div>
   </div>
 </div>
@@ -631,6 +631,7 @@
   <li><b>Users &amp; Access</b>: points to Risansi Digital, where access and roles are granted.</li>
   <li><b>Audit Log</b>: overview, usage by user, activity, logins and sessions, access changes; PDF report.</li>
   <li><b>Bug Tracker</b>: every reported bug, with status and replies.</li>
+  <li><b>Settings</b>: every dropdown list users can add to (pump code parts, other rubbers, product codes, media, drive options, flange standards, hold reasons, spare parts), with who added each option and when. Add, <span class="ui">Edit</span>, <span class="ui">Hide</span> (out of the dropdowns, can be restored) and <span class="ui">Restore</span>. Saved enquiries keep their values; a hidden option a user adds again comes back. Every change is in the Audit Log.</li>
 </ul>
 
 <!-- ============================== PART G ============================== -->

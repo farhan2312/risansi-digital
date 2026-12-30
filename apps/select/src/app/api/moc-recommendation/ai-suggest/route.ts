@@ -1,8 +1,9 @@
 
 import { error, json } from "@/lib/api";
 import { db } from "@/lib/db";
-import { asc, eq } from "drizzle-orm";
-import { enquiryTags, mocSealingInput } from "@/lib/db/schema";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { enquiryTags, mocSealingInput, pumpCodeOption } from "@/lib/db/schema";
+import { OTHER_RUBBER_CODE, OTHER_RUBBER_SEGMENT } from "@/lib/pump-code";
 import {
   getMocAiSuggestion,
   isMocAiProviderConfigured,
@@ -99,6 +100,22 @@ export async function POST(req: Request) {
     clientRequirementsLegacyText = str(row?.text ?? null);
   }
 
+  // The stator rubbers to prefer: the database's list, as the MOC step shows it
+  // (user, 2026-12-31); the built-in list if it can't be read.
+  const elastomers = await db
+    .select({ label: pumpCodeOption.label })
+    .from(pumpCodeOption)
+    .where(
+      and(
+        inArray(pumpCodeOption.segment, ["rubber", OTHER_RUBBER_SEGMENT]),
+        eq(pumpCodeOption.active, true),
+        ne(pumpCodeOption.code, OTHER_RUBBER_CODE),
+      ),
+    )
+    .orderBy(asc(pumpCodeOption.segment), asc(pumpCodeOption.sortOrder))
+    .then((rows) => rows.map((r) => r.label))
+    .catch(() => undefined);
+
   const suggestion = await getMocAiSuggestion(
     {
       media,
@@ -117,6 +134,7 @@ export async function POST(req: Request) {
       solidType: str(body.solidType),
       clientRequirements: clientRequirementsLegacyText,
       clientRequirementsFile,
+      elastomers,
     },
     provider,
   );

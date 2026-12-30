@@ -61,6 +61,7 @@ const DEFAULTS: Record<string, { title: string; description: string }> = {
   "/admin/users": { title: "Users & Access", description: "Accounts are managed at Risansi Digital" },
   "/admin/audit": { title: "Audit Log", description: "Full activity trail · who signed in, from where, and everything they did" },
   "/admin/bug-tracker": { title: "Bug Tracker", description: "Reports filed from the Report a Bug button across the portal" },
+  "/admin/settings": { title: "Settings", description: "The dropdown lists users can add to: check, add, edit or hide options" },
 };
 
 const fallbackTitle = (pathname: string): string =>

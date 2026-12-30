@@ -128,6 +128,21 @@ const RUBBER_CODE: [RegExp, string][] = [
   [/viton|fkm/i, "V"],
 ];
 
+/** Other rubbers (user, 2026-12-31): added in the MOC step, kept in pump_code_option
+ *  segment "rubber_other" (code = a key, label = the name); in the product code every
+ *  one is "X" (the rubber option "Others"). */
+export const OTHER_RUBBER_SEGMENT = "rubber_other";
+export const OTHER_RUBBER_CODE = "X";
+
+/** The MOC step's rubber lists from the code options: the rubbers (without "Others")
+ *  and the other rubbers, by name. */
+export function rubberLists(options: CodeOption[]): { main: string[]; others: string[] } {
+  return {
+    main: options.filter((o) => o.segment === "rubber" && o.code !== OTHER_RUBBER_CODE).map((o) => o.label),
+    others: options.filter((o) => o.segment === OTHER_RUBBER_SEGMENT).map((o) => o.label),
+  };
+}
+
 /** Rubber code (N / E / V / H / FGN / FGE) for a stator rubber name, or null. */
 export const rubberCodeFor = (statorRubber: string | null | undefined): string | null =>
   RUBBER_CODE.find(([re]) => re.test(statorRubber ?? ""))?.[1] ?? null;
@@ -147,8 +162,15 @@ export function partsFromHints(h: CodeHints, options: CodeOption[]): Partial<Cod
   }
   const size = (h.suctionSize ?? "").replace(/["”\s]/g, "");
   if (size && has("size", size)) out.size = size;
-  const rubber = rubberCodeFor(h.statorRubber);
-  if (rubber && has("rubber", rubber)) out.rubber = rubber;
+  // The rubber: its option by name (any rubber in the list), else by the name's words,
+  // else - a rubber outside the list (an other rubber) - "X" (user, 2026-12-31).
+  const statorRubber = (h.statorRubber ?? "").trim();
+  if (statorRubber) {
+    const byName = options.find((o) => o.segment === "rubber" && o.code !== OTHER_RUBBER_CODE && o.label.toLowerCase() === statorRubber.toLowerCase());
+    const rubber = byName?.code ?? rubberCodeFor(statorRubber);
+    if (rubber && has("rubber", rubber)) out.rubber = rubber;
+    else if (statorRubber !== "Others" && has("rubber", OTHER_RUBBER_CODE)) out.rubber = OTHER_RUBBER_CODE;
+  }
   if (h.sealingType === "Gland Packing") out.sealing = "GP";
   else if (h.sealingType === "Mechanical Seal") {
     out.sealing = "MS";
