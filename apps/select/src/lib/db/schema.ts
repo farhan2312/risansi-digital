@@ -809,6 +809,8 @@ export const pumpModelQtyInput = pgTable("pump_model_qty_input", {
   // code was picked from the existing list instead.
   codeSeries: varchar("code_series", { length: 30 }),
   codeSubCategory: varchar("code_sub_category", { length: 30 }),
+  // Version (optional, user 2026-12-30): "V20F" to "V60F", after the sub-category in the code.
+  codeVersion: varchar("code_version", { length: 30 }),
   codeSize: varchar("code_size", { length: 30 }),
   codeStage: varchar("code_stage", { length: 30 }),
   codeModel: varchar("code_model", { length: 30 }),

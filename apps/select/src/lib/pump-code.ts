@@ -2,15 +2,16 @@
  * Pump product-code builder (Commercial → Pump & Qty). The ERP product code is
  * assembled from parts, in this order (user, 2026-10-03):
  *
- *   SERIES [SUB-CATEGORY] SIZE STAGE MODEL MOC RUBBER  -SEALING  [-HOUSING]
- *   RTOH   BAG            6    1     70    ABB N       -SCG      -CC
- *   → RTOHBAG6170ABBN-SCG-CC
+ *   SERIES [SUB-CATEGORY] [VERSION] SIZE STAGE MODEL MOC RUBBER  -SEALING  [-HOUSING]
+ *   RTOH   BAG            V20F      6    1     70    ABB N       -SCG      -CC
+ *   → RTOHBAGV20F6170ABBN-SCG-CC   (no version: RTOHBAG6170ABBN-SCG-CC)
  *
  * No separator up to the rubber; a hyphen before the sealing and the housing,
  * as in the existing codes. Sealing: Gland Packing → "GP"; Mechanical Seal →
  * its sub-type (MSA / SCG / DCG / MSK), or "MS" when none is picked. Model is
  * the family without the "H" (H40L6 → 40L6). Sub-category and housing are
- * optional. Choices come from pump_code_option.
+ * optional, and so is the version (user, 2026-12-30: None / V2 to V6, written V20F to
+ * V60F, a fixed list - VERSION_OPTIONS). The other choices come from pump_code_option.
  *
  * Client-safe (no DB): the page, the save and the checks all use it.
  */
@@ -18,6 +19,7 @@
 export const CODE_SEGMENTS = [
   { key: "series", label: "Series", required: true, addable: true },
   { key: "subCategory", label: "Sub-category", required: false, addable: true },
+  { key: "version", label: "Version", required: false, addable: false },
   { key: "size", label: "Size", required: true, addable: true },
   { key: "stage", label: "Stage", required: true, addable: false },
   { key: "model", label: "Model", required: true, addable: true },
@@ -35,6 +37,7 @@ export type CodeParts = Record<CodeSegmentKey, string>;
 export const SEGMENT_DB: Record<CodeSegmentKey, string> = {
   series: "series",
   subCategory: "sub_category",
+  version: "version",
   size: "size",
   stage: "stage",
   model: "model",
@@ -49,6 +52,7 @@ export const SEGMENT_DB: Record<CodeSegmentKey, string> = {
 export const SEGMENT_FIELD: Record<CodeSegmentKey, string> = {
   series: "codeSeries",
   subCategory: "codeSubCategory",
+  version: "codeVersion",
   size: "codeSize",
   stage: "codeStage",
   model: "codeModel",
@@ -61,9 +65,13 @@ export const SEGMENT_FIELD: Record<CodeSegmentKey, string> = {
 
 export type CodeOption = { segment: string; code: string; label: string };
 
+/** Version choices (fixed, not in pump_code_option): V2 → "V20F" in the code. */
+export const VERSION_OPTIONS: CodeOption[] = ["V2", "V3", "V4", "V5", "V6"].map((v) => ({ segment: "version", code: `${v}0F`, label: v }));
+
 export const EMPTY_PARTS: CodeParts = {
   series: "",
   subCategory: "",
+  version: "",
   size: "",
   stage: "",
   model: "",
@@ -79,7 +87,7 @@ export const usesSubSealing = (p: CodeParts) => p.sealing === "MS";
 
 /** The assembled product code ("" until a part is picked). */
 export function buildPumpCode(p: CodeParts): string {
-  const head = [p.series, p.subCategory, p.size, p.stage, p.model, p.moc, p.rubber].join("");
+  const head = [p.series, p.subCategory, p.version, p.size, p.stage, p.model, p.moc, p.rubber].join("");
   const seal = p.sealing === "GP" ? "GP" : p.sealing === "MS" ? p.subSealing || "MS" : p.sealing;
   return [head, seal, p.housing]
     .filter(Boolean)
