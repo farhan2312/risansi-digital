@@ -22,6 +22,9 @@
  *                               from the L4 list only (user, 2026-12-30)
  *   Vertical (VM), by negative depth:  × 1.2 (H15–H60) / × 1.3 (H70–H120);
  *                               5 m depth × 1.5 · 7 m depth × 1.6
+ *   Other rubber (X), or Viton / HNBR with no amount listed for the model:
+ *                               + an amount typed by hand in the P&A panel (0 if none);
+ *                               the Use buttons wait for it (user, 2026-12-31)
  * Percentages multiply; the Viton/HNBR amount is added last.
  *
  * Client-safe (no DB).
@@ -81,6 +84,8 @@ export interface PaInputs {
    *  default markup (what the BOI line would have charged); null when the
    *  BOI Master has no matching seal. Absent / null = not the standard seal. */
   standardSeal?: { price: number | null; label: string | null } | null;
+  /** The MOC step's stator rubber name, shown for an other rubber (X), e.g. "Silicone". */
+  otherRubberName?: string | null;
   /** "product code" (built or parsed) or "pump selection". */
   source: Partial<Record<"model" | "moc" | "rubber" | "subCategory", string>>;
 }
@@ -101,6 +106,11 @@ export interface PaAdjustment {
   note?: string;
   /** The amount (`add`) can be typed over in the P&A panel (ACME MSA seal). */
   editable?: boolean;
+  /** Name in the saved basis before the amount ("MSA seal +4500"); "MSA seal" when absent. */
+  basisName?: string;
+  /** Always on, and an amount must be typed (0 allowed) before a price can be used:
+   *  a rubber with no price rule (other rubber X; Viton / HNBR with no amount listed). */
+  required?: boolean;
 }
 
 /** Typed-over amounts of editable adjustments, by key. */
@@ -108,18 +118,27 @@ export type PaAmounts = Record<string, number>;
 
 const amountOf = (a: PaAdjustment, amounts?: PaAmounts): number => amounts?.[a.key] ?? a.add ?? 0;
 
-/** "MSA seal +4500" in a saved basis; "(manual)" when the amount was typed. */
+/** "MSA seal +4500" in a saved basis; "(manual)" when the amount was typed.
+ *  A by-hand rubber amount: "Other rubber Silicone +8000", "Viton (by hand) +6000". */
 const shortOf = (a: PaAdjustment, amounts?: PaAmounts): string => {
   if (!a.editable) return a.short;
   const v = amountOf(a, amounts);
-  return `MSA seal +${v}${v !== (a.add ?? 0) || !a.add ? " (manual)" : ""}`;
+  const name = a.basisName ?? "MSA seal";
+  if (a.required) return `${name} +${v}`;
+  return `${name} +${v}${v !== (a.add ?? 0) || !a.add ? " (manual)" : ""}`;
+};
+
+/** The typed amount found in a saved basis ("<name> +4500"), else null. */
+export const amountFromBasis = (basis: string | null | undefined, name: string): number | null => {
+  const text = basis ?? "";
+  const at = text.indexOf(`${name} +`);
+  if (at < 0) return null;
+  const m = /^\d+/.exec(text.slice(at + name.length + 2));
+  return m ? Number(m[0]) : null;
 };
 
 /** The typed seal amount found in a saved basis ("MSA seal +4500"), else null. */
-export const sealAmountFromBasis = (basis: string | null | undefined): number | null => {
-  const m = /MSA seal \+(\d+)/.exec(basis ?? "");
-  return m ? Number(m[1]) : null;
-};
+export const sealAmountFromBasis = (basis: string | null | undefined): number | null => amountFromBasis(basis, "MSA seal");
 
 // --- Model matching ---------------------------------------------------------------
 
@@ -314,7 +333,36 @@ export function paSuggestion(data: PaPriceData, i: PaInputs): PaSuggestion {
         defaultOn: a.exact,
         note: a.exact ? undefined : `listed for ${a.addon.pumpModel}, not ${i.model} — tick if it applies`,
       });
-    else notes.push(`${name}: no amount listed for ${i.model} — add by hand`);
+    // No amount listed: typed by hand, required before a price is used (user, 2026-12-31).
+    else
+      adj.push({
+        key: "rubber_hand",
+        label: `${name} (no amount listed for ${i.model}): + ₹`,
+        short: `${name} (by hand)`,
+        basisName: `${name} (by hand)`,
+        add: 0,
+        defaultOn: true,
+        editable: true,
+        required: true,
+        note: "type the extra price; 0 if none",
+      });
+  }
+  // An other rubber (X): no price rule, so its extra price is typed by hand,
+  // required before a price is used (user, 2026-12-31).
+  if (i.rubber === "X") {
+    const raw = (i.otherRubberName ?? "").trim().slice(0, 40);
+    const rubberName = raw && !/^others?$/i.test(raw) ? raw : "";
+    adj.push({
+      key: "rubber_hand",
+      label: `Other rubber${rubberName ? ` (${rubberName})` : ""}: + ₹`,
+      short: `Other rubber${rubberName ? ` ${rubberName}` : ""}`,
+      basisName: `Other rubber${rubberName ? ` ${rubberName}` : ""}`,
+      add: 0,
+      defaultOn: true,
+      editable: true,
+      required: true,
+      note: "no price rule - type the extra price; 0 if none",
+    });
   }
   adj.push({
     key: "baseplate",
@@ -461,6 +509,7 @@ export function paInputsFor(t: CommercialTag): PaInputs {
           label: t.mechSealOption?.label ?? null,
         }
       : null,
+    otherRubberName: t.codeHints.statorRubber,
     source,
   };
 }
