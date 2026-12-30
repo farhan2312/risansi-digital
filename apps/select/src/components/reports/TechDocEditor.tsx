@@ -25,6 +25,23 @@ const linkBtn = "text-[11.5px] font-semibold whitespace-nowrap hover:underline d
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 
+/** Add parameters (user, 2026-12-30): whether the tags have a value for an optional row in
+ *  the wizard - Filled (all), "2 of 5" (some) or Empty. */
+export function FillBadge({ filled, of }: { filled: number; of: number }) {
+  if (of === 0) return null;
+  const [text, tone, tip] =
+    filled === of
+      ? ["Filled", "bg-[var(--pos-soft)] text-pos", of === 1 ? "Filled for the tag" : `Filled for all ${of} tags`]
+      : filled === 0
+        ? ["Empty", "bg-sunk text-fg-3", of === 1 ? "No value for the tag" : `No value for any of the ${of} tags`]
+        : [`${filled} of ${of}`, "bg-[var(--warn-soft)] text-warn", `Filled for ${filled} of the ${of} tags`];
+  return (
+    <span title={tip} className={`ml-auto shrink-0 rounded px-1.5 py-px text-[10.5px] font-semibold whitespace-nowrap ${tone}`}>
+      {text}
+    </span>
+  );
+}
+
 /** One header line in the editor. `onChange` absent = shown, not editable. */
 export type DocHeaderField = {
   key: string;

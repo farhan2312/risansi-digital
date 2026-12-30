@@ -492,6 +492,19 @@ export const techDocExtrasFor = (tags: TechDocTag[]): TechDocField[] => {
 };
 export const TECH_DOC_EXTRA_KEYS = new Set(TECH_DOC_EXTRAS.map((f) => f.key));
 
+/** Add parameters (user, 2026-12-30): how many of the sheet's tags have a value for an
+ *  optional row in the wizard, out of the tags it applies to (a drive's rows: its tags). */
+export function techDocFieldFill(tags: TechDocTag[], field: TechDocField): { filled: number; of: number } {
+  let filled = 0;
+  let of = 0;
+  for (const t of tags) {
+    if (field.drives && !field.drives.includes(driveKind(t.form))) continue;
+    of += 1;
+    if (field.value({ f: t.form, pump: t.pump, tagName: t.tagName }).trim()) filled += 1;
+  }
+  return { filled, of };
+}
+
 // --- Per-enquiry customisation ----------------------------------------------
 
 /** A row added by hand: its own name and a value per tag. */
