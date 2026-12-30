@@ -10,7 +10,7 @@
  *   With bucket & auger (BAG)   ABBN +15 % · BBBN +20 % · CCCN +25 %
  *   Only auger, no bucket (AG)  ABBN +10 % · BBBN +12 % · CCCN +15 %
  *   EPDM                        × 1.1
- *   Food grade (FGM / FGE)      P+A + 5 %
+ *   Food grade (FGN / FGE)      P+A + 5 %   (FGM, FGN's old code, too); FGE then × 1.1 as EPDM
  *   Viton / HNBR                + fixed amount per family ("added to P&A")
  *   Base plate SS304            + 5 %          (27-10-2025)
  *   Suction / delivery size     +3 % larger / −3 % smaller than standard (27-03-2026)
@@ -18,6 +18,8 @@
  *   MOC chart (22-07-2026)      AABN price = ABBN; AAAN price = ABBN (user, 2026-11-07)
  *   AB1B1N                      BBBN price − 10 % (user, 2026-10-15)
  *   SS316 = CCCN; SS316L = C1C1C1 = CCCN (user, 2026-11-25)
+ *   SD2507 = 3 × CCCN · ALLOY 825 = 2 × SD2507 · Hastelloy = 1.5 × ALLOY 825,
+ *                               from the L4 list only (user, 2026-12-30)
  *   Vertical (VM), by negative depth:  × 1.2 (H15–H60) / × 1.3 (H70–H120);
  *                               5 m depth × 1.5 · 7 m depth × 1.6
  * Percentages multiply; the Viton/HNBR amount is added last.
@@ -61,7 +63,7 @@ export interface PaInputs {
   model: string | null;
   /** Code-builder MOC, e.g. "ABB". */
   moc: string | null;
-  /** Code-builder rubber code: N / E / V / H / FGM / FGE. */
+  /** Code-builder rubber code: N / E / V / H / FGN (Food Grade Nitrile, was FGM) / FGE (Food Grade EPDM). */
   rubber: string | null;
   /** "AG" | "BAG" | null. */
   subCategory: string | null;
@@ -173,7 +175,19 @@ export const MOC_COLUMN: Record<string, PaMocCol> = {
   SS316: "cccn",
   SS316L: "cccn",
   C1C1C1: "cccn",
+  SD2507: "cccn",
+  ALLOY825: "cccn",
+  HASTELLOY: "cccn",
 };
+
+/** Special alloys (user, 2026-12-30): a multiple of the CCCN price, from the L4 list
+ *  only; the other notes apply on top, as for every MOC. */
+const MOC_MULTIPLE: Record<string, { times: number; label: string }> = {
+  SD2507: { times: 3, label: "SD2507 = 3 × CCCN" },
+  ALLOY825: { times: 6, label: "ALLOY 825 = 2 × SD2507 = 6 × CCCN" },
+  HASTELLOY: { times: 9, label: "Hastelloy = 1.5 × ALLOY 825 = 9 × CCCN" },
+};
+const MULTIPLE_LEVEL: PaLevelKey = "L4";
 
 const SUBCAT_PCT: Record<string, Partial<Record<PaMocCol, number>>> = {
   BAG: { abbn: 15, bbbn: 20, cccn: 25 },
@@ -219,6 +233,8 @@ function verticalAdjustments(i: PaInputs, notes: string[]): PaAdjustment[] {
 export interface PaSuggestion {
   /** Why there is no suggestion (model / MOC not in the list), else null. */
   problem: string | null;
+  /** Priced from this list only (SD2507 / ALLOY 825 / Hastelloy: L4). */
+  onlyLevel?: PaLevelKey;
   row: PaPriceRow | null;
   col: PaMocCol | null;
   notes: string[];
@@ -244,7 +260,7 @@ export function paSuggestion(data: PaPriceData, i: PaInputs): PaSuggestion {
   const col = MOC_COLUMN[i.moc] ?? null;
   if (!col) {
     return {
-      problem: `MOC ${i.moc} is not priced in the L1–L4 list (ABBN, BBBN, ACCN, CCCN; AABN = AAAN = ABBN; AB1B1N = BBBN −10%; SS316 = SS316L = C1C1C1 = CCCN).`,
+      problem: `MOC ${i.moc} is not priced in the L1–L4 list (ABBN, BBBN, ACCN, CCCN; AABN = AAAN = ABBN; AB1B1N = BBBN −10%; SS316 = SS316L = C1C1C1 = CCCN; SD2507 = 3 × CCCN, ALLOY 825 = 6 × CCCN, Hastelloy = 9 × CCCN, L4 only).`,
       row: found.row,
       col: null,
       notes,
@@ -258,6 +274,18 @@ export function paSuggestion(data: PaPriceData, i: PaInputs): PaSuggestion {
   if (i.moc === "C1C1C1") notes.push("C1C1C1 priced as CCCN");
 
   const adj: PaAdjustment[] = [];
+  // SD2507 / ALLOY 825 / Hastelloy: the multiple first, as the base the other notes build on.
+  const multiple = MOC_MULTIPLE[i.moc];
+  if (multiple) {
+    notes.push(`${multiple.label}, from the ${MULTIPLE_LEVEL} list only`);
+    adj.push({
+      key: "moc_multiple",
+      label: `${multiple.label} (×${multiple.times})`,
+      short: `${i.moc} ×${multiple.times} CCCN`,
+      pct: (multiple.times - 1) * 100,
+      defaultOn: true,
+    });
+  }
   // AB1B1N: the BBBN price less 10 % (user, 2026-10-15). First, so it reads
   // as the base the other notes build on.
   if (i.moc === "AB1B1")
@@ -268,9 +296,11 @@ export function paSuggestion(data: PaPriceData, i: PaInputs): PaSuggestion {
     if (pct !== undefined) adj.push({ key: "subcat", label: `${label} +${pct}%`, short: `${i.subCategory} +${pct}%`, pct, defaultOn: true });
     else notes.push(`${label}: no % listed for ${col.toUpperCase()} — add by hand`);
   }
-  if (i.rubber === "E") adj.push({ key: "epdm", label: "EPDM × 1.1 (+10%)", short: "EPDM +10%", pct: 10, defaultOn: true });
-  if (i.rubber === "FGM" || i.rubber === "FGE")
+  if (i.rubber === "FGN" || i.rubber === "FGM" || i.rubber === "FGE")
     adj.push({ key: "food", label: "Food grade +5%", short: "Food grade +5%", pct: 5, defaultOn: true });
+  // Food Grade EPDM: +5% and then × 1.1, as EPDM (user, 2026-12-31).
+  if (i.rubber === "E" || i.rubber === "FGE")
+    adj.push({ key: "epdm", label: "EPDM × 1.1 (+10%)", short: "EPDM +10%", pct: 10, defaultOn: true });
   if (i.rubber === "V" || i.rubber === "H") {
     const name = i.rubber === "V" ? "Viton" : "HNBR";
     const a = findAddon(data, i.model);
@@ -327,7 +357,7 @@ export function paSuggestion(data: PaPriceData, i: PaInputs): PaSuggestion {
           : "no BOI Master price - type the seal price",
     });
   }
-  return { problem: null, row: found.row, col, notes, adjustments: adj };
+  return { problem: null, row: found.row, col, notes, adjustments: adj, onlyLevel: multiple ? MULTIPLE_LEVEL : undefined };
 }
 
 const round = (n: number) => Math.round(n);
@@ -341,6 +371,7 @@ export function paPrice(
   amounts?: PaAmounts,
 ): { base: number | null; price: number | null } {
   if (!s.row || !s.col) return { base: null, price: null };
+  if (s.onlyLevel && level !== s.onlyLevel) return { base: null, price: null };
   const ticked = s.adjustments.filter((a) => on.has(a.key));
   const col = ticked.some((a) => a.fromBbbn) ? "bbbn" : s.col;
   const base = s.row.prices[`${level.toLowerCase()}_${col}`] ?? null;
@@ -362,7 +393,7 @@ export function paBasisText(s: PaSuggestion, level: PaLevelKey, on: Set<string>,
 
 // --- Inputs from a tag ----------------------------------------------------------------
 
-const MOC_RE = /(AB1B1|AC1C1|AAA|AAB|ABB|BBB|CCC|ACC|SSS)(FGM|FGE|N|E|V|H)?/g;
+const MOC_RE = /(SD2507|ALLOY825|HASTELLOY|AB1B1|AC1C1|AAA|AAB|ABB|BBB|CCC|ACC|SSS)(FGN|FGM|FGE|N|E|V|H)?/g;
 
 /** MOC, rubber and sub-category read from a product code picked from the
  *  list (e.g. RTOHAGV6OF4152BBBN → AG, BBB, N). */

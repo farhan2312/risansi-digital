@@ -282,7 +282,7 @@
     <tr><td>1 General Information</td><td>Capacity + unit (m3/hr, TPH, MT/Hr...), head + unit, media (from the MOC reference list), SG, RPM range. The <b>Head Calculator</b> opens from here: Suction (NPSH) and Discharge tabs, each with its own <span class="ui">Save</span> that stores the result with the tag; optional rows for the Technical Data Sheet; a PDF report with Print / Save PDF.</td></tr>
     <tr><td>2 Fluid Properties</td><td>Viscosity + unit and range, solids % and size (models must pass it), solid type, pH, temperature; suction / discharge size, with a remark when they differ from the model's.</td></tr>
     <tr><td>3 Operating Conditions</td><td>Type of pump (Horizontal Mounted Screw Pump / Vertical / Bucket with Auger / Auger only), which sets AG/BK and suction housing; flanges and connections.</td></tr>
-    <tr><td>4 MOC &amp; Elastomer</td><td>Client requirements (text or file). <b>AI Recommendation</b> suggests materials and a seal type - advice only, never applied by itself. Pick each component's material (Cast Iron, SS304, SS316, SS316L...) with remarks.</td></tr>
+    <tr><td>4 MOC &amp; Elastomer</td><td>Client requirements (text or file). <b>AI Recommendation</b> suggests materials and a seal type - advice only, never applied by itself. Pick each component's material (Cast Iron, SS304, SS316, SS316L...) with remarks. Stator rubber: Nitrile, EPDM, Viton, HNBR, Food Grade Nitrile, Food Grade EPDM (the Pump &amp; Qty rubber list; Food Grade fills FGN / FGE there).</td></tr>
     <tr><td>5 Sealing Details</td><td>Gland Packing or Mechanical Seal (MSA / SCG / DCG / MSK, make, MOC, face), with a hint from the media's usual seal.</td></tr>
     <tr><td>6 Motor Rating (kW)</td><td>BKW = Capacity x Head / 367 / (ME/100); Motor kW = BKW x 1.2; recommended = the next standard rating. Any other choice needs a remark.</td></tr>
     <tr><td>7 Drive Details</td><td>Direct, V-Belt or Geared (Gear Box + Motor or Geared Motor). Pick V-belt / gearbox / motor cards (or enter them by hand), then <b>Confirm</b>. Motor plate details, starter, power supply, VFD (Hz range). <span class="ui">Recheck</span> re-runs the pump at the final speed.</td></tr>
@@ -327,7 +327,7 @@
 <table>
   <thead><tr><th style="width:24%">Line</th><th>How it is priced</th></tr></thead>
   <tbody>
-    <tr><td>Pump &amp; Accessories</td><td>Typed, or <span class="ui">Use</span> a suggestion from the L1-L4 price lists (model row x MOC column) with the adjustments ticked from the data (bucket &amp; auger, EPDM, food grade, base plate, size, vertical...). The basis is kept with the price.</td></tr>
+    <tr><td>Pump &amp; Accessories</td><td>Typed, or <span class="ui">Use</span> a suggestion from the L1-L4 price lists (model row x MOC column) with the adjustments ticked from the data (bucket &amp; auger, EPDM, food grade, base plate, size, vertical...). The basis is kept with the price. MOC <b>SD2507</b> = 3 x CCCN, <b>ALLOY 825</b> = 2 x SD2507 (6 x CCCN), <b>Hastelloy</b> = 1.5 x ALLOY 825 (9 x CCCN): from the L4 list only, with the other adjustments on top.</td></tr>
     <tr><td>Motor / Gear Box</td><td>From the wizard's pick (<span class="ui">Use</span>) or typed.</td></tr>
     <tr><td>VFD</td><td>From the BOI Master drives that cover the motor kW (nominal / light / heavy duty).</td></tr>
     <tr><td>Mechanical Seal, DRP</td><td>From the BOI lists by seal type, MOC and the model's shaft diameter; DRP = RTD probe + RTD panel.</td></tr>

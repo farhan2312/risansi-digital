@@ -168,6 +168,10 @@ export function CodeFields({
                     {o.label}
                   </option>
                 ))}
+                {/* A saved choice taken off the list (e.g. rubber FN) still shows. */}
+                {value.parts[seg.key] && !opts.some((o) => o.code === value.parts[seg.key]) && (
+                  <option value={value.parts[seg.key]}>{value.parts[seg.key]} (not in the list)</option>
+                )}
                 {seg.addable && <option value={ADD}>+ Add new…</option>}
               </select>
             </label>
