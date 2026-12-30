@@ -6,6 +6,8 @@ import { ArrowRight, Plus } from "lucide-react";
 import ProductCodeSelect from "../../components/pump-selection/ProductCodeSelect";
 import {
   CODE_SEGMENTS,
+  OTHER_RUBBER_CODE,
+  OTHER_RUBBER_SEGMENT,
   SEGMENT_DB,
   VERSION_OPTIONS,
   buildPumpCode,
@@ -95,6 +97,7 @@ export function CodeFields({
   showErrors,
   onChange,
   onOptionAdded,
+  otherRubber,
 }: {
   value: CodeValue;
   options: CodeOption[];
@@ -103,7 +106,15 @@ export function CodeFields({
   showErrors: boolean;
   onChange: (patch: Partial<CodeValue>) => void;
   onOptionAdded: (o: CodeOption) => void;
+  /** The MOC step's stator rubber: an other rubber is shown by its name under Others. */
+  otherRubber?: string | null;
 }) {
+  // Rubber (user, 2026-12-31): the rubbers added in the MOC step are listed under
+  // "Others"; each is X in the code, so the name picked is only kept on screen.
+  const otherRubbers = options.filter((o) => o.segment === OTHER_RUBBER_SEGMENT);
+  const [otherPick, setOtherPick] = useState<string>(
+    () => otherRubbers.find((o) => o.label.toLowerCase() === (otherRubber ?? "").trim().toLowerCase())?.label ?? "",
+  );
   const [adding, setAdding] = useState<{ segment: CodeSegmentKey; text: string; error: string } | null>(null);
   const error = codeError(value);
   const code = codeOf(value);
@@ -147,7 +158,14 @@ export function CodeFields({
     <>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {CODE_SEGMENTS.map((seg) => {
-          const opts = seg.key === "version" ? VERSION_OPTIONS : options.filter((o) => o.segment === SEGMENT_DB[seg.key]);
+          const all = seg.key === "version" ? VERSION_OPTIONS : options.filter((o) => o.segment === SEGMENT_DB[seg.key]);
+          // Rubber: "Others" (X) goes in its own group, with the other rubbers by name.
+          const xOption = seg.key === "rubber" ? all.find((o) => o.code === OTHER_RUBBER_CODE) : undefined;
+          const opts = xOption ? all.filter((o) => o !== xOption) : all;
+          const selectValue =
+            xOption && value.parts.rubber === OTHER_RUBBER_CODE && otherPick && otherRubbers.some((o) => o.label === otherPick)
+              ? `${OTHER_RUBBER_CODE}::${otherPick}`
+              : value.parts[seg.key];
           const disabled = seg.key === "subSealing" && !usesSubSealing(value.parts);
           const missing = showErrors && !disabled && !value.parts[seg.key] && (seg.required || seg.key === "subSealing");
           return (
@@ -158,9 +176,18 @@ export function CodeFields({
               </span>
               <select
                 className={`${selectCls} ${missing ? "border-destructive" : "border-input"}`}
-                value={value.parts[seg.key]}
+                value={selectValue}
                 disabled={disabled}
-                onChange={(e) => (e.target.value === ADD ? setAdding({ segment: seg.key, text: "", error: "" }) : setPart(seg.key, e.target.value))}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === ADD) return setAdding({ segment: seg.key, text: "", error: "" });
+                  if (xOption && v.startsWith(`${OTHER_RUBBER_CODE}::`)) {
+                    setOtherPick(v.slice(OTHER_RUBBER_CODE.length + 2));
+                    return setPart(seg.key, OTHER_RUBBER_CODE);
+                  }
+                  if (seg.key === "rubber") setOtherPick("");
+                  setPart(seg.key, v);
+                }}
               >
                 <option value="">{disabled ? "MS only" : seg.required ? "Select" : "None"}</option>
                 {opts.map((o) => (
@@ -168,8 +195,18 @@ export function CodeFields({
                     {o.label}
                   </option>
                 ))}
+                {xOption && (
+                  <optgroup label="Others (X in the code)">
+                    <option value={OTHER_RUBBER_CODE}>{xOption.label} (X)</option>
+                    {otherRubbers.map((o) => (
+                      <option key={o.code} value={`${OTHER_RUBBER_CODE}::${o.label}`}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
                 {/* A saved choice taken off the list (e.g. rubber FN) still shows. */}
-                {value.parts[seg.key] && !opts.some((o) => o.code === value.parts[seg.key]) && (
+                {value.parts[seg.key] && !all.some((o) => o.code === value.parts[seg.key]) && (
                   <option value={value.parts[seg.key]}>{value.parts[seg.key]} (not in the list)</option>
                 )}
                 {seg.addable && <option value={ADD}>+ Add new…</option>}

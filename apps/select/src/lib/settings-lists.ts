@@ -46,7 +46,7 @@ export const SETTINGS_LISTS: SettingsListDef[] = [
       key: `pc_${seg}`,
       group: "Pump code parts",
       label,
-      where: seg === "rubber" ? "Pump & Qty (Build code) and the MOC step's stator rubber" : "Pump & Qty (Build code)",
+      where: seg === "rubber" ? "here only; shown in Pump & Qty (Build code) and the MOC step's stator rubber" : "Pump & Qty (Build code)",
       fields: [
         { key: "code", label: "Code", max: 30, upper: true },
         { key: "label", label: "Shown as", max: 100 },
