@@ -15,7 +15,7 @@ import { REVIEW_CLEARED } from "@/lib/enquiry-filters-server";
 import { SAVED_DOC_KINDS, operationDocKinds, unsavedDocsProblem, type SavedDocKind, type UnsavedSteps } from "@/lib/saved-docs";
 import { docLinksOrNull, missingDocLinks, ungeneratedDocsProblem, type DocLinkKind } from "@/lib/doc-links";
 import { loadSavedDocs } from "@/lib/saved-docs-server";
-import { techDocGroups, techDocSheet } from "@/lib/tech-doc";
+import { techDocGroupLabel, techDocGroups, techDocSheet } from "@/lib/tech-doc";
 import { loadTechDocData } from "@/lib/tech-doc-server";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +32,26 @@ const handDoneOf = (p: { technicalOverride: string | null; commercialOverride: s
   technical: p.technicalOverride === "Completed",
   commercial: p.commercialOverride === "Completed",
 });
+
+/** The Completed-by-hand waiver as it applies (user, 2026-12-31): only to a step none of
+ *  whose documents was generated. Once one drive system's is saved (a Technical Data Sheet,
+ *  a client quotation), every drive system needs its Save Version before sending - so one
+ *  can't go while another's is missing. The client's own format (SharePoint links) and a
+ *  spare (one quotation) as before. */
+async function handWaiver(
+  projectId: string,
+  orderType: string,
+  p: { technicalOverride: string | null; commercialOverride: string | null },
+  links: unknown,
+): Promise<HandDone> {
+  const hand = handDoneOf(p);
+  if (orderType === "spare" || docLinksOrNull(links) || (!hand.technical && !hand.commercial)) return hand;
+  const generated = await generatedKinds(projectId, orderType);
+  return {
+    technical: hand.technical && !generated.includes("technical"),
+    commercial: hand.commercial && !generated.includes("commercial"),
+  };
+}
 
 /** The documents generated for this version: a Technical Data Sheet saved, a client
  *  quotation saved (Techno-Commercial needs both). */
@@ -75,14 +95,18 @@ async function unsavedSteps(projectId: string, orderType: string): Promise<Unsav
 
   // Every sheet that has confirmed tags. A pump other than PCP may have none to save.
   let technical = false;
+  let technicalMissing: string[] = [];
   const data = await loadTechDocData(projectId);
   if (data) {
     const sheets = await db.selectDistinct({ group: techDocVersion.driveGroup }).from(techDocVersion).where(eq(techDocVersion.projectId, projectId));
     const needed = techDocGroups(data).filter((g) => techDocSheet(data, g).tags.length > 0);
-    technical = !needed.every((g) => sheets.some((s) => s.group === g));
+    technicalMissing = needed.filter((g) => !sheets.some((s) => s.group === g)).map(techDocGroupLabel);
+    technical = technicalMissing.length > 0;
   }
   const groups = await projectDriveGroups(projectId);
-  return { technical, commercial: !(groups.length > 0 && groups.every(quoted)) };
+  // The drive systems still to save, named in the message (user, 2026-12-31).
+  const commercialMissing = groups.filter((g) => !quoted(g)).map((g) => DRIVE_GROUP_LABEL[g]);
+  return { technical, commercial: !(groups.length > 0 && groups.every(quoted)), technicalMissing, commercialMissing };
 }
 
 // GET /api/projects/[id]/review — the saved documents, which steps still need Save
@@ -93,13 +117,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const notYours = await viewDenied(req, { projectId: id });
   if (notYours) return notYours;
   const [p] = await db
-    .select({ orderType: projects.orderType, technicalOverride: projects.technicalStatusOverride, commercialOverride: projects.commercialStatusOverride })
+    .select({ orderType: projects.orderType, technicalOverride: projects.technicalStatusOverride, commercialOverride: projects.commercialStatusOverride, links: projects.docLinks })
     .from(projects)
     .where(eq(projects.id, id))
     .limit(1);
   if (!p) return error("Project not found", 404);
-  const [unsaved, docs] = await Promise.all([unsavedSteps(id, p.orderType), loadSavedDocs(id)]);
-  return json({ unsaved, hand: handDoneOf(p), docs });
+  const [unsaved, docs, hand] = await Promise.all([unsavedSteps(id, p.orderType), loadSavedDocs(id), handWaiver(id, p.orderType, p, p.links)]);
+  return json({ unsaved, hand, docs });
 }
 
 // POST /api/projects/[id]/review {action: "reviewed" | "send" | "reopen", docs?} — marks the saved
@@ -194,7 +218,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (none) return error(none, 409);
   }
   // Only the documents to send need their Save Version.
-  const missing = unsavedDocsProblem(p.orderType, toSend, await unsavedSteps(id, p.orderType), handDoneOf(p));
+  const missing = unsavedDocsProblem(p.orderType, toSend, await unsavedSteps(id, p.orderType), await handWaiver(id, p.orderType, p, p.links));
   if (missing) return error(missing, 409);
   // Sent: the TAT late reason saved with it (all null when in time), and for the audit.
   let sentLate: TatLateSet | null = null;

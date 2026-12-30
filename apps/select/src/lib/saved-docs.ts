@@ -30,7 +30,13 @@ export function operationDocKinds(raw: unknown): SavedDocKind[] | null {
 
 /** The steps whose Save Version is missing: technical (a Technical Data Sheet with
  *  confirmed tags not saved), commercial (a drive system not quoted; a spare's quotation). */
-export type UnsavedSteps = { technical: boolean; commercial: boolean };
+export type UnsavedSteps = {
+  technical: boolean;
+  commercial: boolean;
+  /** The drive systems still to save, by name ("V-Belt"), for the message. */
+  technicalMissing?: string[];
+  commercialMissing?: string[];
+};
 
 /** What stops these documents going to operation, or null (user, 2026-11-21): only the
  *  documents ticked to send need their Save Version (Techno-Commercial needs both), so
@@ -47,7 +53,8 @@ export function unsavedDocsProblem(
   for (const step of ["technical", "commercial"] as const) {
     const needing = kinds.filter((k) => k === step || k === "techno");
     if (needing.length && unsaved[step] && !hand[step]) {
-      return `Save Version on ${step === "technical" ? "the Technical Data Sheet" : "Commercial"} first, or untick ${needing.map((k) => label[k]).join(" and ")}.`;
+      const which = (step === "technical" ? unsaved.technicalMissing : unsaved.commercialMissing) ?? [];
+      return `Save Version on ${step === "technical" ? "the Technical Data Sheet" : "Commercial"}${which.length ? ` for ${which.join(", ")}` : ""} first, or untick ${needing.map((k) => label[k]).join(" and ")}.`;
     }
   }
   return null;
