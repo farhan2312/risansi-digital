@@ -7,6 +7,7 @@ import ProductCodeSelect from "../../components/pump-selection/ProductCodeSelect
 import {
   CODE_SEGMENTS,
   SEGMENT_DB,
+  VERSION_OPTIONS,
   buildPumpCode,
   missingParts,
   usesSubSealing,
@@ -146,7 +147,7 @@ export function CodeFields({
     <>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {CODE_SEGMENTS.map((seg) => {
-          const opts = options.filter((o) => o.segment === SEGMENT_DB[seg.key]);
+          const opts = seg.key === "version" ? VERSION_OPTIONS : options.filter((o) => o.segment === SEGMENT_DB[seg.key]);
           const disabled = seg.key === "subSealing" && !usesSubSealing(value.parts);
           const missing = showErrors && !disabled && !value.parts[seg.key] && (seg.required || seg.key === "subSealing");
           return (

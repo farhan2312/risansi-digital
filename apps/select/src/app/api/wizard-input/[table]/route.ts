@@ -143,7 +143,7 @@ const FIELDS: Record<TableKey, readonly string[]> = {
     "productCode", "pumpFamily", "quantity",
     // Code-builder parts (lib/pump-code.ts) — null when picked from the list.
     "codeSeries", "codeSubCategory", "codeSize", "codeStage", "codeModel",
-    "codeMoc", "codeRubber", "codeSealing", "codeSubSealing", "codeHousing",
+    "codeMoc", "codeRubber", "codeSealing", "codeSubSealing", "codeHousing", "codeVersion",
   ],
 };
 
