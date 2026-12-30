@@ -2118,7 +2118,9 @@ function PaSuggestionPanel({
                     {levelName(l)} <span className="text-muted-foreground/70">· {dmy(l.listDate)}</span>
                   </span>
                   {price === null ? (
-                    <span className="text-muted-foreground/70">no {sug.col?.toUpperCase()} price in this list</span>
+                    <span className="text-muted-foreground/70">
+                      {sug.onlyLevel && l.level !== sug.onlyLevel ? `priced from the ${sug.onlyLevel} list only` : `no ${sug.col?.toUpperCase()} price in this list`}
+                    </span>
                   ) : (
                     <>
                       <span className="font-mono text-muted-foreground">list {formatInr(base)}</span>

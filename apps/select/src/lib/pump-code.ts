@@ -119,13 +119,16 @@ export interface CodeHints {
 }
 
 const RUBBER_CODE: [RegExp, string][] = [
+  // Food grade first (user, 2026-12-31): "Food Grade Nitrile" → FGN, "Food Grade EPDM" → FGE.
+  [/food\s*grade.*(nitrile|nbr)|(nitrile|nbr).*food\s*grade/i, "FGN"],
+  [/food\s*grade.*epdm|epdm.*food\s*grade/i, "FGE"],
   [/hnbr/i, "H"],
   [/nitrile|nbr/i, "N"],
   [/epdm/i, "E"],
   [/viton|fkm/i, "V"],
 ];
 
-/** Rubber code (N / E / V / H) for a stator rubber name, or null. */
+/** Rubber code (N / E / V / H / FGN / FGE) for a stator rubber name, or null. */
 export const rubberCodeFor = (statorRubber: string | null | undefined): string | null =>
   RUBBER_CODE.find(([re]) => re.test(statorRubber ?? ""))?.[1] ?? null;
 

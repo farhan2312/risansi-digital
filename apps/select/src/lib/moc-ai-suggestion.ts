@@ -14,14 +14,14 @@ export const MOC_AI_MATERIALS = [
   "Ni-Hard CI",
 ] as const;
 
+// As the Pump & Qty rubber list (user, 2026-12-31).
 export const MOC_AI_ELASTOMERS = [
   "Nitrile",
-  "FG Nitrile",
-  "White Nitrile",
-  "Natural",
-  "Hypalon",
   "EPDM",
   "Viton",
+  "HNBR",
+  "Food Grade Nitrile",
+  "Food Grade EPDM",
 ] as const;
 
 export const MOC_AI_SEAL_TYPES = ["Gland Packing", "Mechanical Seal"] as const;

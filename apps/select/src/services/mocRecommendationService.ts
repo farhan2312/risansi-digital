@@ -47,14 +47,15 @@ export const ROTOR_MATERIALS = [
   "Others",
 ] as const;
 
+// The Pump & Qty rubber list (pump_code_option, user 2026-12-31); a saved value no
+// longer listed (FG Nitrile, Natural...) shows under "Others" with its text.
 export const MOC_AI_ELASTOMERS = [
   "Nitrile",
-  "FG Nitrile",
-  "White Nitrile",
-  "Natural",
-  "Hypalon",
   "EPDM",
   "Viton",
+  "HNBR",
+  "Food Grade Nitrile",
+  "Food Grade EPDM",
   "Others"
 ] as const;
 
