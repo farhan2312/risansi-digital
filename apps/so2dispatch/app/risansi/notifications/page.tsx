@@ -143,6 +143,9 @@ function CommercialDetails({ n }: { n: NotificationRow }) {
   );
 }
 
+/** Who always has the Drawing notifications tab: Planning and Central (Admin reads Central's feed). */
+const DRAWING_TAB_ROLES = new Set(["planning", "central_visibility", "admin"]);
+
 const NOTIF_LABEL = {
   payment_terms: "Payment",
   target_date: "Target date",
@@ -392,7 +395,13 @@ export default async function NotificationsPage({
         )}
       </div>
 
-      {view === "notifications" && <NotificationSearch client={showClient} kinds={kind && !kindsHad.includes(kind) ? [...kindsHad, kind] : kindsHad} />}
+      {view === "notifications" && (
+        <NotificationSearch
+          client={showClient}
+          // Planning and Central (Admin with them) always have the Drawing tab, empty or not.
+          kinds={[...new Set([...kindsHad, ...(kind ? [kind] : []), ...(DRAWING_TAB_ROLES.has(user.role) ? ["drawing"] : [])])]}
+        />
+      )}
 
       {view === "notifications" && (
       <NotificationFeed

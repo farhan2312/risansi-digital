@@ -5,6 +5,7 @@ import { UrlSearchInput, UrlTabs } from "./url-table";
 /** The kinds of notification, as the feed labels them. */
 const KINDS: { value: string; label: string }[] = [
   { value: "all", label: "All" },
+  { value: "drawing", label: "Drawing notifications" },
   { value: "dept_update", label: "Update" },
   { value: "target_date", label: "Target date" },
   { value: "payment_terms", label: "Payment" },
@@ -14,7 +15,6 @@ const KINDS: { value: string; label: string }[] = [
   { value: "boi_status", label: "BOI" },
   { value: "mention", label: "Tagged" },
   { value: "amendment", label: "Amendment" },
-  { value: "drawing", label: "Drawing" },
   { value: "bug_status", label: "Bug report" },
 ];
 
@@ -27,7 +27,7 @@ export function NotificationSearch({ client, kinds }: { client: boolean; /** The
         placeholder={`Search SO, EC${client ? ", client" : ""}, department or words…`}
         className="sm:max-w-md"
       />
-      {kinds.length > 1 && <UrlTabs paramKey="ntype" options={KINDS.filter((k) => k.value === "all" || kinds.includes(k.value))} fallback="all" />}
+      {(kinds.length > 1 || kinds.includes("drawing")) && <UrlTabs paramKey="ntype" options={KINDS.filter((k) => k.value === "all" || kinds.includes(k.value))} fallback="all" />}
     </div>
   );
 }
