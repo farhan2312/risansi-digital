@@ -92,6 +92,7 @@ export async function savePartSelectionAction(
     );
     let added = 0;
     let removed = 0;
+    const addedNames: string[] = [];
     if (yes) {
       const existing = await partRows(itemId);
       const have = new Set(existing.map(keyOf));
@@ -107,6 +108,7 @@ export async function savePartSelectionAction(
           [itemId, p.section, p.part_no, p.part_name]
         );
         added++;
+        addedNames.push(p.part_name);
       }
     }
     await logAudit({
@@ -119,6 +121,21 @@ export async function savePartSelectionAction(
         : "GAD Standard",
       subject: await subjectForItem(itemId),
     });
+    // Planning hears Drawing's call when it changes, and a Non Standard GAD's parts when they change.
+    const wasYes = String(ec.part_drawing ?? "").trim().toLowerCase() === "yes";
+    const wasSet = String(ec.part_drawing ?? "").trim() !== "";
+    if (!wasSet || wasYes !== yes || (yes && (added > 0 || removed > 0))) {
+      const so = (await getOrderLabel(ec.order_id)) ?? ec.order_id;
+      const where = `${so} · EC ${ec.ec_no ?? "—"}`;
+      const names = [...wanted.values()].map((p) => p.part_name);
+      const list = (n: string[]) => (n.length > 6 ? `${n.slice(0, 6).join(", ")} +${n.length - 6} more` : n.join(", "));
+      const message = !yes
+        ? `GAD Standard: no part drawings — ${where}`
+        : wasYes && wasSet
+          ? `Part drawings changed: ${names.length} to make${addedNames.length ? ` (added ${list(addedNames)})` : ""}${removed ? `, ${removed} removed` : ""} — ${where}`
+          : `GAD Non Standard: ${names.length ? `${names.length} part drawing${names.length === 1 ? "" : "s"} to make (${list(names)})` : "parts to be picked"} — ${where}`;
+      await emitNotification({ roles: ["planning"], orderId: ec.order_id, itemId, type: "drawing", message });
+    }
     refresh();
     return { ok: true };
   } catch (error) {
@@ -155,6 +172,9 @@ export async function savePartProgressAction(
     const before = partDrawingStatus(ec.part_drawing, existing);
     const oldLink = new Map(existing.map((p) => [String(p.id), String(p.doc_link ?? "").trim()]));
     const partName = new Map(existing.map((p) => [String(p.id), String(p.part_name ?? "").trim()]));
+    const wasDone = new Set(existing.filter((p) => String(p.completed ?? "").trim().toLowerCase() === "yes").map((p) => String(p.id)));
+    // Parts drawn with this save: Planning hears each one.
+    const drawn: string[] = [];
     // Parts whose DOCs link was changed (one there before, now another or none): Planning hears.
     const relinked: string[] = [];
     for (const r of rows) {
@@ -165,6 +185,7 @@ export async function savePartProgressAction(
       const now = String(r.doc_link ?? "").trim().slice(0, 2000);
       const replaced = was && was !== now ? JSON.stringify([{ link: was, until: new Date().toISOString(), by: user.full_name }]) : null;
       if (replaced) relinked.push(partName.get(String(r.id)) || "a part");
+      if (done && !wasDone.has(String(r.id))) drawn.push(partName.get(String(r.id)) || "a part");
       await query(
         `UPDATE order_part_drawings
             SET completed = $3, completed_date = $4::date, remarks = NULLIF($5, ''), doc_link = NULLIF($6, ''),
@@ -197,19 +218,24 @@ export async function savePartProgressAction(
         roles: ["planning"],
         orderId: ec.order_id,
         itemId,
-        type: "dept_update",
+        type: "drawing",
         message: `Part drawing link changed by ${user.full_name} for ${so} · EC ${ec.ec_no ?? "—"}: ${relinked.join(", ")}`,
       });
     }
-    // Planning hears when the EC's part drawings are all done.
-    if (after?.label === "Fully complete" && before?.label !== "Fully complete") {
+    // Planning hears each part drawn, and when the EC's part drawings are all done.
+    const allDone = after?.label === "Fully complete" && before?.label !== "Fully complete";
+    if (drawn.length || allDone) {
       const so = (await getOrderLabel(ec.order_id)) ?? ec.order_id;
+      const count = after ? ` (${after.done} of ${after.total})` : "";
+      const parts = drawn.length ? `: ${drawn.join(", ")}` : "";
       await emitNotification({
         roles: ["planning"],
         orderId: ec.order_id,
         itemId,
-        type: "dept_update",
-        message: `Part drawings complete for ${so} · EC ${ec.ec_no ?? "—"}`,
+        type: "drawing",
+        message: allDone
+          ? `Part drawings complete${count}${parts} — ${so} · EC ${ec.ec_no ?? "—"}`
+          : `Part drawing${drawn.length === 1 ? "" : "s"} done${parts}${count} — ${so} · EC ${ec.ec_no ?? "—"}`,
       });
     }
     refresh();

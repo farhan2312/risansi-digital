@@ -30,10 +30,12 @@ export type NotificationType =
   // Someone tagged the recipient in an SO chat (addressed to them alone).
   | "mention"
   // An amendment asked of Order Making and Planning, or its requester told it was decided.
-  | "amendment";
+  | "amendment"
+  // Drawing's hand-offs: a GAD or curve version issued, Standard / Non Standard, part drawings done.
+  | "drawing";
 
-/** All Planning hears: its delays, LD dates coming up, BOI status, and amendments asked of it. */
-const PLANNING_TYPES = new Set<NotificationType>(["delay", "ld_due", "boi_status", "amendment"]);
+/** All Planning hears: its delays, LD dates coming up, BOI status, amendments asked of it, and Drawing's hand-offs. */
+const PLANNING_TYPES = new Set<NotificationType>(["delay", "ld_due", "boi_status", "amendment", "drawing"]);
 
 export type NotificationRow = {
   id: string;
@@ -298,7 +300,7 @@ async function emit(
   }
 ): Promise<void> {
   let unique = [...new Set(roles)];
-  // Planning hears only its delays, LD dates coming up, BOI status and amendments.
+  // Planning hears only its delays, LD dates coming up, BOI status, amendments and Drawing's hand-offs.
   if (!PLANNING_TYPES.has(input.type)) unique = unique.filter((r) => r !== "planning");
   if (unique.length === 0) return;
   // An SO Central Visibility has not yet cleared or held is no department's
