@@ -15,6 +15,7 @@ import {
   techDocGroupLabel,
   sameSavedTechDocSheet,
   techDocExtrasFor,
+  techDocFieldFill,
   techDocGroups,
   techDocSheet,
   techDocGroupOf,
@@ -24,7 +25,7 @@ import {
   type TechDocVersion,
   type ScopeLines,
 } from "../../lib/tech-doc";
-import TechDocEditor, { DocHeaderEditor, DocScopeEditor, DocTagPicker } from "./TechDocEditor";
+import TechDocEditor, { DocHeaderEditor, DocScopeEditor, DocTagPicker, FillBadge } from "./TechDocEditor";
 import DocLayoutEditor from "./DocLayoutEditor";
 import RichTextButtons from "./RichTextButtons";
 import { saveOfferScopeText } from "../../services/commercialOfferService";
@@ -435,6 +436,7 @@ const EnquiryDocumentModal = ({
                                 className="size-3.5 rounded border-input accent-[var(--sc-primary)]"
                               />
                               {f.label}
+                              <FillBadge {...techDocFieldFill(doc?.tags ?? [], f)} />
                             </label>
                           ))}
                         </div>

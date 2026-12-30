@@ -5,7 +5,7 @@ import { FileSpreadsheet, Printer, X } from "lucide-react";
 import { buttonVariants } from "@/components/shadcn/button";
 
 import PrintPageSizeSelect, { usePrintPageSize } from "../../components/reports/PrintPageSize";
-import TechDocEditor, { DocHeaderEditor, DocScopeEditor, DocTagPicker } from "../../components/reports/TechDocEditor";
+import TechDocEditor, { DocHeaderEditor, DocScopeEditor, DocTagPicker, FillBadge } from "../../components/reports/TechDocEditor";
 import DocLayoutEditor from "../../components/reports/DocLayoutEditor";
 import RichTextButtons from "../../components/reports/RichTextButtons";
 import { DRIVE_GROUP_LABEL, versionText, type DriveGroup, type QuoteFx } from "../../lib/commercial";
@@ -27,6 +27,7 @@ import {
   TECH_DOC_SECTIONS,
   buildTechDoc,
   techDocExtrasFor,
+  techDocFieldFill,
   techDocSheet,
   techDocGroupOf,
   visibleTags,
@@ -341,6 +342,7 @@ export default function TechnoCommercialModal({
                                 className="h-3.5 w-3.5 accent-[var(--sc-primary)]"
                               />
                               {f.label}
+                              <FillBadge {...techDocFieldFill(sheets?.tech.tags ?? [], f)} />
                             </label>
                           ))}
                         </div>
