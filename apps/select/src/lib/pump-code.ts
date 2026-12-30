@@ -24,7 +24,9 @@ export const CODE_SEGMENTS = [
   { key: "stage", label: "Stage", required: true, addable: false },
   { key: "model", label: "Model", required: true, addable: true },
   { key: "moc", label: "MOC", required: true, addable: true },
-  { key: "rubber", label: "Rubber", required: true, addable: true },
+  // No "+ Add new" for rubber in Pump & Qty (user, 2026-12-31): rubbers are added in
+  // Admin > Settings, other rubbers in the MOC step (listed under Others, code X).
+  { key: "rubber", label: "Rubber", required: true, addable: false },
   { key: "sealing", label: "Sealing", required: true, addable: false },
   { key: "subSealing", label: "Sub-sealing", required: false, addable: false },
   { key: "housing", label: "Housing", required: false, addable: false },

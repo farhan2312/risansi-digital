@@ -273,6 +273,7 @@ function Editor({
                 showErrors={showErrors}
                 onChange={(patch) => set(t.tagId, patch)}
                 onOptionAdded={onOptionAdded}
+                otherRubber={t.codeHints.statorRubber}
               />
             </div>
           );
