@@ -267,7 +267,14 @@ export default function TechDocEditor<C extends EditableDocConfig>({
                         className="px-2 py-1 align-top"
                       >
                         {/* A value of several lines (the VFD row) keeps its lines. */}
-                        {v.includes("\n") || (row.autoValues[i] ?? "").includes("\n") ? (
+                        {row.locked ? (
+                          <span
+                            className="block rounded-md border border-dashed border-line bg-sunk px-2 py-1 text-[12.5px] whitespace-pre-line text-fg-2"
+                            title="From the pump selection: cannot be edited in the document"
+                          >
+                            {v || "-"}
+                          </span>
+                        ) : v.includes("\n") || (row.autoValues[i] ?? "").includes("\n") ? (
                           <textarea
                             className={`${cellCls} resize-y ${row.edited[i] && row.kind !== "custom" ? "border-warn bg-[var(--warn-soft)]" : "border-line"}`}
                             value={v}

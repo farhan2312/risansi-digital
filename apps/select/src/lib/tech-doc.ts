@@ -220,8 +220,8 @@ export interface TechDocField {
   drives?: DriveKind[];
   /** Row only exists when a tag runs on a VFD (blank for the other tags). */
   vfdOnly?: boolean;
-  /** Row only exists when some tag has a value for it (user, 2026-12-29): shown by itself,
-   *  not an optional row to tick. */
+  /** Row shows by itself when some tag has a value for it (user, 2026-12-29); empty for
+   *  every tag, it is an optional row in Add parameters instead (user, 2026-12-30). */
   whenFilled?: boolean;
   value: (c: Ctx) => string;
 }
@@ -481,14 +481,20 @@ export const TECH_DOC_FIELDS: TechDocField[] = [
   },
 ];
 
-/** The optional rows, grouped for the picker. */
-export const TECH_DOC_EXTRAS = TECH_DOC_FIELDS.filter((f) => f.extra);
+/** The optional rows, grouped for the picker (with the shown-when-filled rows, which
+ *  are optional while empty). */
+export const TECH_DOC_EXTRAS = TECH_DOC_FIELDS.filter((f) => f.extra || f.whenFilled);
 
 /** The optional rows that apply to a sheet with these tags (pulley rows only
- *  on a V-Belt sheet, gearbox rows only on a geared one). */
+ *  on a V-Belt sheet, gearbox rows only on a geared one; a shown-when-filled row
+ *  only while no tag has a value for it). */
 export const techDocExtrasFor = (tags: TechDocTag[]): TechDocField[] => {
   const kinds = tags.map((t) => driveKind(t.form));
-  return TECH_DOC_EXTRAS.filter((f) => !f.drives || kinds.some((k) => f.drives!.includes(k)));
+  return TECH_DOC_EXTRAS.filter(
+    (f) =>
+      (!f.drives || kinds.some((k) => f.drives!.includes(k))) &&
+      (!f.whenFilled || techDocFieldFill(tags, f).filled === 0),
+  );
 };
 export const TECH_DOC_EXTRA_KEYS = new Set(TECH_DOC_EXTRAS.map((f) => f.key));
 
@@ -629,6 +635,8 @@ export interface TechDocRow {
   /** Per tag: the value was edited for this document. */
   edited: boolean[];
   hidden: boolean;
+  /** The value is the wizard's only: not editable in the document (user, 2026-12-30). */
+  locked?: boolean;
   /** One value across all tag columns (values/edited have one entry, keyed
    *  "all" in config.values) — used by the Commercial Offer's total row. */
   span?: boolean;
@@ -637,6 +645,10 @@ export interface TechDocBlock {
   title: TechDocSection;
   rows: TechDocRow[];
 }
+
+/** Rows whose values come from the wizard only and cannot be edited in a document
+ *  (user, 2026-12-30); a hand edit saved before is ignored. Rename / Remove stay. */
+export const LOCKED_ROW_KEYS = new Set(["pumpModel", "bearingHousing", "stator", "rotor", "shaft", "motorRating", "gbModel"]);
 
 /** The sheet's sections and rows for these tags, with the enquiry's
  *  customisation applied. Fixed rows always show ("-" when empty) unless
@@ -652,7 +664,8 @@ export function buildTechDoc(
   const hidden = new Set(config.hidden);
   const kinds = tags.map((t) => driveKind(t.form));
   const finish = (key: string, kind: TechDocRow["kind"], autoLabel: string, autoValues: string[]): TechDocRow => {
-    const edits = config.values[key] ?? {};
+    const locked = LOCKED_ROW_KEYS.has(key);
+    const edits = locked ? {} : (config.values[key] ?? {});
     const edited = tags.map((t) => Object.prototype.hasOwnProperty.call(edits, t.tagId));
     return {
       key,
@@ -663,6 +676,7 @@ export function buildTechDoc(
       autoValues,
       edited,
       hidden: hidden.has(key),
+      locked,
     };
   };
   return TECH_DOC_SECTIONS.map((title) => {
@@ -680,8 +694,8 @@ export function buildTechDoc(
         field.drives && !field.drives.includes(kinds[i]) ? "" : field.value({ f: t.form, pump: t.pump, tagName: t.tagName }),
       );
       const row = finish(field.key, field.extra ? "extra" : "fixed", field.label, auto);
-      // Shown when filled: an edit typed on the document counts too.
-      if (field.whenFilled && row.values.every((v) => !String(v ?? "").trim())) continue;
+      // Shown when filled (an edit typed on the document counts too), or when ticked in Add parameters.
+      if (field.whenFilled && !picked.has(field.key) && row.values.every((v) => !String(v ?? "").trim())) continue;
       rows.push(row);
     }
     for (const c of config.custom.filter((c) => c.section === title)) {

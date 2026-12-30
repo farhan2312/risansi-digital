@@ -260,6 +260,8 @@ export const OFFER_FIELDS: OfferField[] = [
 ];
 
 export const OFFER_EXTRAS = OFFER_FIELDS.filter((f) => f.extra);
+/** Not editable in the document (user, 2026-12-30), as on the Technical Data Sheet. */
+const OFFER_LOCKED_KEYS = new Set(["t_pumpModel", "t_motorKw"]);
 const OFFER_EXTRA_KEYS = new Set(OFFER_EXTRAS.map((f) => f.key));
 
 // --- Per-sheet customisation -------------------------------------------------
@@ -451,7 +453,9 @@ function offerRows(
   const hidden = new Set(config.hidden);
   const rows: TechDocRow[] = [];
   const finish = (key: string, kind: TechDocRow["kind"], autoLabel: string, autoValues: string[], span?: boolean) => {
-    const edits = config.values[key] ?? {};
+    // Pump Model / Drive Motor Rating: the wizard's only (user, 2026-12-30).
+    const locked = OFFER_LOCKED_KEYS.has(key);
+    const edits = locked ? {} : (config.values[key] ?? {});
     // A whole-sheet row keys its one edit by "all".
     const ids = span ? ["all"] : tags.map((t) => t.tagId);
     const edited = ids.map((id) => Object.prototype.hasOwnProperty.call(edits, id));
@@ -464,6 +468,7 @@ function offerRows(
       autoValues,
       edited,
       hidden: hidden.has(key),
+      locked,
       span,
     });
   };
