@@ -41,6 +41,14 @@ async function partRows(itemId: string): Promise<Record<string, unknown>[]> {
 const keyOf = (p: { section?: unknown; part_no?: unknown; part_name?: unknown }) =>
   [p.section, p.part_no, p.part_name].map((v) => String(v ?? "").trim().toLowerCase()).join("|");
 
+/**
+ * Who hears of Drawing's part drawing work, under Drawing in the feed: Planning,
+ * and Central Visibility unless Central did it themselves.
+ */
+function drawingNoticeRoles(actorRole: string): string[] {
+  return actorRole === "central_visibility" ? ["planning"] : ["planning", "central_visibility"];
+}
+
 function refresh() {
   revalidatePath("/risansi/departments/planning");
   revalidatePath("/risansi/departments/drawing");
@@ -145,7 +153,7 @@ export async function savePartSelectionAction(
         : wasYes && wasSet
           ? `Part drawings changed: ${names.length} to make${addedNames.length ? ` (added ${list(addedNames)})` : ""}${removed ? `, ${removed} removed` : ""} — ${where}`
           : `GAD Non Standard: ${names.length ? `${names.length} part drawing${names.length === 1 ? "" : "s"} to make (${list(names)})` : "parts to be picked"} — ${where}`;
-      await emitNotification({ roles: ["planning"], orderId: ec.order_id, itemId, type: "drawing", message });
+      await emitNotification({ roles: drawingNoticeRoles(user.role), orderId: ec.order_id, itemId, type: "drawing", message });
     }
     refresh();
     return { ok: true };
@@ -233,7 +241,7 @@ export async function savePartProgressAction(
     if (relinked.length) {
       const so = (await getOrderLabel(ec.order_id)) ?? ec.order_id;
       await emitNotification({
-        roles: ["planning"],
+        roles: drawingNoticeRoles(user.role),
         orderId: ec.order_id,
         itemId,
         type: "drawing",
@@ -247,7 +255,7 @@ export async function savePartProgressAction(
       const count = after ? ` (${after.done} of ${after.total})` : "";
       const parts = drawn.length ? `: ${drawn.join(", ")}` : "";
       await emitNotification({
-        roles: ["planning"],
+        roles: drawingNoticeRoles(user.role),
         orderId: ec.order_id,
         itemId,
         type: "drawing",
@@ -380,7 +388,7 @@ export async function notifyPartFilesAddedAction(itemId: string, fileIds: string
     if (res.rows.length) {
       const so = (await getOrderLabel(ec.order_id)) ?? ec.order_id;
       await emitNotification({
-        roles: ["planning"],
+        roles: drawingNoticeRoles(user.role),
         orderId: ec.order_id,
         itemId,
         type: "drawing",
@@ -420,7 +428,7 @@ export async function deletePartFileAction(fileId: string): Promise<PartDrawingR
       subject: await subjectForItem(part.item_id),
     });
     await emitNotification({
-      roles: ["planning"],
+      roles: drawingNoticeRoles(user.role),
       orderId: part.order_id,
       itemId: part.item_id,
       type: "drawing",
@@ -459,7 +467,7 @@ export async function markSharePointUpdatedAction(partId: string, remark: string
       subject: await subjectForItem(part.item_id),
     });
     await emitNotification({
-      roles: ["planning"],
+      roles: drawingNoticeRoles(user.role),
       orderId: part.order_id,
       itemId: part.item_id,
       type: "drawing",

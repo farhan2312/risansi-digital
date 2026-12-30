@@ -838,7 +838,7 @@ function PartFiles({ itemId, part, canEdit, hasLink }: { itemId: string; part: R
   }
 
   async function remove(f: Row) {
-    if (!window.confirm(`Delete ${str(f.file_name)}? Planning will be told.`)) return;
+    if (!window.confirm(`Delete ${str(f.file_name)}? Planning and Central will be told.`)) return;
     setBusy(str(f.id));
     setError(null);
     const res = await deletePartFileAction(str(f.id));
@@ -972,7 +972,7 @@ function PartFiles({ itemId, part, canEdit, hasLink }: { itemId: string; part: R
             className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
           >
             {busy === "note" && <Loader2 className="h-3 w-3 animate-spin" />}
-            Tell Planning
+            Save & notify
           </button>
           <button type="button" onClick={() => setNote(null)} className="text-[11px] text-muted hover:underline">
             Cancel
