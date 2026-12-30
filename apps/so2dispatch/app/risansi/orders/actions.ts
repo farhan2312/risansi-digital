@@ -1944,7 +1944,7 @@ export async function updateOrderChildAction(
               roles: ["central_visibility"],
               orderId: soOrderId,
               itemId: orderId,
-              type: "dept_update",
+              type: "drawing",
               message: `Drawing updated — ${soLabel} · EC ${st.ec_no ?? "—"}: ${docs}`,
             });
           }
@@ -1961,7 +1961,8 @@ export async function updateOrderChildAction(
               // Per-EC child: this action's `orderId` arg is the item id, so the
               // bell can deep-link straight to the EC.
               itemId: orderId,
-              type: "dept_update",
+              // Under Drawing in the feed: Planning hears its GAD and curve versions here.
+              type: "drawing",
               message: `Drawing ${event.what} — ${detail}`,
             });
           }

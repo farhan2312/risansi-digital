@@ -14,6 +14,7 @@ const KINDS: { value: string; label: string }[] = [
   { value: "boi_status", label: "BOI" },
   { value: "mention", label: "Tagged" },
   { value: "amendment", label: "Amendment" },
+  { value: "drawing", label: "Drawing" },
   { value: "bug_status", label: "Bug report" },
 ];
 

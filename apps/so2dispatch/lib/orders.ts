@@ -3027,7 +3027,7 @@ export async function listItemsForSection(
                       '[]'::jsonb) AS child_rows,
            -- Part drawings, when Drawing has called the GAD Non Standard.
            (SELECT pl.part_drawing FROM order_planning pl WHERE pl.item_id = it.id) AS part_drawing,
-           COALESCE((SELECT jsonb_agg(to_jsonb(pd) ORDER BY pd.seq)
+           COALESCE((SELECT jsonb_agg(to_jsonb(pd) || ${PART_FILES_SQL} ORDER BY pd.seq)
                              FROM order_part_drawings pd WHERE pd.item_id = it.id), '[]'::jsonb) AS part_drawings`
         : "";
   // Quality: each EC's document links, its GAD versions and its part drawings.
@@ -3041,7 +3041,7 @@ export async function listItemsForSection(
                      FROM order_drawing_revisions rv
                     WHERE rv.item_id = it.id AND rv.doc_type = 'GAD'), '[]'::jsonb) AS gad_versions,
          (SELECT pl.part_drawing FROM order_planning pl WHERE pl.item_id = it.id) AS part_drawing,
-         COALESCE((SELECT jsonb_agg(to_jsonb(pd) ORDER BY pd.seq)
+         COALESCE((SELECT jsonb_agg(to_jsonb(pd) || ${PART_FILES_SQL} ORDER BY pd.seq)
                      FROM order_part_drawings pd WHERE pd.item_id = it.id), '[]'::jsonb) AS part_drawings`
       : "";
   const soChildSelect =
@@ -3088,7 +3088,7 @@ export async function listItemsForSection(
                  -- Its bought-out items, as Purchase has them (Planning reads them).
                  COALESCE((SELECT jsonb_agg(to_jsonb(bi) ORDER BY bi.created_at)
                              FROM order_boi_items bi WHERE bi.item_id = it.id), '[]'::jsonb) AS boi_items,
-                 COALESCE((SELECT jsonb_agg(to_jsonb(pd) ORDER BY pd.seq)
+                 COALESCE((SELECT jsonb_agg(to_jsonb(pd) || ${PART_FILES_SQL} ORDER BY pd.seq)
                              FROM order_part_drawings pd WHERE pd.item_id = it.id), '[]'::jsonb) AS part_drawings,
                  (SELECT to_char(pad.actual_packing_date, 'YYYY-MM-DD')
                     FROM order_assembly_dispatch pad WHERE pad.item_id = it.id) AS actual_packing_date,
@@ -3118,7 +3118,7 @@ export async function listItemsForSection(
                              FROM order_drawing_revisions rv
                             WHERE rv.item_id = it.id AND rv.doc_type = 'GAD'), '[]'::jsonb) AS gad_versions,
                  (SELECT rpl.part_drawing FROM order_planning rpl WHERE rpl.item_id = it.id) AS part_drawing,
-                 COALESCE((SELECT jsonb_agg(to_jsonb(pd) ORDER BY pd.seq)
+                 COALESCE((SELECT jsonb_agg(to_jsonb(pd) || ${PART_FILES_SQL} ORDER BY pd.seq)
                              FROM order_part_drawings pd WHERE pd.item_id = it.id), '[]'::jsonb) AS part_drawings,
                  -- The SO's Alignment: base plate and wooden box, whether needed and where each stands.
                  (SELECT jsonb_build_object('base_plate', ${basePlateSql("oa")}, 'base_plate_status', oa.base_plate_status,
@@ -5029,6 +5029,19 @@ export async function listOrders(): Promise<OrderListRow[]> {
  * cancelled or diverted SO and a test SO have none.
  */
 /** A packing slip's order pictures: its SharePoint links, oldest first. */
+/**
+ * A part drawing's files, PDFs and images (alias pd), without their contents: "files" those
+ * there now, "removed_files" those deleted (name, who, when).
+ */
+const PART_FILES_SQL = `jsonb_build_object(
+  'files', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'file_name', f.file_name, 'file_size', f.file_size, 'mime_type', f.mime_type,
+                       'uploaded_by_name', f.uploaded_by_name,
+                       'uploaded_at', to_char(f.uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) ORDER BY f.uploaded_at)
+                     FROM order_part_drawing_files f WHERE f.part_id = pd.id AND f.deleted_at IS NULL), '[]'::jsonb),
+  'removed_files', COALESCE((SELECT jsonb_agg(jsonb_build_object('file_name', f.file_name, 'deleted_by_name', f.deleted_by_name,
+                       'deleted_at', to_char(f.deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) ORDER BY f.deleted_at)
+                     FROM order_part_drawing_files f WHERE f.part_id = pd.id AND f.deleted_at IS NOT NULL), '[]'::jsonb))`;
+
 const SLIP_PICTURES_SQL = (ps: string) =>
   `COALESCE((SELECT jsonb_agg(jsonb_build_object('id', pl.id, 'link', pl.link) ORDER BY pl.created_at, pl.id)
               FROM order_picture_links pl WHERE pl.packing_slip_id = ${ps}.id), '[]'::jsonb)`;

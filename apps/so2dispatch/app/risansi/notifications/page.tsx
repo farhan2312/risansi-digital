@@ -15,6 +15,7 @@ import {
   PauseCircle,
   Pencil,
   Package,
+  PenTool,
   Scale,
 } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
@@ -54,6 +55,7 @@ const NOTIF_ICON = {
   boi_status: Package,
   mention: AtSign,
   amendment: FilePen,
+  drawing: PenTool,
 } as const;
 
 const NOTIF_TONE = {
@@ -68,6 +70,7 @@ const NOTIF_TONE = {
   mention: "bg-violet-50 text-violet-600",
   // amendments stand out: fuchsia, as on the chat card.
   amendment: "bg-fuchsia-100 text-fuchsia-700",
+  drawing: "bg-indigo-50 text-indigo-600",
 } as const;
 
 function timeAgo(iso: string): string {
@@ -151,6 +154,7 @@ const NOTIF_LABEL = {
   boi_status: "BOI",
   mention: "Tagged",
   amendment: "Amendment",
+  drawing: "Drawing",
 } as const;
 
 /** "2026-10-21" in India, for grouping by day. */
@@ -324,7 +328,7 @@ export default async function NotificationsPage({
   // Search and kind: the feed's q / ntype, the escalations' eq.
   const search = (params.q ?? "").trim() || null;
   const kind = (params.ntype ?? "").trim();
-  const NOTIF_KINDS = ["dept_update", "target_date", "payment_terms", "dept_complete", "delay", "ld_due", "boi_status", "mention", "amendment", "bug_status"];
+  const NOTIF_KINDS = ["dept_update", "target_date", "payment_terms", "dept_complete", "delay", "ld_due", "boi_status", "mention", "amendment", "drawing", "bug_status"];
   const kinds = NOTIF_KINDS.includes(kind) ? [kind] : null;
   const eSearch = (params.eq ?? "").trim() || null;
   const showClient = canSeeClient(user.role);
