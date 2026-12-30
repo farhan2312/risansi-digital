@@ -544,6 +544,31 @@ const FluidPropertiesStep = ({
             />
           </div>
 
+          {/* Entered in inches always; the documents can show mm instead (user,
+              2026-12-31): inch × 25, e.g. 6" = 150 mm. */}
+          <div className={fieldWrap}>
+            <label className={label}>Suction / Discharge Size in Docs</label>
+            <select
+              className={control}
+              value={formData.docSizeUnit === "mm" ? "mm" : ""}
+              onChange={(e) => setFormData({ ...formData, docSizeUnit: e.target.value })}
+            >
+              <option value="">Inch</option>
+              <option value="mm">mm (inch × 25)</option>
+            </select>
+            {formData.docSizeUnit === "mm" && (formData.suctionSize || formData.dischargeSize) && (
+              <span className="mt-1 block text-[11.5px] text-fg-3">
+                In docs:{" "}
+                {[
+                  formData.suctionSize ? `suction ${+(Number.parseFloat(formData.suctionSize) * 25).toFixed(2)} mm` : "",
+                  formData.dischargeSize ? `discharge ${+(Number.parseFloat(formData.dischargeSize) * 25).toFixed(2)} mm` : "",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
+            )}
+          </div>
+
           {eitherSizeDeviates && (
             <div className={`${fieldWrap} ${fullWidth}`}>
               <label className={label}>Suction / Discharge Size Remarks<Req /></label>

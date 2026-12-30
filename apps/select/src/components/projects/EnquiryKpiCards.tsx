@@ -159,11 +159,14 @@ export default function EnquiryKpiCards({
 
   // Not quoted / Regret: a pump's Technical status (as the Dashboard counts it), a spare's one status.
   const closedCell = (status: string, label: string): Cell => {
-    const value = (showPump ? n(kpis.technical, status) : 0) + (showSpare ? n(kpis.spare, status) : 0);
+    const pump = showPump ? n(kpis.technical, status) : 0;
+    const spare = showSpare ? n(kpis.spare, status) : 0;
+    const value = pump + spare;
     return {
       label,
       value,
-      sub: `${pct(value, total)}% of enquiries`,
+      // Pumps and spares both shown: the split, as Sent for mail (user, 2026-12-31).
+      sub: both ? `${fmt(pump)} pumps · ${fmt(spare)} spares` : `${pct(value, total)}% of enquiries`,
       filter: { ...(showPump ? { status: [status] } : {}), ...(showSpare ? { spareStatus: [status] } : {}) },
       hint: `Show the ${label.toLowerCase()} enquiries`,
     };

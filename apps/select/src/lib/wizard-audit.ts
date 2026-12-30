@@ -70,6 +70,7 @@ const LABELS: Record<string, string> = {
   temperatureMode: "Temperature single/range",
   solidPercentage: "Solids %",
   sizeRemarks: "Suction / discharge size remarks",
+  docSizeUnit: "Suction / discharge size in docs",
   solidSizeMode: "Solid size single/range",
   // Specifications
   agBk: "AG / BK",

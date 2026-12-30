@@ -104,6 +104,7 @@ export interface PumpSelectionFormData {
   dischargeSize?: string; // inches — defaults to the recommended size
   recommendedSize?: string; // baseline the two above are compared against
   sizeRemarks?: string; // suction / discharge size remarks — mandatory once either deviates
+  docSizeUnit?: string; // the sizes in the documents: "" = inch, "mm" = inch × 25
   agBk?: string; // AG / BK feed option — only set when viscosity > 10000 cP
   agBkRemarks?: string; // required justification when agBk is "Not Required"
   negativeSuctionSize?: string; // vertical pumps only - depth below the flange
