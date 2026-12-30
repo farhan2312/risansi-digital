@@ -85,6 +85,20 @@ export async function savePartSelectionAction(
   // Non Standard may be saved before its parts are known: it stays Pending until they are picked and drawn.
 
   try {
+    const existing = yes ? await partRows(itemId) : [];
+    const have = new Set(existing.map(keyOf));
+    const drop = existing.filter((r) => !wanted.has(keyOf(r))).map((r) => String(r.id));
+    // A part with PDFs uploaded comes off only once its files are deleted (Planning hears each).
+    if (drop.length > 0) {
+      const withFiles = await query<{ part_name: string }>(
+        `SELECT DISTINCT pd.part_name FROM order_part_drawing_files f JOIN order_part_drawings pd ON pd.id = f.part_id
+          WHERE f.part_id = ANY($1::uuid[]) AND f.deleted_at IS NULL`,
+        [drop]
+      );
+      if (withFiles.rows.length) {
+        return { ok: false, error: `Delete the files of ${withFiles.rows.map((r) => r.part_name).join(", ")} before taking it off.` };
+      }
+    }
     await query(
       `INSERT INTO order_planning (item_id, part_drawing) VALUES ($1, $2)
        ON CONFLICT (item_id) DO UPDATE SET part_drawing = EXCLUDED.part_drawing`,
@@ -94,9 +108,6 @@ export async function savePartSelectionAction(
     let removed = 0;
     const addedNames: string[] = [];
     if (yes) {
-      const existing = await partRows(itemId);
-      const have = new Set(existing.map(keyOf));
-      const drop = existing.filter((r) => !wanted.has(keyOf(r))).map((r) => String(r.id));
       if (drop.length > 0) {
         await query(`DELETE FROM order_part_drawings WHERE item_id = $1 AND id = ANY($2)`, [itemId, drop]);
         removed = drop.length;
@@ -171,11 +182,18 @@ export async function savePartProgressAction(
     const existing = await partRows(itemId);
     const before = partDrawingStatus(ec.part_drawing, existing);
     const oldLink = new Map(existing.map((p) => [String(p.id), String(p.doc_link ?? "").trim()]));
+    // Part drawings are uploaded as PDFs now: a SharePoint link already there may stay or go, but none is added.
+    for (const r of rows) {
+      const now = String(r.doc_link ?? "").trim();
+      if (now && now !== (oldLink.get(String(r.id)) ?? "")) {
+        return { ok: false, error: "Upload the part's PDFs instead: a SharePoint link can no longer be added." };
+      }
+    }
     const partName = new Map(existing.map((p) => [String(p.id), String(p.part_name ?? "").trim()]));
     const wasDone = new Set(existing.filter((p) => String(p.completed ?? "").trim().toLowerCase() === "yes").map((p) => String(p.id)));
     // Parts drawn with this save: Planning hears each one.
     const drawn: string[] = [];
-    // Parts whose DOCs link was changed (one there before, now another or none): Planning hears.
+    // Parts whose SharePoint link was removed: Planning hears.
     const relinked: string[] = [];
     for (const r of rows) {
       if (!UUID_RE.test(String(r.id))) continue;
@@ -211,7 +229,7 @@ export async function savePartProgressAction(
       details: `Part drawings: ${after ? `${after.done}/${after.total} complete` : "updated"}`,
       subject: await subjectForItem(itemId),
     });
-    // Planning hears when a part's DOCs link is changed — only then, not on every save.
+    // Planning hears when a part's SharePoint link is removed — only then, not on every save.
     if (relinked.length) {
       const so = (await getOrderLabel(ec.order_id)) ?? ec.order_id;
       await emitNotification({
@@ -219,7 +237,7 @@ export async function savePartProgressAction(
         orderId: ec.order_id,
         itemId,
         type: "drawing",
-        message: `Part drawing link changed by ${user.full_name} for ${so} · EC ${ec.ec_no ?? "—"}: ${relinked.join(", ")}`,
+        message: `Part drawing SharePoint link removed by ${user.full_name}: ${relinked.join(", ")} — ${so} · EC ${ec.ec_no ?? "—"}`,
       });
     }
     // Planning hears each part drawn, and when the EC's part drawings are all done.
@@ -243,6 +261,202 @@ export async function savePartProgressAction(
   } catch (error) {
     console.error("savePartProgress failed:", error);
     return { ok: false, error: "Could not save the part drawings." };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Part drawing files: PDFs Drawing uploads to the portal (2 MB each)
+// ---------------------------------------------------------------------------
+
+/** The most a part drawing PDF may weigh. */
+const MAX_PART_FILE = 2 * 1024 * 1024;
+
+type PartFacts = EcFacts & { part_id: string; item_id: string; part_name: string; doc_link: string | null };
+
+async function partFacts(partId: string): Promise<PartFacts | null> {
+  if (!UUID_RE.test(partId)) return null;
+  const res = await query<PartFacts>(
+    `SELECT pd.id AS part_id, pd.item_id, pd.part_name, pd.doc_link, it.order_id, it.ec_no, it.item_type, pl.part_drawing
+       FROM order_part_drawings pd
+       JOIN order_items it ON it.id = pd.item_id
+       LEFT JOIN order_planning pl ON pl.item_id = it.id
+      WHERE pd.id = $1`,
+    [partId]
+  );
+  return res.rows[0] ?? null;
+}
+
+/** Drawing (or Central) working on one part's files, or why not. */
+async function partEditor(partId: string) {
+  const part = await partFacts(partId);
+  if (!part) return { error: "Part not found." } as const;
+  const user = await asTesterAdmin(await getCurrentUser(), part.item_id);
+  if (!user) return { error: "You are not signed in." } as const;
+  if (!canEditChild(user.role, "order_drawing_revisions")) return { error: "Only Drawing can change part drawing files." } as const;
+  const missing = await readinessMissingForItem(part.item_id);
+  if (missing) return { error: missing } as const;
+  return { user, part } as const;
+}
+
+/** "SO26/1/999 · EC 123", for a part's notice. */
+async function partWhere(part: PartFacts): Promise<string> {
+  return `${(await getOrderLabel(part.order_id)) ?? part.order_id} · EC ${part.ec_no ?? "—"}`;
+}
+
+/**
+ * One PDF onto a part. The browser sends them one at a time (each well under a
+ * request's limit) and then notifyPartFilesAddedAction once, so Planning hears
+ * a single notice for the lot.
+ */
+export async function uploadPartFileAction(
+  partId: string,
+  form: FormData
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const got = await partEditor(partId);
+  if ("error" in got) return { ok: false, error: got.error ?? "Not allowed." };
+  const { user, part } = got;
+  if (String(part.part_drawing ?? "").trim().toLowerCase() !== "yes") {
+    return { ok: false, error: "Part drawings are for a Non Standard GAD." };
+  }
+  const file = form.get("file");
+  if (!(file instanceof File)) return { ok: false, error: "No file was sent." };
+  const name = file.name.trim().slice(0, 200) || "part-drawing.pdf";
+  if (!/\.pdf$/i.test(name)) return { ok: false, error: `${name}: only PDF files can be uploaded.` };
+  if (file.size === 0) return { ok: false, error: `${name} is empty.` };
+  if (file.size > MAX_PART_FILE) return { ok: false, error: `${name} is over 2 MB.` };
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") return { ok: false, error: `${name} is not a PDF.` };
+  try {
+    const res = await query<{ id: string }>(
+      `INSERT INTO order_part_drawing_files (part_id, item_id, file_name, file_size, file_data, uploaded_by, uploaded_by_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [part.part_id, part.item_id, name, bytes.length, bytes, user.id, user.full_name || user.email]
+    );
+    await logAudit({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "order.update",
+      category: "activity",
+      target: "Part drawing",
+      details: `Uploaded ${name} to ${part.part_name}`,
+      subject: await subjectForItem(part.item_id),
+    });
+    return { ok: true, id: res.rows[0].id };
+  } catch (error) {
+    console.error("uploadPartFile failed:", error);
+    return { ok: false, error: `Could not upload ${name}.` };
+  }
+}
+
+/** After an upload: Planning hears once which PDFs went onto which parts of the EC. */
+export async function notifyPartFilesAddedAction(itemId: string, fileIds: string[]): Promise<PartDrawingResult> {
+  const user = await asTesterAdmin(await getCurrentUser(), itemId);
+  if (!user) return { ok: false, error: "You are not signed in." };
+  if (!canEditChild(user.role, "order_drawing_revisions")) return { ok: false, error: "Only Drawing uploads part drawings." };
+  const ec = await ecFacts(itemId);
+  if (!ec) return { ok: false, error: "EC not found." };
+  const ids = (Array.isArray(fileIds) ? fileIds : []).filter((id) => UUID_RE.test(String(id))).slice(0, 200);
+  try {
+    // Only this user's own uploads on this EC, still there.
+    const res = await query<{ part_name: string; names: string[] }>(
+      `SELECT pd.part_name, array_agg(f.file_name ORDER BY f.uploaded_at) AS names
+         FROM order_part_drawing_files f JOIN order_part_drawings pd ON pd.id = f.part_id
+        WHERE f.id = ANY($1::uuid[]) AND f.item_id = $2 AND f.uploaded_by = $3 AND f.deleted_at IS NULL
+        GROUP BY pd.part_name, pd.seq ORDER BY pd.seq`,
+      [ids, itemId, user.id]
+    );
+    if (res.rows.length) {
+      const so = (await getOrderLabel(ec.order_id)) ?? ec.order_id;
+      await emitNotification({
+        roles: ["planning"],
+        orderId: ec.order_id,
+        itemId,
+        type: "drawing",
+        message: `Part drawing files uploaded by ${user.full_name}: ${res.rows.map((r) => `${r.part_name} — ${r.names.join(", ")}`).join("; ")} — ${so} · EC ${ec.ec_no ?? "—"}`,
+      });
+    }
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    console.error("notifyPartFilesAdded failed:", error);
+    return { ok: false, error: "The files are up, but Planning could not be told." };
+  }
+}
+
+/** Delete a part drawing PDF: its contents go, its name stays in the part's history. Planning hears. */
+export async function deletePartFileAction(fileId: string): Promise<PartDrawingResult> {
+  if (!UUID_RE.test(fileId)) return { ok: false, error: "File not found." };
+  const f = await query<{ part_id: string }>(`SELECT part_id FROM order_part_drawing_files WHERE id = $1 AND deleted_at IS NULL`, [fileId]);
+  if (!f.rows[0]) return { ok: false, error: "That file is already gone." };
+  const got = await partEditor(f.rows[0].part_id);
+  if ("error" in got) return { ok: false, error: got.error ?? "Not allowed." };
+  const { user, part } = got;
+  try {
+    const gone = await query<{ file_name: string }>(
+      `UPDATE order_part_drawing_files SET deleted_at = now(), deleted_by_name = $2, file_data = NULL
+        WHERE id = $1 AND deleted_at IS NULL RETURNING file_name`,
+      [fileId, user.full_name || user.email]
+    );
+    const name = gone.rows[0]?.file_name;
+    if (!name) return { ok: false, error: "That file is already gone." };
+    await logAudit({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "order.update",
+      category: "activity",
+      target: "Part drawing",
+      details: `Deleted ${name} from ${part.part_name}`,
+      subject: await subjectForItem(part.item_id),
+    });
+    await emitNotification({
+      roles: ["planning"],
+      orderId: part.order_id,
+      itemId: part.item_id,
+      type: "drawing",
+      message: `Part drawing file deleted by ${user.full_name}: ${part.part_name} — ${name} — ${await partWhere(part)}`,
+    });
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    console.error("deletePartFile failed:", error);
+    return { ok: false, error: "Could not delete the file." };
+  }
+}
+
+/**
+ * A part that keeps its SharePoint link: Drawing says its files there were
+ * updated, and what changed. Kept on the part; Planning hears.
+ */
+export async function markSharePointUpdatedAction(partId: string, remark: string): Promise<PartDrawingResult> {
+  const got = await partEditor(partId);
+  if ("error" in got) return { ok: false, error: got.error ?? "Not allowed." };
+  const { user, part } = got;
+  if (!String(part.doc_link ?? "").trim()) return { ok: false, error: "This part has no SharePoint link." };
+  const text = String(remark ?? "").trim().slice(0, 500);
+  if (!text) return { ok: false, error: "Write what changed." };
+  try {
+    await query(
+      `UPDATE order_part_drawings SET link_updates = COALESCE(link_updates, '[]'::jsonb) || $2::jsonb WHERE id = $1`,
+      [part.part_id, JSON.stringify([{ at: new Date().toISOString(), by: user.full_name || user.email, remark: text }])]
+    );
+    await logAudit({
+      actor: { id: user.id, email: user.email, role: user.role },
+      action: "order.update",
+      category: "activity",
+      target: "Part drawing",
+      details: `${part.part_name}: updated in SharePoint — ${text}`,
+      subject: await subjectForItem(part.item_id),
+    });
+    await emitNotification({
+      roles: ["planning"],
+      orderId: part.order_id,
+      itemId: part.item_id,
+      type: "drawing",
+      message: `Part drawing updated in SharePoint by ${user.full_name}: ${part.part_name} — ${text} — ${await partWhere(part)}`,
+    });
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    console.error("markSharePointUpdated failed:", error);
+    return { ok: false, error: "Could not save that." };
   }
 }
 

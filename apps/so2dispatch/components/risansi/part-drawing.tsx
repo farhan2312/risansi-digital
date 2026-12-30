@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CheckCircle2, ExternalLink, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, CheckCircle2, Download, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
 import {
   gadStandardOf,
   OTHER_PART_SECTION,
@@ -22,6 +22,10 @@ import {
   savePartProgressAction,
   savePartSelectionAction,
   saveShortageAction,
+  uploadPartFileAction,
+  notifyPartFilesAddedAction,
+  deletePartFileAction,
+  markSharePointUpdatedAction,
 } from "@/app/risansi/orders/part-drawing-actions";
 
 type Row = Record<string, unknown>;
@@ -634,7 +638,7 @@ export function PartProgress({ itemId, parts, canEdit }: { itemId: string; parts
               <th className="px-3 py-2">Part</th>
               <th className="px-3 py-2">Complete</th>
               <th className="px-3 py-2">Completed Date</th>
-              <th className="px-3 py-2">DOCs link</th>
+              <th className="px-3 py-2">Files</th>
               <th className="px-3 py-2">Remarks</th>
             </tr>
           </thead>
@@ -664,33 +668,30 @@ export function PartProgress({ itemId, parts, canEdit }: { itemId: string; parts
                   <td className="px-3 py-2">
                     <input type="date" value={r.completed_date} disabled={ro || !done} onChange={(e) => set(i, { completed_date: e.target.value })} className={`${input} h-9 w-40`} />
                   </td>
-                  <td className="px-3 py-2">
-                    {/* The part's documents on SharePoint. Read-only: the link itself. */}
-                    {ro ? (
-                      r.doc_link ? (
-                        <a href={r.doc_link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          Open
-                        </a>
-                      ) : (
-                        <span className="text-muted">—</span>
-                      )
-                    ) : (
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="url"
-                          value={r.doc_link}
-                          onChange={(e) => set(i, { doc_link: e.target.value })}
-                          placeholder="SharePoint link"
-                          className={`${input} h-9 min-w-[14rem]`}
-                        />
-                        {/^https?:\/\//i.test(r.doc_link.trim()) && (
-                          <a href={r.doc_link.trim()} target="_blank" rel="noopener noreferrer" title="Open the link" className="text-primary hover:opacity-80">
-                            <ExternalLink className="h-4 w-4" />
+                  <td className="min-w-[17rem] px-3 py-2">
+                    {/* An older part's SharePoint link: kept, or removed (on Save). No new link is added: parts get PDFs. */}
+                    {str(p.doc_link).trim() &&
+                      (r.doc_link.trim() ? (
+                        <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <a href={r.doc_link.trim()} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            SharePoint
                           </a>
-                        )}
-                      </div>
-                    )}
+                          {!ro && (
+                            <button type="button" onClick={() => set(i, { doc_link: "" })} className="text-[11px] text-muted hover:text-rose-600 hover:underline">
+                              Remove link
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="mb-1.5 text-[11px] text-rose-600">
+                          SharePoint link removed on Save ·{" "}
+                          <button type="button" onClick={() => set(i, { doc_link: str(p.doc_link).trim() })} className="font-semibold hover:underline">
+                            Undo
+                          </button>
+                        </div>
+                      ))}
+                    <PartFiles itemId={itemId} part={p} canEdit={!ro} hasLink={!!str(p.doc_link).trim()} />
                     {/* Every link it had before, newest first. */}
                     {(() => {
                       const prev = (Array.isArray(p.doc_link_history) ? (p.doc_link_history as Row[]) : []).slice().reverse();
@@ -735,6 +736,241 @@ export function PartProgress({ itemId, parts, canEdit }: { itemId: string; parts
             Save
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** The most a part drawing PDF may weigh (the server says the same). */
+const MAX_PART_FILE = 2 * 1024 * 1024;
+
+/** "30 Dec 2026", in India, the same on the server and in the browser. */
+function istDate(iso: unknown): string {
+  const t = new Date(str(iso)).getTime();
+  if (Number.isNaN(t)) return "";
+  const d = new Date(t + 5.5 * 3600 * 1000);
+  return `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+const kb = (n: unknown) => {
+  const b = Number(n) || 0;
+  return b >= 1024 * 1024 ? `${(b / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+};
+
+/**
+ * One part's PDFs: open or download each; Drawing uploads more (PDF, 2 MB
+ * each) and deletes. Planning hears of both. A part that keeps its SharePoint
+ * link also gets "Updated in SharePoint", for files changed behind the link.
+ */
+function PartFiles({ itemId, part, canEdit, hasLink }: { itemId: string; part: Row; canEdit: boolean; hasLink: boolean }) {
+  const router = useRouter();
+  const files = Array.isArray(part.files) ? (part.files as Row[]) : [];
+  const removed = Array.isArray(part.removed_files) ? (part.removed_files as Row[]) : [];
+  const updates = Array.isArray(part.link_updates) ? (part.link_updates as Row[]) : [];
+  const partId = str(part.id);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [mounted] = useState(() => Date.now());
+  const fresh = (iso: unknown) => mounted - new Date(str(iso)).getTime() < 3 * 24 * 3600 * 1000;
+
+  async function upload(list: FileList | null) {
+    const picked = Array.from(list ?? []);
+    if (picked.length === 0) return;
+    setBusy("upload");
+    setError(null);
+    const ids: string[] = [];
+    const errs: string[] = [];
+    for (const f of picked) {
+      if (!/\.pdf$/i.test(f.name)) {
+        errs.push(`${f.name}: only PDF files.`);
+        continue;
+      }
+      if (f.size > MAX_PART_FILE) {
+        errs.push(`${f.name} is over 2 MB.`);
+        continue;
+      }
+      const fd = new FormData();
+      fd.append("file", f);
+      const res = await uploadPartFileAction(partId, fd);
+      if (res.ok) ids.push(res.id);
+      else errs.push(res.error);
+    }
+    if (ids.length) {
+      const told = await notifyPartFilesAddedAction(itemId, ids);
+      if (!told.ok) errs.push(told.error);
+    }
+    setBusy(null);
+    setError(errs.length ? errs.join(" ") : null);
+    if (ids.length) router.refresh();
+  }
+
+  async function remove(f: Row) {
+    if (!window.confirm(`Delete ${str(f.file_name)}? Planning will be told.`)) return;
+    setBusy(str(f.id));
+    setError(null);
+    const res = await deletePartFileAction(str(f.id));
+    setBusy(null);
+    if (!res.ok) setError(res.error);
+    else router.refresh();
+  }
+
+  async function saveNote() {
+    const text = (note ?? "").trim();
+    if (!text) {
+      setError("Write what changed.");
+      return;
+    }
+    setBusy("note");
+    setError(null);
+    const res = await markSharePointUpdatedAction(partId, text);
+    setBusy(null);
+    if (!res.ok) setError(res.error);
+    else {
+      setNote(null);
+      router.refresh();
+    }
+  }
+
+  return (
+    <div className="space-y-1.5">
+      {files.length > 0 ? (
+        <ul className="space-y-1">
+          {files.map((f) => {
+            const href = `/api/orders/part-drawing-files/${str(f.id)}`;
+            return (
+              <li key={str(f.id)} className="flex items-start gap-1.5">
+                <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-300" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    <span className="max-w-[14rem] truncate font-medium text-foreground" title={str(f.file_name)}>
+                      {str(f.file_name)}
+                    </span>
+                    {fresh(f.uploaded_at) && (
+                      <span className="rounded-full bg-indigo-50 px-1.5 py-px text-[10px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/30">
+                        New
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
+                    <span>
+                      {kb(f.file_size)} · {istDate(f.uploaded_at)}
+                      {str(f.uploaded_by_name) ? ` · ${str(f.uploaded_by_name)}` : ""}
+                    </span>
+                    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-semibold text-primary hover:underline">
+                      <ExternalLink className="h-3 w-3" />
+                      Open
+                    </a>
+                    <a href={`${href}?download=1`} download={str(f.file_name)} className="inline-flex items-center gap-0.5 font-semibold text-primary hover:underline">
+                      <Download className="h-3 w-3" />
+                      Download
+                    </a>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => remove(f)}
+                        disabled={busy !== null}
+                        title="Delete this file"
+                        className="inline-flex items-center gap-0.5 text-muted hover:text-rose-600 disabled:opacity-50"
+                      >
+                        {busy === str(f.id) ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        !hasLink && <span className="text-xs text-muted">No files yet</span>
+      )}
+      {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <label
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-md border border-card-border px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-background ${busy ? "pointer-events-none opacity-50" : ""}`}
+          >
+            {busy === "upload" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+            {busy === "upload" ? "Uploading…" : "Upload PDFs"}
+            <input
+              type="file"
+              accept="application/pdf,.pdf"
+              multiple
+              className="sr-only"
+              onChange={(e) => {
+                void upload(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <span className="text-[10px] text-muted">PDF, up to 2 MB each</span>
+          {hasLink && note === null && (
+            <button
+              type="button"
+              onClick={() => setNote("")}
+              className="inline-flex items-center gap-1 rounded-md border border-card-border px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-background"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Updated in SharePoint
+            </button>
+          )}
+        </div>
+      )}
+      {note !== null && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            value={note}
+            onChange={(e) => {
+              setNote(e.target.value);
+              setError(null);
+            }}
+            placeholder="What changed in SharePoint?"
+            maxLength={500}
+            className={`${input} h-8 min-w-[13rem] flex-1 text-xs`}
+          />
+          <button
+            type="button"
+            onClick={saveNote}
+            disabled={busy !== null}
+            className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+          >
+            {busy === "note" && <Loader2 className="h-3 w-3 animate-spin" />}
+            Tell Planning
+          </button>
+          <button type="button" onClick={() => setNote(null)} className="text-[11px] text-muted hover:underline">
+            Cancel
+          </button>
+        </div>
+      )}
+      {error && <p className="text-[11px] text-rose-600">{error}</p>}
+      {/* What changed behind the SharePoint link, newest first. */}
+      {updates.length > 0 && (
+        <ul className="space-y-0.5 text-[11px] text-muted">
+          {updates
+            .slice()
+            .reverse()
+            .map((u, n) => (
+              <li key={n}>
+                Updated in SharePoint · {istDate(u.at)}
+                {str(u.by) ? ` · ${str(u.by)}` : ""} — {str(u.remark)}
+              </li>
+            ))}
+        </ul>
+      )}
+      {/* Files deleted: their names stay. */}
+      {removed.length > 0 && (
+        <ul className="space-y-0.5 text-[11px] text-muted">
+          {removed
+            .slice()
+            .reverse()
+            .map((f, n) => (
+              <li key={n}>
+                Deleted: <span className="line-through">{str(f.file_name)}</span> · {istDate(f.deleted_at)}
+                {str(f.deleted_by_name) ? ` · ${str(f.deleted_by_name)}` : ""}
+              </li>
+            ))}
+        </ul>
       )}
     </div>
   );
