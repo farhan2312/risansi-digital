@@ -1,4 +1,4 @@
-import { asc, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
 import { AuthError, decodeToken } from "@/lib/auth";
@@ -30,6 +30,7 @@ async function listAll(): Promise<DriveOptions> {
   const rows = await db
     .select({ kind: driveOptionMaster.kind, value: driveOptionMaster.value })
     .from(driveOptionMaster)
+    .where(eq(driveOptionMaster.active, true)) // hidden in Admin > Settings: left out
     .orderBy(asc(driveOptionMaster.sortOrder), asc(driveOptionMaster.value));
   const out = emptyDriveOptions();
   for (const r of rows) {
@@ -77,10 +78,12 @@ export async function POST(req: Request) {
   // Already on the list (in any case)? Return what's stored, so the dropdown
   // selects the existing spelling rather than adding a near-duplicate.
   const [existing] = await db
-    .select({ value: driveOptionMaster.value })
+    .select({ id: driveOptionMaster.id, value: driveOptionMaster.value, active: driveOptionMaster.active })
     .from(driveOptionMaster)
     .where(sql`${driveOptionMaster.kind} = ${kind} and lower(${driveOptionMaster.value}) = lower(${value})`)
     .limit(1);
+  // Hidden in Admin > Settings: added again, it is back on the list.
+  if (existing && !existing.active) await db.update(driveOptionMaster).set({ active: true }).where(eq(driveOptionMaster.id, existing.id));
 
   if (!existing) {
     await db.insert(driveOptionMaster).values({

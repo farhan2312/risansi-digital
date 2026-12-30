@@ -1,7 +1,8 @@
-import { asc, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
+import { tryDecodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { productPump } from "@/lib/db/schema";
 
@@ -14,6 +15,7 @@ export async function GET() {
   const rows = await db
     .select({ productCode: productPump.productCode, pumpType: productPump.pumpType })
     .from(productPump)
+    .where(eq(productPump.active, true)) // hidden in Admin > Settings: left out
     .orderBy(asc(productPump.productCode));
   return json(rows);
 }
@@ -38,15 +40,21 @@ export async function POST(req: Request) {
   }
 
   const [existing] = await db
-    .select({ productCode: productPump.productCode, pumpType: productPump.pumpType })
+    .select({ id: productPump.id, productCode: productPump.productCode, pumpType: productPump.pumpType, active: productPump.active })
     .from(productPump)
     .where(sql`upper(${productPump.productCode}) = ${productCode}`)
     .limit(1);
-  if (existing) return json({ ...existing, added: false });
+  if (existing) {
+    // Hidden in Admin > Settings: added again, it is back on the list.
+    if (!existing.active) await db.update(productPump).set({ active: true }).where(eq(productPump.id, existing.id));
+    return json({ productCode: existing.productCode, pumpType: existing.pumpType, added: false });
+  }
 
+  const claims = await tryDecodeToken(req);
+  const createdBy = claims?.sub && /^[0-9a-f-]{36}$/i.test(claims.sub) ? claims.sub : null;
   const [row] = await db
     .insert(productPump)
-    .values({ productCode, pumpType: "PCP" })
+    .values({ productCode, pumpType: "PCP", createdBy })
     .onConflictDoNothing()
     .returning({ productCode: productPump.productCode, pumpType: productPump.pumpType });
   if (!row) return json({ productCode, pumpType: "PCP", added: false }); // raced with another add

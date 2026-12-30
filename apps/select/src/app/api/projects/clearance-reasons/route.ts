@@ -1,6 +1,7 @@
 import { error, isUniqueViolation, json } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
 import { AuthError, decodeToken } from "@/lib/auth";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { clearanceReason } from "@/lib/db/schema";
 import { isViewOnlyRole } from "@/lib/roles";
@@ -29,7 +30,16 @@ export async function POST(req: Request) {
   try {
     await db.insert(clearanceReason).values({ label, createdBy: claims.sub });
   } catch (e) {
-    if (isUniqueViolation(e)) return error("That reason is already on the list.", 409);
+    if (isUniqueViolation(e)) {
+      // Hidden in Admin > Settings: added again, it is back on the list.
+      const back = await db
+        .update(clearanceReason)
+        .set({ active: true })
+        .where(and(eq(clearanceReason.label, label), eq(clearanceReason.active, false)))
+        .returning({ label: clearanceReason.label });
+      if (back.length) return json({ label }, 201);
+      return error("That reason is already on the list.", 409);
+    }
     throw e;
   }
   await logAudit(req, { action: "enquiry.clearance_reason", entity: "clearance_reason", entityId: label, detail: `Added Hold reason: ${label}` });

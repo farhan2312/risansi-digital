@@ -50,7 +50,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (notYours) return notYours;
   const [history, reasons] = await Promise.all([
     historyOf(id),
-    db.select({ label: clearanceReason.label }).from(clearanceReason).orderBy(asc(sql`lower(${clearanceReason.label})`)),
+    // Hidden in Admin > Settings: left out (a hold already saved with one keeps it).
+    db.select({ label: clearanceReason.label }).from(clearanceReason).where(eq(clearanceReason.active, true)).orderBy(asc(sql`lower(${clearanceReason.label})`)),
   ]);
   if (!history) return error("Project not found", 404);
   return json({ history, otherReasons: reasons.map((r) => r.label) });

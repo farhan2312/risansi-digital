@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
 import { logAudit } from "@/lib/audit";
+import { tryDecodeToken } from "@/lib/auth";
 import { formatInr } from "@/lib/commercial";
 import { db } from "@/lib/db";
 import { productPump, projects } from "@/lib/db/schema";
@@ -18,7 +19,7 @@ const CODE_RE = /^[A-Z0-9][A-Z0-9.\-/]{2,99}$/;
 
 /** Model codes typed on a spare quotation that the product code list doesn't have
  *  yet are added to it, with no pump type (user, 2026-11-11). Returns those added. */
-async function addTypedCodes(codes: string[]): Promise<string[]> {
+async function addTypedCodes(codes: string[], createdBy: string | null): Promise<string[]> {
   const wanted = [...new Set(codes.map((c) => c.trim().toUpperCase().replace(/\s+/g, "")).filter((c) => CODE_RE.test(c)))];
   if (!wanted.length) return [];
   const have = await db
@@ -30,7 +31,7 @@ async function addTypedCodes(codes: string[]): Promise<string[]> {
   if (!fresh.length) return [];
   const rows = await db
     .insert(productPump)
-    .values(fresh.map((productCode) => ({ productCode, pumpType: "" })))
+    .values(fresh.map((productCode) => ({ productCode, pumpType: "", createdBy })))
     .onConflictDoNothing()
     .returning({ productCode: productPump.productCode });
   return rows.map((r) => r.productCode);
@@ -103,7 +104,8 @@ export async function PUT(req: Request) {
       0,
     )} part(s), total ${formatInr(quoteTotal(quote))}`,
   });
-  const added = await addTypedCodes(quote.models.map((m) => m.productCode));
+  const sub = (await tryDecodeToken(req))?.sub ?? null;
+  const added = await addTypedCodes(quote.models.map((m) => m.productCode), sub && UUID.test(sub) ? sub : null);
   if (added.length) {
     await logAudit(req, {
       action: "product_pump.add",

@@ -1,6 +1,7 @@
-import { asc, ilike, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, sql } from "drizzle-orm";
 
 import { error, json } from "@/lib/api";
+import { tryDecodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { mediaList } from "@/lib/db/schema";
 
@@ -18,7 +19,8 @@ export async function GET(req: Request) {
   const limitRaw = parseInt(params.get("limit") ?? "20", 10);
   const limit = Math.min(50, Math.max(1, Number.isNaN(limitRaw) ? 20 : limitRaw));
   if (!q) {
-    const all = db.select({ media: mediaList.media }).from(mediaList).orderBy(asc(mediaList.media));
+    // Hidden in Admin > Settings: left out.
+    const all = db.select({ media: mediaList.media }).from(mediaList).where(eq(mediaList.active, true)).orderBy(asc(mediaList.media));
     const rows = params.has("limit") ? await all.limit(limit) : await all;
     return json(rows.map((r) => r.media));
   }
@@ -27,7 +29,7 @@ export async function GET(req: Request) {
   const rows = await db
     .select({ media: mediaList.media })
     .from(mediaList)
-    .where(ilike(mediaList.media, `%${esc}%`))
+    .where(and(eq(mediaList.active, true), ilike(mediaList.media, `%${esc}%`)))
     .orderBy(sql`case when ${mediaList.media} ilike ${esc + "%"} then 0 else 1 end`, asc(mediaList.media))
     .limit(limit);
   return json(rows.map((r) => r.media));
@@ -51,12 +53,15 @@ export async function POST(req: Request) {
 
   const industry = body.industry ? String(body.industry).trim() : undefined;
 
+  const claims = await tryDecodeToken(req);
+  const createdBy = claims?.sub && /^[0-9a-f-]{36}$/i.test(claims.sub) ? claims.sub : null;
   const [row] = await db
     .insert(mediaList)
-    .values(industry ? { media, industry } : { media })
+    .values({ media, ...(industry ? { industry } : {}), createdBy, createdAt: new Date() })
     .onConflictDoUpdate({
       target: mediaList.media,
-      set: { media: sql`${mediaList.media}` },
+      // Already there: kept as it is (hidden in Admin > Settings: back on the list).
+      set: { media: sql`${mediaList.media}`, active: true },
     })
     .returning();
 

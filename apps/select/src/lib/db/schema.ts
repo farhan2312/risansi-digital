@@ -82,6 +82,8 @@ export const sparePartListItems = pgTable("spare_part_list_items", {
   seq: integer("seq").notNull().default(0),
   updatedBy: uuid("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Off = hidden from the dropdowns (Admin > Settings, user 2026-12-31); restorable. */
+  active: boolean("active").notNull().default(true),
 });
 
 export const projects = pgTable("projects", {
@@ -262,6 +264,8 @@ export const clearanceReason = pgTable("clearance_reason", {
   label: varchar("label", { length: 120 }).notNull(),
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
+  /** Off = hidden from the dropdowns (Admin > Settings, user 2026-12-31); restorable. */
+  active: boolean("active").notNull().default(true),
 });
 
 /** Key/value settings for the portal (e.g. usd_inr_rate - Admin > USD to INR). */
@@ -854,6 +858,10 @@ export const productPump = pgTable("product_pump", {
   productCode: varchar("product_code", { length: 100 }).notNull().unique(),
   pumpType: varchar("pump_type", { length: 20 }).notNull().default("PCP"),
   createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
+  /** Who added it (2026-12-31; filled from the audit log for codes added before). */
+  createdBy: uuid("created_by"),
+  /** Off = hidden from the dropdowns (Admin > Settings, user 2026-12-31); restorable. */
+  active: boolean("active").notNull().default(true),
 });
 
 // One row per (model, head) data point — originally an exact mirror of
@@ -899,6 +907,8 @@ export const driveOptionMaster = pgTable("drive_option_master", {
   sortOrder: integer("sort_order").notNull().default(100),
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
+  /** Off = hidden from the dropdowns (Admin > Settings, user 2026-12-31); restorable. */
+  active: boolean("active").notNull().default(true),
 });
 
 /** Flange standard options for the Fluid step (Suction and Discharge Flange Std
@@ -911,6 +921,8 @@ export const flangeStandardMaster = pgTable("flange_standard_master", {
   sortOrder: integer("sort_order").notNull().default(100),
   createdBy: uuid("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
+  /** Off = hidden from the dropdowns (Admin > Settings, user 2026-12-31); restorable. */
+  active: boolean("active").notNull().default(true),
 });
 
 export const pumpModelMaster = pgTable(
@@ -957,6 +969,11 @@ export const mediaList = pgTable(
     id: uuid("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
     industry: varchar("industry", { length: 20 }).notNull().default("Non-Sugar"),
     media: varchar("media", { length: 255 }).notNull().unique(),
+    // Who added it and when (2026-12-31; empty for the media added before).
+    createdBy: uuid("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
+    /** Off = hidden from the dropdowns (Admin > Settings, user 2026-12-31); restorable. */
+    active: boolean("active").notNull().default(true),
   },
 );
 

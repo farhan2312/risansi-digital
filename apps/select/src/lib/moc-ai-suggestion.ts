@@ -51,6 +51,10 @@ export interface MocAiContext {
   clientRequirements: string | null;
 
   clientRequirementsFile: { mediaType: string; base64: string } | null;
+
+  /** The rubber list from the database (pump_code_option, user 2026-12-31); absent =
+   *  MOC_AI_ELASTOMERS. */
+  elastomers?: string[];
 }
 
 export interface MocComponentSuggestions {
@@ -186,7 +190,7 @@ const verticalNonWettableComp = (driveEnd: string) => [driveEnd, "Mounting Plate
 
 
 
-function schemaPropertiesFor(pumpType: string | null, pumpSupport: string | null = null) {
+function schemaPropertiesFor(pumpType: string | null, pumpSupport: string | null = null, elastomers: readonly string[] = MOC_AI_ELASTOMERS) {
   const vertical = pumpType === "Vertical";
  
   const plateField = activePlateField(pumpType);
@@ -228,7 +232,7 @@ function schemaPropertiesFor(pumpType: string | null, pumpSupport: string | null
       description:
         "Stator elastomer. " + WETTED +
         " Answer an elastomer, not a metal. Preferred (not mandatory): " +
-        MOC_AI_ELASTOMERS.join(", ") +
+        elastomers.join(", ") +
         " - another elastomer is fine when the media calls for it. " +
         NAME_ONLY,
     },
@@ -360,7 +364,7 @@ function buildPrompt(context: MocAiContext, processData: string): string {
     ? `This is a ${vertical ? "VERTICAL" : "HORIZONTAL"} pump.\n` +
       `WETTABLE (media contact - spec metal for media resistance): ${wettable.join(", ")}.\n` +
       `NON-WETTABLE (structural, no media contact - spec metal for strength/cost, do not over-alloy): ${nonWettable.join(", ")}.\n` +
-      `ELASTOMER (answer a rubber, not a metal): Stator Rubber. Preferred (not mandatory): ${MOC_AI_ELASTOMERS.join(", ")}.\n`
+      `ELASTOMER (answer a rubber, not a metal): Stator Rubber. Preferred (not mandatory): ${(context.elastomers?.length ? context.elastomers : MOC_AI_ELASTOMERS).join(", ")}.\n`
     : "";
   return (
     `You are a PCP pump selection engineer. Media: ${context.media}. Pump type: ${pumpType}. Head: ${head}. Capacity: ${capacity}.\n` +
@@ -544,7 +548,11 @@ async function getMocAiSuggestionAnthropic(
             "Records the per-component MOC/elastomer/seal recommendation for a progressive cavity pump.",
           input_schema: {
             type: "object",
-            properties: schemaPropertiesFor(context.pumpType, context.pumpSupport),
+            properties: schemaPropertiesFor(
+              context.pumpType,
+              context.pumpSupport,
+              context.elastomers?.length ? context.elastomers : MOC_AI_ELASTOMERS,
+            ),
             required: ["mediaAssessment", ...requiredFieldsFor(context.pumpType), "componentChoices"],
           },
         },

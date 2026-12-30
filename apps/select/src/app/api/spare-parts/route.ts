@@ -26,7 +26,8 @@ export async function GET(req: Request) {
   const rows = await db
     .select()
     .from(sparePartListItems)
-    .where(eq(sparePartListItems.list, list))
+    // Hidden in Admin > Settings: left out.
+    .where(and(eq(sparePartListItems.list, list), eq(sparePartListItems.active, true)))
     .orderBy(asc(sparePartListItems.seq), asc(sql`lower(${sparePartListItems.partName})`));
   return json(rows.map(asPart));
 }
@@ -59,7 +60,11 @@ export async function POST(req: Request) {
     sql`lower(btrim(${sparePartListItems.partNo})) = lower(${input.partNo})`,
   );
   const [had] = await db.select().from(sparePartListItems).where(same).limit(1);
-  if (had) return json(asPart(had));
+  if (had) {
+    // Hidden in Admin > Settings: added again, it is back on the list.
+    if (!had.active) await db.update(sparePartListItems).set({ active: true }).where(eq(sparePartListItems.id, had.id));
+    return json(asPart(had));
+  }
   const [{ next }] = await db
     .select({ next: sql<number>`coalesce(max(${sparePartListItems.seq}), -1)::int + 1` })
     .from(sparePartListItems)
