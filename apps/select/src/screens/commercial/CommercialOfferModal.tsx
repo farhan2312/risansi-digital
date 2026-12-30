@@ -314,7 +314,7 @@ export default function CommercialOfferModal({
                         label: "Quotation No. & Date",
                         value: config.erpText ?? "",
                         auto: data.erpNumbers?.[group] ?? "",
-                        onChange: (v) => update({ ...config, erpText: v }),
+                        // Not editable (user, 2026-12-31): the ERP / portal quotation no. only.
                       },
                       // Its own block (user, 2026-12-18): shown or removed, not typed.
                       { key: "version", label: "Version", value: "", auto: versionText(data.version) },

@@ -1613,7 +1613,12 @@ function QuotePreview({
               {headerFields.map((f) => (
                 <label key={f.key} className="grid grid-cols-1 items-center gap-2 px-3 py-2 sm:grid-cols-[190px_minmax(0,1fr)]">
                   <span className="text-[12px] font-medium text-foreground">{f.label}</span>
-                  <input className={cell} value={edits[f.key] ?? f.auto} onChange={(e) => change({ ...edits, [f.key]: e.target.value })} aria-label={f.label} />
+                  {/* The quotation no. is not editable (user, 2026-12-31). */}
+                  {f.key === "quotation" ? (
+                    <span className="px-2 text-[12.5px] text-muted-foreground" title="Not editable - the quotation no. comes from the quotation">{f.auto || "—"}</span>
+                  ) : (
+                    <input className={cell} value={edits[f.key] ?? f.auto} onChange={(e) => change({ ...edits, [f.key]: e.target.value })} aria-label={f.label} />
+                  )}
                 </label>
               ))}
             </section>

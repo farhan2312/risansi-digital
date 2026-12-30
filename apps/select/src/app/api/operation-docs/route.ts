@@ -4,8 +4,8 @@ import { alias } from "drizzle-orm/pg-core";
 import { error, json } from "@/lib/api";
 import { AuthError, decodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { erpQuotationNumber, quotationNumber, withoutVersionSuffix } from "@/lib/commercial";
-import { projects, quotation, quotationVersion, techDocVersion, users } from "@/lib/db/schema";
+import { erpQuotationNumber, withoutVersionSuffix } from "@/lib/commercial";
+import { projects, quotation, techDocVersion, users } from "@/lib/db/schema";
 import { ORDER_SUBTYPES, canSeeOperationDocs, orderSubtypeLabel } from "@/lib/roles";
 import {
   MIGRATED_BY,
@@ -30,41 +30,22 @@ const sender = alias(users, "sender");
 const mailer = alias(users, "mailer");
 const assignee = alias(users, "assignee");
 
-/** Per enquiry version, its quotations' lines as the saved documents print them: what was
- *  typed on the sheet when it was saved, else the ERP no. (else the portal's) and date.
- *  A quotation never saved for the client still shows (user, 2026-12-17; before, only for
- *  the client's own format, 2026-12-01): its ERP no. (else the portal's) and date.
- *  technical: the line the drive group's saved Technical Data Sheet prints, else the same
- *  (user, 2026-12-17). The version is in its own column (user, 2026-12-18): a "_V1" that
- *  older saves or typed lines carry is left off. One entry per drive group. */
+/** Per enquiry, its quotations' lines: the ERP quotation no. and the quotation date, one per
+ *  drive group - from the ERP, not the documents (user, 2026-12-31; before, what the saved
+ *  documents printed). No ERP serial: no line (no fallback to the portal's no.). Technical and
+ *  Commercial are the same line. A "_V1" an older serial carries is left off: the version is
+ *  in its own column. */
 type QuoteLines = { commercial: string; technical: string };
 async function savedQuotationLines(projectIds: string[]): Promise<Map<string, QuoteLines[]>> {
   const out = new Map<string, QuoteLines[]>();
   if (projectIds.length === 0) return out;
-  // The newest saved Technical Data Sheet per drive group: its quotation line as printed.
-  const sheets = await db.execute<{ project_id: string; drive_group: string; line: string | null }>(sql`
-    select distinct on (project_id, drive_group) project_id, drive_group,
-      coalesce(nullif(snapshot->'header'->>'erp', ''), snapshot->'header'->>'quotation') as line
-    from ${techDocVersion}
-    where project_id in (${sql.join(projectIds.map((id) => sql`${id}::uuid`), sql`, `)})
-    order by project_id, drive_group, version desc`);
-  const techLine = (projectId: string, group: string) =>
-    (sheets.rows.find((s) => s.project_id === projectId && s.drive_group === group)?.line ?? "").trim();
   const quotes = await db.select().from(quotation).where(inArray(quotation.projectId, projectIds)).orderBy(asc(quotation.driveGroup));
-  const saved = await db
-    .select({ quotationId: quotationVersion.quotationId, version: quotationVersion.version, typed: sql<string | null>`${quotationVersion.snapshot}->'offer'->>'erpText'` })
-    .from(quotationVersion)
-    .where(and(inArray(quotationVersion.quotationId, quotes.map((q) => q.id)), eq(quotationVersion.track, "client")))
-    .orderBy(asc(quotationVersion.createdAt));
   for (const q of quotes) {
-    const rows = saved.filter((s) => s.quotationId === q.id);
     const mixed = quotes.filter((x) => x.projectId === q.projectId).length > 1;
-    const last = rows.at(-1);
-    const plain = `${erpQuotationNumber(q, mixed) ?? quotationNumber(q, mixed)}, Dt. ${dotDate(q.quoteDate)}`;
-    const commercial = withoutVersionSuffix(last?.typed || plain);
-    const sheetLine = techLine(q.projectId, q.driveGroup);
-    const technical = withoutVersionSuffix(sheetLine && sheetLine !== "-" ? sheetLine : plain);
-    out.set(q.projectId, [...(out.get(q.projectId) ?? []), { commercial, technical }]);
+    const erp = erpQuotationNumber(q, mixed);
+    if (!erp) continue;
+    const line = withoutVersionSuffix(`${erp}, Dt. ${dotDate(q.quoteDate)}`);
+    out.set(q.projectId, [...(out.get(q.projectId) ?? []), { commercial: line, technical: line }]);
   }
   return out;
 }
@@ -222,7 +203,6 @@ export async function GET(req: Request) {
         zone: projects.clientZone,
         market: projects.clientMarketType,
         subtype: projects.orderSubtype,
-        typedOnSpareDoc: sql<string | null>`${projects.spareDocEdits}->>'quotation'`,
         version: projects.versionNo,
         commercialVersion: projects.commercialVersionNo,
         technicalVersion: projects.technicalVersionNo,
@@ -288,7 +268,7 @@ export async function GET(req: Request) {
   const quotations = await savedQuotationLines(
     rows.map((r) => r.id),
   );
-  const items: OperationDoc[] = rows.map(({ version, commercialVersion, technicalVersion, reviewedAt, sentAt, mailedAt, assignedAt, typedOnSpareDoc, subtype, operationDocs, links, mailedById, ...r }) => {
+  const items: OperationDoc[] = rows.map(({ version, commercialVersion, technicalVersion, reviewedAt, sentAt, mailedAt, assignedAt, subtype, operationDocs, links, mailedById, ...r }) => {
     const sentDocs: SavedDocKind[] = type === "spare" ? ["commercial"] : (operationDocKinds(operationDocs) ?? SAVED_DOC_KINDS);
     const docLinks = docLinksOrNull(links);
     const groups = quotations.get(r.id) ?? [];
@@ -301,7 +281,7 @@ export async function GET(req: Request) {
       // A spare has one document, its quotation: no Technical / Commercial sides.
       quotations:
         type === "spare"
-          ? (typedOnSpareDoc ? [typedOnSpareDoc] : groups.map((g) => g.commercial)).map((line) => ({ side: null, line }))
+          ? groups.map((g) => ({ side: null, line: g.commercial }))
           : quotationColumn(groups, sentDocs, docLinks),
       version: type === "spare" ? commercialVersion : version,
       versions:

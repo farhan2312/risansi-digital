@@ -54,6 +54,11 @@ export async function loadSavedDocs(projectId: string): Promise<SavedDocs | null
     links: docLinksOrNull(p.links),
   };
 
+  const savedErpText = (offer: unknown): string => {
+    const v = (offer as { erpText?: unknown } | null)?.erpText;
+    return typeof v === "string" ? v.trim() : "";
+  };
+
   if (p.orderType === "spare") {
     const q = quotes.find((x) => x.driveGroup === SPARE_GROUP);
     // As saved: the copy in the version (older ones didn't keep it - then the live quote).
@@ -73,7 +78,11 @@ export async function loadSavedDocs(projectId: string): Promise<SavedDocs | null
               header: {
                 clientName,
                 enquiry,
-                quotation: `${erpQuotationNumber(q, false) ?? quotationNumber(q, false)}, Dt. ${dotDate(q.quoteDate)}`,
+                // A saved quotation keeps the no. it printed, a typed one included (typing it was
+                // blocked from 2026-12-31).
+                quotation:
+                  (kept?.quote ? savedErpText({ erpText: (kept.edits as { quotation?: unknown } | undefined)?.quotation }) : "") ||
+                  `${erpQuotationNumber(q, false) ?? quotationNumber(q, false)}, Dt. ${dotDate(q.quoteDate)}`,
                 // The version in its own block (user, 2026-12-18).
                 version: versionText(savedOn(q.id)?.version),
                 hidden: [],
@@ -127,7 +136,9 @@ export async function loadSavedDocs(projectId: string): Promise<SavedDocs | null
         header: {
           clientName,
           enquiry: config.enquiryText || enquiry,
-          quotation: config.erpText || (erp ? `${erp}, Dt. ${dotDate(q.quoteDate)}` : ""),
+          // A saved document keeps the quotation no. it printed, a typed one included (typing it
+          // was blocked from 2026-12-31; the config's normaliser now drops it).
+          quotation: savedErpText(snapshot.offer) || (erp ? `${erp}, Dt. ${dotDate(q.quoteDate)}` : ""),
           // The version in its own block (user, 2026-12-18).
           version: versionText(saved.version),
           hidden: config.headerHidden ?? [],

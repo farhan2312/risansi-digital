@@ -465,7 +465,7 @@ const EnquiryDocumentModal = ({
                         label: "Quotation No. & Date",
                         value: config.erpText ?? "",
                         auto: (group && data?.erpNumbers?.[group]) || "",
-                        onChange: (v) => updateConfig({ ...config, erpText: v }),
+                        // Not editable (user, 2026-12-31): the ERP / portal quotation no. only.
                       },
                       // Its own block (user, 2026-12-18): shown or removed, not typed.
                       { key: "version", label: "Version", value: "", auto: data ? versionBlock(data.versionNo) : "" },
