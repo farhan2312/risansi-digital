@@ -291,8 +291,14 @@ function sealingText(f: TechDocForm): string {
   return type;
 }
 
-/** `6" IS6392 Table 17` */
-const sizeText = (size: unknown, std: unknown): string => (s(size) ? joinNonEmpty([`${s(size)}"`, s(std)], " ") : "");
+/** `6" IS6392 Table 17`; in mm when the Fluid step says so (user, 2026-12-31): inch × 25,
+ *  `150 mm IS6392 Table 17`. */
+const sizeText = (size: unknown, std: unknown, unit?: unknown): string => {
+  if (!s(size)) return "";
+  const inch = Number.parseFloat(s(size));
+  const text = s(unit) === "mm" && Number.isFinite(inch) ? `${+(inch * 25).toFixed(2)} mm` : `${s(size)}"`;
+  return joinNonEmpty([text, s(std)], " ");
+};
 
 /** Geared sheet: "415V/3PH/50HZ"; V-Belt sheet: "415V / 3Ph. / 50 Hz"
  *  (each as on its Risansi format). */
@@ -392,8 +398,8 @@ export const TECH_DOC_FIELDS: TechDocField[] = [
   { key: "x_sealMake", label: "Seal Make", section: "Sealing Type", value: (c) => s(c.f.mechSealMake) || s(c.f.glandPackingMake) },
 
   // Pump Details
-  { key: "suctionSize", label: "Suction Size", section: "Pump Details", value: (c) => sizeText(c.f.suctionSize, c.f.suctionFlangeStd) },
-  { key: "deliverySize", label: "Delivery Size", section: "Pump Details", value: (c) => sizeText(c.f.dischargeSize, c.f.dischargeFlangeStd) },
+  { key: "suctionSize", label: "Suction Size", section: "Pump Details", value: (c) => sizeText(c.f.suctionSize, c.f.suctionFlangeStd, c.f.docSizeUnit) },
+  { key: "deliverySize", label: "Delivery Size", section: "Pump Details", value: (c) => sizeText(c.f.dischargeSize, c.f.dischargeFlangeStd, c.f.docSizeUnit) },
   {
     key: "pumpSpeed",
     label: "Pump Speed",

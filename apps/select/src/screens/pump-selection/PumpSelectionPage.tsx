@@ -57,7 +57,7 @@ const TABLE_FIELDS: Record<WizardInputTable, readonly string[]> = {
   "fluid-properties": [
     "viscosity", "viscosityUnit", "viscosityRange", "viscosityCp",
     "suctionSize", "dischargeSize", "recommendedSize",
-    "sizeRemarks",
+    "sizeRemarks", "docSizeUnit",
     "solidPercentage", "solidSize", "solidSizeMax", "solidSizeMode", "solidType",
     "ph", "temperature", "temperatureRaw", "temperatureUnit",
     // Min–Max ranges (pH / viscosity / temperature) — without these a range
@@ -287,6 +287,7 @@ const PumpSelectionPage = () => {
     dischargeSize: "",
     recommendedSize: "", // baseline the two above are compared against
     sizeRemarks: "", // suction / discharge size remarks — mandatory once either deviates
+    docSizeUnit: "", // the sizes in the documents: "" = inch, "mm" = inch × 25
     viscosityCp: "", // canonical cP value (cP = cSt × SG when entered in cSt)
     solidPercentage: "",
     solidSize: "",

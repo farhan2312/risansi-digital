@@ -69,6 +69,8 @@ const FIELDS: Record<TableKey, readonly string[]> = {
     // Line sizes (inches), defaulted from the viscosity band but user-editable.
     "suctionSize", "dischargeSize", "recommendedSize",
     "sizeRemarks",
+    // The sizes in the documents: inch or mm (inch × 25).
+    "docSizeUnit",
     "solidPercentage", "solidSize", "solidSizeMax", "solidSizeMode", "solidType",
     // Temperature + pH are entered on the Fluid step, so they persist here.
     "ph", "temperature", "temperatureRaw", "temperatureUnit",

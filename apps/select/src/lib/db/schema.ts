@@ -439,6 +439,9 @@ export const fluidPropertiesInput = pgTable("fluid_properties_input", {
   recommendedSize: varchar("recommended_size", { length: 20 }),
   // One remark for both sizes, mandatory once either deviates.
   sizeRemarks: text("size_remarks"),
+  // The sizes in the documents (user, 2026-12-31): "mm" = inch × 25; null / "" = inch.
+  // The sizes stay entered (and used) in inches.
+  docSizeUnit: varchar("doc_size_unit", { length: 10 }),
   // LEGACY: the old separate remarks (backfilled into size_remarks). Kept
   // because main still reads them; not written by this branch. Drop both
   // after the merge.

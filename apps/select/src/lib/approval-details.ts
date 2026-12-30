@@ -110,6 +110,7 @@ export function approvalStepGroups(step: number, f: ApprovalForm): DetailGroup[]
             ["Suction Size", f.suctionSize ? `${f.suctionSize}"` : ""],
             ["Discharge Size", f.dischargeSize ? `${f.dischargeSize}"` : ""],
             ["Suction / Discharge Size Remarks", f.sizeRemarks],
+            ["Size in Docs", f.docSizeUnit === "mm" ? "mm (inch × 25)" : ""],
             ["Recommended Size", f.recommendedSize ? `${f.recommendedSize}"` : ""],
           ],
         },
