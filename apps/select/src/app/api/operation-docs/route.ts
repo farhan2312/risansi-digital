@@ -4,8 +4,8 @@ import { alias } from "drizzle-orm/pg-core";
 import { error, json } from "@/lib/api";
 import { AuthError, decodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { erpQuotationNumber, withoutVersionSuffix } from "@/lib/commercial";
-import { projects, quotation, techDocVersion, users } from "@/lib/db/schema";
+import { driveGroupOf, erpQuotationNumber, groupsIn, withoutVersionSuffix } from "@/lib/commercial";
+import { driveGearedInput, enquiryTags, motorDriveInput, projects, quotation, techDocVersion, users } from "@/lib/db/schema";
 import { ORDER_SUBTYPES, canSeeOperationDocs, orderSubtypeLabel } from "@/lib/roles";
 import {
   MIGRATED_BY,
@@ -34,12 +34,35 @@ const assignee = alias(users, "assignee");
  *  drive group - from the ERP, not the documents (user, 2026-12-31; before, what the saved
  *  documents printed). No ERP serial: no line (no fallback to the portal's no.). Technical and
  *  Commercial are the same line. A "_V1" an older serial carries is left off: the version is
- *  in its own column. */
+ *  in its own column.
+ *  A pump: only the drive groups its tags use now, as the documents (user, 2026-12-31) - a
+ *  quotation left from a drive the tags no longer use is not listed, and "/GB" etc. follows the
+ *  serial only when more than one group remains. No tag on a drive: every quotation, as before. */
 type QuoteLines = { commercial: string; technical: string };
-async function savedQuotationLines(projectIds: string[]): Promise<Map<string, QuoteLines[]>> {
+async function savedQuotationLines(projectIds: string[], byTagDrives: boolean): Promise<Map<string, QuoteLines[]>> {
   const out = new Map<string, QuoteLines[]>();
   if (projectIds.length === 0) return out;
-  const quotes = await db.select().from(quotation).where(inArray(quotation.projectId, projectIds)).orderBy(asc(quotation.driveGroup));
+  const [allQuotes, tagRows] = await Promise.all([
+    db.select().from(quotation).where(inArray(quotation.projectId, projectIds)).orderBy(asc(quotation.driveGroup)),
+    byTagDrives
+      ? db
+          .select({ projectId: enquiryTags.projectId, driveSystem: motorDriveInput.driveSystem, gearedConfig: driveGearedInput.gearedConfigType })
+          .from(enquiryTags)
+          .leftJoin(motorDriveInput, eq(motorDriveInput.tagId, enquiryTags.id))
+          .leftJoin(driveGearedInput, eq(driveGearedInput.tagId, enquiryTags.id))
+          .where(inArray(enquiryTags.projectId, projectIds))
+      : Promise.resolve([]),
+  ]);
+  // The drive groups each enquiry's tags use now.
+  const used = new Map<string, string[]>();
+  for (const id of projectIds) {
+    const groups: string[] = groupsIn(tagRows.filter((r) => r.projectId === id).map((r) => driveGroupOf(r.driveSystem, r.gearedConfig)));
+    used.set(id, groups);
+  }
+  const quotes = allQuotes.filter((q) => {
+    const groups = used.get(q.projectId) ?? [];
+    return groups.length === 0 || groups.includes(q.driveGroup);
+  });
   for (const q of quotes) {
     const mixed = quotes.filter((x) => x.projectId === q.projectId).length > 1;
     const erp = erpQuotationNumber(q, mixed);
@@ -267,6 +290,7 @@ export async function GET(req: Request) {
 
   const quotations = await savedQuotationLines(
     rows.map((r) => r.id),
+    type === "pump",
   );
   const items: OperationDoc[] = rows.map(({ version, commercialVersion, technicalVersion, reviewedAt, sentAt, mailedAt, assignedAt, subtype, operationDocs, links, mailedById, ...r }) => {
     const sentDocs: SavedDocKind[] = type === "spare" ? ["commercial"] : (operationDocKinds(operationDocs) ?? SAVED_DOC_KINDS);

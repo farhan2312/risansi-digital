@@ -354,7 +354,7 @@
 <h2 id="b11"><span class="n">B11</span>Review and Send for mail</h2>
 <ol class="steps">
   <li>Row menu &gt; <span class="ui">Send for mail</span> opens the <b>Review</b> window with the saved documents exactly as saved.</li>
-  <li>Tick what goes: <b>Technical</b>, <b>Commercial</b>, <b>Techno-Commercial</b> (a spare: its quotation). Only the ticked documents need their Save Version; Techno-Commercial needs both.</li>
+  <li>Tick what goes: <b>Technical</b>, <b>Commercial</b>, <b>Techno-Commercial</b> (a spare: its quotation). Only the ticked documents need their Save Version; Techno-Commercial needs both. <b>Every drive system</b> needs its own Save Version: once one drive system's document is saved, a status set to Completed by hand no longer lets the others go unsaved - the message names the drive system still to save.</li>
   <li><b>Past the TAT?</b> The window asks for the <b>reason it is late</b> (the Hold reasons list) and <b>remarks</b> before it lets you send.</li>
   <li><span class="ui">Send for mail</span>. The row now shows <span class="tag t-green">Sent for mail &lt;date&gt;</span> and the TAT stops. An enquiry on <b>Hold</b> is cleared by the send (D3).</li>
   <li>Need to change something? <span class="ui">Reopen</span> takes it back from Operation's list; change, Save Version, send again. <b>The TAT counts only the first send</b>: sending again after a Reopen doesn't move it or ask for a late reason again. The row keeps showing the first date; the <span class="ui">History</span> link beside <b>Sent for mail</b> lists every send and reopen of that version, with who and when.</li>
@@ -366,7 +366,7 @@
   <li>Operation opens <b>Pump Docs</b> (or Spare Docs): one row per sent version, newest first, 50 per page, with search and filters (type, rep, zone, market, sent by, mailed, dates).</li>
   <li>They view / print / download the documents, e-mail the client, and press <span class="ui">Mailed</span> (records it - the portal sends no e-mail).</li>
   <li><b>Client Operation Docs</b> is the same list, read only, for the enquiry team, with the assignee and the day assigned.</li>
-  <li>The <b>Quotation</b> column (both lists) is the ERP quotation no. and the quotation date, one line per drive system - from the ERP, not from what the documents printed. With no ERP serial it is empty (-).</li>
+  <li>The <b>Quotation</b> column (both lists) is the ERP quotation no. and the quotation date, one line per drive system - from the ERP, not from what the documents printed. With no ERP serial it is empty (-). Only the drive systems the tags use now are listed, as on the documents: a quotation left from a drive changed later is not shown.</li>
 </ul>
 
 <h2 id="b13"><span class="n">B13</span>When the client asks for changes - new versions</h2>
@@ -647,7 +647,7 @@
     <tr><td>Save Version is greyed out.</td><td>It was sent for mail - Reopen it first (B10). On the Commercial page also: answer the price flags, tick Prices reviewed (V1+), save unsaved prices.</td></tr>
     <tr><td>Review shows an old model / code / price.</td><td>Review shows the saved copies. Save Version again on the Technical and / or Commercial page after the change.</td></tr>
     <tr><td>Send for mail asks why it is late.</td><td>The TAT due day has passed. Pick the reason and write the remarks (D4).</td></tr>
-    <tr><td>Send for mail says documents are not saved.</td><td>Untick the documents not saved, or Save Version on them (Techno-Commercial needs both).</td></tr>
+    <tr><td>Send for mail says documents are not saved.</td><td>Untick the documents not saved, or Save Version on them (Techno-Commercial needs both). With more than one drive system, each one's (the message names it).</td></tr>
     <tr><td>The TAT column shows -.</td><td>No TAT: Not Quoted / Regret, not assigned, or entered before 11 Dec 2026.</td></tr>
     <tr><td>The model list is empty.</td><td>Check the capacity / head units and solids; the stage is fixed by the head (&lt;=60 m 1-stage, &lt;=120 2, &lt;=240 4, else 8).</td></tr>
     <tr><td>A new version is not offered.</td><td>Technical or Commercial must be Completed (or Sent to client) on the latest version.</td></tr>
