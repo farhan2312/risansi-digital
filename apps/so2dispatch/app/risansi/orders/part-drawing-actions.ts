@@ -88,7 +88,7 @@ export async function savePartSelectionAction(
     const existing = yes ? await partRows(itemId) : [];
     const have = new Set(existing.map(keyOf));
     const drop = existing.filter((r) => !wanted.has(keyOf(r))).map((r) => String(r.id));
-    // A part with PDFs uploaded comes off only once its files are deleted (Planning hears each).
+    // A part with files uploaded comes off only once they are deleted (Planning hears each).
     if (drop.length > 0) {
       const withFiles = await query<{ part_name: string }>(
         `SELECT DISTINCT pd.part_name FROM order_part_drawing_files f JOIN order_part_drawings pd ON pd.id = f.part_id
@@ -182,11 +182,11 @@ export async function savePartProgressAction(
     const existing = await partRows(itemId);
     const before = partDrawingStatus(ec.part_drawing, existing);
     const oldLink = new Map(existing.map((p) => [String(p.id), String(p.doc_link ?? "").trim()]));
-    // Part drawings are uploaded as PDFs now: a SharePoint link already there may stay or go, but none is added.
+    // Part drawings are uploaded as files now: a SharePoint link already there may stay or go, but none is added.
     for (const r of rows) {
       const now = String(r.doc_link ?? "").trim();
       if (now && now !== (oldLink.get(String(r.id)) ?? "")) {
-        return { ok: false, error: "Upload the part's PDFs instead: a SharePoint link can no longer be added." };
+        return { ok: false, error: "Upload the part's files instead: a SharePoint link can no longer be added." };
       }
     }
     const partName = new Map(existing.map((p) => [String(p.id), String(p.part_name ?? "").trim()]));
@@ -265,11 +265,23 @@ export async function savePartProgressAction(
 }
 
 // ---------------------------------------------------------------------------
-// Part drawing files: PDFs Drawing uploads to the portal (2 MB each)
+// Part drawing files: PDFs and images Drawing uploads to the portal (2 MB each)
 // ---------------------------------------------------------------------------
 
-/** The most a part drawing PDF may weigh. */
+/** The most a part drawing file may weigh. */
 const MAX_PART_FILE = 2 * 1024 * 1024;
+
+/** The names a part drawing file may have: a PDF or an image. */
+const PART_FILE_NAME = /\.(pdf|jpe?g|png|webp)$/i;
+
+/** A part drawing file's type, by its first bytes (not its name): a PDF, JPEG, PNG or WebP, else null. */
+function partFileType(bytes: Buffer): string | null {
+  if (bytes.subarray(0, 5).toString("latin1") === "%PDF-") return "application/pdf";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  return null;
+}
 
 type PartFacts = EcFacts & { part_id: string; item_id: string; part_name: string; doc_link: string | null };
 
@@ -304,7 +316,7 @@ async function partWhere(part: PartFacts): Promise<string> {
 }
 
 /**
- * One PDF onto a part. The browser sends them one at a time (each well under a
+ * One file (a PDF or an image) onto a part. The browser sends them one at a time (each well under a
  * request's limit) and then notifyPartFilesAddedAction once, so Planning hears
  * a single notice for the lot.
  */
@@ -320,17 +332,18 @@ export async function uploadPartFileAction(
   }
   const file = form.get("file");
   if (!(file instanceof File)) return { ok: false, error: "No file was sent." };
-  const name = file.name.trim().slice(0, 200) || "part-drawing.pdf";
-  if (!/\.pdf$/i.test(name)) return { ok: false, error: `${name}: only PDF files can be uploaded.` };
+  const name = file.name.trim().slice(0, 200) || "part-drawing";
+  if (!PART_FILE_NAME.test(name)) return { ok: false, error: `${name}: only a PDF or an image (JPG, PNG, WebP) can be uploaded.` };
   if (file.size === 0) return { ok: false, error: `${name} is empty.` };
   if (file.size > MAX_PART_FILE) return { ok: false, error: `${name} is over 2 MB.` };
   const bytes = Buffer.from(await file.arrayBuffer());
-  if (bytes.subarray(0, 5).toString("latin1") !== "%PDF-") return { ok: false, error: `${name} is not a PDF.` };
+  const type = partFileType(bytes);
+  if (!type) return { ok: false, error: `${name} is not a PDF or an image.` };
   try {
     const res = await query<{ id: string }>(
-      `INSERT INTO order_part_drawing_files (part_id, item_id, file_name, file_size, file_data, uploaded_by, uploaded_by_name)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-      [part.part_id, part.item_id, name, bytes.length, bytes, user.id, user.full_name || user.email]
+      `INSERT INTO order_part_drawing_files (part_id, item_id, file_name, mime_type, file_size, file_data, uploaded_by, uploaded_by_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [part.part_id, part.item_id, name, type, bytes.length, bytes, user.id, user.full_name || user.email]
     );
     await logAudit({
       actor: { id: user.id, email: user.email, role: user.role },
@@ -347,7 +360,7 @@ export async function uploadPartFileAction(
   }
 }
 
-/** After an upload: Planning hears once which PDFs went onto which parts of the EC. */
+/** After an upload: Planning hears once which files went onto which parts of the EC. */
 export async function notifyPartFilesAddedAction(itemId: string, fileIds: string[]): Promise<PartDrawingResult> {
   const user = await asTesterAdmin(await getCurrentUser(), itemId);
   if (!user) return { ok: false, error: "You are not signed in." };
@@ -382,7 +395,7 @@ export async function notifyPartFilesAddedAction(itemId: string, fileIds: string
   }
 }
 
-/** Delete a part drawing PDF: its contents go, its name stays in the part's history. Planning hears. */
+/** Delete a part drawing file: its contents go, its name stays in the part's history. Planning hears. */
 export async function deletePartFileAction(fileId: string): Promise<PartDrawingResult> {
   if (!UUID_RE.test(fileId)) return { ok: false, error: "File not found." };
   const f = await query<{ part_id: string }>(`SELECT part_id FROM order_part_drawing_files WHERE id = $1 AND deleted_at IS NULL`, [fileId]);

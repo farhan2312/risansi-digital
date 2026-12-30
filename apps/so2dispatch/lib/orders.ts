@@ -5030,11 +5030,11 @@ export async function listOrders(): Promise<OrderListRow[]> {
  */
 /** A packing slip's order pictures: its SharePoint links, oldest first. */
 /**
- * A part drawing's PDFs (alias pd), without their contents: "files" those
+ * A part drawing's files, PDFs and images (alias pd), without their contents: "files" those
  * there now, "removed_files" those deleted (name, who, when).
  */
 const PART_FILES_SQL = `jsonb_build_object(
-  'files', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'file_name', f.file_name, 'file_size', f.file_size,
+  'files', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'file_name', f.file_name, 'file_size', f.file_size, 'mime_type', f.mime_type,
                        'uploaded_by_name', f.uploaded_by_name,
                        'uploaded_at', to_char(f.uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) ORDER BY f.uploaded_at)
                      FROM order_part_drawing_files f WHERE f.part_id = pd.id AND f.deleted_at IS NULL), '[]'::jsonb),

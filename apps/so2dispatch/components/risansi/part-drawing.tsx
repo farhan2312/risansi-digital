@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CheckCircle2, Download, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
+import { Check, CheckCircle2, Download, ExternalLink, FileText, Image as ImageIcon, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
 import {
   gadStandardOf,
   OTHER_PART_SECTION,
@@ -669,7 +669,7 @@ export function PartProgress({ itemId, parts, canEdit }: { itemId: string; parts
                     <input type="date" value={r.completed_date} disabled={ro || !done} onChange={(e) => set(i, { completed_date: e.target.value })} className={`${input} h-9 w-40`} />
                   </td>
                   <td className="min-w-[17rem] px-3 py-2">
-                    {/* An older part's SharePoint link: kept, or removed (on Save). No new link is added: parts get PDFs. */}
+                    {/* An older part's SharePoint link: kept, or removed (on Save). No new link is added: parts get files. */}
                     {str(p.doc_link).trim() &&
                       (r.doc_link.trim() ? (
                         <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -741,8 +741,35 @@ export function PartProgress({ itemId, parts, canEdit }: { itemId: string; parts
   );
 }
 
-/** The most a part drawing PDF may weigh (the server says the same). */
+/** The most a part drawing file may weigh (the server says the same). */
 const MAX_PART_FILE = 2 * 1024 * 1024;
+
+/** A PDF or an image: what a part drawing file may be (the server checks its bytes too). */
+const PART_FILE_NAME = /\.(pdf|jpe?g|png|webp)$/i;
+const IMAGE_NAME = /\.(jpe?g|png|webp)$/i;
+
+/**
+ * A photo over 2 MB, made smaller in the browser: a JPEG no wider or taller
+ * than 2400 px (less if it must be), on white. Null if it cannot be.
+ */
+async function shrinkImage(f: File): Promise<File | null> {
+  const bmp = await createImageBitmap(f).catch(() => null);
+  if (!bmp) return null;
+  for (const max of [2400, 1800, 1400]) {
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+    if (blob && blob.size <= MAX_PART_FILE) return new File([blob], f.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+  }
+  return null;
+}
 
 /** "30 Dec 2026", in India, the same on the server and in the browser. */
 function istDate(iso: unknown): string {
@@ -758,8 +785,8 @@ const kb = (n: unknown) => {
 };
 
 /**
- * One part's PDFs: open or download each; Drawing uploads more (PDF, 2 MB
- * each) and deletes. Planning hears of both. A part that keeps its SharePoint
+ * One part's files, PDFs and images: open or download each; Drawing uploads
+ * more (2 MB each; a bigger photo is made smaller first) and deletes. Planning hears of both. A part that keeps its SharePoint
  * link also gets "Updated in SharePoint", for files changed behind the link.
  */
 function PartFiles({ itemId, part, canEdit, hasLink }: { itemId: string; part: Row; canEdit: boolean; hasLink: boolean }) {
@@ -781,14 +808,19 @@ function PartFiles({ itemId, part, canEdit, hasLink }: { itemId: string; part: R
     setError(null);
     const ids: string[] = [];
     const errs: string[] = [];
-    for (const f of picked) {
-      if (!/\.pdf$/i.test(f.name)) {
-        errs.push(`${f.name}: only PDF files.`);
+    for (const chosen of picked) {
+      let f = chosen;
+      if (!PART_FILE_NAME.test(f.name)) {
+        errs.push(`${f.name}: only a PDF or an image (JPG, PNG, WebP).`);
         continue;
       }
       if (f.size > MAX_PART_FILE) {
-        errs.push(`${f.name} is over 2 MB.`);
-        continue;
+        const small = IMAGE_NAME.test(f.name) ? await shrinkImage(f) : null;
+        if (!small) {
+          errs.push(`${f.name} is over 2 MB.`);
+          continue;
+        }
+        f = small;
       }
       const fd = new FormData();
       fd.append("file", f);
@@ -840,7 +872,11 @@ function PartFiles({ itemId, part, canEdit, hasLink }: { itemId: string; part: R
             const href = `/api/orders/part-drawing-files/${str(f.id)}`;
             return (
               <li key={str(f.id)} className="flex items-start gap-1.5">
-                <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-300" />
+                {str(f.mime_type).startsWith("image/") ? (
+                  <ImageIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-300" />
+                ) : (
+                  <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-300" />
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2">
                     <span className="max-w-[14rem] truncate font-medium text-foreground" title={str(f.file_name)}>
@@ -892,10 +928,10 @@ function PartFiles({ itemId, part, canEdit, hasLink }: { itemId: string; part: R
             className={`inline-flex cursor-pointer items-center gap-1 rounded-md border border-card-border px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-background ${busy ? "pointer-events-none opacity-50" : ""}`}
           >
             {busy === "upload" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
-            {busy === "upload" ? "Uploading…" : "Upload PDFs"}
+            {busy === "upload" ? "Uploading…" : "Upload files"}
             <input
               type="file"
-              accept="application/pdf,.pdf"
+              accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
               multiple
               className="sr-only"
               onChange={(e) => {
@@ -904,7 +940,7 @@ function PartFiles({ itemId, part, canEdit, hasLink }: { itemId: string; part: R
               }}
             />
           </label>
-          <span className="text-[10px] text-muted">PDF, up to 2 MB each</span>
+          <span className="text-[10px] text-muted">PDF or image, up to 2 MB each</span>
           {hasLink && note === null && (
             <button
               type="button"

@@ -9,9 +9,12 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Those who see part drawings: Drawing, Planning, Quality and Assembly, and Central or a viewer over them. */
 const PART_DEPTS = ["order_drawing", "order_planning", "order_qc", "order_assembly_dispatch"] as const;
 
+/** What a part drawing file is served as: only the types an upload is checked to be. */
+const SERVED = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+
 /**
- * A part drawing PDF Drawing uploaded: opened in the browser, or with
- * ?download=1 saved. A deleted one is gone.
+ * A part drawing file (PDF or image) Drawing uploaded: opened in the browser,
+ * or with ?download=1 saved. A deleted one is gone.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -30,7 +33,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const name = encodeURIComponent(file.file_name);
   return new Response(new Uint8Array(file.file_data), {
     headers: {
-      "Content-Type": "application/pdf",
+      "Content-Type": SERVED.has(file.mime_type) ? file.mime_type : "application/octet-stream",
       "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${name}"; filename*=UTF-8''${name}`,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-store",
