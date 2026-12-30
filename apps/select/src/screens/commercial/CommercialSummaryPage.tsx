@@ -19,6 +19,8 @@ import {
   paPrice,
   paSuggestion,
   sealAmountFromBasis,
+  amountFromBasis,
+  type PaAdjustment,
   type PaAmounts,
   type PaLevel,
   type PaPriceData,
@@ -1982,18 +1984,28 @@ function PaSuggestionPanel({
   // the saved basis ("MSA seal +4500"), else the BOI Master price.
   const usedRef = useRef(used);
   usedRef.current = used;
+  // A by-hand rubber amount (other rubber X; Viton / HNBR with no amount listed) the
+  // same way, from "<name> +8000" in the saved basis (user, 2026-12-31).
+  const savedAmount = (a: PaAdjustment) =>
+    a.basisName ? amountFromBasis(usedRef.current, a.basisName) : sealAmountFromBasis(usedRef.current);
   const defaults = useMemo(() => {
     const keys = new Set((sug?.adjustments ?? []).filter((a) => a.defaultOn).map((a) => a.key));
-    const seal = sug?.adjustments.find((a) => a.editable);
-    if (seal && sealAmountFromBasis(usedRef.current) !== null) keys.add(seal.key);
+    for (const a of sug?.adjustments ?? []) if (a.editable && savedAmount(a) !== null) keys.add(a.key);
     return keys;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sug]);
   const [typed, setTyped] = useState<Record<string, string>>({});
   useEffect(() => {
-    const saved = sealAmountFromBasis(usedRef.current);
-    const seal = sug?.adjustments.find((a) => a.editable);
-    setTyped(seal && saved !== null ? { [seal.key]: String(saved) } : {});
+    const next: Record<string, string> = {};
+    for (const a of sug?.adjustments ?? []) {
+      const saved = a.editable ? savedAmount(a) : null;
+      if (saved !== null) next[a.key] = String(saved);
+    }
+    setTyped(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sug]);
+  // By-hand amounts still to be typed: the Use buttons wait for them.
+  const missing = (sug?.adjustments ?? []).filter((a) => a.required && !(typed[a.key] ?? "").length);
   const amounts = useMemo<PaAmounts>(
     () => Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, Number(v) || 0])),
     [typed],
@@ -2002,6 +2014,8 @@ function PaSuggestionPanel({
   useEffect(() => setOn(defaults), [defaults]);
   const toggle = (key: string, group?: string) =>
     setOn((cur) => {
+      // A by-hand rubber amount is always on.
+      if (sug?.adjustments.some((a) => a.key === key && a.required)) return cur;
       const next = new Set(cur);
       if (next.has(key)) next.delete(key);
       else {
@@ -2048,27 +2062,32 @@ function PaSuggestionPanel({
             {sug.adjustments.map((a) =>
               a.editable ? (
                 <span key={a.key} className="flex flex-wrap items-center gap-1.5" title={a.note}>
-                  <label className="flex cursor-pointer items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={on.has(a.key)}
-                      onChange={() => toggle(a.key, a.group)}
-                      className="h-3.5 w-3.5 accent-[var(--sc-primary)]"
-                    />
-                    <span className={on.has(a.key) ? "text-foreground" : ""}>{a.label}</span>
-                  </label>
+                  {a.required ? (
+                    <span className="font-medium text-foreground">{a.label}</span>
+                  ) : (
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={on.has(a.key)}
+                        onChange={() => toggle(a.key, a.group)}
+                        className="h-3.5 w-3.5 accent-[var(--sc-primary)]"
+                      />
+                      <span className={on.has(a.key) ? "text-foreground" : ""}>{a.label}</span>
+                    </label>
+                  )}
                   <input
                     type="text"
                     inputMode="numeric"
-                    aria-label="Mechanical seal price in P&A"
-                    value={typed[a.key] ?? String(a.add ?? 0)}
+                    aria-label={a.required ? `${a.label.replace(/:\s*\+ ₹$/, "")} extra price in P&A` : "Mechanical seal price in P&A"}
+                    placeholder={a.required ? "type ₹" : undefined}
+                    value={typed[a.key] ?? (a.required ? "" : String(a.add ?? 0))}
                     onChange={(e) => {
                       const v = e.target.value.replace(/[^\d]/g, "").slice(0, 9);
                       setTyped((t) => ({ ...t, [a.key]: v }));
                       // Typing a price means the seal is in.
                       setOn((cur) => (cur.has(a.key) ? cur : new Set(cur).add(a.key)));
                     }}
-                    className="w-[92px] rounded-md border border-input bg-card px-1.5 py-0.5 text-right font-mono text-[12px] text-foreground focus:border-primary focus:outline-none"
+                    className={`w-[92px] rounded-md border bg-card px-1.5 py-0.5 text-right font-mono text-[12px] text-foreground focus:border-primary focus:outline-none ${a.required && !(typed[a.key] ?? "").length ? "border-warning" : "border-input"}`}
                   />
                   {typed[a.key] !== undefined && Number(typed[a.key]) !== (a.add ?? 0) && a.add ? (
                     <>
@@ -2106,6 +2125,11 @@ function PaSuggestionPanel({
             )}
           </div>
 
+          {missing.length > 0 && (
+            <p className="text-warning">
+              Type the extra price for {missing.map((a) => a.label.replace(/:\s*\+ ₹$/, "")).join(", ")} first (0 if there is none) - the Use buttons wait for it.
+            </p>
+          )}
           <div className="flex flex-col divide-y divide-border rounded-md border border-border bg-card">
             {data.levels.map((l) => {
               const { base, price } = paPrice(sug, l.level, on, amounts);
@@ -2126,9 +2150,10 @@ function PaSuggestionPanel({
                       <span className="font-mono text-muted-foreground">list {formatInr(base)}</span>
                       <button
                         type="button"
-                        className="rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[11.5px] text-primary hover:border-primary"
+                        disabled={!active && missing.length > 0}
+                        className="rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[11.5px] text-primary hover:border-primary disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-60 disabled:hover:border-border"
                         onClick={() => (active ? onClear() : onUse(price, basis))}
-                        title={active ? "Click to clear this price" : basis}
+                        title={active ? "Click to clear this price" : missing.length > 0 ? "Type the extra rubber price first" : basis}
                       >
                         {active ? "Used" : "Use"} {formatInr(price)}{active && " ✕"}
                       </button>
