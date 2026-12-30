@@ -553,7 +553,7 @@ export async function listAllChats(
                AND r.dept_role = ${peerOf}
         WHERE ${visibleSql(viewer.role, param, "$1")}
           ${scopeSql}
-        GROUP BY m.order_id, o.so_no, o.sl_no, o.client_name, o.reps, o.secondary_reps, o.so_assignee_id, 7
+        GROUP BY m.order_id, o.so_no, o.sl_no, o.client_name, o.reps, o.secondary_reps, o.so_assignee_id, 8
      ),
      -- Only conversations the viewer may still open.
      v AS (SELECT c.*, (c.so_live AND c.peer <> ${ownPeer}::text AND c.peer NOT LIKE 'g:%'
