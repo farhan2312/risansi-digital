@@ -392,7 +392,7 @@ export default function TechnoCommercialModal({
                         label: sheets && technoHeader(sheets.tech, sheets.offer).technical ? "Commercial Quotation No. & Date" : "Quotation No. & Date",
                         value: offerConfig.erpText ?? "",
                         auto: offer.erpNumbers?.[group] ?? "",
-                        onChange: (v) => updateOffer({ ...offerConfig, erpText: v }),
+                        // Not editable (user, 2026-12-31): the ERP / portal quotation no. only.
                       },
                       // Its own block (user, 2026-12-18): shown or removed, not typed.
                       { key: "version", label: "Version", value: "", auto: versionText(offer.version) },

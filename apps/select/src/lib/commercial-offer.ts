@@ -391,7 +391,8 @@ export function normalizeOfferConfig(raw: unknown): OfferConfig {
     outOfScopeText: text(r.outOfScopeText, MAX_SCOPE_LINE),
     enquiryText: text(r.enquiryText),
     quotationText: text(r.quotationText),
-    erpText: text(r.erpText),
+    // The quotation no. is not typed on the docs (user, 2026-12-31): a typed one is ignored.
+    erpText: undefined,
     headerHidden: headerHiddenList(r.headerHidden),
     hiddenTags: hiddenTagList(r.hiddenTags),
     ...discountFields({ paPct: discountPct(r.paDiscountPct), boiPct: discountPct(r.boiDiscountPct) }),

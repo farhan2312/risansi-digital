@@ -217,7 +217,8 @@ function printed(sheet: SpareQuoteSheet) {
       ...header,
       clientName: edits.client ?? header.clientName,
       enquiry: edits.enquiry ?? header.enquiry,
-      quotation: edits.quotation ?? header.quotation,
+      // Not editable (user, 2026-12-31): a typed one is ignored.
+      quotation: header.quotation,
     },
   };
 }

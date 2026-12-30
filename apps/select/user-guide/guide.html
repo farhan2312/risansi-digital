@@ -304,7 +304,7 @@
 <p>Row button <span class="ui">Quotation</span>: one line per drive system.</p>
 <ul>
   <li><b>TSM</b> = the client's primary rep (locked); only a client without a rep gets a picked TSM.</li>
-  <li><b>Number</b> RIL/QT/&lt;TSM&gt;/&lt;FY&gt;/PCP/&lt;serial&gt;, shared by all drive systems. The <b>Quotation No. serial (ERP)</b> is typed by hand, <b>digits only</b>. The number stays the same on every version; the documents print the version in their own <b>Version</b> block from V1 (the original, V0, has none), never in the number.</li>
+  <li><b>Number</b> RIL/QT/&lt;TSM&gt;/&lt;FY&gt;/PCP/&lt;serial&gt;, shared by all drive systems. The <b>Quotation No. serial (ERP)</b> is typed by hand, <b>digits only</b>. The number stays the same on every version; the documents print the version in their own <b>Version</b> block from V1 (the original, V0, has none), never in the number. The documents' <b>Quotation No. &amp; Date</b> header line can't be typed over: it is always the ERP no. (else the portal's) and the quotation date. Documents already saved keep the number they printed.</li>
   <li><b>Scope of supply / Out of scope</b>: two lists over one set of items, with defaults per drive system; items can be added by hand.</li>
   <li>Changes wait for the pop-up's <span class="ui">Save</span>.</li>
 </ul>
@@ -366,6 +366,7 @@
   <li>Operation opens <b>Pump Docs</b> (or Spare Docs): one row per sent version, newest first, 50 per page, with search and filters (type, rep, zone, market, sent by, mailed, dates).</li>
   <li>They view / print / download the documents, e-mail the client, and press <span class="ui">Mailed</span> (records it - the portal sends no e-mail).</li>
   <li><b>Client Operation Docs</b> is the same list, read only, for the enquiry team, with the assignee and the day assigned.</li>
+  <li>The <b>Quotation</b> column (both lists) is the ERP quotation no. and the quotation date, one line per drive system - from the ERP, not from what the documents printed. With no ERP serial it is empty (-).</li>
 </ul>
 
 <h2 id="b13"><span class="n">B13</span>When the client asks for changes - new versions</h2>

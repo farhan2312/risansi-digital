@@ -609,7 +609,8 @@ export function normalizeTechDocConfig(raw: unknown): TechDocConfig {
     custom,
     enquiryText: text(r.enquiryText),
     quotationText: text(r.quotationText),
-    erpText: text(r.erpText),
+    // The quotation no. is not typed on the docs (user, 2026-12-31): a typed one is ignored.
+    erpText: undefined,
     headerHidden: headerHiddenList(r.headerHidden),
     hiddenTags: hiddenTagList(r.hiddenTags),
     ...((l) => (l ? { layout: l } : {}))(normalizeDocLayout(r.layout)),
