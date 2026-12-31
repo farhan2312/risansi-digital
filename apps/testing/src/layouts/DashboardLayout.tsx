@@ -18,7 +18,6 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
-  ListChecks,
   LogOut,
   MessageSquareWarning,
   Moon,
@@ -295,7 +294,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname() ?? "";
   // 360° View reads every Admin page and the Action Registry too (view only), so
   // the Admin nav, its counts and the bug bell follow seesAdmin, not admin alone.
-  const { user, seesAdmin: isAdmin, canAssignRetest, isView360: view360, refresh, clear } = useAuth();
+  const { user, seesAdmin: isAdmin, isView360: view360, refresh, clear } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const role = user?.role ?? "testing";
   const navItems = NAV_ITEMS.filter((item) => !item.hideFor?.includes(role));
@@ -515,11 +514,8 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 {navItems.map((item) =>
                   item.opensPopup ? popupNavButton(item.href, item.label, item.icon) : navLink(item.href, item.label, item.icon)
                 )}
-                {/* Lives in the Testing group, not Admin -- Action Registry entries
-                 * come out of Testing's own Assign Retest flow, and Central Admin
-                 * (who doesn't get the rest of the Admin section, see CLAUDE.md)
-                 * still needs a way in since they can Assign Retest too. */}
-                {(canAssignRetest || view360) && navLink("/admin/action-registry", "Action Registry", ListChecks)}
+                {/* Action Registry is hidden from the sidebar (Jan 2027, asked for). The page itself
+                 * (/admin/action-registry) still works for Admin, Central Admin and 360° View. */}
                 {/* The reports this person filed and where each one stands. Not for
                  * admins (or 360° View): they already see every report in Bug Reports. */}
                 {!isAdmin && navLink("/my-bug-reports", "My Bug Reports", MessageSquareWarning)}
