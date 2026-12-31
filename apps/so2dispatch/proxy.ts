@@ -83,5 +83,6 @@ export async function proxy(req: NextRequest) {
 export const config = {
   // `/` and the app itself. Not /login, which reads the shared session and
   // says why somebody was refused — matching it would loop them.
-  matcher: ["/", "/risansi/:path*"],
+  // Shortage planning (temporary module, app/shortage): remove "/shortage/:path*" with it.
+  matcher: ["/", "/risansi/:path*", "/shortage/:path*"],
 };

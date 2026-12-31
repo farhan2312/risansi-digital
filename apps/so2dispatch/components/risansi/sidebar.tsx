@@ -16,6 +16,7 @@ import {
   KeyRound,
   LogOut,
   MessagesSquare,
+  PackageSearch,
 } from "lucide-react";
 import { logout } from "@/app/risansi/actions";
 import {
@@ -41,6 +42,8 @@ import {
   type NavItem,
 } from "./nav-config";
 import { canSeeAmendmentReport } from "@/lib/amendments-shared";
+// Shortage planning (temporary module, app/shortage): remove with it.
+import { SHORTAGE_HREF, canSeeShortage } from "@/lib/shortage/access";
 import { ThemeToggle } from "./theme-toggle";
 import { ViewModeToggle } from "./view-mode-toggle";
 import { RoleSwitcher } from "./role-switcher";
@@ -205,6 +208,8 @@ export function Sidebar({
             {/* After Orders: the pump SOs that can go out in the next two weeks. */}
             {canSeeDispatchPlan(user.role) && <NavLink item={DISPATCH_PLAN_NAV} />}
             {canSeeAmendmentReport(user.role) && <NavLink item={AMENDMENTS_NAV} />}
+            {/* Shortage planning (temporary module, app/shortage): remove with it. */}
+            {canSeeShortage(user.role) && <NavLink item={{ label: "Shortage", href: SHORTAGE_HREF, icon: PackageSearch }} />}
             {getsNotifications(user.role) && (
               <NavLink
                 item={{
