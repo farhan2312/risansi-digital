@@ -45,6 +45,8 @@ schema.tmp.json
 descriptions.json
 Risansi-Database-Guide-*.xlsx
 Risansi-Pipeline-*.xlsx
+# The split proposal carries the whole client master. Reviewed outside git.
+client-name-split-proposal*.xlsx
 # The generated workbooks at the repo root only. Without the leading slash this
 # matches a directory named `reports` at ANY depth, which silently swallowed
 # app/api/risansi/reports/ — the route built locally, was never committed, and
