@@ -33,7 +33,7 @@ async function viewer() {
   return user;
 }
 
-// ── Daily upload: start, send the file in chunks, then read it ───────
+// ── BOM and stock upload: start, send the file in chunks, then read it ───────
 
 export async function startUploadAction(input: {
   kind: "bom" | "stock";

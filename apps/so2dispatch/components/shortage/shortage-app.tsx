@@ -55,7 +55,7 @@ import { AllocButton, BLANK, Grid, Pill, isNum, isPick, tone, type Col } from "@
 
 type Tab = "shortage" | "run" | "missing" | "upload";
 const TABS: Tab[] = ["shortage", "run", "missing", "upload"];
-const TITLES: Record<Tab, string> = { shortage: "Shortage list", run: "How the plan runs", missing: "BOM missing", upload: "Daily upload" };
+const TITLES: Record<Tab, string> = { shortage: "Shortage list", run: "How the plan runs", missing: "BOM missing", upload: "BOM and stock upload" };
 const DESCS: Record<Tab, string> = {
   shortage: "What each open EC still needs once store stock is given out, oldest EC first",
   run: "The plan worked through one EC at a time, in FIFO order",
@@ -358,7 +358,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     if (r.ok) refresh();
   }
 
-  // ── Daily upload ─────────────────────────────────────────────────
+  // ── BOM and stock upload ─────────────────────────────────────────────────
   const snapshot = (): Snapshot => ({
     plan: R.n.plan,
     shortItems: R.n.shortItems,
@@ -487,7 +487,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
         <p className="sub">
           {missing.length ? (
             <>
-              {plural(ecs, "EC is", "ECs are")} waiting and not in the shortage list yet. Create the BOM in ERP and upload the new BOM master in <a href="#upload">Daily upload</a>
+              {plural(ecs, "EC is", "ECs are")} waiting and not in the shortage list yet. Create the BOM in ERP and upload the new BOM master in <a href="#upload">BOM and stock upload</a>
               {canEdit ? ", or select an existing BOM that can be used for the model. Its ECs then join the shortage list." : "."}
             </>
           ) : (
@@ -1302,7 +1302,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     ["shortage", "Shortage list"],
     ["run", "How the plan runs"],
     ["missing", "BOM missing", R.noBom.length],
-    ["upload", "Daily upload"],
+    ["upload", "BOM and stock upload"],
   ];
   // How old a file is, against when this page read the orders.
   const age = (d: string | null | undefined) => (d ? Math.floor((Date.parse(data.loadedAt) - Date.parse(d + "T00:00:00+05:30")) / 864e5) : null);
@@ -1382,7 +1382,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
             <div className="note">
               {ic(TriangleAlert)}
               {!data.current.bom && !data.current.stock ? "No BOM master or stock file yet." : !data.current.bom ? "No BOM master yet." : "No stock file yet."}{" "}
-              {canEdit ? <a href="#upload">Upload them in Daily upload.</a> : "Planning uploads them every day."}
+              {canEdit ? <a href="#upload">Upload them in BOM and stock upload.</a> : "Planning uploads them every day."}
             </div>
           )}
           {tab === "shortage" ? viewShortage() : tab === "run" ? viewRun() : tab === "missing" ? viewMissing() : viewUpload()}

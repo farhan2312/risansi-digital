@@ -318,7 +318,7 @@
 .sh .ro { margin: 0; padding: 10px 14px; border-radius: var(--r); background: var(--elev); color: var(--fg2); border: 1px dashed var(--line-strong); }
 .sh .busy { color: var(--fg3); }
 
-/* ── Daily upload ──────────────────────────────────────────────── */
+/* ── BOM and stock upload ──────────────────────────────────────────────── */
 .sh dl.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 18px; margin: 0 0 16px; }
 .sh dl.facts dt { color: var(--fg3); }
 .sh dl.facts dd { margin: 0; overflow-wrap: anywhere; color: var(--fg); }
