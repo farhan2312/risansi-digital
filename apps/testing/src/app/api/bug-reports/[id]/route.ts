@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { bugReportToDict, error, json } from "@/lib/api";
+import { BUG_REPORT_COLUMNS } from "@/lib/bugReportColumns";
 import { getClientIp, logAudit } from "@/lib/audit";
 import { AuthError, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -24,13 +25,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
 
   const { id } = await params;
-  const [existing] = await db.select().from(bugReports).where(eq(bugReports.id, id)).limit(1);
+  const [existing] = await db.select(BUG_REPORT_COLUMNS).from(bugReports).where(eq(bugReports.id, id)).limit(1);
   if (!existing) return error("Bug report not found", 404);
 
   // 360° View only looks: the admin's unread mark stays.
   if (existing.isRead || isView360(claims.role)) return json(bugReportToDict(existing));
 
-  const [report] = await db.update(bugReports).set({ isRead: true }).where(eq(bugReports.id, id)).returning();
+  const [report] = await db.update(bugReports).set({ isRead: true }).where(eq(bugReports.id, id)).returning(BUG_REPORT_COLUMNS);
   return json(bugReportToDict(report));
 }
 
@@ -63,7 +64,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     .update(bugReports)
     .set(status !== undefined ? { status } : {})
     .where(eq(bugReports.id, id))
-    .returning();
+    .returning(BUG_REPORT_COLUMNS);
 
   if (!report) return error("Bug report not found", 404);
 
