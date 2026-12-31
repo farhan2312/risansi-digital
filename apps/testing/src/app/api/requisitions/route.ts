@@ -6,7 +6,7 @@ import { requisitionCategoryCondition } from "@/lib/categorySql";
 import { AuthError, decodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { pumpTestReportPoints, pumpTestReports, testRequisitions, users } from "@/lib/db/schema";
-import { offsetFor, PAGE_SIZE, parsePage } from "@/lib/pagination";
+import { offsetFor, parsePage, REQUISITIONS_PAGE_SIZE as PAGE_SIZE } from "@/lib/pagination";
 import { isRaisedByGroup, raisedByGroup } from "@/lib/raisedBy";
 import { autoResponsiblePerson } from "@/lib/requisitionAssignment";
 import { CFT_CATEGORY, RESPONSIBLE_PERSONS, TESTING_REASONS } from "@/types/testing";
@@ -278,7 +278,7 @@ export async function GET(req: Request) {
         const unmet = (scopedStatus.unmetByRequisition.get(r.id) ?? []).length > 0;
         return reportResult === "red" ? unmet : !unmet;
       });
-      const pageRows = filtered.slice(offsetFor(page), offsetFor(page) + PAGE_SIZE);
+      const pageRows = filtered.slice(offsetFor(page, PAGE_SIZE), offsetFor(page, PAGE_SIZE) + PAGE_SIZE);
       return json({
         entries: dictify(pageRows, scopedStatus),
         total: filtered.length,
@@ -296,7 +296,7 @@ export async function GET(req: Request) {
       .where(where)
       .orderBy(...orderBy)
       .limit(PAGE_SIZE)
-      .offset(offsetFor(page)),
+      .offset(offsetFor(page, PAGE_SIZE)),
     db.select({ count: sql<number>`count(*)::int` }).from(testRequisitions).where(where),
   ]);
   const rowStatus = await reportStatusFor(rows);

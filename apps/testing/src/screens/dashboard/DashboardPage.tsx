@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, ChartSpline, ClipboardList, FileBarChart2, FileText, Inbox, Loader2, Pencil, Plus, Search, Trash2, TriangleAlert, X } from "lucide-react";
@@ -13,6 +13,8 @@ import ConfirmModal from "@/components/ui/ConfirmModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { SkeletonTableRows } from "@/components/ui/Skeleton";
 import ScreenHeader from "@/components/ui/ScreenHeader";
+import PagerBar from "@/components/data/PagerBar";
+import { REQUISITIONS_PAGE_SIZE } from "@/lib/pagination";
 import FilterSelect from "@/components/filters/FilterSelect";
 import { SEGMENT, SEGMENTED } from "@/components/filters/segmented";
 import { Badge } from "@/components/shadcn/badge";
@@ -148,7 +150,9 @@ const DashboardPage = () => {
     return STATUS_TABS.some((t) => t.value === fromQuery) ? (fromQuery as RequisitionStatus) : "All";
   });
   const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  // Bumped to re-fetch the page on screen (after a delete).
+  const [reloadKey, setReloadKey] = useState(0);
+  const tableTopRef = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState("");
   const { user: loggedInUser, isView360 } = useAuth();
   const { openNewRequisition } = useNewRequisition();
@@ -282,10 +286,10 @@ const DashboardPage = () => {
     setIsDeleting(true);
     try {
       await deleteRequisition(deleteTarget.id);
-      // Scroll pagination has no "page" to step back to -- just drop the row from what's
-      // already loaded and adjust the running total, instead of re-fetching everything.
-      setRequisitions((prev) => prev.filter((r) => r.id !== deleteTarget.id));
-      setTotal((prev) => Math.max(0, prev - 1));
+      // Re-fetch the page so the next requisition moves up into the gap; if that was the last
+      // row of the last page, step back a page instead of showing an empty one.
+      if (requisitions.length === 1 && page > 1) setPage((p) => p - 1);
+      else setReloadKey((k) => k + 1);
       setDeleteTarget(null);
     } catch (e) {
       const message = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
@@ -328,11 +332,8 @@ const DashboardPage = () => {
 
   useEffect(() => {
     let cancelled = false;
-    // Page 1 (a fresh load or a filter change) replaces the list and shows the skeleton; page > 1
-    // (scrolling further down) appends and only shows the small "Loading more" row at the bottom,
-    // so the rows already on screen don't disappear while the next batch comes in.
-    if (page === 1) setIsLoading(true);
-    else setIsLoadingMore(true);
+    // Numbered pages, 50 a page: each page replaces the rows on screen.
+    setIsLoading(true);
     setError("");
 
     listRequisitions(activeStatus === "All" ? undefined : activeStatus, page, {
@@ -355,7 +356,7 @@ const DashboardPage = () => {
     })
       .then((result) => {
         if (cancelled) return;
-        setRequisitions((prev) => (page === 1 ? result.entries : [...prev, ...result.entries]));
+        setRequisitions(result.entries);
         setTotal(result.total);
         if (result.report_result_counts) setReportResultCounts(result.report_result_counts);
       })
@@ -363,9 +364,7 @@ const DashboardPage = () => {
         if (!cancelled) setError("Could not load requisitions.");
       })
       .finally(() => {
-        if (cancelled) return;
-        setIsLoading(false);
-        setIsLoadingMore(false);
+        if (!cancelled) setIsLoading(false);
       });
 
     return () => {
@@ -388,11 +387,12 @@ const DashboardPage = () => {
     dateTo,
     reportResultFilter,
     sort,
+    reloadKey,
   ]);
 
   // Filter-bar dropdown options depend only on the status tab, not the
   // other filters (matches the pre-pagination behavior) -- fetched
-  // separately since the row list itself is now just one page of 25.
+  // separately since the row list itself is now just one page of 50.
   useEffect(() => {
     let cancelled = false;
     getRequisitionFilterOptions(activeStatus === "All" ? undefined : activeStatus)
@@ -419,29 +419,12 @@ const DashboardPage = () => {
     ? "No requisitions match these filters."
     : "No requisitions in this status.";
 
-  // Scroll pagination: load the next 25 automatically once the sentinel row at the bottom of the
-  // table scrolls into view, instead of Prev/Next page buttons. Guards against firing while a page
-  // is already in flight, and against firing again once every row is loaded.
-  const hasMore = requisitions.length < total;
-  const sentinelRef = useRef<HTMLTableRowElement | null>(null);
-  const loadingRef = useRef(false);
-  loadingRef.current = isLoading || isLoadingMore;
-  const hasMoreRef = useRef(hasMore);
-  hasMoreRef.current = hasMore;
-
-  const handleIntersect = useCallback<IntersectionObserverCallback>((entries) => {
-    if (entries[0]?.isIntersecting && !loadingRef.current && hasMoreRef.current) {
-      setPage((p) => p + 1);
-    }
-  }, []);
-
-  useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node) return;
-    const observer = new IntersectionObserver(handleIntersect, { rootMargin: "400px" });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [handleIntersect, requisitions.length]);
+  const totalPages = Math.max(1, Math.ceil(total / REQUISITIONS_PAGE_SIZE));
+  const goToPage = (p: number) => {
+    setPage(p);
+    // Back to the top of the table, so the new page starts at its first row.
+    tableTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const columns = COLUMNS.length + (showActions ? 1 : 0);
   const datePreset = DATE_PRESETS.find((p) => {
@@ -503,7 +486,7 @@ const DashboardPage = () => {
             />
           </div>
 
-          {(isLoading || isLoadingMore) && requisitions.length > 0 && (
+          {isLoading && requisitions.length > 0 && (
             <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" />
               Updating…
@@ -697,7 +680,7 @@ const DashboardPage = () => {
           )}
         </Card>
       ) : (
-        <Card className="gap-0 overflow-hidden py-0 shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]">
+        <Card ref={tableTopRef} className="scroll-mt-4 gap-0 overflow-hidden py-0 shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]">
           <Table className="min-w-[1460px] text-[13px]">
             <TableHeader className="bg-secondary">
               <TableRow className="hover:bg-transparent">
@@ -905,24 +888,9 @@ const DashboardPage = () => {
                     </TableRow>
                   );
                 })}
-              {!isLoading && requisitions.length > 0 && (
-                <TableRow ref={sentinelRef} className="hover:bg-transparent">
-                  <TableCell colSpan={columns} className="py-3 text-center text-xs text-muted-foreground">
-                    {isLoadingMore ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <Loader2 className="size-3.5 animate-spin" />
-                        Loading more…
-                      </span>
-                    ) : hasMore ? (
-                      ""
-                    ) : (
-                      `All ${total.toLocaleString()} loaded`
-                    )}
-                  </TableCell>
-                </TableRow>
-              )}
             </TableBody>
           </Table>
+          <PagerBar page={page} totalPages={totalPages} total={total} pageSize={REQUISITIONS_PAGE_SIZE} onPageChange={goToPage} noun="requisitions" />
         </Card>
       )}
 
