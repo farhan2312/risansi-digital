@@ -12,11 +12,9 @@ import { autoResponsiblePerson } from "@/lib/requisitionAssignment";
 import { createRequisition, listPumpModels, uploadAttachment } from "@/services/testingService";
 import NativeSelect from "@/components/ui/NativeSelect";
 import { Button } from "@/components/shadcn/button";
-import { Card } from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
-import { Skeleton } from "@/components/shadcn/skeleton";
 import { MAX_ATTACHMENT_LABEL } from "@/lib/attachmentLimits";
-import { AttachmentDropzone, ConversionChip, Field, FormSection } from "./parts";
+import { AttachmentDropzone, ConversionChip, Field, FormSection, FormSkeleton, GROUP_INPUT, GROUP_SELECT, TEXTAREA } from "./parts";
 import {
   CAPACITY_UNITS,
   ecQuotationFormatHint,
@@ -30,28 +28,6 @@ import {
   TESTING_REASON_GROUPS,
   type TestRequisition,
 } from "@/types/testing";
-
-/** A number with its unit picked beside it: the input and the select read as one control. */
-const GROUP_INPUT = "rounded-r-none focus-visible:z-[1]";
-const GROUP_SELECT = "-ml-px rounded-l-none bg-muted/50 focus-visible:z-[1]";
-
-const TEXTAREA =
-  "min-h-[84px] w-full resize-y rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30";
-
-const FormSkeleton = () => (
-  <div className="flex w-full flex-col gap-5" aria-hidden="true">
-    {[0, 1].map((i) => (
-      <Card key={i} className="gap-4 p-5">
-        <Skeleton className="h-5 w-48" />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {Array.from({ length: 6 }).map((_, j) => (
-            <Skeleton key={j} className="h-14" />
-          ))}
-        </div>
-      </Card>
-    ))}
-  </div>
-);
 
 const ADD_NEW_MODEL = "__add_new_model__";
 
