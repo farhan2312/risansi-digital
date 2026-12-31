@@ -2,6 +2,7 @@ import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_LABEL } from "@/lib/attachmentLimits";
 
 import { bugReportToDict, error, json } from "@/lib/api";
+import { BUG_REPORT_COLUMNS } from "@/lib/bugReportColumns";
 import { getClientIp, logAudit } from "@/lib/audit";
 import { AuthError, decodeToken, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -68,7 +69,7 @@ export async function GET(req: Request) {
 
   const [rows, [{ count }], statusCounts] = await Promise.all([
     db
-      .select()
+      .select(BUG_REPORT_COLUMNS)
       .from(bugReports)
       .where(where)
       .orderBy(desc(bugReports.createdAt))
@@ -154,7 +155,7 @@ export async function POST(req: Request) {
       reportedBy: claims.sub,
       reportedByName,
     })
-    .returning();
+    .returning(BUG_REPORT_COLUMNS);
 
   await logAudit({
     ipAddress: getClientIp(req),

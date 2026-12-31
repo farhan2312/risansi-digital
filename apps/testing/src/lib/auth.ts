@@ -143,11 +143,14 @@ function assertSameOrigin(req: Request): void {
  * riding out the rest of their 12h token, and the role comes from the
  * database, so a demotion applies straight away too.
  *
- * Cached for a few seconds per user so a page firing a dozen API calls costs
- * one lookup, not twelve. forgetCachedUser() drops an entry the moment an
- * admin changes that account (same server instance; others catch up within
- * the TTL). */
-const LIVE_USER_TTL_MS = 10_000;
+ * Cached for a minute per user so a page firing a dozen API calls -- and the
+ * layout's 30-second notification polls -- cost one lookup, not one each. The
+ * cache holds the lookup itself (a promise), so calls that arrive together on
+ * a cold server share one trip to the database instead of all missing at once.
+ * forgetCachedUser() drops a user's entries the moment an admin changes that
+ * account (same server instance; others catch up within the TTL, so a refused
+ * or demoted account loses access within a minute everywhere). */
+const LIVE_USER_TTL_MS = 60_000;
 
 interface LiveUser {
   /** "active" or anything else; only "active" may act. */
@@ -157,10 +160,42 @@ interface LiveUser {
   reason: string | null;
 }
 
-const liveUserCache = new Map<string, { at: number } & LiveUser>();
+interface CacheEntry<T> {
+  at: number;
+  value: Promise<T>;
+  /** Set once the lookup has finished, so forgetCachedUser can find entries by result. */
+  resolved?: T;
+}
+
+/** Local users.id -> what they may do now. */
+const liveUserCache = new Map<string, CacheEntry<LiveUser>>();
+/** Risansi Digital (identity) user id -> this portal's users.id. Only found rows are kept. */
+const localIdCache = new Map<string, CacheEntry<string | undefined>>();
+
+/** The cached lookup for `key`, or a fresh one that every caller arriving meanwhile shares. A failed
+ * lookup is dropped at once (the next call retries), and so is a result `keep` rejects. */
+function cachedLookup<T>(cache: Map<string, CacheEntry<T>>, key: string, load: () => Promise<T>, keep: (v: T) => boolean = () => true): Promise<T> {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < LIVE_USER_TTL_MS) return hit.value;
+  const entry: CacheEntry<T> = { at: Date.now(), value: load() };
+  cache.set(key, entry);
+  entry.value.then(
+    (v) => {
+      entry.resolved = v;
+      if (!keep(v) && cache.get(key) === entry) cache.delete(key);
+    },
+    () => {
+      if (cache.get(key) === entry) cache.delete(key);
+    },
+  );
+  return entry.value;
+}
 
 export function forgetCachedUser(userId: string): void {
   liveUserCache.delete(userId);
+  for (const [key, entry] of localIdCache) {
+    if (entry.resolved === userId) localIdCache.delete(key);
+  }
 }
 
 /**
@@ -183,10 +218,11 @@ export function forgetCachedUser(userId: string): void {
  * from one person; if the whole thing is wrong, the fallback is already
  * carrying everyone who matters.
  */
-async function loadLiveUser(userId: string): Promise<LiveUser> {
-  const hit = liveUserCache.get(userId);
-  if (hit && Date.now() - hit.at < LIVE_USER_TTL_MS) return hit;
+function loadLiveUser(userId: string): Promise<LiveUser> {
+  return cachedLookup(liveUserCache, userId, () => readLiveUser(userId));
+}
 
+async function readLiveUser(userId: string): Promise<LiveUser> {
   let row: { status: string | null; role: string | null; identityUserId: string | null } | undefined;
   try {
     [row] = await db
@@ -216,7 +252,6 @@ async function loadLiveUser(userId: string): Promise<LiveUser> {
     live = { status: row?.status ?? null, role: row?.role ?? null, reason: null };
   }
 
-  liveUserCache.set(userId, { at: Date.now(), ...live });
   return live;
 }
 
@@ -303,15 +338,22 @@ async function sharedClaims(req: Request): Promise<TokenClaims | null> {
   }
   if (!session) return null;
 
-  const [row] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.identityUserId, session.userId))
-    .limit(1);
+  // Which local account this identity is -- cached like the live check above. A miss isn't kept, so
+  // the first request after provisioning (below) finds the new row.
+  const identityUserId = session.userId;
+  const foundId = await cachedLookup(
+    localIdCache,
+    identityUserId,
+    async () => {
+      const [row] = await db.select({ id: users.id }).from(users).where(eq(users.identityUserId, identityUserId)).limit(1);
+      return row?.id;
+    },
+    (id) => !!id,
+  );
   // No row here yet. If Risansi Digital says they may open this portal, make
   // one; otherwise they are simply not a user here and fall through.
   const localId =
-    row?.id ?? (await provisionFromIdentity(session.userId, session.email, session.name));
+    foundId ?? (await provisionFromIdentity(session.userId, session.email, session.name));
   if (!localId) return null;
 
   // Phase 4b: the password lives at Risansi Digital, so the flag that says

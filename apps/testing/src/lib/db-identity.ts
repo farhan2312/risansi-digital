@@ -12,7 +12,7 @@
  * uuid with no foreign key.
  *
  * Small on purpose. One question is asked of it per request, behind the
- * ten-second cache in `auth.ts`, so a large pool would sit idle holding
+ * one-minute cache in `auth.ts`, so a large pool would sit idle holding
  * connections that the four portals share.
  */
 import type { Queryable } from "@risansi/identity";

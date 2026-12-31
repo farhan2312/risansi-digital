@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 
 import { bugReportToDict, error, json } from "@/lib/api";
+import { BUG_REPORT_COLUMNS } from "@/lib/bugReportColumns";
 import { AuthError, decodeToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { bugReports } from "@/lib/db/schema";
@@ -24,7 +25,7 @@ export async function GET(req: Request) {
   }
 
   const rows = await db
-    .select()
+    .select(BUG_REPORT_COLUMNS)
     .from(bugReports)
     .where(eq(bugReports.reportedBy, claims.sub))
     .orderBy(desc(bugReports.createdAt))
