@@ -27,6 +27,7 @@ import {
   REQUISITION_CATEGORIES,
   RESPONSIBLE_PERSONS,
   SOURCE_TEAMS,
+  TESTING_REASON_GROUPS,
   type TestRequisition,
 } from "@/types/testing";
 
@@ -61,6 +62,7 @@ const schema = z.object({
   model: z.string().min(1, "Stator Model is required"),
   model_no: z.string().optional(),
   category: z.string().min(1, "Category is required"),
+  testing_reason: z.string().optional(),
   ec_quotation_no: z.string().optional(),
   offer_date: z.string().optional(),
   responsible_person: z.string().min(1, "Responsible person (RES.) is required"),
@@ -264,6 +266,21 @@ const NewRequisitionForm = ({
                 <option key={c} value={c}>
                   {c}
                 </option>
+              ))}
+            </NativeSelect>
+          </Field>
+
+          <Field label="Reason for Testing" htmlFor="testing_reason" className="sm:col-span-2">
+            <NativeSelect id="testing_reason" {...register("testing_reason")}>
+              <option value="">Select a reason</option>
+              {TESTING_REASON_GROUPS.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.reasons.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </NativeSelect>
           </Field>

@@ -37,6 +37,7 @@ import { presetValue, type DateRangeValue, type PresetKey } from "@/lib/dateRang
 import { RAISED_BY_LABELS } from "@/lib/raisedBy";
 import { cn } from "@/lib/utils";
 import { REQUISITION_CATEGORIES, type PortalOverview, type RequisitionStatus } from "@/types/testing";
+import ActivityDrillDown from "./parts/ActivityDrillDown";
 import DashCard from "./parts/DashCard";
 import DashboardSkeleton from "./parts/DashboardSkeleton";
 import FilterToolbar from "./parts/FilterToolbar";
@@ -142,6 +143,8 @@ const OverviewPage = () => {
   }, []);
   // Clicking any card / bar / cell whose link is a filtered list opens that list here instead of leaving the dashboard.
   const [drillHref, setDrillHref] = useState<string | null>(null);
+  // The activity chart's clicked month (YYYY-MM) or day (YYYY-MM-DD), opened as a pop-up.
+  const [activityBucket, setActivityBucket] = useState<string | null>(null);
   const openDrillDown = (e: React.MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     // Clicks inside the drill-down itself (its "Open full page" link is a /requisitions? link too) are real
@@ -332,6 +335,21 @@ const OverviewPage = () => {
     // Full width beside the sidebar -- no centred column, so wide screens use their space.
     <div className="tw-reset tw-links flex w-full flex-col gap-5" onClickCapture={openDrillDown}>
       {drillHref && <DrillDownModal href={drillHref} onClose={() => setDrillHref(null)} />}
+      {activityBucket && (
+        <ActivityDrillDown
+          bucket={activityBucket}
+          filters={{
+            from: range.from || undefined,
+            to: range.to || undefined,
+            mine,
+            source: dataSource,
+            category: category || undefined,
+            model: model || undefined,
+            status: status || undefined,
+          }}
+          onClose={() => setActivityBucket(null)}
+        />
+      )}
       {header}
       {toolbar}
 
@@ -487,7 +505,7 @@ const OverviewPage = () => {
             className="lg:col-span-2"
             icon={TrendingUp}
             title={daily ? "Daily activity" : "Monthly activity"}
-            description={`Requisitions raised, reports filed and requisitions closed per ${per}${daily ? " · last 7 days at least" : ""}`}
+            description={`Requisitions raised, reports filed and requisitions closed per ${per}${daily ? " · last 7 days at least" : ""} · click a ${per} to see the list`}
             legend={[
               { label: "Raised", color: "var(--series-1)", shape: "line" },
               { label: "Reports filed", color: "var(--series-2)", shape: "line" },
@@ -506,6 +524,7 @@ const OverviewPage = () => {
                 { key: "reports", label: "Reports filed", color: "var(--series-2)", values: data.monthly_trend.map((m) => m.reports) },
                 { key: "closed", label: "Closed", color: "var(--series-3)", values: data.monthly_trend.map((m) => m.closed) },
               ]}
+              onSelect={(i) => months[i] && setActivityBucket(months[i])}
             />
           </DashCard>
 

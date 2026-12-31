@@ -97,8 +97,8 @@ const Section = ({
 );
 
 /** A label over its value in the details grid. */
-const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="min-w-0">
+const Detail = ({ label, children, className }: { label: string; children: ReactNode; className?: string }) => (
+  <div className={cn("min-w-0", className)}>
     <dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
     <dd className="m-0 mt-1 text-sm font-medium break-words text-text-h">{children}</dd>
   </div>
@@ -312,6 +312,9 @@ const RequisitionDetailPage = () => {
           <Detail label="Stator Model">{requisition.model}</Detail>
           <Detail label="Model No.">{requisition.model_no ?? "-"}</Detail>
           <Detail label="Category">{requisition.category ?? "-"}</Detail>
+          <Detail label="Reason for Testing" className="col-span-2">
+            {requisition.testing_reason ?? "-"}
+          </Detail>
           <Detail label={ecQuotationLabel(requisition.category)}>
             <span className="font-mono text-[13px]">{requisition.ec_quotation_no ?? "-"}</span>
           </Detail>

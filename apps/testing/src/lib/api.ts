@@ -46,6 +46,7 @@ export function requisitionToDict(r: RequisitionRow) {
     requisition_no: r.requisitionNo,
     model: r.model,
     model_no: r.modelNo,
+    testing_reason: r.testingReason,
     // A retired category reads as CFT, the one it was merged into (types/testing.ts).
     category: normalizeCategory(r.category),
     ec_quotation_no: r.ecQuotationNo,
@@ -90,6 +91,13 @@ export function requisitionToDict(r: RequisitionRow) {
     created_at: r.createdAt,
     updated_at: r.updatedAt,
     closed_at: r.closedAt,
+    expected_completion_date: r.expectedCompletionDate,
+    expected_completion_by: r.expectedCompletionBy,
+    expected_completion_at: r.expectedCompletionAt,
+    delay_reason: r.delayReason,
+    delay_remarks: r.delayRemarks,
+    delay_by: r.delayBy,
+    delay_at: r.delayAt,
   };
 }
 

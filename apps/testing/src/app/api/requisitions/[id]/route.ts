@@ -4,16 +4,27 @@ import { attachmentToDict, error, json, pointToDict, reportToDict, requisitionTo
 import { getClientIp, getUserAgent, logAudit } from "@/lib/audit";
 import { AuthError, decodeToken, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { auditLogs, pumpTestReportPoints, pumpTestReports, requisitionAttachments, testRequisitions } from "@/lib/db/schema";
+import { auditLogs, pumpTestReportPoints, pumpTestReports, requisitionAttachments, testRequisitions, users } from "@/lib/db/schema";
+import { canSetTestSchedule } from "@/lib/requisitionPermissions";
+import { DELAY_REASON_OTHER, DELAY_REASONS, TESTING_REASONS } from "@/types/testing";
 import { findRequisitionByIdOrNo } from "@/lib/requisitionLookup";
 import { isValidTestQty, TEST_QTY_REQUIRED_MESSAGE } from "@/lib/pumpProgress";
 
 
 export const dynamic = "force-dynamic";
 
+/** A real calendar day, YYYY-MM-DD, in a sensible range (a typo like year 0202 is refused). */
+const isIsoDay = (v: unknown): v is string => {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  const year = Number(v.slice(0, 4));
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v && year >= 2000 && year <= 2100;
+};
+
 const PATCH_FIELD_MAP: Record<string, string> = {
   model: "model",
   model_no: "modelNo",
+  testing_reason: "testingReason",
   category: "category",
   ec_quotation_no: "ecQuotationNo",
   offer_date: "offerDate",
@@ -60,6 +71,7 @@ const PATCH_FIELD_MAP: Record<string, string> = {
 const SOURCE_EDITABLE_FIELDS = new Set([
   "model",
   "model_no",
+  "testing_reason",
   "category",
   "ec_quotation_no",
   "offer_date",
@@ -190,7 +202,76 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return error(TEST_QTY_REQUIRED_MESSAGE, 400);
   }
 
+  // Reason for Testing: one of the policy's reasons, blank, or the one already saved (in case a wording
+  // has changed since, so editing an older requisition still saves).
+  const reason = body.testing_reason;
+  if (reason !== undefined && reason !== null && reason !== "" && reason !== existing.testingReason && !TESTING_REASONS.includes(reason as string)) {
+    return error("Pick a Reason for Testing from the list.", 400);
+  }
+
   const values: Record<string, unknown> = {};
+  // The signed-in person's name, looked up once and only when a who-set-it field needs it.
+  let myName: string | null | undefined;
+  const signedInName = async () => {
+    if (myName === undefined) {
+      const [me] = await db.select({ name: users.name }).from(users).where(eq(users.id, claims.sub)).limit(1);
+      myName = me?.name ?? claims.email ?? null;
+    }
+    return myName;
+  };
+
+  // Expected Completion Date (All Requisitions table): only the people who run the tests set it, and the
+  // server records who and when. Re-sending the same date keeps the original who / when.
+  if (body.expected_completion_date !== undefined) {
+    if (!canSetTestSchedule(claims.role)) {
+      return error("Only the Testing Team or an admin can set the expected completion date.", 403);
+    }
+    const raw = body.expected_completion_date;
+    const date = raw === null || raw === "" ? null : raw;
+    if (date !== null && !isIsoDay(date)) {
+      return error("Expected completion date must be a real date between 2000 and 2100.", 400);
+    }
+    if (date !== existing.expectedCompletionDate) {
+      values.expectedCompletionDate = date;
+      values.expectedCompletionBy = date ? await signedInName() : null;
+      values.expectedCompletionAt = date ? new Date() : null;
+    }
+  }
+
+  // Reason for Delay and its remarks (same table, same people). Either can be sent alone; who / when
+  // change only when one of them does, and clear when both are cleared.
+  if (body.delay_reason !== undefined || body.delay_remarks !== undefined) {
+    if (!canSetTestSchedule(claims.role)) {
+      return error("Only the Testing Team or an admin can set the reason for delay.", 403);
+    }
+    const blank = (v: unknown) => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+    if (body.delay_reason !== undefined && !blank(body.delay_reason) && typeof body.delay_reason !== "string") {
+      return error("Pick a reason for delay from the list.", 400);
+    }
+    if (body.delay_remarks !== undefined && !blank(body.delay_remarks) && typeof body.delay_remarks !== "string") {
+      return error("Remarks must be text.", 400);
+    }
+    const nextReason = body.delay_reason === undefined ? existing.delayReason : blank(body.delay_reason) ? null : (body.delay_reason as string);
+    const nextRemarks =
+      body.delay_remarks === undefined ? existing.delayRemarks : blank(body.delay_remarks) ? null : (body.delay_remarks as string).trim();
+    if (nextReason && nextReason !== existing.delayReason && !DELAY_REASONS.includes(nextReason)) {
+      return error("Pick a reason for delay from the list.", 400);
+    }
+    if (nextRemarks && nextRemarks.length > 1000) {
+      return error("Remarks can be at most 1000 characters.", 400);
+    }
+    if (nextReason === DELAY_REASON_OTHER && !nextRemarks) {
+      return error("Add remarks to say what the other reason is.", 400);
+    }
+    if (nextReason !== existing.delayReason || nextRemarks !== existing.delayRemarks) {
+      const anything = !!(nextReason || nextRemarks);
+      values.delayReason = nextReason;
+      values.delayRemarks = nextRemarks;
+      values.delayBy = anything ? await signedInName() : null;
+      values.delayAt = anything ? new Date() : null;
+    }
+  }
+
   for (const [snakeKey, camelKey] of Object.entries(PATCH_FIELD_MAP)) {
     if (body[snakeKey] !== undefined) {
       if (claims.role === "source" && !SOURCE_EDITABLE_FIELDS.has(snakeKey)) {
@@ -219,7 +300,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return error("Requisition not found", 404);
   }
 
-  const changedFields = Object.keys(values).filter((k) => k !== "updatedAt" && k !== "closedAt");
+  const changedFields = Object.keys(values).filter(
+    (k) => !["updatedAt", "closedAt", "expectedCompletionBy", "expectedCompletionAt", "delayBy", "delayAt"].includes(k)
+  );
   await logAudit({
     ipAddress: getClientIp(req),
     userId: claims.sub,

@@ -9,7 +9,8 @@ import { pumpTestReportPoints, pumpTestReports, testRequisitions, users } from "
 import { offsetFor, PAGE_SIZE, parsePage } from "@/lib/pagination";
 import { isRaisedByGroup, raisedByGroup } from "@/lib/raisedBy";
 import { autoResponsiblePerson } from "@/lib/requisitionAssignment";
-import { RESPONSIBLE_PERSONS } from "@/types/testing";
+import { CFT_CATEGORY, RESPONSIBLE_PERSONS, TESTING_REASONS } from "@/types/testing";
+import { isRequisitionSortKey, type RequisitionSortKey } from "@/lib/requisitionSort";
 import { computeRequirementStatus, unmetRequirementLabels } from "@/lib/requirementCheck";
 import { isValidTestQty, TEST_QTY_REQUIRED_MESSAGE } from "@/lib/pumpProgress";
 
@@ -19,6 +20,7 @@ const CAMEL_BY_SNAKE = {
   model: "model",
   model_no: "modelNo",
   category: "category",
+  testing_reason: "testingReason",
   ec_quotation_no: "ecQuotationNo",
   offer_date: "offerDate",
   responsible_person: "responsiblePerson",
@@ -164,6 +166,8 @@ export async function GET(req: Request) {
   const reportResult = searchParams.get("report_result");
   const scope = searchParams.get("scope");
   const raisedBy = searchParams.get("raised_by");
+  const sortParam = searchParams.get("sort");
+  const sortDir = searchParams.get("dir") === "desc" ? "desc" : "asc";
   const page = parsePage(req);
 
   const conditions = [];
@@ -221,6 +225,34 @@ export async function GET(req: Request) {
   }
   const where = conditions.length ? and(...conditions) : undefined;
 
+  // Sorting by a column of the All Requisitions table: blanks always last, text ignoring case, the
+  // category as it is shown (a retired one reads as CFT), status in workflow order, and the target
+  // date as the table shows it (explicit, else date of requisition + 7). Ties, and no sort at all,
+  // fall back to newest first, so scroll-loading the next 25 stays in a stable order.
+  const text = (col: ReturnType<typeof sql>) => sql`lower(nullif(trim(${col}), ''))`;
+  const SORT_SQL: Record<RequisitionSortKey, ReturnType<typeof sql>> = {
+    model: text(sql`${testRequisitions.model}`),
+    model_no: text(sql`${testRequisitions.modelNo}`),
+    category: sql`case when coalesce(${testRequisitions.category}, '') = '' then null
+      when ${testRequisitions.category} in ('Against Quotation Test', 'Against EC Based') then ${testRequisitions.category}
+      else ${CFT_CATEGORY}::text end`,
+    ec_quotation_no: text(sql`${testRequisitions.ecQuotationNo}`),
+    responsible_person: text(sql`${testRequisitions.responsiblePerson}`),
+    source_team: text(sql`${testRequisitions.sourceTeam}`),
+    date_of_requisition: requisitionDay,
+    target: sql`coalesce(${testRequisitions.targetDate}, ${requisitionDay} + 7)`,
+    expected_completion: sql`${testRequisitions.expectedCompletionDate}`,
+    delay_reason: text(sql`${testRequisitions.delayReason}`),
+    retest_needed: sql`${testRequisitions.retestNeeded}`,
+    submitted_by: text(sql`${testRequisitions.submittedBy}`),
+    status: sql`case ${testRequisitions.status} when 'Pending' then 1 when 'In Testing' then 2 when 'Retest Needed' then 3 when 'Closed' then 4 end`,
+  };
+  const orderBy = [
+    ...(isRequisitionSortKey(sortParam) ? [sql`${SORT_SQL[sortParam]} ${sql.raw(sortDir)} nulls last`] : []),
+    desc(testRequisitions.createdAt),
+    desc(testRequisitions.id),
+  ];
+
   // Every-other-filter-but-report_result scope -- backs the Met / Missed pill
   // counts, regardless of which pill (if any) is currently selected. Computed
   // once a Category is picked, on the Closed tab, or whenever a result is
@@ -228,7 +260,7 @@ export async function GET(req: Request) {
   // Only Closed requisitions whose report has a rated target are judged.
   let reportResultCounts: { green: number; red: number } | null = null;
   if (category || status === "Closed" || reportResult === "green" || reportResult === "red") {
-    const scopedRows = await db.select().from(testRequisitions).where(where).orderBy(desc(testRequisitions.createdAt));
+    const scopedRows = await db.select().from(testRequisitions).where(where).orderBy(...orderBy);
     const scopedStatus = await reportStatusFor(scopedRows);
     let green = 0;
     let red = 0;
@@ -262,7 +294,7 @@ export async function GET(req: Request) {
       .select()
       .from(testRequisitions)
       .where(where)
-      .orderBy(desc(testRequisitions.createdAt))
+      .orderBy(...orderBy)
       .limit(PAGE_SIZE)
       .offset(offsetFor(page)),
     db.select({ count: sql<number>`count(*)::int` }).from(testRequisitions).where(where),
@@ -302,6 +334,11 @@ export async function POST(req: Request) {
   }
 
   const values: Record<string, unknown> = {};
+  // Reason for Testing is optional, but only one of the policy's reasons.
+  if (body.testing_reason !== undefined && body.testing_reason !== "" && !TESTING_REASONS.includes(body.testing_reason as string)) {
+    return error("Pick a Reason for Testing from the list.", 400);
+  }
+
   for (const [snakeKey, camelKey] of Object.entries(CAMEL_BY_SNAKE)) {
     if (body[snakeKey] !== undefined && body[snakeKey] !== "") {
       values[camelKey] = body[snakeKey];
