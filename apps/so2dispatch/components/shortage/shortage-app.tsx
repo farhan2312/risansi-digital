@@ -1070,8 +1070,8 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
               )}
             </dl>
             <p className="muted">
-              Open SOs: not Fully dispatched, Cancelled by client, Diverted or on Hold. Test SOs are left out. Pumps already in Planning&apos;s ready lots, or assembled, need no
-              stock; a Spare marked Fully ready needs none.
+              Open SOs: not Fully dispatched, Cancelled by client, Diverted or on Hold. Test SOs are left out. Pump ECs only: Spare ECs are left out. Pumps already
+              assembled need no stock.
             </p>
           </div>
         </section>

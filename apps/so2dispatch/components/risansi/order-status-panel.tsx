@@ -168,6 +168,7 @@ export function DispatchStatusControl({
   override,
   fromInvoices,
   canSet,
+  holdOnly = false,
   reason,
 }: {
   orderId: string;
@@ -175,6 +176,8 @@ export function DispatchStatusControl({
   override: string | null;
   fromInvoices: string | null;
   canSet: boolean;
+  /** Dispatch: Automatic or Hold only. */
+  holdOnly?: boolean;
   /** Why it was set by hand — shown under Hold. */
   reason?: string | null;
 }) {
@@ -219,7 +222,7 @@ export function DispatchStatusControl({
           fromInvoices={str(fromInvoices) || "Pending"}
           reason={dispatchStatusHasReason(override) ? str(reason) : ""}
           divertedTo=""
-          choices={CHOICES.filter((c) => !isClosedStatusLabel(c.value))}
+          choices={CHOICES.filter((c) => !isClosedStatusLabel(c.value) && (!holdOnly || c.value === "auto" || c.value === "Hold"))}
           onClose={() => setOpen(false)}
         />
       )}
@@ -248,7 +251,8 @@ function StatusDialog({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const [choice, setChoice] = useState(current);
+  // A status set by hand that is not offered here starts with none picked.
+  const [choice, setChoice] = useState(() => (choices.some((c) => c.value === current) ? current : ""));
   const [reason, setReason] = useState(reasonNow);
   // Hold: the reason from the list, and optional remarks with it.
   const [holdReason, setHoldReason] = useState(() => splitHoldReason(reasonNow).reason);
@@ -267,6 +271,10 @@ function StatusDialog({
   }, [onClose, saving]);
 
   async function save() {
+    if (!choice) {
+      setError("Choose a status.");
+      return;
+    }
     if (choice === "Hold" && !holdReason) {
       setError("Choose why the dispatch is on hold.");
       return;

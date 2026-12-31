@@ -95,7 +95,7 @@ export type OrderEc = {
   model_no: string | null;
   internal_model: string | null;
   quantity: number;
-  /** Pumps already ready: in Planning's ready lots or assembled. */
+  /** Pumps already assembled: they need no stock. */
   ready_qty: number;
   /** A Spare Planning marked Fully ready: nothing left to give it. */
   spare_ready: boolean;

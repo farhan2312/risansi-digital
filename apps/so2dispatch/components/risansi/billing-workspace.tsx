@@ -314,7 +314,7 @@ export function BillingWorkspace({
       list: dispatch,
       cell: (row) =>
         dispatch ? (
-          // Dispatch may set it by hand, as well as by its invoices
+          // Dispatch may put it on Hold by hand, or hand it back to its invoices
           // (Hold above it while Central Visibility holds the SO).
           <>
             <DispatchStatusControl
@@ -324,6 +324,7 @@ export function BillingWorkspace({
               fromInvoices={row.invoice_dispatch_status}
               reason={row.status_reason}
               canSet={role === "dispatch" || isCentral(role)}
+              holdOnly={role === "dispatch"}
             />
           </>
         ) : atDispatch(row as unknown as Record<string, unknown>) ? (
