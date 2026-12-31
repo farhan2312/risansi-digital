@@ -10,7 +10,8 @@ import type { Order } from "@/lib/shortage/engine";
 // SELECT only: it writes nothing there.
 //
 //   open      not Fully dispatched, Cancelled, Diverted or on Hold; no test SOs
-//   ready     a pump EC's pumps in Planning's ready lots, or assembled
+//   pumps     only: Spare ECs are left out for now (the engine still takes them)
+//   ready     a pump EC's pumps assembled, lot by lot up to the lot's quantity
 //   due       the SO's To Be Dispatch Date (its earliest lot still to go),
 //             else its delivery date as per SO
 
@@ -31,7 +32,6 @@ type Row = {
   part_items: unknown;
   part_drawing: string | null;
   spare_ready: boolean;
-  in_lots: number;
   assembled: number;
 };
 
@@ -44,15 +44,15 @@ export async function loadOpenOrders(): Promise<Order[]> {
             pl.part_drawing,
             (COALESCE(pl.actual_spare_status, '') = 'Fully ready'
               OR EXISTS (SELECT 1 FROM order_ready_lots fr WHERE fr.item_id = it.id AND fr.status = 'Fully ready')) AS spare_ready,
-            COALESCE((SELECT sum(rl.qty) FROM order_ready_lots rl WHERE rl.item_id = it.id AND rl.qty > 0), 0)::int AS in_lots,
-            COALESCE((SELECT sum(la.qty) FROM order_lot_assembly la
-                        JOIN order_ready_lots lr ON lr.id = la.lot_row_id
-                       WHERE la.item_id = it.id AND la.assembled_date IS NOT NULL AND lr.qty > 0), 0)::int AS assembled
+            COALESCE((SELECT sum(LEAST(lr.qty, (SELECT COALESCE(sum(la.qty), 0) FROM order_lot_assembly la
+                                                 WHERE la.lot_row_id = lr.id AND la.assembled_date IS NOT NULL)))
+                        FROM order_ready_lots lr WHERE lr.item_id = it.id AND lr.qty > 0), 0)::int AS assembled
        FROM orders o
        JOIN order_items it ON it.order_id = o.id
        LEFT JOIN order_planning pl ON pl.item_id = it.id
       WHERE NOT o.is_test
         AND COALESCE(o.dispatch_status, 'Pending') NOT IN ('Fully dispatch', 'Cancelled by client', 'Diverted', 'Hold')
+        AND it.item_type IS DISTINCT FROM 'Spare'
       ORDER BY o.sl_no, it.seq`
   );
   const byId = new Map<string, Order>();
@@ -71,7 +71,7 @@ export async function loadOpenOrders(): Promise<Order[]> {
       model_no: r.model_no,
       internal_model: r.internal_model,
       quantity: Number(r.quantity) || 0,
-      ready_qty: spare ? 0 : Math.max(Number(r.in_lots) || 0, Number(r.assembled) || 0),
+      ready_qty: spare ? 0 : Number(r.assembled) || 0,
       spare_ready: spare && r.spare_ready,
       drawing_standard: spare ? null : gadStandardOf(r.part_drawing),
       part_items: spare
