@@ -1,12 +1,14 @@
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, lte, sql } from "drizzle-orm";
 
 import { calendarEventToDict, error, json } from "@/lib/api";
 import { getClientIp, logAudit } from "@/lib/audit";
 import { AuthError, decodeToken } from "@/lib/auth";
+import { clashMessage, findBookingClash } from "@/lib/bedBooking";
 import { canCreateCalendarEvent } from "@/lib/calendarPermissions";
 import { db } from "@/lib/db";
 import { calendarEvents, users } from "@/lib/db/schema";
 import { CalendarRuleError, MISSING_LINK_MESSAGE, requireReportFiled, resolveLinkedRequisition } from "@/lib/calendarCompletion";
+import { bookingProblem } from "@/lib/testBedSchedule";
 import { CALENDAR_EVENT_STATUSES, CALENDAR_EVENT_TYPES, RESPONSIBLE_PERSONS } from "@/types/testing";
 
 export const dynamic = "force-dynamic";
@@ -27,8 +29,9 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const from = dayParam(searchParams.get("from"));
   const to = dayParam(searchParams.get("to"));
+  // Every event that touches the range: a test that starts before `from` but runs into it is included.
   const conditions = [];
-  if (from) conditions.push(gte(calendarEvents.eventDate, from));
+  if (from) conditions.push(sql`coalesce(${calendarEvents.endDate}, ${calendarEvents.eventDate}) >= ${from}`);
   if (to) conditions.push(lte(calendarEvents.eventDate, to));
 
   const rows = await db
@@ -63,6 +66,21 @@ export async function POST(req: Request) {
   const eventDate = typeof body.event_date === "string" ? body.event_date.trim() : "";
   if (!title) return error("'title' is required", 400);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) return error("'event_date' must be a YYYY-MM-DD date", 400);
+
+  // Every test is booked on a test bed from a start date and time to an end date and time (the end date
+  // defaults to the start date), and can't overlap another test on the same bed.
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const booking = {
+    test_bed: text(body.test_bed),
+    event_date: eventDate,
+    start_time: text(body.start_time),
+    end_date: text(body.end_date) || eventDate,
+    end_time: text(body.end_time),
+  };
+  const problem = bookingProblem(booking);
+  if (problem) return error(problem, 400);
+  const clash = await findBookingClash(booking);
+  if (clash) return error(clashMessage(booking.test_bed, clash), 409);
   const responsiblePerson = typeof body.responsible_person === "string" ? body.responsible_person.trim() : "";
   if (!RESPONSIBLE_PERSONS.includes(responsiblePerson as (typeof RESPONSIBLE_PERSONS)[number])) {
     return error(`'responsible_person' must be one of: ${RESPONSIBLE_PERSONS.join(", ")}`, 400);
@@ -104,8 +122,10 @@ export async function POST(req: Request) {
       requisitionNo: linked?.requisitionNo ?? null,
       ecQuotationNo: typeof body.ec_quotation_no === "string" && body.ec_quotation_no.trim() ? body.ec_quotation_no.trim() : null,
       responsiblePerson,
-      startTime: typeof body.start_time === "string" && body.start_time.trim() ? body.start_time.trim() : null,
-      endTime: typeof body.end_time === "string" && body.end_time.trim() ? body.end_time.trim() : null,
+      testBed: booking.test_bed,
+      startTime: booking.start_time,
+      endDate: booking.end_date,
+      endTime: booking.end_time,
       notes: typeof body.notes === "string" && body.notes.trim() ? body.notes.trim() : null,
       failureReason: failureReason || null,
       createdBy: claims.sub,
@@ -122,7 +142,7 @@ export async function POST(req: Request) {
     entityType: "calendar_event",
     entityId: created.id,
     entityLabel: created.title,
-    details: `${created.eventDate}${created.model ? ` · ${created.model}` : ""}`,
+    details: `${created.testBed} · ${created.eventDate} ${created.startTime} to ${created.endDate} ${created.endTime}${created.model ? ` · ${created.model}` : ""}`,
   });
 
   return json(calendarEventToDict(created), 201);

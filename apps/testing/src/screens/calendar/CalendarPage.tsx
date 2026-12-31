@@ -28,13 +28,26 @@ import { useAuth } from "@/contexts/AuthContext";
 import { canCreateCalendarEvent, canManageCalendar } from "@/lib/calendarPermissions";
 import { listCalendarEvents, deleteCalendarEvent } from "@/services/calendarService";
 import { localIsoDay } from "@/lib/dateRangePresets";
-import { CALENDAR_EVENT_STATUSES, RESPONSIBLE_PERSONS, type CalendarEvent } from "@/types/testing";
+import { BED_HOURS_PER_DAY, bedMinutesOnDay, daysOf, formatDuration, formatSlot, utilisationPct } from "@/lib/testBedSchedule";
+import { CALENDAR_EVENT_STATUSES, RESPONSIBLE_PERSONS, TEST_BEDS, type CalendarEvent } from "@/types/testing";
 import CalendarEventModal from "./CalendarEventModal";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-/** Week view's rows: one per Responsible Person. Every event belongs to one of them. */
-const CALENDAR_ROWS = RESPONSIBLE_PERSONS;
+
+/** Week view's rows: one per Responsible Person, or one per test bed. Events from before beds were tracked
+ * get their own "No bed" row in the bed layout, shown only when there are some. */
+type RowMode = "person" | "bed";
+const NO_BED = "No bed";
+const rowKeyOf = (e: CalendarEvent, mode: RowMode) => (mode === "person" ? e.responsible_person : (e.test_bed ?? NO_BED));
+
+/** Daily utilisation colour: green when the bed is well used, amber when partly used. A free bed stays
+ * grey (future days and Sundays are mostly free, so red there would only be noise). */
+const utilTone = (pct: number) =>
+  pct >= 75 ? { bar: "bg-pos", text: "text-pos-strong" } : pct > 0 ? { bar: "bg-warn", text: "text-warn" } : { bar: "bg-border", text: "text-text-faint" };
+
+/** "Bed 2" -> "B2", for the month view's small chips. */
+const bedShort = (bed: string) => bed.replace(/^Bed\s*/i, "B");
 
 const CARD_SHADOW = "shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]";
 
@@ -55,10 +68,7 @@ const weekDays = (date: Date): Date[] => {
   return Array.from({ length: 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
 };
 
-const formatTimeRange = (e: CalendarEvent) => {
-  if (!e.start_time) return null;
-  return e.end_time ? `${e.start_time} – ${e.end_time}` : e.start_time;
-};
+const formatTimeRange = (e: CalendarEvent) => formatSlot(e);
 
 /** Status sets the card's edge colour, its tint and its badge -- never colour alone (the badge always
  * carries the word and an icon too). */
@@ -101,9 +111,12 @@ const CalendarPage = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState<"All" | CalendarEvent["status"]>("All");
+  const [rowMode, setRowMode] = useState<RowMode>("person");
 
   const [editing, setEditing] = useState<CalendarEvent | null>(null);
   const [creatingOn, setCreatingOn] = useState<string | null>(null);
+  // The bed a new event starts on, when "Add" was clicked on a bed's row.
+  const [creatingBed, setCreatingBed] = useState<string | undefined>(undefined);
   const [deleting, setDeleting] = useState<CalendarEvent | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -141,22 +154,46 @@ const CalendarPage = () => {
     [events, statusFilter]
   );
 
+  // A test that runs over several days shows on each of them.
   const eventsByDay = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
-    for (const e of visibleEvents) map.set(e.event_date, [...(map.get(e.event_date) ?? []), e]);
+    for (const e of visibleEvents) for (const iso of daysOf(e)) map.set(iso, [...(map.get(iso) ?? []), e]);
     return map;
   }, [visibleEvents]);
 
-  // Week view: person -> day -> events, so each row only ever shows its own person's events.
-  const eventsByPersonAndDay = useMemo(() => {
+  // Week view's rows: the two people, or the three beds (plus "No bed" when an older event lacks one).
+  const calendarRows: string[] = useMemo(() => {
+    if (rowMode === "person") return [...RESPONSIBLE_PERSONS];
+    return visibleEvents.some((e) => !e.test_bed) ? [...TEST_BEDS, NO_BED] : [...TEST_BEDS];
+  }, [rowMode, visibleEvents]);
+
+  // Week view: row -> day -> events, so each row only ever shows its own person's (or bed's) events.
+  const eventsByRowAndDay = useMemo(() => {
     const map = new Map<string, Map<string, CalendarEvent[]>>();
-    for (const person of CALENDAR_ROWS) map.set(person, new Map());
+    for (const row of calendarRows) map.set(row, new Map());
     for (const e of visibleEvents) {
-      const byDay = e.responsible_person ? map.get(e.responsible_person) : undefined;
-      if (byDay) byDay.set(e.event_date, [...(byDay.get(e.event_date) ?? []), e]);
+      const key = rowKeyOf(e, rowMode);
+      const byDay = key ? map.get(key) : undefined;
+      if (!byDay) continue;
+      for (const iso of daysOf(e)) byDay.set(iso, [...(byDay.get(iso) ?? []), e]);
     }
     return map;
-  }, [visibleEvents]);
+  }, [visibleEvents, calendarRows, rowMode]);
+
+  // Daily utilisation per bed: booked minutes on each shown day, from every event whatever the status
+  // filter (a bed is taken whether the test is planned, running, done or failed).
+  const bedMinutes = useMemo(() => {
+    const map = new Map<string, Map<string, number>>();
+    for (const bed of TEST_BEDS) {
+      const byDay = new Map<string, number>();
+      for (const day of days) {
+        const iso = localIsoDay(day);
+        byDay.set(iso, bedMinutesOnDay(events, bed, iso));
+      }
+      map.set(bed, byDay);
+    }
+    return map;
+  }, [events, days]);
 
   const todayIso = localIsoDay(today);
   const monthIndex = cursor.getMonth();
@@ -255,6 +292,16 @@ const CalendarPage = () => {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
+            {mode === "week" && (
+              <ToggleGroup type="single" value={rowMode} onValueChange={(v) => v && setRowMode(v as RowMode)} className={SEGMENTED} aria-label="Rows">
+                <ToggleGroupItem value="person" className={SEGMENT}>
+                  By person
+                </ToggleGroupItem>
+                <ToggleGroupItem value="bed" className={SEGMENT}>
+                  By test bed
+                </ToggleGroupItem>
+              </ToggleGroup>
+            )}
             <ToggleGroup type="single" value={mode} onValueChange={(v) => v && setMode(v as "week" | "month")} className={SEGMENTED} aria-label="View">
               <ToggleGroupItem value="week" className={SEGMENT}>
                 Week
@@ -270,7 +317,7 @@ const CalendarPage = () => {
           <div className={cn("overflow-x-auto border-t border-border transition-opacity", isLoading && "opacity-60")}>
             <div className="grid min-w-[1000px] grid-cols-[160px_repeat(7,minmax(0,1fr))]">
               <div className="sticky left-0 z-10 border-b border-border bg-secondary px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                Person
+                {rowMode === "person" ? "Person" : "Test bed"}
               </div>
               {days.map((day) => {
                 const iso = localIsoDay(day);
@@ -293,20 +340,29 @@ const CalendarPage = () => {
                 );
               })}
 
-              {CALENDAR_ROWS.map((person, rowIndex) => {
-                const personEvents = eventsByPersonAndDay.get(person);
-                const weekCount = days.reduce((n, d) => n + (personEvents?.get(localIsoDay(d))?.length ?? 0), 0);
-                const lastRow = rowIndex === CALENDAR_ROWS.length - 1;
+              {calendarRows.map((person) => {
+                const personEvents = eventsByRowAndDay.get(person);
+                // A test over several days counts once.
+                const weekCount = new Set(days.flatMap((d) => (personEvents?.get(localIsoDay(d)) ?? []).map((e) => e.id))).size;
+                const isBedRow = rowMode === "bed";
+                // "Add" on a bed's row books the new test on that bed.
+                const addBed = isBedRow && person !== NO_BED ? person : undefined;
                 return (
                   <Fragment key={person}>
-                    <div className={cn("sticky left-0 z-10 flex items-start gap-2.5 bg-card px-4 py-3.5", !lastRow && "border-b border-border")}>
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent" aria-hidden="true">
-                        {person.charAt(0).toUpperCase()}
+                    <div className="sticky left-0 z-10 flex items-start gap-2.5 border-b border-border bg-card px-4 py-3.5">
+                      <span
+                        className={cn(
+                          "flex size-8 shrink-0 items-center justify-center text-xs font-bold",
+                          isBedRow ? "rounded-lg bg-secondary text-text-h" : "rounded-full bg-accent-soft text-accent"
+                        )}
+                        aria-hidden="true"
+                      >
+                        {isBedRow ? (person === NO_BED ? "–" : bedShort(person)) : person.charAt(0).toUpperCase()}
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-text-h">{person}</span>
                         <span className="block text-xs text-muted-foreground">
-                          {weekCount} this {mode}
+                          {person === NO_BED ? `${weekCount} older event${weekCount === 1 ? "" : "s"}` : `${weekCount} this ${mode}`}
                         </span>
                       </span>
                     </div>
@@ -317,7 +373,7 @@ const CalendarPage = () => {
                       return (
                         <div
                           key={`${person}-${iso}`}
-                          className={cn("group/cell flex min-h-[116px] flex-col gap-2 border-l border-border p-2", !lastRow && "border-b", isToday ? "bg-accent-soft/40" : "bg-card")}
+                          className={cn("group/cell flex min-h-[116px] flex-col gap-2 border-b border-l border-border p-2", isToday ? "bg-accent-soft/40" : "bg-card")}
                         >
                           {cellEvents.map((e) => {
                             const st = STATUS_STYLE[e.status];
@@ -349,6 +405,14 @@ const CalendarPage = () => {
                                     {e.event_type !== "Test" && (
                                       <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{e.event_type}</span>
                                     )}
+                                    {/* The other grouping, so a card always says both who and where. */}
+                                    {isBedRow
+                                      ? e.responsible_person && (
+                                          <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">{e.responsible_person}</span>
+                                        )
+                                      : e.test_bed && (
+                                          <span className="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">{e.test_bed}</span>
+                                        )}
                                   </div>
                                   {e.status === "Failed" && e.failure_reason && (
                                     <div className="mt-1 line-clamp-2 text-[11px] leading-snug text-neg-strong" title={e.failure_reason}>
@@ -373,7 +437,10 @@ const CalendarPage = () => {
                           {canCreate && (
                             <button
                               type="button"
-                              onClick={() => setCreatingOn(iso)}
+                              onClick={() => {
+                                setCreatingBed(addBed);
+                                setCreatingOn(iso);
+                              }}
                               className={cn(
                                 "flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-dashed border-border bg-transparent text-[11px] font-medium text-text-faint transition hover:border-accent hover:bg-accent-soft/50 hover:text-accent",
                                 cellEvents.length === 0 ? "min-h-[56px] flex-1" : "py-1 opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100"
@@ -384,6 +451,53 @@ const CalendarPage = () => {
                             </button>
                           )}
                           {!canCreate && cellEvents.length === 0 && <div className="min-h-[56px] flex-1 rounded-lg border border-dashed border-border/70" />}
+                        </div>
+                      );
+                    })}
+                  </Fragment>
+                );
+              })}
+
+              {/* ---- Daily bed utilisation: booked time on each bed, against an 8-hour working day ---- */}
+              <div className="sticky left-0 z-10 flex items-center border-b border-border bg-secondary px-4 py-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                Bed utilisation
+              </div>
+              <div className="col-span-7 flex items-center border-b border-l border-border bg-secondary px-3 py-2 text-[11px] text-muted-foreground">
+                Booked time on each bed, as a % of a {BED_HOURS_PER_DAY}-hour working day. Every test counts, whatever its status.
+              </div>
+              {TEST_BEDS.map((bed, bedIndex) => {
+                const byDay = bedMinutes.get(bed);
+                const weekMinutes = days.reduce((n, d) => n + (byDay?.get(localIsoDay(d)) ?? 0), 0);
+                const lastBed = bedIndex === TEST_BEDS.length - 1;
+                return (
+                  <Fragment key={`util-${bed}`}>
+                    <div className={cn("sticky left-0 z-10 flex items-center gap-2.5 bg-card px-4 py-2.5", !lastBed && "border-b border-border")}>
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary text-xs font-bold text-text-h" aria-hidden="true">
+                        {bedShort(bed)}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-text-h">{bed}</span>
+                        <span className="block text-xs text-muted-foreground">{weekMinutes ? `${formatDuration(weekMinutes)} this week` : "Free all week"}</span>
+                      </span>
+                    </div>
+                    {days.map((day) => {
+                      const iso = localIsoDay(day);
+                      const minutes = byDay?.get(iso) ?? 0;
+                      const pct = utilisationPct(minutes);
+                      const tone = utilTone(pct);
+                      return (
+                        <div
+                          key={`util-${bed}-${iso}`}
+                          className={cn("flex flex-col justify-center gap-1.5 border-l border-border px-3 py-2.5", !lastBed && "border-b", iso === todayIso ? "bg-accent-soft/40" : "bg-card")}
+                          title={`${bed} · ${dayLabel(day)}: ${minutes ? `${formatDuration(minutes)} booked (${pct}% of ${BED_HOURS_PER_DAY} h)` : "free"}`}
+                        >
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className={cn("text-sm font-bold tabular-nums", minutes ? tone.text : "text-text-faint")}>{minutes ? `${pct}%` : "Free"}</span>
+                            {minutes > 0 && <span className="truncate text-[11px] text-muted-foreground tabular-nums">{formatDuration(minutes)}</span>}
+                          </div>
+                          <div className="h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+                            <div className={cn("h-full rounded-full", tone.bar)} style={{ width: `${Math.min(pct, 100)}%` }} />
+                          </div>
                         </div>
                       );
                     })}
@@ -445,12 +559,34 @@ const CalendarPage = () => {
                             title={`${e.title}${formatTimeRange(e) ? ` · ${formatTimeRange(e)}` : ""}${e.model ? ` · ${e.model}` : ""} · ${statusLabel(e)}${e.status === "Failed" && e.failure_reason ? ` · Reason: ${e.failure_reason}` : ""}`}
                           >
                             {e.status === "Failed" && <CircleX className="size-3 shrink-0 text-neg-strong" aria-hidden="true" />}
-                            {formatTimeRange(e) && <span className="shrink-0 font-normal text-muted-foreground tabular-nums">{e.start_time}</span>}
+                            {/* The start time on the day it starts; "cont." on the days a longer test runs on into. */}
+                            {e.start_time && <span className="shrink-0 font-normal text-muted-foreground tabular-nums">{iso === e.event_date ? e.start_time : "cont."}</span>}
                             <span className="truncate">{e.title}</span>
                           </button>
                         );
                       })}
                     </div>
+                    {(() => {
+                      // Each bed in use that day, with its utilisation.
+                      const used = TEST_BEDS.map((bed) => ({ bed, minutes: bedMinutes.get(bed)?.get(iso) ?? 0 })).filter((b) => b.minutes > 0);
+                      if (!used.length) return null;
+                      return (
+                        <div className="mt-auto flex flex-wrap gap-1 pt-1">
+                          {used.map(({ bed, minutes }) => {
+                            const pct = utilisationPct(minutes);
+                            return (
+                              <span
+                                key={bed}
+                                className={cn("rounded px-1 py-px text-[10px] font-semibold tabular-nums", pct >= 75 ? "bg-pos-soft text-pos-strong" : "bg-warn-soft text-warn")}
+                                title={`${bed}: ${formatDuration(minutes)} booked (${pct}% of ${BED_HOURS_PER_DAY} h)`}
+                              >
+                                {bedShort(bed)} {pct}%
+                              </span>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })}
@@ -463,14 +599,17 @@ const CalendarPage = () => {
         <CalendarEventModal
           event={editing}
           defaultDate={creatingOn ?? undefined}
+          defaultBed={creatingBed}
           canManage={editing ? canManage : canCreate}
           onClose={() => {
             setEditing(null);
             setCreatingOn(null);
+            setCreatingBed(undefined);
           }}
           onSaved={() => {
             setEditing(null);
             setCreatingOn(null);
+            setCreatingBed(undefined);
             load();
           }}
           onRequestDelete={(e) => {
