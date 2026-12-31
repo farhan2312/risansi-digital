@@ -2283,8 +2283,8 @@ const ROLE_BY_DEPT: Record<DeptKey, string> = {
 
 export type SetOrderStatusResult = { ok: true } | { ok: false; error: string };
 
-/** The dispatch states Dispatch may set by hand. */
-const DISPATCH_MANUAL_STATUSES = ["Pending", "LOT dispatch", "Fully dispatch", "Hold"];
+/** The dispatch states Dispatch may set by hand: Hold only (Automatic hands it back to the invoices). */
+const DISPATCH_MANUAL_STATUSES = ["Hold"];
 
 /**
  * Central Visibility sets an order's status by hand: cancelled by the client,
@@ -2307,6 +2307,7 @@ export async function setOrderStatusAction(
   // Central's.
   const omCancel = user.role === "order_making" && next === "Cancelled by client";
   const dispatchSet = user.role === "dispatch" && (next === null || DISPATCH_MANUAL_STATUSES.includes(next));
+  if (user.role === "dispatch" && !dispatchSet) return { ok: false, error: "Dispatch can set Hold or Automatic only." };
   if (!isCentral(user.role) && !omCancel && !dispatchSet) {
     return { ok: false, error: "Only Central Visibility or Admin can change an order's status." };
   }
