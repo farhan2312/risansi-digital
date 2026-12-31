@@ -3,10 +3,12 @@ import { eq } from "drizzle-orm";
 import { calendarEventToDict, error, json } from "@/lib/api";
 import { getClientIp, logAudit } from "@/lib/audit";
 import { AuthError, decodeToken } from "@/lib/auth";
+import { clashMessage, findBookingClash } from "@/lib/bedBooking";
 import { canManageCalendar } from "@/lib/calendarPermissions";
 import { db } from "@/lib/db";
 import { calendarEvents } from "@/lib/db/schema";
 import { CalendarRuleError, MISSING_LINK_MESSAGE, requireReportFiled, resolveLinkedRequisition } from "@/lib/calendarCompletion";
+import { bookingProblem, isClockTime, isIsoDay } from "@/lib/testBedSchedule";
 import { CALENDAR_EVENT_STATUSES, CALENDAR_EVENT_TYPES, RESPONSIBLE_PERSONS } from "@/types/testing";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +20,14 @@ const FIELD_MAP: Record<string, string> = {
   responsible_person: "responsiblePerson",
   status: "status",
   event_date: "eventDate",
+  test_bed: "testBed",
   start_time: "startTime",
+  end_date: "endDate",
   end_time: "endTime",
   notes: "notes",
 };
+
+const BOOKING_KEYS = ["test_bed", "event_date", "start_time", "end_date", "end_time"] as const;
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let claims;
@@ -103,6 +109,36 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     failureReasonValue = null;
   }
 
+  // The test bed booking as it will be after this edit. Every event needs a full one (bed, start and end
+  // date and time) that doesn't overlap another test on the same bed -- except an older event, from
+  // before test beds were tracked, that is already Completed or Failed and still has no bed: its bed and
+  // times often aren't known any more, so it can be saved as it is (whatever booking fields it does send
+  // must still be well-formed).
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const finalOf = (key: (typeof BOOKING_KEYS)[number], current: string | null) => (body[key] !== undefined ? text(body[key]) : (current ?? ""));
+  const finalEventDate = finalOf("event_date", existing.eventDate);
+  const booking = {
+    test_bed: finalOf("test_bed", existing.testBed),
+    event_date: finalEventDate,
+    start_time: finalOf("start_time", existing.startTime),
+    end_date: finalOf("end_date", existing.endDate) || finalEventDate,
+    end_time: finalOf("end_time", existing.endTime),
+  };
+  const bookingTouched = BOOKING_KEYS.some((k) => body[k] !== undefined);
+  const exempt = !existing.testBed && !booking.test_bed && (finalStatus === "Completed" || finalStatus === "Failed");
+  let checkedBooking = false;
+  if (exempt) {
+    if (booking.start_time && !isClockTime(booking.start_time)) return error("Enter the start time as HH:MM.", 400);
+    if (booking.end_time && !isClockTime(booking.end_time)) return error("Enter the end time as HH:MM.", 400);
+    if (body.end_date !== undefined && booking.end_date && !isIsoDay(booking.end_date)) return error("'end_date' must be a YYYY-MM-DD date", 400);
+  } else if (bookingTouched || !existing.testBed) {
+    const problem = bookingProblem(booking);
+    if (problem) return error(problem, 400);
+    const clash = await findBookingClash(booking, existing.id);
+    if (clash) return error(clashMessage(booking.test_bed, clash), 409);
+    checkedBooking = true;
+  }
+
   const values: Record<string, unknown> = {};
   if (failureReasonValue !== undefined) values.failureReason = failureReasonValue;
   if (linkValue !== undefined) values.requisitionNo = linkValue;
@@ -113,6 +149,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     // "" clears an optional field (model/start_time/end_time/notes) to NULL, same convention as the
     // requisition PATCH route -- title/event_date are validated above and never blank here.
     values[camelKey] = typeof v === "string" && v.trim() === "" && snakeKey !== "title" && snakeKey !== "event_date" ? null : typeof v === "string" ? v.trim() : v;
+  }
+  // A checked booking is saved whole, so the end date is always stored (it defaults to the start date).
+  if (checkedBooking) {
+    values.testBed = booking.test_bed;
+    values.eventDate = booking.event_date;
+    values.startTime = booking.start_time;
+    values.endDate = booking.end_date;
+    values.endTime = booking.end_time;
   }
   values.updatedAt = new Date();
 

@@ -486,11 +486,17 @@ export const calendarEvents = pgTable("calendar_events", {
   // Why the event failed -- required by the API when status is 'Failed', cleared otherwise
   // (scripts/add-calendar-events-failure-reason-column.mjs).
   failureReason: text("failure_reason"),
+  // The day the test starts. With startTime, endDate and endTime it is the test's booked slot on its
+  // test bed (lib/testBedSchedule.ts): the API requires all of them, plus testBed, on every new event.
   eventDate: date("event_date").notNull(),
-  // Free text like "10:00 AM", same convention as pump_test_reports.pump_started_at -- both optional,
-  // an all-day event has neither.
+  // "HH:MM", 24-hour (the form's time inputs). Events from before test beds were tracked may have none.
   startTime: varchar("start_time", { length: 20 }),
   endTime: varchar("end_time", { length: 20 }),
+  // The day the test ends; null on an older event means the same day as eventDate
+  // (scripts/add-calendar-events-test-bed-columns.mjs).
+  endDate: date("end_date"),
+  // Which test bed the pump runs on (TEST_BEDS in types/testing.ts). Two tests on one bed can't overlap.
+  testBed: varchar("test_bed", { length: 20 }),
   notes: text("notes"),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdByName: varchar("created_by_name", { length: 100 }).notNull(),

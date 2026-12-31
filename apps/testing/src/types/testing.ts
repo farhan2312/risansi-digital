@@ -1026,6 +1026,11 @@ export type CalendarEventType = (typeof CALENDAR_EVENT_TYPES)[number];
 export const CALENDAR_EVENT_STATUSES = ["Planned", "In Testing", "Completed", "Failed"] as const;
 export type CalendarEventStatus = (typeof CALENDAR_EVENT_STATUSES)[number];
 
+/** The shop's test beds. Every test is booked on one, from a start date and time to an end date and
+ * time, and two tests can't overlap on the same bed (see lib/testBedSchedule.ts). */
+export const TEST_BEDS = ["Bed 1", "Bed 2", "Bed 3"] as const;
+export type TestBed = (typeof TEST_BEDS)[number];
+
 /** One event on the Testing Calendar. Everyone signed in can see it; only Admin can create/update/
  * delete (enforced server-side, /api/calendar-events). */
 export interface CalendarEvent {
@@ -1042,8 +1047,14 @@ export interface CalendarEvent {
   /** Who it's for -- the calendar's row grouping (RESPONSIBLE_PERSONS); null = unassigned. */
   responsible_person: string | null;
   status: CalendarEventStatus;
+  /** The test bed it runs on (TEST_BEDS); null only on events from before beds were tracked. */
+  test_bed: string | null;
+  /** Start date (YYYY-MM-DD). */
   event_date: string;
+  /** "HH:MM", 24-hour. */
   start_time: string | null;
+  /** End date; null on an older event means the same day as event_date. */
+  end_date: string | null;
   end_time: string | null;
   notes: string | null;
   /** Why it failed -- set only while status is "Failed" (required then). */
@@ -1064,7 +1075,9 @@ export interface NewCalendarEventInput {
   requisition_no?: string;
   responsible_person?: string;
   status?: CalendarEventStatus;
+  test_bed?: string;
   start_time?: string;
+  end_date?: string;
   end_time?: string;
   notes?: string;
   /** Required when status is "Failed"; ignored (and cleared) for every other status. */
