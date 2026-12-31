@@ -3666,7 +3666,8 @@ export async function importEcsAction(
       return { ok: false, error: "The ECs ticked could not be read." };
     }
   }
-  const isPicked = (e: { ecNo: string }) => !picked || picked.has(e.ecNo.trim().toUpperCase());
+  // None sent: a possible duplicate is left out, as the preview leaves it unticked.
+  const isPicked = (e: { ecNo: string; duplicateOf?: string }) => (picked ? picked.has(e.ecNo.trim().toUpperCase()) : !e.duplicateOf);
 
   const todo = preview.ecs.filter((e) => (e.status === "ok" || e.status === "warn") && e.orderId && isPicked(e));
   const failed: { ecNo: string; error: string }[] = [];

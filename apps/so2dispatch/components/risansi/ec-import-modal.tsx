@@ -67,13 +67,16 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
     setBusy(null);
     if (r.ok) {
       setPreview(r.preview);
-      setPicked(new Set(r.preview.ecs.filter(importable).map(keyOf)));
+      // A possible duplicate is left unticked: ticked only by hand.
+      setPicked(new Set(r.preview.ecs.filter((e) => importable(e) && !e.duplicateOf).map(keyOf)));
     } else setError(r.error);
   };
 
   const passed = preview?.ecs.filter(importable) ?? [];
   const ready = passed.filter((e) => picked.has(keyOf(e)));
-  const allPicked = passed.length > 0 && ready.length === passed.length;
+  // "Tick all" ticks every EC but a possible duplicate.
+  const usual = passed.filter((e) => !e.duplicateOf);
+  const allPicked = usual.length > 0 && usual.every((e) => picked.has(keyOf(e)));
   const toggle = (e: ImportEc) =>
     setPicked((p) => {
       const n = new Set(p);
@@ -106,7 +109,7 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
           <div>
             <h2 className="text-lg font-semibold">Import ECs</h2>
             <p className="text-xs text-white/75">
-              The ERP&apos;s EC export, as it comes. Each EC goes on its SO (already in the portal); rows with the same EC No. become one EC — a Pump EC&apos;s quantity taken once, a Spare EC&apos;s quantities added up; a Pump EC&apos;s packing accessories one a row (Item Code, Item Description, Qty, Remarks). An EC already in the portal shows what the sheet changes, made on import. Untick any EC not to import.
+              The ERP&apos;s EC export, as it comes. Each EC goes on its SO (already in the portal); rows with the same EC No. become one EC — a Pump EC&apos;s quantity taken once, a Spare EC&apos;s quantities added up; a Pump EC&apos;s packing accessories one a row (Item Code, Item Description, Qty, Remarks). An EC already in the portal shows what the sheet changes, made on import — also one on its SO under an EC No. written another way (EC/26/1564/40259 for EC/26/1/1564/40259), its EC No. corrected. A Fully dispatched SO takes no new EC; a possible duplicate (same model and quantity as an EC on its SO) is left unticked. Untick any EC not to import.
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={!!busy} aria-label="Close" className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white disabled:opacity-50">
@@ -180,7 +183,7 @@ function EcImportModal({ onClose }: { onClose: () => void }) {
                         if (el) el.indeterminate = ready.length > 0 && !allPicked;
                       }}
                       disabled={!passed.length || !!busy}
-                      onChange={() => setPicked(allPicked ? new Set() : new Set(passed.map(keyOf)))}
+                      onChange={() => setPicked(allPicked ? new Set() : new Set([...picked, ...usual.map(keyOf)]))}
                       className="h-4 w-4 accent-[#2F5496]"
                     />
                   </th>

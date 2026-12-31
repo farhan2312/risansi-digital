@@ -7,6 +7,11 @@ import "server-only";
 // Spare's rows' quantities added — and each EC checked against its SO. An EC
 // already in the portal is compared with it: what the sheet changes is listed
 // (Quantity: 22 → 2), to be made on import; the same, it is skipped.
+// An EC No. not in the portal as written may be on its SO written another way
+// (EC/26/1564/40259 for EC/26/1/1564/40259: the same last number): that EC is
+// updated, its EC No. corrected, not added again. A Fully dispatched SO takes
+// no new EC (a real one missing is added by hand), and a new EC with the model
+// and quantity of one its SO has already is flagged a possible duplicate.
 // A pump's packing accessories come one a row (Item Code, Item Description,
 // Qty, Remarks, right of the EC's own columns): an EC's rows give its list.
 // Nothing is written here; the action creates (or updates) the ECs the preview passed.
@@ -157,7 +162,17 @@ export type ImportEc = {
   changes?: EcChange[];
   /** A pump's packing accessories, from its rows (none on a Spare). */
   packing: PackingItem[];
+  /** A new EC its SO may have already (same model and quantity): that EC's No. Left unticked. */
+  duplicateOf?: string;
 };
+
+/** An EC No.'s last part (40259 of EC/26/1/1564/40259), when it carries a number. */
+const serialOf = (ecNo: string) => {
+  const s = String(ecNo ?? "").trim().split("/").pop()?.trim().toUpperCase() ?? "";
+  return /\d/.test(s) ? s : "";
+};
+/** A model as compared: letters and digits only, upper case. */
+const modelKey = (v: unknown) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 /** An EC's fields as the EC form names them. */
 const EC_LABEL = new Map((ORDER_SECTIONS.find((s) => s.key === "item")?.fields ?? []).map((f) => [f.column, f.label]));
@@ -371,10 +386,11 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
   const ecNos = [...new Set(ecs.map((e) => e.ecNo.toUpperCase()).filter(Boolean))];
   const [sos, have] = await Promise.all([
     soNos.length
-      ? query<{ id: string; so_no: string; order_type: string | null; only_billing: boolean; closed: boolean }>(
+      ? query<{ id: string; so_no: string; order_type: string | null; only_billing: boolean; closed: boolean; fully: boolean }>(
           `SELECT o.id::text, o.so_no, o.order_type,
                   (COALESCE(o.only_billing, '') = 'Yes' OR o.bill_mode = 'Only Billing') AS only_billing,
-                  ${orderStatusSql("o")} = ANY($2::text[]) AS closed
+                  ${orderStatusSql("o")} = ANY($2::text[]) AS closed,
+                  lower(${orderStatusSql("o")}) = 'fully dispatch' AS fully
              FROM orders o WHERE upper(btrim(o.so_no)) = ANY($1::text[])`,
           [soNos, [...CLOSED_ORDER_STATUSES]]
         )
@@ -393,6 +409,34 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
   for (const s of sos.rows) soBy.set(s.so_no.trim().toUpperCase(), [...(soBy.get(s.so_no.trim().toUpperCase()) ?? []), s]);
   const haveBy = new Map<string, (typeof have.rows)[number][]>();
   for (const h of have.rows) haveBy.set(h.ec, [...(haveBy.get(h.ec) ?? []), h]);
+  // Each SO's ECs already in the portal: for an EC No. written another way, and a possible duplicate.
+  type OnSo = { id: string; order_id: string; ec_no: string; model_no: string | null; internal_model: string | null; quantity: number | null; so_no: string | null; item: Record<string, unknown>; lots_qty: number | null };
+  const soIds = [...new Set(sos.rows.map((s) => s.id))];
+  const onSo = new Map<string, OnSo[]>();
+  if (soIds.length) {
+    const r = await query<OnSo>(
+      `SELECT i.id::text AS id, i.order_id::text AS order_id, i.ec_no, i.model_no, i.internal_model, i.quantity, o.so_no, to_jsonb(i) AS item,
+              (SELECT sum(l.qty) FROM order_ready_lots l WHERE l.item_id = i.id)::int AS lots_qty
+         FROM order_items i JOIN orders o ON o.id = i.order_id
+        WHERE i.order_id = ANY($1::uuid[]) ORDER BY i.seq`,
+      [soIds]
+    );
+    for (const x of r.rows) onSo.set(x.order_id, [...(onSo.get(x.order_id) ?? []), x]);
+  }
+  // The ECs in the portal an EC of the sheet already is: by its EC No. as written…
+  const claimed = new Set(have.rows.map((h) => h.id));
+  // …else on its SO, by the same last number written another way — one EC of the portal for one of the sheet.
+  const twinOf = new Map<ImportEc, OnSo>();
+  for (const e of ecs) {
+    const serial = serialOf(e.ecNo);
+    const so = soBy.get(e.soNo.toUpperCase()) ?? [];
+    if (!serial || haveBy.has(e.ecNo.toUpperCase()) || so.length !== 1) continue;
+    const t = (onSo.get(so[0].id) ?? []).find((x) => !claimed.has(x.id) && serialOf(x.ec_no) === serial);
+    if (t) {
+      claimed.add(t.id);
+      twinOf.set(e, t);
+    }
+  }
   for (const e of ecs) {
     const found = soBy.get(e.soNo.toUpperCase()) ?? [];
     if (e.soNo && found.length === 0) e.errors.push(`SO ${e.soNo} is not in the portal`);
@@ -433,10 +477,12 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
       e.packing = [];
     }
     // Already in the portal: what the sheet changes on it (only the fields the sheet fills), else skipped.
+    // On its SO under an EC No. written another way: the same, and the EC No. corrected.
     const inPortal = e.ecNo ? (haveBy.get(e.ecNo.toUpperCase()) ?? []) : [];
-    if (inPortal.length) {
+    const twin = inPortal.length ? undefined : twinOf.get(e);
+    if (inPortal.length || twin) {
       e.status = "skip";
-      const cur = inPortal[0];
+      const cur = inPortal[0] ?? twin!;
       if (inPortal.length > 1) {
         e.warnings = [`In the portal more than once (${inPortal.map((h) => h.so_no ?? "?").join(", ")}): not changed`];
         continue;
@@ -448,6 +494,10 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
       const changes: EcChange[] = (givenOf.get(e) ?? [])
         .filter((f) => f in e.input && !sameValue(cur.item[f], e.input[f]))
         .map((f) => ({ field: f, label: EC_LABEL.get(f) ?? f, from: cur.item[f] == null ? "" : String(cur.item[f]), to: String(e.input[f] ?? "") }));
+      if (twin) {
+        changes.unshift({ field: "ec_no", label: EC_LABEL.get("ec_no") ?? "EC No.", from: twin.ec_no, to: e.ecNo });
+        e.warnings.push(`Already on ${e.soNo} as ${twin.ec_no}: that EC is updated and its EC No. corrected, not added again`);
+      }
       // Its packing accessories, when the sheet lists some: the whole list replaced.
       // None listed leaves the saved ones as they are.
       const saved = packingItemsOf(cur.item.packing_items);
@@ -476,6 +526,20 @@ export async function previewEcImport(buffer: ArrayBuffer): Promise<EcImportPrev
       }
       e.status = e.errors.length ? "error" : "update";
       continue;
+    }
+    // A new EC. A Fully dispatched SO takes none from the import: one really missing is added by hand.
+    if (found.length === 1 && found[0].fully) e.errors.push("The SO is Fully dispatched: not added. Add the EC by hand if it is a real one");
+    // Its SO has an EC of the same model and quantity already (one no EC of the sheet is): a possible duplicate, left unticked.
+    if (e.orderId && !e.errors.length) {
+      const models = [e.input.model_no, e.input.internal_model].map(modelKey).filter(Boolean);
+      const qty = Number(e.input.quantity);
+      const same = (onSo.get(e.orderId) ?? []).find(
+        (x) => !claimed.has(x.id) && Number(x.quantity) === qty && [x.model_no, x.internal_model].map(modelKey).some((m) => m && models.includes(m))
+      );
+      if (same) {
+        e.duplicateOf = same.ec_no;
+        e.warnings.push(`Possible duplicate of ${same.ec_no} (same model and quantity): left unticked, tick it only if it is a separate EC`);
+      }
     }
     if (e.errors.length) {
       e.status = "error";
