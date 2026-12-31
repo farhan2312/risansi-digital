@@ -1225,7 +1225,8 @@ export function DepartmentWorkspace({
                 ...lotCols(),
                 {
                   key: "assembly",
-                  label: "Assembly & Packing",
+                  // A Spare is only packed, never assembled.
+                  label: ecKind === "pump" ? "Assembly & Packing" : "Packing",
                   thClass: "px-4 py-3 whitespace-nowrap",
                   tdClass: "px-4 py-3 whitespace-nowrap",
                   cell: (g: SoGroup) => {
