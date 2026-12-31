@@ -52,7 +52,7 @@ export interface RequisitionFilters {
   dir?: SortDir;
 }
 
-/** Server-paginated, 25/page, with the All Requisitions filter bar's full
+/** Server-paginated, 50/page, with the All Requisitions filter bar's full
  * filter set applied server-side. */
 export const listRequisitions = async (
   status?: RequisitionStatus,

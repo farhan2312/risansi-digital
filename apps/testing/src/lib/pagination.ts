@@ -5,12 +5,15 @@
  * or a manually-edited URL shouldn't break the page. */
 export const PAGE_SIZE = 25;
 
+/** All Requisitions (GET /api/requisitions) shows 50 a page, with numbered pages. */
+export const REQUISITIONS_PAGE_SIZE = 50;
+
 export function parsePage(req: Request): number {
   const raw = new URL(req.url).searchParams.get("page");
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 ? n : 1;
 }
 
-export function offsetFor(page: number): number {
-  return (page - 1) * PAGE_SIZE;
+export function offsetFor(page: number, pageSize: number = PAGE_SIZE): number {
+  return (page - 1) * pageSize;
 }
