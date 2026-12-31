@@ -47,7 +47,9 @@ const PAGE_SIZE = 100;
 // text. Two columns are computed rather than read off the row, so they say
 // where their value comes from.
 
-const DATE_COLS = new Set(['enquiry_date', 'quote_date', 'revised_on']);
+const DATE_COLS = new Set(['enquiry_date', 'quote_date', 'revised_on', 'po_date']);
+// so_dates is deliberately not here: it can hold several dates for one row,
+// which no date parse reads. As ISO text it still sorts chronologically.
 
 /** Won coverage, in its own order: still Open before Closed. */
 const SO_STATUS_ORDER = ['Open', 'Closed'] as const;

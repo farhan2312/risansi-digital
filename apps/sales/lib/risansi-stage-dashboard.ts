@@ -172,7 +172,12 @@ export const STAGE_COLUMNS: Record<DashStage, StageColumn[]> = {
     { key: 'value_cr',   label: 'Won Value', num: true, width: 100 },
     { key: 'final_cr',   label: 'Final', num: true, width: 95 },
     { key: 'po_number',  label: 'PO No.', width: 120 },
+    // Each date beside the number it belongs to. The full export has carried
+    // both for a while; the table export is built from these columns, so
+    // until now it was the one place a Won row arrived without its dates.
+    { key: 'po_date',    label: 'PO Date', width: 100 },
     { key: 'so_numbers', label: 'SO No.', width: 130 },
+    { key: 'so_dates',   label: 'SO Date', width: 100 },
     { key: 'so_sum_cr',  label: 'SO Value', num: true, width: 95 },
     { key: 'so_status',  label: 'Coverage', width: 95 },
     ...COMMON_TAIL,

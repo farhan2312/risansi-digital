@@ -22,6 +22,12 @@ export interface StageDashRow extends StageRow {
   product: string; stage: string;
   quote_ref: string | null; client_code: string; tour_name: string | null;
   revised_on: string | null; so_numbers: string | null; po_number: string | null;
+  /** The PO's own date, beside its number. */
+  po_date: string | null;
+  /** The SO dates, in the same order as so_numbers, so the Nth date is the
+   *  Nth number's. 1,379 Won opportunities have exactly one SO and 7 have
+   *  more, so this is one date almost every time and a short list rarely. */
+  so_dates: string | null;
   quotation_link: string | null; doc_count: number;
   eta_text: string | null;
   enquiry_date: string | null;
@@ -92,7 +98,11 @@ export async function loadStageRows(stage: DashStage, sp: SearchParams): Promise
              (SELECT count(*) FROM opportunity_offer_revisions v WHERE v.opportunity_id = o.id)::int AS rev_count,
              (SELECT COALESCE(SUM(s.so_value_cr), 0) FROM opportunity_sales_orders s WHERE s.opportunity_id = o.id)::float8 AS so_sum_cr,
              (SELECT string_agg(s.so_number, ', ' ORDER BY s.so_date, s.id) FROM opportunity_sales_orders s WHERE s.opportunity_id = o.id) AS so_numbers,
-             o.po_number, o.lost_to_competitor, o.lost_reason, o.drop_reason,
+             -- Same ORDER BY as so_numbers above, so the two columns line up
+             -- row for row on the few opportunities that carry several SOs.
+             (SELECT string_agg(s.so_date::text, ', ' ORDER BY s.so_date, s.id) FROM opportunity_sales_orders s WHERE s.opportunity_id = o.id) AS so_dates,
+             o.po_number, o.po_date::text AS po_date,
+             o.lost_to_competitor, o.lost_reason, o.drop_reason,
              o.drop_reason_other, o.quotation_link,
              o.eta_text, o.enquiry_date::text AS enquiry_date,
              (SELECT count(*) FROM opportunity_quotation_files qf WHERE qf.opportunity_id = o.id)::int AS doc_count,

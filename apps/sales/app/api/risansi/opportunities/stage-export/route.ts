@@ -173,6 +173,17 @@ function cellValue(r: StageDashRow, key: string, todayIdx: number): Cell {
     case 'quote_date':  return asDate(r.quote_date);
     case 'enquiry_date': return asDate(r.enquiry_date);
     case 'revised_on':  return asDate(r.revised_on);
+    case 'po_date':     return asDate(r.po_date);
+    case 'so_dates': {
+      // One SO becomes a real date cell, which is what almost every Won row
+      // is. Several stay text, in the order their numbers are in, because a
+      // cell holds one date and splitting the column would leave the 1,379
+      // single-SO rows with an empty second one.
+      const all = (r.so_dates ?? '').split(',').map(s => s.trim()).filter(Boolean);
+      if (all.length === 0) return null;
+      if (all.length === 1) return asDate(all[0]);
+      return all.join(', ');
+    }
     case 'so_status': {
       const base = r.final_cr != null ? Number(r.final_cr) : r.value_cr;
       return base > 0 && r.so_sum_cr >= base ? 'Closed' : 'Open';
