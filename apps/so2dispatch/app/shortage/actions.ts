@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/session";
 import { canEditShortage, canSeeShortage } from "@/lib/shortage/access";
 import { key, parseBom, parseStock, type Cell, type ParsedBom, type ParsedStock } from "@/lib/shortage/engine";
 import { readSheets } from "@/lib/shortage/excel";
-import { bomParts, currentUploads } from "@/lib/shortage/data";
+import { bomParts, currentUploads, searchParts } from "@/lib/shortage/data";
 
 // Shortage planning (temporary module): every write goes to the module's own
 // schema (shortage.*). SO2Dispatch's tables are never written.
@@ -197,10 +197,13 @@ export async function finishUploadAction(id: string, force = false): Promise<Fin
           [id, JSON.stringify(rows.slice(i, i + 15000))]
         );
       }
-      // A model whose own BOM has come stops using the one selected for it.
+      // A model whose own BOM has come stops using the one selected, or the edited copy, for it.
       const links = await c.query<{ model_key: string; bom_code: string }>(`SELECT model_key, bom_code FROM shortage.bom_links`);
       const mine = links.rows.filter((l) => bom!.boms[l.model_key]).map((l) => l.model_key);
-      own = mine.length;
+      const eds = await c.query<{ model_key: string }>(`SELECT model_key FROM shortage.edited_boms`);
+      const mineEd = eds.rows.filter((l) => bom!.boms[l.model_key]).map((l) => l.model_key);
+      if (mineEd.length) await c.query(`DELETE FROM shortage.edited_boms WHERE model_key = ANY($1::text[])`, [mineEd]);
+      own = mine.length + mineEd.length;
       gone = links.rows.filter((l) => !bom!.boms[l.model_key] && !bom!.boms[key(l.bom_code)]).length;
       if (mine.length) await c.query(`DELETE FROM shortage.bom_links WHERE model_key = ANY($1::text[])`, [mine]);
     } else {
@@ -311,11 +314,15 @@ export async function setBomLinkAction(model: string, bomCode: string): Promise<
   if (rows.some((r) => r.product_key === mk)) return fail(`${m} has its own BOM now. Nothing to select.`);
   const chosen = rows.find((r) => r.product_key === key(bomCode));
   if (!chosen) return fail(`${bomCode} is not in the BOM master.`);
-  await query(
-    `INSERT INTO shortage.bom_links (model_key, model, bom_code, set_by_name) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (model_key) DO UPDATE SET model = EXCLUDED.model, bom_code = EXCLUDED.bom_code, set_by_name = EXCLUDED.set_by_name, set_at = now()`,
-    [mk, m, chosen.product_code, user.full_name]
-  );
+  await withTransaction(async (c) => {
+    await c.query(`SET LOCAL lock_timeout = '5s'`);
+    await c.query(`DELETE FROM shortage.edited_boms WHERE model_key = $1`, [mk]);
+    await c.query(
+      `INSERT INTO shortage.bom_links (model_key, model, bom_code, set_by_name) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (model_key) DO UPDATE SET model = EXCLUDED.model, bom_code = EXCLUDED.bom_code, set_by_name = EXCLUDED.set_by_name, set_at = now()`,
+      [mk, m, chosen.product_code, user.full_name]
+    );
+  });
   return { ok: true };
 }
 
@@ -324,6 +331,58 @@ export async function removeBomLinkAction(modelKey: string): Promise<{ ok: true 
   if (!user) return fail("Only Planning or Admin can change this.");
   if (typeof modelKey !== "string" || !modelKey || modelKey.length > 200) return fail("Unknown model.");
   await query(`DELETE FROM shortage.bom_links WHERE model_key = $1`, [modelKey]);
+  await query(`DELETE FROM shortage.edited_boms WHERE model_key = $1`, [modelKey]);
+  return { ok: true };
+}
+
+// ── A copy of an existing BOM, changed for a model that has none ────
+
+export async function searchPartsAction(q: string) {
+  if (!(await viewer())) return null;
+  if (typeof q !== "string" || !q.trim() || q.length > 80) return [];
+  return searchParts(q);
+}
+
+export async function saveEditedBomAction(model: string, fromCode: string, lines: { code: string; qty: number }[]): Promise<{ ok: true } | Fail> {
+  const user = await editor();
+  if (!user) return fail("Only Planning or Admin can change a BOM.");
+  const m = String(model ?? "").trim(), mk = key(m);
+  if (!mk || mk.length > 200 || typeof fromCode !== "string" || !fromCode.trim() || fromCode.length > 200) return fail("Unknown model.");
+  if (!Array.isArray(lines) || !lines.length) return fail("The BOM needs at least one part.");
+  if (lines.length > 1000) return fail("Too many parts.");
+  const want = new Map<string, number>();
+  for (const l of lines) {
+    const k = key(l?.code), q = Number(l?.qty);
+    if (!k || k.length > 200 || !Number.isFinite(q) || q <= 0 || q > 1e6) return fail(`Check the quantity of ${String(l?.code ?? "a part")}: a number above 0.`);
+    want.set(k, Math.round(((want.get(k) ?? 0) + q) * 1000) / 1000);
+  }
+  const current = await currentUploads();
+  if (!current.bom) return fail("Upload the BOM master first.");
+  const own = await query(`SELECT 1 FROM shortage.bom_lines WHERE upload_id = $1 AND product_key = $2 LIMIT 1`, [current.bom.id, mk]);
+  if (own.rows.length) return fail(`${m} has its own BOM now. Nothing to change.`);
+  const keys = [...want.keys()];
+  const known = await query<{ k: string; code: string; descr: string }>(
+    `SELECT DISTINCT ON (k) k, code, descr FROM (
+       SELECT part_key AS k, part_code AS code, part_desc AS descr FROM shortage.bom_lines WHERE upload_id = $1 AND part_key = ANY($3::text[])
+       UNION ALL
+       SELECT item_key, item_code, item_desc FROM shortage.stock_items WHERE upload_id = $2 AND item_key = ANY($3::text[])
+     ) a ORDER BY k`,
+    [current.bom.id, current.stock?.id ?? null, keys]
+  );
+  const byKey = new Map(known.rows.map((r) => [r.k, r]));
+  const unknown = keys.filter((k) => !byKey.has(k));
+  if (unknown.length) return fail(`Not in the BOM master or stock file: ${unknown.slice(0, 5).join(", ")}${unknown.length > 5 ? ` and ${unknown.length - 5} more` : ""}.`);
+  await withTransaction(async (c) => {
+    await c.query(`SET LOCAL lock_timeout = '5s'`);
+    await c.query(`DELETE FROM shortage.bom_links WHERE model_key = $1`, [mk]);
+    await c.query(`DELETE FROM shortage.edited_boms WHERE model_key = $1`, [mk]);
+    await c.query(`INSERT INTO shortage.edited_boms (model_key, model, from_code, set_by_name) VALUES ($1, $2, $3, $4)`, [mk, m, fromCode.trim(), user.full_name]);
+    await c.query(
+      `INSERT INTO shortage.edited_bom_lines (model_key, part_key, part_code, part_desc, qty)
+       SELECT $1, x.k, x.code, x.descr, x.q FROM unnest($2::text[], $3::text[], $4::text[], $5::numeric[]) AS x(k, code, descr, q)`,
+      [mk, keys, keys.map((k) => byKey.get(k)!.code), keys.map((k) => byKey.get(k)!.descr ?? ""), keys.map((k) => want.get(k)!)]
+    );
+  });
   return { ok: true };
 }
 

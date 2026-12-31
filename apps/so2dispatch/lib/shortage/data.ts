@@ -1,6 +1,6 @@
 import "server-only";
 import { query } from "@/lib/db";
-import { key, type Bom, type Order, type StockItem } from "@/lib/shortage/engine";
+import { key, type Bom, type EditedBom, type Order, type StockItem } from "@/lib/shortage/engine";
 import { loadOpenOrders } from "@/lib/shortage/orders";
 
 // Shortage planning (temporary module): what the page needs, from the
@@ -25,6 +25,8 @@ export type ShortageData = {
   stock: Record<string, StockItem>;
   alloc: Record<string, Record<string, number>>;
   link: Record<string, string>;
+  /** Copies of an existing BOM the planner changed, by model key. */
+  edited: Record<string, EditedBom>;
   /** Every BOM in the master: its code and how many parts. */
   bomIndex: [string, number][];
   current: { bom: Upload | null; stock: Upload | null };
@@ -42,12 +44,16 @@ export async function currentUploads(): Promise<{ bom: Upload | null; stock: Upl
 }
 
 export async function loadShortageData(): Promise<ShortageData> {
-  const [orders, current, links, allocs, history] = await Promise.all([
+  const [orders, current, links, allocs, history, editedRows] = await Promise.all([
     loadOpenOrders(),
     currentUploads(),
     query<{ model_key: string; bom_code: string }>(`SELECT model_key, bom_code FROM shortage.bom_links`),
     query<{ item_key: string; ec_id: string; qty: string }>(`SELECT item_key, ec_id::text, qty::text FROM shortage.allocations`),
     query<Upload>(`SELECT ${UPLOAD_COLS} FROM shortage.uploads WHERE status = 'ready' ORDER BY ready_at DESC LIMIT 12`),
+    query<{ model_key: string; from_code: string; part_key: string; part_code: string; part_desc: string; qty: string }>(
+      `SELECT b.model_key, b.from_code, l.part_key, l.part_code, l.part_desc, l.qty::text
+         FROM shortage.edited_boms b JOIN shortage.edited_bom_lines l USING (model_key)`
+    ),
   ]);
   const link: Record<string, string> = {};
   for (const l of links.rows) link[l.model_key] = l.bom_code;
@@ -69,6 +75,12 @@ export async function loadShortageData(): Promise<ShortageData> {
   }
   const boms: Record<string, Bom> = {};
   const parts: Record<string, [string, string]> = {};
+  const edited: Record<string, EditedBom> = {};
+  for (const r of editedRows.rows) {
+    (edited[r.model_key] ||= { from: r.from_code, lines: {} }).lines[r.part_key] = Number(r.qty);
+    parts[r.part_key] ||= [r.part_code, r.part_desc];
+    itemKeys.add(r.part_key);
+  }
   let bomIndex: [string, number][] = [];
   if (current.bom) {
     const [lines, index] = await Promise.all([
@@ -100,7 +112,7 @@ export async function loadShortageData(): Promise<ShortageData> {
     );
     for (const s of rows) stock[s.item_key] = { code: s.item_code, desc: s.item_desc, uom: s.uom, fin: Number(s.in_store), wip: s.wip ?? {} };
   }
-  return { orders, boms, parts, stock, alloc, link, bomIndex, current, history: history.rows, loadedAt: new Date().toISOString() };
+  return { orders, boms, parts, stock, alloc, link, edited, bomIndex, current, history: history.rows, loadedAt: new Date().toISOString() };
 }
 
 /** A BOM of the current master, part by part, with what is in store: for choosing it for a model. */
@@ -117,4 +129,27 @@ export async function bomParts(code: string): Promise<{ code: string; lines: [st
   );
   if (!rows.length) return null;
   return { code: rows[0].product_code, lines: rows.map((r) => [r.part_code, r.part_desc, Number(r.qty), Number(r.in_store ?? 0)]) };
+}
+
+/** Part codes of the current BOM master and stock file that match: for changing a copied BOM. */
+export async function searchParts(q: string): Promise<[string, string, string, number][]> {
+  const current = await currentUploads();
+  const esc = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
+  const k = esc(key(q)), d = esc(q.trim().replace(/\s+/g, " "));
+  if (!k || (!current.bom && !current.stock)) return [];
+  const { rows } = await query<{ k: string; code: string; descr: string; in_store: string | null }>(
+    `SELECT x.k, x.code, x.descr, s.in_store::text
+       FROM (SELECT DISTINCT ON (k) k, code, descr FROM (
+               SELECT part_key AS k, part_code AS code, part_desc AS descr FROM shortage.bom_lines
+                WHERE upload_id = $1 AND (part_key LIKE $3 OR part_desc ILIKE $5)
+               UNION ALL
+               SELECT item_key, item_code, item_desc FROM shortage.stock_items
+                WHERE upload_id = $2 AND (item_key LIKE $3 OR item_desc ILIKE $5)
+             ) a ORDER BY k) x
+       LEFT JOIN shortage.stock_items s ON s.upload_id = $2 AND s.item_key = x.k
+      ORDER BY (x.k LIKE $4) DESC, x.k
+      LIMIT 30`,
+    [current.bom?.id ?? null, current.stock?.id ?? null, `%${k}%`, `${k}%`, `%${d}%`]
+  );
+  return rows.map((r) => [r.k, r.code, r.descr, Number(r.in_store ?? 0)]);
 }

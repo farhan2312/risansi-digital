@@ -6,6 +6,7 @@
 //   FIFO     the EC that came first (EC date) is first in line for stock
 //   alloc    quantities the planner fixed for an EC; the rest follows FIFO
 //   link     an existing BOM the planner chose for a model that has none;
+//   edited   a copy of an existing BOM the planner changed for such a model
 //            the model's own BOM always wins
 
 export const key = (s: unknown) => String(s ?? "").toUpperCase().replace(/\s+/g, "");
@@ -163,9 +164,13 @@ type Ec = {
   short: number;
   bomCode?: string;
   linked?: boolean;
+  /** Uses a copy of bomCode the planner changed. */
+  edited?: boolean;
 };
 type Group = { k: string; internal: string | null; ecs: Ec[]; pumps: number; due: string | null; lost: string | null };
-type Linked = { k: string; internal: string | null; to: string; ecs: Ec[]; pumps: number };
+type Linked = { k: string; internal: string | null; to: string; edited: boolean; ecs: Ec[]; pumps: number };
+/** A BOM copied from `from` and changed by the planner, per part key how many per pump. */
+export type EditedBom = { from: string; lines: Record<string, number> };
 
 export type PlanInput = {
   orders: Order[];
@@ -174,9 +179,10 @@ export type PlanInput = {
   stock: Record<string, StockItem>;
   alloc: Record<string, Record<string, number>>;
   link: Record<string, string>;
+  edited?: Record<string, EditedBom>;
 };
 
-export function compute({ orders, boms, parts, stock, alloc, link }: PlanInput) {
+export function compute({ orders, boms, parts, stock, alloc, link, edited = {} }: PlanInput) {
   const ecs: Ec[] = [];
   for (const o of orders) {
     for (const e of o.ecs) {
@@ -210,7 +216,8 @@ export function compute({ orders, boms, parts, stock, alloc, link }: PlanInput) 
     if (e.spare) {
       src = e.parts.filter((p) => p.item_code && Number(p.req_qty) > 0).map((p) => [key(p.item_code), p.item_code, p.description, null, Number(p.req_qty)]);
     } else {
-      const mk = key(e.internal), own = boms[mk], b = own || (link[mk] ? boms[key(link[mk])] : undefined);
+      const mk = key(e.internal), own = boms[mk], ed = own ? undefined : edited[mk];
+      const b = own || (ed ? { code: ed.from, lines: ed.lines } : link[mk] ? boms[key(link[mk])] : undefined);
       if (!b) {
         e.status = "nobom";
         const g = noBom[mk] || (noBom[mk] = { k: mk, internal: e.internal, ecs: [], pumps: 0, due: e.due, lost: link[mk] || null });
@@ -221,7 +228,8 @@ export function compute({ orders, boms, parts, stock, alloc, link }: PlanInput) 
       e.bomCode = b.code;
       if (!own) {
         e.linked = true;
-        const g = linked[mk] || (linked[mk] = { k: mk, internal: e.internal, to: b.code, ecs: [], pumps: 0 });
+        e.edited = !!ed;
+        const g = linked[mk] || (linked[mk] = { k: mk, internal: e.internal, to: b.code, edited: !!ed, ecs: [], pumps: 0 });
         g.ecs.push(e);
         g.pumps += e.todo;
       }
