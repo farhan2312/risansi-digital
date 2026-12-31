@@ -428,6 +428,25 @@ export function ClientFormDrawer({ mode, client, existingContacts, allowCodeEdit
                   defaultValue={client?.group_name ?? ''} style={INP} />
               </Field>
             </Row>
+            {/* The legal name above is one string holding three facts — the
+                company, the site, and what the site makes. These two name the
+                first two so a report can roll a company's units up; the third
+                is the Industry field in the next section. Group Name above is
+                a different question: a business house that owns several
+                companies, where this is one company's several sites. */}
+            <Row>
+              <Field label="Client Name (the company)"
+                hint="Without the unit — the part several sites of one customer share.">
+                <input type="text" name="parent_name" maxLength={200}
+                  defaultValue={client?.parent_name ?? ''}
+                  placeholder="e.g. the legal name with the unit taken off" style={INP} />
+              </Field>
+              <Field label="Unit Location (the site)"
+                hint="The town or works this record is. Leave blank for a single-site client.">
+                <input type="text" name="unit_location" maxLength={200}
+                  defaultValue={client?.unit_location ?? ''} style={INP} />
+              </Field>
+            </Row>
           </Section>
 
           {/* ── 2. Classification ── */}
@@ -734,7 +753,7 @@ function Row({ children }: { children: React.ReactNode }) {
   return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>{children}</div>;
 }
 
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
+function Field({ label, required, hint, children }: { label: string; required?: boolean; hint?: string; children: React.ReactNode }) {
   return (
     <div>
       <label style={LBL}>
@@ -742,6 +761,10 @@ function Field({ label, required, children }: { label: string; required?: boolea
         {required && <span style={{ color: 'var(--neg)', marginLeft: 2 }}>*</span>}
       </label>
       {children}
+      {/* Under the input rather than in a title attribute, because a field
+          whose meaning is not obvious from its label is answered wrongly
+          before anybody thinks to hover it. */}
+      {hint && <div style={HINT}>{hint}</div>}
     </div>
   );
 }

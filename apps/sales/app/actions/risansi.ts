@@ -603,7 +603,8 @@ export async function updateClient(clientId: number, formData: FormData): Promis
   let oldRow: Record<string, unknown> | null = null;
   try {
     const { rows } = await risansiPool.query(
-      `SELECT code, status, legal_name, trade_name, group_name, country, state, city, address,
+      `SELECT code, status, legal_name, trade_name, group_name, parent_name, unit_location,
+              country, state, city, address,
               google_maps_url, market_type, industry, is_sugar, client_type, is_tender,
               capacity_bracket, tcd, klpd, tier, since_year, tour_id, is_end_client
          FROM clients WHERE id = $1`, [clientId],
@@ -662,6 +663,11 @@ export async function updateClient(clientId: number, formData: FormData): Promis
        since_year         = $19,
        tour_id            = $20,
        is_end_client      = $23,
+       -- Level 1 and level 2 of the client hierarchy; level 3 is the industry
+       -- column above. Both are plain text a person types or corrects, so they
+       -- take the same trim-or-null treatment as every other field here.
+       parent_name        = $25,
+       unit_location      = $26,
        updated_by         = $21,
        updated_at         = NOW()
      WHERE id = $22`,
@@ -690,6 +696,8 @@ export async function updateClient(clientId: number, formData: FormData): Promis
       clientId,
       formData.get('is_end_client') === 'true',
       newCode,
+      (formData.get('parent_name')       as string | null)?.trim() || null,
+      (formData.get('unit_location')     as string | null)?.trim() || null,
     ],
     );
 
@@ -743,6 +751,8 @@ export async function updateClient(clientId: number, formData: FormData): Promis
     ['legal_name', 'Name', gv('legal_name')],
     ['trade_name', 'Trade name', gv('trade_name')],
     ['group_name', 'Group', gv('group_name')],
+    ['parent_name', 'Client name (company)', gv('parent_name')],
+    ['unit_location', 'Unit location', gv('unit_location')],
     ['country', 'Country', gv('country') || 'India'],
     ['state', 'State', gv('state')],
     ['city', 'City', gv('city')],

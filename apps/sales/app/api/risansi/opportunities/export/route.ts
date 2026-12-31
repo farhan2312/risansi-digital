@@ -87,6 +87,7 @@ const valueRangeSql = (col: string, labels: string[]): string => {
 
 interface Row {
   id: number; client_code: string | null; client_name: string | null;
+  parent_name: string | null; unit_location: string | null;
   client_type: string | null; industry: string | null;
   tour_name: string | null; tour_people: string | null;
   stage: string | null; product: string | null; unit_project: string | null;
@@ -231,6 +232,7 @@ export async function GET(req: Request) {
     rows = (await risansiPool.query<Row>(
       `SELECT o.id,
               c.code AS client_code, c.legal_name AS client_name,
+              c.parent_name, c.unit_location,
               c.client_type, c.industry,
               tr.name AS tour_name,
               -- The people who work the client: its owner, then anyone covering
@@ -315,11 +317,17 @@ export async function GET(req: Request) {
   const COLS: Col[] = [
     { h: 'Opp ID', w: 8,  f: r => r.id },
     { h: 'Client Code', w: 14, f: r => r.client_code ?? '' },
-    { h: 'Client Name', w: 30, f: r => r.client_name ?? '' },
+    { h: 'Client Name (as recorded)', w: 30, f: r => r.client_name ?? '' },
+    // The same name read as its three levels, so a pivot can roll a customer's
+    // units up instead of showing each as its own customer. Level 3 is the
+    // Industry column below — it is not repeated here. Blank until the client
+    // record carries the split; the name beside them is always filled.
+    { h: 'Company (level 1)', w: 30, f: r => r.parent_name ?? '' },
+    { h: 'Unit location (level 2)', w: 20, f: r => r.unit_location ?? '' },
     // Client attributes, not opportunity ones — no dropdown validation, since
     // editing them here would not write back to the client record.
     { h: 'Client Type', w: 16, f: r => r.client_type ?? '' },
-    { h: 'Industry', w: 16, f: r => r.industry ?? '' },
+    { h: 'Industry (level 3)', w: 16, f: r => r.industry ?? '' },
     { h: 'Tour', w: 16, f: r => r.tour_name ?? '' },
     { h: 'Owner / Covering reps', w: 30, f: r => r.tour_people ?? '' },
     { h: 'Stage', w: 13, f: r => r.stage ?? '', list: listRange(STAGES) },

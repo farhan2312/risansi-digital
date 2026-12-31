@@ -15,6 +15,7 @@ export const runtime = 'nodejs';
 
 interface Row {
   code: string; legal_name: string; trade_name: string | null; group_name: string | null;
+  parent_name: string | null; unit_location: string | null;
   industry: string | null; client_type: string | null; tier: string | null; status: string | null;
   market_type: string | null; is_sugar: boolean | null; is_tender: boolean | null; is_end_client: boolean | null;
   capacity_bracket: string | null; tcd: number | null; klpd: number | null; since_year: string | null;
@@ -62,6 +63,7 @@ export async function GET(req: Request) {
     const res = await risansiPool.query<Row>(
       `SELECT
          c.code, c.legal_name, c.trade_name, c.group_name,
+         c.parent_name, c.unit_location,
          c.industry, c.client_type, c.tier, c.status, c.market_type,
          c.is_sugar, c.is_tender, c.is_end_client,
          c.capacity_bracket, c.tcd, c.klpd, c.since_year,
@@ -128,6 +130,8 @@ export async function GET(req: Request) {
     legal_name:        r => r.legal_name,
     trade_name:        r => r.trade_name ?? '',
     group_name:        r => r.group_name ?? '',
+    parent_name:       r => r.parent_name ?? '',
+    unit_location:     r => r.unit_location ?? '',
     industry:          r => r.industry ?? '',
     client_type:       r => r.client_type ?? '',
     tier:              r => r.tier ?? '',

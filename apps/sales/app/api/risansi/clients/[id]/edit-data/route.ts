@@ -15,7 +15,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!hasRole(user.role, 'admin')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const client = (await risansiPool.query(
-    `SELECT id, code, legal_name, trade_name, group_name, industry, is_sugar, google_maps_url,
+    `SELECT id, code, legal_name, trade_name, group_name, parent_name, unit_location,
+            industry, is_sugar, google_maps_url,
             tour_id, primary_rep_id,
             -- The form replaces the covering list wholesale, so it has to open
             -- holding the current one; without this an edit for any other reason

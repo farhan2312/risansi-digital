@@ -22,6 +22,13 @@ export const CLIENT_EXPORT_COLUMNS: ClientExportColumn[] = [
   { key: 'legal_name',        label: 'Legal Name',             width: 30, group: 'Identity' },
   { key: 'trade_name',        label: 'Trade Name',             width: 22, group: 'Identity' },
   { key: 'group_name',        label: 'Group Name',             width: 22, group: 'Identity' },
+  // The legal name read as its three levels, so a report can roll a customer's
+  // units up instead of showing each site as a separate customer. Level 3 is
+  // the Industry column under Classification and is not repeated here. Group
+  // Name above is a different question: a business house owning several
+  // companies, where this is one company's several sites.
+  { key: 'parent_name',       label: 'Company (level 1)',      width: 30, group: 'Identity' },
+  { key: 'unit_location',     label: 'Unit location (level 2)', width: 20, group: 'Identity' },
 
   { key: 'industry',          label: 'Industry',               width: 16, group: 'Classification' },
   { key: 'client_type',       label: 'Client Type',            width: 14, group: 'Classification' },
