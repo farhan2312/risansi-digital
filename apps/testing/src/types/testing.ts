@@ -1049,11 +1049,13 @@ export interface CalendarEvent {
   status: CalendarEventStatus;
   /** The test bed it runs on (TEST_BEDS); null only on events from before beds were tracked. */
   test_bed: string | null;
-  /** Start date (YYYY-MM-DD). */
+  /** The event's own Date (YYYY-MM-DD) -- the day it sits on in the calendar. */
   event_date: string;
-  /** "HH:MM", 24-hour. */
+  /** The test bed booking's start date; null on an older event means event_date. */
+  bed_start_date: string | null;
+  /** Booking start time, "HH:MM" 24-hour. */
   start_time: string | null;
-  /** End date; null on an older event means the same day as event_date. */
+  /** Booking end date; null on an older event means the same day it starts. */
   end_date: string | null;
   end_time: string | null;
   notes: string | null;
@@ -1076,6 +1078,7 @@ export interface NewCalendarEventInput {
   responsible_person?: string;
   status?: CalendarEventStatus;
   test_bed?: string;
+  bed_start_date?: string;
   start_time?: string;
   end_date?: string;
   end_time?: string;

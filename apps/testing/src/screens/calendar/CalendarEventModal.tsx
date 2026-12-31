@@ -116,13 +116,18 @@ const CalendarEventModal = ({ event, defaultDate, defaultBed, canManage, onClose
   // Every calendar event is a Test, linked to a requisition (CALENDAR_EVENT_TYPES).
   const eventType: CalendarEventType = "Test";
   const isTest = eventType === "Test";
-  // The test bed booking: bed, start date + time, end date + time (lib/testBedSchedule.ts). The end date
-  // follows the start date until it is changed by hand, since most tests finish the same day.
-  const [testBed, setTestBed] = useState(event?.test_bed ?? defaultBed ?? "");
+  // The event's own Date: the day it sits on in the calendar.
   const [eventDate, setEventDate] = useState(event?.event_date ?? defaultDate ?? "");
+  // The test bed booking, separate from the Date: bed, start date + time, end date + time
+  // (lib/testBedSchedule.ts). The bed's start date follows the Date, and the end date follows the start
+  // date, until each is changed by hand -- most tests run on their Date and finish the same day.
+  const initialBedStart = event?.bed_start_date ?? event?.event_date ?? defaultDate ?? "";
+  const [testBed, setTestBed] = useState(event?.test_bed ?? defaultBed ?? "");
+  const [bedStartDate, setBedStartDate] = useState(initialBedStart);
+  const [bedStartTouched, setBedStartTouched] = useState(!!event?.bed_start_date && event.bed_start_date !== event.event_date);
   const [startTime, setStartTime] = useState(event?.start_time ?? "");
-  const [endDate, setEndDate] = useState(event?.end_date ?? event?.event_date ?? defaultDate ?? "");
-  const [endDateTouched, setEndDateTouched] = useState(!!event?.end_date && event.end_date !== event.event_date);
+  const [endDate, setEndDate] = useState(event?.end_date ?? initialBedStart);
+  const [endDateTouched, setEndDateTouched] = useState(!!event?.end_date && event.end_date !== initialBedStart);
   const [endTime, setEndTime] = useState(event?.end_time ?? "");
   const [notes, setNotes] = useState(event?.notes ?? "");
   // Required while the status is Failed; not sent for any other status.
@@ -170,15 +175,19 @@ const CalendarEventModal = ({ event, defaultDate, defaultBed, canManage, onClose
     };
   }, [event?.requisition_no]);
 
-  const changeStartDate = (value: string) => {
-    setEventDate(value);
+  const changeBedStartDate = (value: string) => {
+    setBedStartDate(value);
     if (!endDateTouched || !endDate || (value && endDate < value)) setEndDate(value);
+  };
+  const changeEventDate = (value: string) => {
+    setEventDate(value);
+    if (!bedStartTouched) changeBedStartDate(value);
   };
 
   // An older event (from before test beds were tracked) that is already Completed or Failed and has no
   // bed can be saved without a booking -- the same exception the API makes. Every other event needs one.
   const bookingOptional = !!event && !event.test_bed && !testBed && (status === "Completed" || status === "Failed");
-  const slot = slotOf({ event_date: eventDate, start_time: startTime, end_date: endDate, end_time: endTime });
+  const slot = slotOf({ start_date: bedStartDate, start_time: startTime, end_date: endDate, end_time: endTime });
 
   // The linked requisition (once loaded). Completing a linked test needs its report to be filed first.
   const linkedNo = reqDetails?.requisition_no ?? "";
@@ -228,11 +237,11 @@ const CalendarEventModal = ({ event, defaultDate, defaultBed, canManage, onClose
       return;
     }
     if (!eventDate) {
-      setFormError("Start date is required.");
+      setFormError("Date is required.");
       return;
     }
     if (!bookingOptional) {
-      const problem = bookingProblem({ test_bed: testBed, event_date: eventDate, start_time: startTime, end_date: endDate, end_time: endTime });
+      const problem = bookingProblem({ test_bed: testBed, start_date: bedStartDate, start_time: startTime, end_date: endDate, end_time: endTime });
       if (problem) {
         setFormError(problem);
         return;
@@ -263,6 +272,7 @@ const CalendarEventModal = ({ event, defaultDate, defaultBed, canManage, onClose
         responsible_person: person,
         status,
         test_bed: testBed,
+        bed_start_date: bedStartDate,
         start_time: startTime,
         end_date: endDate,
         end_time: endTime,
@@ -422,7 +432,10 @@ const CalendarEventModal = ({ event, defaultDate, defaultBed, canManage, onClose
                 </div>
               )}
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Date" htmlFor="cal-event-date" required>
+                  <Input id="cal-event-date" type="date" value={eventDate} onChange={(e) => changeEventDate(e.target.value)} disabled={!canManage} className={INPUT} />
+                </Field>
                 <Field label="Assigned to" htmlFor="cal-event-person">
                   <NativeSelect id="cal-event-person" value={person} onChange={(e) => setPerson(e.target.value)} disabled={!canManage}>
                     {RESPONSIBLE_PERSONS.map((p) => (
@@ -475,8 +488,18 @@ const CalendarEventModal = ({ event, defaultDate, defaultBed, canManage, onClose
                   </NativeSelect>
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Start date" htmlFor="cal-event-date" required>
-                    <Input id="cal-event-date" type="date" value={eventDate} onChange={(e) => changeStartDate(e.target.value)} disabled={!canManage} className={INPUT} />
+                  <Field label="Start date" htmlFor="cal-event-bed-start" required={!bookingOptional} optional={bookingOptional}>
+                    <Input
+                      id="cal-event-bed-start"
+                      type="date"
+                      value={bedStartDate}
+                      onChange={(e) => {
+                        changeBedStartDate(e.target.value);
+                        setBedStartTouched(true);
+                      }}
+                      disabled={!canManage}
+                      className={INPUT}
+                    />
                   </Field>
                   <Field label="Start time" htmlFor="cal-event-start" required={!bookingOptional} optional={bookingOptional}>
                     <Input id="cal-event-start" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} disabled={!canManage} className={INPUT} />
@@ -486,7 +509,7 @@ const CalendarEventModal = ({ event, defaultDate, defaultBed, canManage, onClose
                       id="cal-event-end-date"
                       type="date"
                       value={endDate}
-                      min={eventDate || undefined}
+                      min={bedStartDate || undefined}
                       onChange={(e) => {
                         setEndDate(e.target.value);
                         setEndDateTouched(true);
@@ -513,7 +536,7 @@ const CalendarEventModal = ({ event, defaultDate, defaultBed, canManage, onClose
                 ) : (
                   canManage && (
                     <p className="m-0 text-xs text-muted-foreground">
-                      The end date follows the start date. Change it only if the test runs past midnight.
+                      The bed&apos;s start date follows the Date, and the end date follows the start date. Change them only if the bed is used on another day or past midnight.
                     </p>
                   )
                 )}

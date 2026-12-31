@@ -1,30 +1,33 @@
-import { and, eq, lte, ne, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 
 import { calendarEventToDict } from "@/lib/api";
 import { db } from "@/lib/db";
 import { calendarEvents } from "@/lib/db/schema";
-import { findBedClash, formatSlot, type BookingFields } from "@/lib/testBedSchedule";
+import { findBedClash, formatSlot, type Booking } from "@/lib/testBedSchedule";
 
-/** Server side of a test bed booking: the event already on the same bed that overlaps this booking,
- * or null. Only events whose days reach this booking's days are read; the overlap itself is decided by
+/** SQL for an event's booking start / end day (an older event falls back to its Date, like bookingOf). */
+export const bookingStartSql = sql`coalesce(${calendarEvents.bedStartDate}, ${calendarEvents.eventDate})`;
+export const bookingEndSql = sql`coalesce(${calendarEvents.endDate}, ${calendarEvents.bedStartDate}, ${calendarEvents.eventDate})`;
+
+/** Server side of a test bed booking: the event already on the same bed whose booking overlaps this one,
+ * or null. Only bookings whose days reach this booking's days are read; the overlap itself is decided by
  * findBedClash (lib/testBedSchedule.ts), the same rule the calendar screen uses. */
-export async function findBookingClash(booking: BookingFields & { end_date: string }, excludeId?: string) {
+export async function findBookingClash(booking: Booking & { end_date: string }, excludeId?: string) {
   if (!booking.test_bed) return null;
   const conditions = [
     eq(calendarEvents.testBed, booking.test_bed),
-    lte(calendarEvents.eventDate, booking.end_date),
-    sql`coalesce(${calendarEvents.endDate}, ${calendarEvents.eventDate}) >= ${booking.event_date}`,
+    sql`${bookingStartSql} <= ${booking.end_date}`,
+    sql`${bookingEndSql} >= ${booking.start_date}`,
   ];
   if (excludeId) conditions.push(ne(calendarEvents.id, excludeId));
   const rows = await db.select().from(calendarEvents).where(and(...conditions));
   return findBedClash(booking, rows.map(calendarEventToDict), excludeId);
 }
 
-/** "Bed 2 is already booked for REQ-000123 · H40 (10:00 – 12:00 on 6 Jan). Pick another bed or time." */
+/** "Bed 2 is already booked for REQ-000123 · H40 (6 Jan 10:00 – 12:00). Pick another bed or time." */
 export const clashMessage = (bed: string, other: ReturnType<typeof calendarEventToDict>) => {
-  const slot = formatSlot(other);
-  const sameDay = !other.end_date || other.end_date === other.event_date;
-  const [y, m, d] = other.event_date.split("-").map(Number);
-  const day = new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  return `${bed} is already booked for ${other.title} (${slot ?? ""}${sameDay ? ` on ${day}` : ""}). Pick another bed or time.`;
+  const start = other.bed_start_date ?? other.event_date;
+  // Passing a day that never matches makes formatSlot always include the date.
+  const slot = formatSlot({ start_date: start, start_time: other.start_time, end_date: other.end_date, end_time: other.end_time }, "");
+  return `${bed} is already booked for ${other.title} (${slot ?? start}). Pick another bed or time.`;
 };

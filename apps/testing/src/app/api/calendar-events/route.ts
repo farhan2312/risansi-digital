@@ -1,9 +1,9 @@
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, lte, or, sql } from "drizzle-orm";
 
 import { calendarEventToDict, error, json } from "@/lib/api";
 import { getClientIp, logAudit } from "@/lib/audit";
 import { AuthError, decodeToken } from "@/lib/auth";
-import { clashMessage, findBookingClash } from "@/lib/bedBooking";
+import { bookingEndSql, bookingStartSql, clashMessage, findBookingClash } from "@/lib/bedBooking";
 import { canCreateCalendarEvent } from "@/lib/calendarPermissions";
 import { db } from "@/lib/db";
 import { calendarEvents, users } from "@/lib/db/schema";
@@ -29,15 +29,22 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const from = dayParam(searchParams.get("from"));
   const to = dayParam(searchParams.get("to"));
-  // Every event that touches the range: a test that starts before `from` but runs into it is included.
-  const conditions = [];
-  if (from) conditions.push(sql`coalesce(${calendarEvents.endDate}, ${calendarEvents.eventDate}) >= ${from}`);
-  if (to) conditions.push(lte(calendarEvents.eventDate, to));
+  // Every event whose Date is in the range, plus every event whose test bed booking reaches into it (its
+  // Date may be outside the range, but the bed's daily utilisation still needs it).
+  const fromDay = from ?? "0001-01-01";
+  const toDay = to ?? "9999-12-31";
+  const where =
+    from || to
+      ? or(
+          and(gte(calendarEvents.eventDate, fromDay), lte(calendarEvents.eventDate, toDay)),
+          and(sql`${bookingStartSql} <= ${toDay}`, sql`${bookingEndSql} >= ${fromDay}`)
+        )
+      : undefined;
 
   const rows = await db
     .select()
     .from(calendarEvents)
-    .where(conditions.length ? and(...conditions) : undefined)
+    .where(where)
     .orderBy(asc(calendarEvents.eventDate), asc(calendarEvents.startTime));
 
   return json(rows.map(calendarEventToDict));
@@ -67,14 +74,16 @@ export async function POST(req: Request) {
   if (!title) return error("'title' is required", 400);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) return error("'event_date' must be a YYYY-MM-DD date", 400);
 
-  // Every test is booked on a test bed from a start date and time to an end date and time (the end date
-  // defaults to the start date), and can't overlap another test on the same bed.
+  // Every test is booked on a test bed from a start date and time to an end date and time, separate from
+  // the event's own Date (the bed's start date defaults to it, the end date to the start date), and can't
+  // overlap another test on the same bed.
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const bedStartDate = text(body.bed_start_date) || eventDate;
   const booking = {
     test_bed: text(body.test_bed),
-    event_date: eventDate,
+    start_date: bedStartDate,
     start_time: text(body.start_time),
-    end_date: text(body.end_date) || eventDate,
+    end_date: text(body.end_date) || bedStartDate,
     end_time: text(body.end_time),
   };
   const problem = bookingProblem(booking);
@@ -123,6 +132,7 @@ export async function POST(req: Request) {
       ecQuotationNo: typeof body.ec_quotation_no === "string" && body.ec_quotation_no.trim() ? body.ec_quotation_no.trim() : null,
       responsiblePerson,
       testBed: booking.test_bed,
+      bedStartDate: booking.start_date,
       startTime: booking.start_time,
       endDate: booking.end_date,
       endTime: booking.end_time,
@@ -142,7 +152,7 @@ export async function POST(req: Request) {
     entityType: "calendar_event",
     entityId: created.id,
     entityLabel: created.title,
-    details: `${created.testBed} · ${created.eventDate} ${created.startTime} to ${created.endDate} ${created.endTime}${created.model ? ` · ${created.model}` : ""}`,
+    details: `${created.eventDate} · ${created.testBed} ${created.bedStartDate} ${created.startTime} to ${created.endDate} ${created.endTime}${created.model ? ` · ${created.model}` : ""}`,
   });
 
   return json(calendarEventToDict(created), 201);

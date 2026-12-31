@@ -285,6 +285,7 @@ export function calendarEventToDict(e: CalendarEventRow) {
     status: e.status,
     test_bed: e.testBed,
     event_date: e.eventDate,
+    bed_start_date: e.bedStartDate,
     start_time: e.startTime,
     end_date: e.endDate,
     end_time: e.endTime,
