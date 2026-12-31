@@ -12,6 +12,7 @@ import {
   LogOut,
   MessagesSquare,
   MoreHorizontal,
+  PackageSearch,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -38,6 +39,8 @@ import {
   type NavItem,
 } from "./nav-config";
 import { canSeeAmendmentReport } from "@/lib/amendments-shared";
+// Shortage planning (temporary module, app/shortage): remove with it.
+import { SHORTAGE_HREF, canSeeShortage } from "@/lib/shortage/access";
 import { ThemeToggle } from "./theme-toggle";
 import { ViewModeToggle } from "./view-mode-toggle";
 
@@ -241,6 +244,13 @@ export function BottomNav({
               {canSeeAmendmentReport(user.role) && (
                 <div className="mb-4 space-y-1">
                   <SheetLink item={AMENDMENTS_NAV} />
+                </div>
+              )}
+
+              {/* Shortage planning (temporary module, app/shortage): remove with it. */}
+              {canSeeShortage(user.role) && (
+                <div className="mb-4 space-y-1">
+                  <SheetLink item={{ label: "Shortage", href: SHORTAGE_HREF, icon: PackageSearch }} />
                 </div>
               )}
 
