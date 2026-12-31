@@ -139,6 +139,13 @@ const pageTrail = (pathname: string): Crumb[] => {
   if (pathname === "/dashboard") return [{ label: "Dashboard" }];
   if (pathname === "/requisitions") return [{ label: "All Requisitions" }];
   if (pathname === "/pumps") return [{ label: "Report Compilation" }];
+  if (/^\/pumps\/[^/]+\/compare$/.test(pathname)) {
+    return [
+      { label: "Report Compilation", href: "/pumps" },
+      { label: "Pump Detail", href: pathname.replace(/\/compare$/, "") },
+      { label: "Compare Reports" },
+    ];
+  }
   if (pathname.startsWith("/pumps/")) {
     return [{ label: "Report Compilation", href: "/pumps" }, { label: "Pump Detail" }];
   }

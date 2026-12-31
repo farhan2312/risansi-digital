@@ -24,6 +24,7 @@ type AttachmentRow = typeof schema.requisitionAttachments.$inferSelect;
 type BugReportRow = typeof schema.bugReports.$inferSelect;
 type ActionRegistryRow = typeof schema.actionRegistry.$inferSelect;
 type CalendarEventRow = typeof schema.calendarEvents.$inferSelect;
+type PerformanceReviewRow = typeof schema.performanceReviews.$inferSelect;
 
 /** Mirrors sales-portal-next's _user_to_dict(): raw snake_case columns, minus password_hash. */
 export function userToDict(u: UserRow) {
@@ -248,6 +249,27 @@ export function actionRegistryToDict(a: ActionRegistryRow) {
     assigned_by_name: a.assignedByName,
     originally_raised_by: a.originallyRaisedBy,
     created_at: a.createdAt,
+  };
+}
+
+export function performanceReviewToDict(r: PerformanceReviewRow) {
+  return {
+    id: r.id,
+    model: r.model,
+    old_report_id: r.oldReportId,
+    old_report_no: r.oldReportNo,
+    new_report_id: r.newReportId,
+    new_report_no: r.newReportNo,
+    basis: r.basis,
+    compared_at_head: r.comparedAtHead === null ? null : Number(r.comparedAtHead),
+    figures: r.figures ?? null,
+    outcome: r.outcome,
+    reason: r.reason,
+    remarks: r.remarks,
+    action_points: r.actionPoints ? r.actionPoints.split("\n").filter((s) => s.trim() !== "") : [],
+    recorded_by: r.recordedBy,
+    recorded_by_name: r.recordedByName,
+    created_at: r.createdAt,
   };
 }
 

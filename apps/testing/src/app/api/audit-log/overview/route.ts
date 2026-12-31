@@ -30,6 +30,7 @@ const ENTITY_PLURAL: Record<string, string> = {
   attachment: "Attachments",
   user: "Users",
   bug_report: "Bug reports",
+  performance_review: "Performance reviews",
 };
 const VERB_PAST: Record<string, string> = { create: "created", update: "updated", delete: "deleted" };
 

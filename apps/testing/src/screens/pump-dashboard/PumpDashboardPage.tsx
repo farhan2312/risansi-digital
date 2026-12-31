@@ -11,6 +11,8 @@ import {
   FileSpreadsheet,
   FileStack,
   Gauge,
+  GitCompareArrows,
+  History,
   ListChecks,
   SlidersHorizontal,
   TriangleAlert,
@@ -18,7 +20,8 @@ import {
 } from "lucide-react";
 import { POINT_ROWS } from "@/components/report-detail/ReportDetailSections";
 import { computeRequirementStatus, unmetRequirementLabels } from "@/lib/requirementCheck";
-import { getPumpDashboard } from "@/services/testingService";
+import { getPumpDashboard, listPerformanceReviews } from "@/services/testingService";
+import ReviewList, { compareHref } from "@/components/performance-review/ReviewList";
 import ScreenHeader from "@/components/ui/ScreenHeader";
 import { CurveLink, Empty, ReportLink } from "@/components/data/ReportLinks";
 import { StatusBadge } from "@/screens/overview/parts/badges";
@@ -28,7 +31,7 @@ import { Card } from "@/components/shadcn/card";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/shadcn/table";
 import { cn } from "@/lib/utils";
-import type { PumpDashboardData, PumpTestReport } from "@/types/testing";
+import type { PerformanceReview, PumpDashboardData, PumpTestReport } from "@/types/testing";
 import { formatDate, formatNumber, installedPowerLabel, motorWithKw } from "@/lib/formUtils";
 
 const CARD_SHADOW = "shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]";
@@ -162,6 +165,8 @@ const reportDate = (r: PumpTestReport) => r.test_date ?? r.created_at.slice(0, 1
 const PumpDashboardPage = () => {
   const { model } = useParams<{ model: string }>();
   const [data, setData] = useState<PumpDashboardData | null>(null);
+  // Performance reviews recorded on Compare Reports; a failure here only hides that section.
+  const [reviews, setReviews] = useState<PerformanceReview[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -170,6 +175,14 @@ const PumpDashboardPage = () => {
     let cancelled = false;
     setIsLoading(true);
     setError("");
+
+    listPerformanceReviews(decodeURIComponent(model))
+      .then((saved) => {
+        if (!cancelled) setReviews(saved);
+      })
+      .catch(() => {
+        if (!cancelled) setReviews([]);
+      });
 
     getPumpDashboard(decodeURIComponent(model))
       .then((result) => {
@@ -245,12 +258,22 @@ const PumpDashboardPage = () => {
         title={data.model}
         subtitle="Every requisition and report for this pump, aligned over time."
         actions={
-          <Button asChild variant="outline" className="bg-card">
-            <Link href="/pumps">
-              <ArrowLeft />
-              Back to Report Compilation
-            </Link>
-          </Button>
+          <>
+            {sortedReports.length >= 2 && (
+              <Button asChild>
+                <Link href={compareHref(data.model)}>
+                  <GitCompareArrows />
+                  Compare reports
+                </Link>
+              </Button>
+            )}
+            <Button asChild variant="outline" className="bg-card">
+              <Link href="/pumps">
+                <ArrowLeft />
+                Back to Report Compilation
+              </Link>
+            </Button>
+          </>
         }
       />
 
@@ -357,6 +380,20 @@ const PumpDashboardPage = () => {
           )}
         </Section>
       </div>
+
+      {reviews.length > 0 && (
+        <Section
+          icon={History}
+          title="Performance Reviews"
+          count={reviews.length}
+          description="Why this pump improved or deteriorated between two tests, with action points. Recorded on Compare Reports."
+          tint="var(--warn)"
+        >
+          <div className="px-5 py-4">
+            <ReviewList reviews={reviews} model={data.model} />
+          </div>
+        </Section>
+      )}
 
       <Section
         icon={SlidersHorizontal}
