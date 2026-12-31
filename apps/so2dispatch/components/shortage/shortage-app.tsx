@@ -21,9 +21,14 @@ import {
   Layers,
   ListChecks,
   Pause,
+  Pencil,
   Play,
+  Plus,
+  Replace,
   RotateCcw,
+  Save,
   Search,
+  Trash2,
   TriangleAlert,
   Undo2,
   Workflow,
@@ -39,6 +44,8 @@ import {
   finishUploadAction,
   removeBomLinkAction,
   replaceAllAllocationsAction,
+  saveEditedBomAction,
+  searchPartsAction,
   setBomLinkAction,
   setItemAllocationsAction,
   shortageXlsxAction,
@@ -69,7 +76,14 @@ type AllocMap = Record<string, number>;
 type Drawer =
   | { t: "ec"; id: string }
   | { t: "part"; id: string; focus?: string }
-  | { t: "bom"; id: string; q: string; pick: string | null };
+  | { t: "bom"; id: string; q: string; pick: string | null }
+  | { t: "edit"; id: string };
+/** A part of a BOM being edited: qty as typed; was: the original part it replaces. */
+type ERow = { k: string; code: string; desc: string; qty: string; store: number; was?: string };
+/** The BOM a copy was made from, by part key: code, description, per pump, in store. */
+type Orig = Record<string, [string, string, number, number]>;
+type Editor = { from: string; rows: ERow[]; orig: Orig | null; loading: boolean; replacing: string | null; q: string; err: string | null; saving: boolean };
+type Hit = [string, string, string, number];
 type BomView = { code: string; lines: [string, string, number, number][] } | "loading" | "none" | null;
 type Snapshot = { plan: number; shortItems: number; noBom: string[]; fixedGot: Record<string, number> };
 type UploadNote = { kind: "bom" | "stock"; id: string; fileName: string; own: number; gone: number; before: Snapshot };
@@ -200,9 +214,9 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     setSeen(data.loadedAt);
     setAlloc(data.alloc);
   }
-  const inputs = (a: PlanInput["alloc"]): PlanInput => ({ orders: data.orders, boms: data.boms, parts: data.parts, stock: data.stock, alloc: a, link: data.link });
+  const inputs = (a: PlanInput["alloc"]): PlanInput => ({ orders: data.orders, boms: data.boms, parts: data.parts, stock: data.stock, alloc: a, link: data.link, edited: data.edited });
   const R = useMemo(
-    () => compute({ orders: data.orders, boms: data.boms, parts: data.parts, stock: data.stock, alloc, link: data.link }),
+    () => compute({ orders: data.orders, boms: data.boms, parts: data.parts, stock: data.stock, alloc, link: data.link, edited: data.edited }),
     [data, alloc]
   );
 
@@ -217,7 +231,9 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
   const [amsg, setAmsg] = useState<{ moves: string[]; more: number; old: AllocMap | undefined; item: string } | { error: string } | null>(null);
   const [bomView, setBomView] = useState<BomView>(null);
   const [undoAll, setUndoAll] = useState<Record<string, AllocMap> | null>(null);
-  const [linkNote, setLinkNote] = useState<{ mk: string; internal: string; to: string } | null>(null);
+  const [linkNote, setLinkNote] = useState<{ mk: string; internal: string; to: string; edited?: boolean } | null>(null);
+  const [ed, setEd] = useState<Editor | null>(null);
+  const [hits, setHits] = useState<{ q: string; list: Hit[] } | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [note, setNote] = useState<UploadNote | null>(null);
   const [busy, setBusy] = useState<"bom" | "stock" | null>(null);
@@ -247,6 +263,21 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [drawer]);
+
+  // Part search for the BOM editor, a moment after typing stops.
+  const edQ = (ed?.q ?? "").trim();
+  useEffect(() => {
+    if (!edQ) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      const r = await searchPartsAction(edQ).catch(() => null);
+      if (live) setHits({ q: edQ, list: r ?? [] });
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [edQ]);
 
   const openDrawer = (d: Drawer) => {
     setAmsg(null);
@@ -351,11 +382,58 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     refresh();
     window.scrollTo(0, 0);
   }
-  async function unlink(l: { k: string; internal: string | null; to: string }) {
+  async function unlink(l: { k: string; internal: string | null; to: string; edited?: boolean }) {
     setLinkNote(null);
     const r = await removeBomLinkAction(l.k);
-    setMsg("missing", r.ok ? { c: "", t: `${l.internal} no longer uses the BOM of ${l.to}. It is back in the list below.` } : { c: "bad", t: r.error });
+    setMsg("missing", r.ok ? { c: "", t: `${l.internal} no longer uses ${l.edited ? "the edited copy of" : "the BOM of"} ${l.to}. It is back in the list below.` } : { c: "bad", t: r.error });
     if (r.ok) refresh();
+  }
+
+  // ── A copy of an existing BOM, changed for the model ─────────────
+  const origOf = (b: { lines: [string, string, number, number][] }): Orig => Object.fromEntries(b.lines.map(([c, d, q, s]) => [key(c), [c, d, q, s]]));
+  async function openEditor(g: { k: string }, from: string, start: ERow[] | null, orig: Orig | null) {
+    setHits(null);
+    openDrawer({ t: "edit", id: g.k });
+    setEd({ from, rows: start ?? [], orig, loading: !orig, replacing: null, q: "", err: null, saving: false });
+    if (orig) return;
+    // No longer in the BOM master: the copy is shown without what changed.
+    const b = await bomPartsAction(from).catch(() => null);
+    const o = b ? origOf(b) : null;
+    setEd((x) => x && { ...x, orig: o, loading: false, rows: start ?? Object.entries(o ?? {}).map(([k, [code, desc, q, store]]) => ({ k, code, desc, qty: String(q), store })) });
+  }
+  const savedRows = (mk: string): ERow[] =>
+    Object.entries(data.edited[mk]?.lines ?? {})
+      .map(([k, q]) => ({ k, code: data.parts[k]?.[0] ?? k, desc: data.parts[k]?.[1] ?? "", qty: String(q), store: data.stock[k]?.fin ?? 0 }))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  function takePart(h: Hit) {
+    setEd((x) => {
+      if (!x) return x;
+      if (x.rows.some((r) => r.k === h[0])) return { ...x, err: `${h[1]} is already in this BOM.` };
+      const row: ERow = { k: h[0], code: h[1], desc: h[2], qty: "1", store: h[3] };
+      const rows = x.replacing
+        ? x.rows.map((r) => (r.k === x.replacing ? { ...row, qty: r.qty, was: r.was ?? (x.orig?.[r.k] ? r.k : undefined) } : r))
+        : [...x.rows, row];
+      return { ...x, rows, replacing: null, q: "", err: null };
+    });
+    setHits(null);
+  }
+  async function saveEdited(g: { k: string; internal: string | null }) {
+    if (!ed) return;
+    const bad = ed.rows.find((r) => !(Number(r.qty) > 0));
+    if (!ed.rows.length || bad) return setEd({ ...ed, err: bad ? `Check the quantity of ${bad.code}: a number above 0.` : "The BOM needs at least one part." });
+    setEd({ ...ed, saving: true, err: null });
+    const r = await saveEditedBomAction(g.internal || "", ed.from, ed.rows.map((x) => ({ code: x.code, qty: Number(x.qty) }))).catch(() => ({ ok: false as const, error: "The connection dropped. Try again." }));
+    if (!r.ok) return setEd((x) => x && { ...x, saving: false, err: r.error });
+    setDrawer(null);
+    setEd(null);
+    setMsg("missing", null);
+    setLinkNote({ mk: g.k, internal: g.internal || "", to: ed.from, edited: true });
+    refresh();
+    window.scrollTo(0, 0);
+  }
+  async function editedXlsx(model: string, rows: { code: string; desc: string; qty: number }[]) {
+    const err = await downloadXlsx("Edited_BOM", ["PRODUCT_CODE", "PART CODE", "NO_OFF", "DESCRIPTION"], rows.map((r) => [model, r.code, r.qty, r.desc]), [30, 24, 10, 50]);
+    if (err) setMsg("missing", { c: "bad", t: err });
   }
 
   // ── BOM and stock upload ─────────────────────────────────────────────────
@@ -436,13 +514,14 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
 
   const linkText = (() => {
     if (!linkNote) return null;
-    if (refreshing || data.link[linkNote.mk] == null) return { c: "" as const, t: `${linkNote.internal} now uses the BOM of ${linkNote.to}. Updating the plan…` };
+    const uses = `${linkNote.internal} now uses ${linkNote.edited ? "an edited copy of" : "the BOM of"} ${linkNote.to}.`;
+    if (refreshing || (data.link[linkNote.mk] == null && data.edited[linkNote.mk] == null)) return { c: "" as const, t: `${uses} Updating the plan…` };
     const e = R.plan.filter((x) => key(x.internal) === linkNote.mk), n = e.reduce((s, x) => s + x.short, 0);
     return {
       c: "ok" as const,
       t: (
         <>
-          {linkNote.internal} now uses the BOM of {linkNote.to}. {plural(e.length, "EC is", "ECs are")} in the shortage list, {plural(n, "item")} short.{" "}
+          {uses} {plural(e.length, "EC is", "ECs are")} in the shortage list, {plural(n, "item")} short.{" "}
           <button
             type="button"
             className="btn sm"
@@ -500,19 +579,41 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
         {R.linked.length > 0 && (
           <section className="panel">
             <div className="ph">
-              <h2>{ic(Layers)}Using a selected BOM</h2>
+              <h2>{ic(Layers)}Using a selected or edited BOM</h2>
               <span className="meta">When the model&apos;s own BOM is uploaded, it is used instead</span>
             </div>
             <Table heads={["Internal model", "BOM used", "ECs", ">Pumps", ""]}>
               {R.linked.map((x) => (
                 <tr key={x.k}>
                   <td className="code">{x.internal}</td>
-                  <td className="code">{x.to}</td>
+                  <td>
+                    <span className="code">{x.to}</span>
+                    {x.edited && (
+                      <>
+                        {" "}
+                        <span className="chip warn">Edited copy</span>
+                      </>
+                    )}
+                  </td>
                   <td>{joinLinks(x.ecs)}</td>
                   <td className="r num">{n0(x.pumps)}</td>
                   <td className="nw r">
+                    {x.edited && (
+                      <>
+                        <button type="button" className="btn sm" title="BOM file for ERP" onClick={() => editedXlsx(x.internal || "", savedRows(x.k).map((r) => ({ code: r.code, desc: r.desc, qty: Number(r.qty) })))}>
+                          {ic(Download, true)}Excel
+                        </button>{" "}
+                      </>
+                    )}
                     {canEdit && (
                       <>
+                        {x.edited && (
+                          <>
+                            <button type="button" className="btn sm" onClick={() => { setMsg("missing", null); setLinkNote(null); openEditor(x, x.to, savedRows(x.k), null); }}>
+                              {ic(Pencil, true)}Edit
+                            </button>{" "}
+                          </>
+                        )}
                         <button type="button" className="btn sm" onClick={() => openDrawer({ t: "bom", id: x.k, q: "", pick: null })}>
                           {ic(Search, true)}Change
                         </button>{" "}
@@ -641,7 +742,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                 </div>
               </div>
               <div className="step">
-                <div className="t"><span className="n">2</span>{e.spare ? "Parts list" : e.linked ? "BOM selected" : "BOM found"}</div>
+                <div className="t"><span className="n">2</span>{e.spare ? "Parts list" : e.edited ? "BOM edited" : e.linked ? "BOM selected" : "BOM found"}</div>
                 <div className="d">
                   <span className="code">{e.bomCode || "From the order"}</span>
                   <br />
@@ -998,10 +1099,179 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     );
   }
 
+  function editorBody(g: { k: string; internal: string | null; pumps: number }) {
+    const x = ed!;
+    const o = x.orig;
+    const set = (k: string, qty: string) => setEd((y) => y && { ...y, rows: y.rows.map((r) => (r.k === k ? { ...r, qty } : r)), err: null });
+    const drop = (k: string) => setEd((y) => y && { ...y, rows: y.rows.filter((r) => r.k !== k), replacing: y.replacing === k ? null : y.replacing });
+    const replaced = new Set(x.rows.map((r) => r.was).filter(Boolean));
+    const removed = o ? Object.entries(o).filter(([k]) => !replaced.has(k) && !x.rows.some((r) => r.k === k)) : [];
+    const changes = x.rows.filter((r) => r.was || !o?.[r.k] || Number(r.qty) !== o[r.k][2]).length + removed.length;
+    const tag = (r: ERow) =>
+      !o ? null : r.was ? (
+        <span className="chip warn">Replaces {o[r.was]?.[0] ?? r.was}</span>
+      ) : !o[r.k] ? (
+        <span className="chip warn">Added</span>
+      ) : Number(r.qty) !== o[r.k][2] ? (
+        <span className="chip warn">Was {n0(o[r.k][2])}</span>
+      ) : null;
+    const replacing = x.rows.find((r) => r.k === x.replacing) ?? null;
+    const list = hits && hits.q === edQ ? hits.list : null;
+    return (
+      <>
+        <p className="muted tight">
+          Copied from <span className="code">{x.from}</span>. Change a quantity, replace or remove a part, or add one. Only codes in the BOM master or stock file can be
+          used. When {g.internal}&apos;s own BOM is uploaded, it is used instead of this copy.
+        </p>
+        <div className="bar">
+          <button type="button" className="btn pri" disabled={x.saving || x.loading} onClick={() => saveEdited(g)}>
+            {ic(Save)}
+            {x.saving ? "Saving…" : "Save edited BOM"}
+          </button>
+          <button type="button" className="btn" disabled={!x.rows.length} onClick={() => editedXlsx(g.internal || "", x.rows.map((r) => ({ code: r.code, desc: r.desc, qty: Number(r.qty) || 0 })))}>
+            {ic(Download)}Download Excel
+          </button>
+          <button type="button" className="btn" onClick={() => { setDrawer(null); setEd(null); }}>
+            Cancel
+          </button>
+          <span className="muted push">{o ? (changes ? `${plural(changes, "change")} from ${x.from}` : `Same as ${x.from}`) : x.loading ? "" : `${x.from} is no longer in the BOM master`}</span>
+        </div>
+        {x.err && (
+          <div className="msg bad" role="status" style={{ margin: "0 0 12px" }}>
+            {x.err}
+          </div>
+        )}
+        {x.loading ? (
+          <p className="busy">Reading the BOM of {x.from}…</p>
+        ) : (
+          <>
+            <section className="panel">
+              <div className="ph">
+                <h2>{ic(Layers)}{plural(x.rows.length, "part")}</h2>
+                <span className="meta">Per pump; required is for {plural(g.pumps, "pump")}</span>
+              </div>
+              <Table heads={["Item", ">In store", ">Per pump", ">Required", "Change", ""]} empty="No parts. Add one below.">
+                {x.rows.map((r) => (
+                  <tr key={r.k} className={x.replacing === r.k ? "here" : undefined}>
+                    <td>
+                      <span className="code">{r.code}</span>
+                      <div className="small muted">{r.desc}</div>
+                    </td>
+                    <td className="r num">{n0(r.store)}</td>
+                    <td className="r">
+                      <input
+                        className="qty"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={r.qty}
+                        aria-label={`Per pump of ${r.code}`}
+                        aria-invalid={Number(r.qty) > 0 ? undefined : true}
+                        onChange={(ev) => set(r.k, ev.target.value)}
+                      />
+                    </td>
+                    <td className="r num">{Number(r.qty) > 0 ? n0(Number(r.qty) * g.pumps) : "–"}</td>
+                    <td>{tag(r)}</td>
+                    <td className="nw r">
+                      <button type="button" className="btn sm" onClick={() => { setHits(null); setEd((y) => y && { ...y, replacing: r.k, q: "", err: null }); }}>
+                        {ic(Replace, true)}Replace
+                      </button>{" "}
+                      <button type="button" className="btn sm" aria-label={`Remove ${r.code}`} onClick={() => drop(r.k)}>
+                        {ic(Trash2, true)}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            </section>
+            <section className="panel">
+              <div className="ph">
+                <h2>
+                  {ic(replacing ? Replace : Plus)}
+                  {replacing ? <>Replace <span className="code">{replacing.code}</span> with</> : "Add a part"}
+                </h2>
+                <span className="meta">Codes in the BOM master or stock file</span>
+                {replacing && (
+                  <button type="button" className="btn sm go" onClick={() => setEd((y) => y && { ...y, replacing: null, q: "" })}>
+                    Cancel replace
+                  </button>
+                )}
+              </div>
+              <div className="body">
+                <input
+                  key={x.replacing ?? "add"}
+                  type="search"
+                  className="find"
+                  placeholder="Search part code or description"
+                  aria-label="Search part code or description"
+                  autoComplete="off"
+                  autoFocus={!!replacing}
+                  value={x.q}
+                  onChange={(ev) => setEd((y) => y && { ...y, q: ev.target.value, err: null })}
+                />
+              </div>
+              {edQ &&
+                (!list ? (
+                  <p className="busy body">Searching…</p>
+                ) : (
+                  <Table heads={["Item", ">In store", ""]} empty="No part has this code or description.">
+                    {list.map((h) => {
+                      const has = x.rows.some((r) => r.k === h[0]);
+                      return (
+                        <tr key={h[0]}>
+                          <td>
+                            <span className="code">{h[1]}</span>
+                            <div className="small muted">{h[2]}</div>
+                          </td>
+                          <td className="r num">{n0(h[3])}</td>
+                          <td className="r nw">
+                            <button type="button" className="btn sm" disabled={has} onClick={() => takePart(h)}>
+                              {has ? "In this BOM" : replacing ? <>{ic(Replace, true)}Use</> : <>{ic(Plus, true)}Add</>}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </Table>
+                ))}
+            </section>
+            {removed.length > 0 && (
+              <section className="panel">
+                <div className="ph">
+                  <h2>{ic(Trash2)}Removed from {x.from}</h2>
+                </div>
+                <Table heads={["Item", ">Per pump", ""]}>
+                  {removed.map(([k, [code, desc, q, store]]) => (
+                    <tr key={k}>
+                      <td>
+                        <span className="code">{code}</span>
+                        <div className="small muted">{desc}</div>
+                      </td>
+                      <td className="r num">{n0(q)}</td>
+                      <td className="r nw">
+                        <button type="button" className="btn sm" onClick={() => setEd((y) => y && { ...y, rows: [...y.rows, { k, code, desc, qty: String(q), store }] })}>
+                          {ic(Undo2, true)}Put back
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </Table>
+              </section>
+            )}
+          </>
+        )}
+      </>
+    );
+  }
+
   // ── The side panel ───────────────────────────────────────────────
   function panel(): { kind: string; title: string; sub: ReactNode; body: ReactNode } | null {
     const d = drawer;
     if (!d) return null;
+    if (d.t === "edit") {
+      const g = [...R.noBom, ...R.linked].find((x) => x.k === d.id);
+      if (!g || !ed) return null;
+      return { kind: "Edit BOM for", title: g.internal || BLANK, sub: <span className="muted">{plural(g.ecs.length, "EC")}, {plural(g.pumps, "pump")} to build</span>, body: editorBody(g) };
+    }
     if (d.t === "bom") {
       const g = [...R.noBom, ...R.linked].find((x) => x.k === d.id);
       if (!g) return null;
@@ -1020,11 +1290,15 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                 Use the BOM of <span className="code">{b.code}</span>?
               </h3>
               <p className="muted tight">
-                Check that these {plural(b.lines.length, "part")} are right for {g.internal}. All of them will be planned as they are.
+                Check that these {plural(b.lines.length, "part")} are right for {g.internal}. Use it as it is, or copy it and change some parts.
+                {"edited" in g && g.edited ? " This replaces the edited copy in use now." : ""}
               </p>
               <div className="bar">
                 <button type="button" className="btn pri" onClick={() => applyBom(g, b.code)}>
                   {ic(CircleCheck)}Use this BOM
+                </button>
+                <button type="button" className="btn" onClick={() => openEditor(g, b.code, b.lines.map(([code, desc, q, store]) => ({ k: key(code), code, desc, qty: String(q), store })), origOf(b))}>
+                  {ic(Pencil)}Copy and edit
                 </button>
                 <button type="button" className="btn" onClick={() => { setDrawer({ ...d, pick: null }); setBomView(null); }}>
                   {ic(ArrowLeft)}Back to the list
@@ -1114,7 +1388,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                     <>
                       <dt>BOM used</dt>
                       <dd>
-                        <span className="code">{e.bomCode}</span> (selected, not its own)
+                        <span className="code">{e.bomCode}</span> {e.edited ? "(edited copy, not its own)" : "(selected, not its own)"}
                       </dd>
                     </>
                   )}

@@ -193,7 +193,7 @@ export function Grid<T extends Row>({
                         body = (
                           <>
                             {txt}
-                            <div className="uses" title={`Uses the BOM of ${e.bomCode}`}>BOM: {e.bomCode}</div>
+                            <div className="uses" title={`Uses ${e.edited ? "an edited copy of" : "the BOM of"} ${e.bomCode}`}>BOM: {e.bomCode}{e.edited ? " (edited)" : ""}</div>
                           </>
                         );
                       else if (c.flags === "grow") body = <div className="two-line">{txt}</div>;

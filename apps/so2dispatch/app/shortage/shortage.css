@@ -189,6 +189,8 @@
 .sh .bar input[type="search"] {
   width: 260px; padding: 8px 12px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--r);
 }
+.sh input.find { width: 100%; padding: 8px 12px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--r); }
+.sh input.find:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 .sh .bar input[type="search"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 .sh .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--sunk); }
 .sh .seg button {
