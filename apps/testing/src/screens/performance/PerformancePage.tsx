@@ -10,6 +10,7 @@ import {
   Database,
   FlaskConical,
   Gauge,
+  GitCompareArrows,
   List,
   Search,
   Sheet,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { getPerformance } from "@/services/testingService";
 import ScreenHeader from "@/components/ui/ScreenHeader";
+import { compareHref } from "@/components/performance-review/ReviewList";
 import { ExpandChevron } from "@/components/data/ReportLinks";
 import { SEGMENT, SEGMENTED } from "@/components/filters/segmented";
 import { Badge } from "@/components/shadcn/badge";
@@ -547,6 +549,16 @@ export const PerformanceView = ({ data }: { data: PerformanceResult }) => {
                                     <Link href={`/reports/${h.report_no ?? h.id}`} className="font-mono font-semibold text-accent hover:underline">
                                       {h.report_no ?? "View"}
                                     </Link>
+                                    {h.report_no && h.prev_report_no && (
+                                      <Link
+                                        href={compareHref(m.model, h.prev_report_no, h.report_no)}
+                                        className="ml-2 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-accent hover:underline"
+                                        title={`Compare with ${h.prev_report_no} and record why it changed`}
+                                      >
+                                        <GitCompareArrows className="size-3" aria-hidden="true" />
+                                        Compare
+                                      </Link>
+                                    )}
                                     <SuspectNote entry={h} />
                                   </TableCell>
                                   <TableCell className="px-3 py-2 text-muted-foreground">
@@ -809,7 +821,18 @@ const ImprovementTracker = ({ improvements, clearedModels }: { improvements: Per
                                   <span className={cn("rounded-md px-2 py-0.5 text-xs font-semibold", VERDICT_CLASS[verdict.tone])}>{verdict.label}</span>
                                   {earlier && i.prev_report_no && (
                                     <div className="mt-1 text-[11px] text-text-faint">
-                                      vs {i.prev_report_no}
+                                      vs{" "}
+                                      {i.report_no ? (
+                                        <Link
+                                          href={compareHref(i.model, i.prev_report_no, i.report_no)}
+                                          className="font-medium text-accent hover:underline"
+                                          title="Compare the two reports side by side and record why it changed"
+                                        >
+                                          {i.prev_report_no}
+                                        </Link>
+                                      ) : (
+                                        i.prev_report_no
+                                      )}
                                       {!listed.has(i.prev_report_no) && (
                                         <span title="That test is not in this list: it meets the required values or has no VE / ME readings"> (not listed here)</span>
                                       )}

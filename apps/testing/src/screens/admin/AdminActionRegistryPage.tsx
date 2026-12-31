@@ -7,6 +7,9 @@ import { listActionRegistry } from "@/services/adminService";
 import { formatDate, formatNumber } from "@/lib/formUtils";
 import PagerBar from "@/components/data/PagerBar";
 import ScreenHeader from "@/components/ui/ScreenHeader";
+import { SEGMENT, SEGMENTED } from "@/components/filters/segmented";
+import { ToggleGroup, ToggleGroupItem } from "@/components/shadcn/toggle-group";
+import PerformanceReviewsRegistry from "./PerformanceReviewsRegistry";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Card } from "@/components/shadcn/card";
@@ -72,6 +75,8 @@ const AdminActionRegistryPage = () => {
   const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  // Retests: Assign Retest entries. Performance reviews: comparisons recorded on Compare Reports.
+  const [view, setView] = useState<"retests" | "reviews">("retests");
 
   useEffect(() => {
     setIsLoading(true);
@@ -92,25 +97,40 @@ const AdminActionRegistryPage = () => {
         eyebrow="Testing"
         eyebrowIcon={ListChecks}
         title="Action Registry"
-        subtitle="Every time a report missed a rated requirement and a retest was assigned: the unmet parameters, the action points raised against them, and who raised and assigned them."
+        subtitle={
+          view === "retests"
+            ? "Every time a report missed a rated requirement and a retest was assigned: the unmet parameters, the action points raised against them, and who raised and assigned them."
+            : "Every time two reports of a pump were compared: whether it improved or deteriorated, why, and the action points that follow."
+        }
         actions={
-          !isLoading &&
-          !error && (
-            <Badge variant="secondary" className="h-8 rounded-full border-transparent px-3 text-xs font-medium text-muted-foreground">
-              <strong className="font-bold text-text-h tabular-nums">{total.toLocaleString()}</strong> entr{total === 1 ? "y" : "ies"}
-            </Badge>
-          )
+          <>
+            <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as "retests" | "reviews")} className={SEGMENTED} aria-label="Registry">
+              <ToggleGroupItem value="retests" className={SEGMENT}>
+                Retests
+              </ToggleGroupItem>
+              <ToggleGroupItem value="reviews" className={SEGMENT}>
+                Performance reviews
+              </ToggleGroupItem>
+            </ToggleGroup>
+            {view === "retests" && !isLoading && !error && (
+              <Badge variant="secondary" className="h-8 rounded-full border-transparent px-3 text-xs font-medium text-muted-foreground">
+                <strong className="font-bold text-text-h tabular-nums">{total.toLocaleString()}</strong> entr{total === 1 ? "y" : "ies"}
+              </Badge>
+            )}
+          </>
         }
       />
 
-      {error && (
+      {view === "reviews" && <PerformanceReviewsRegistry />}
+
+      {view === "retests" && error && (
         <div className="flex items-center gap-2 rounded-lg border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong" role="alert">
           <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
           {error}
         </div>
       )}
 
-      {!isLoading && !error && entries.length === 0 && (
+      {view === "retests" && !isLoading && !error && entries.length === 0 && (
         <Card className="items-center gap-3 border-dashed px-6 py-14 text-center shadow-none">
           <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
             <Inbox className="size-6" />
@@ -120,7 +140,7 @@ const AdminActionRegistryPage = () => {
         </Card>
       )}
 
-      {(isLoading || (!error && entries.length > 0)) && (
+      {view === "retests" && (isLoading || (!error && entries.length > 0)) && (
         <Card className={cn("gap-0 overflow-hidden py-0", CARD_SHADOW)}>
           <Table className="min-w-[960px] text-[13px]">
             <TableHeader className="bg-secondary">

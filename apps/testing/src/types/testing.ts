@@ -1,3 +1,5 @@
+import type { ComparisonBasis, ComparisonSnapshot } from "@/lib/reportComparison";
+
 // Field names are snake_case to match the Next.js API route responses
 // (src/lib/api.ts serializers, mirroring the old function_app.py convention).
 
@@ -71,6 +73,29 @@ export const DELAY_REASONS: readonly string[] = [
   "Manpower not available",
   "Power supply problem",
   DELAY_REASON_OTHER,
+];
+
+/** The result recorded when two reports of a pump are compared (Compare Reports, Performance reviews). */
+export const REVIEW_OUTCOMES = ["Improved", "Deteriorated", "No change"] as const;
+export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];
+
+/** Why a pump's performance changed between two tests, picked on Compare Reports (stored as the text). A
+ * first suggested list: change it here. "Other" needs remarks. */
+export const REVIEW_REASON_OTHER = "Other (see remarks)";
+export const REVIEW_REASONS: readonly string[] = [
+  "Stator changed (new stator or rubber compound)",
+  "Rotor changed (new, re-chromed or resized)",
+  "Rotor and stator fit (interference) changed",
+  "Die pin or stator profile changed",
+  "Stator or rotor worn",
+  "Gearbox or drive changed",
+  "Motor changed",
+  "Coupling or alignment corrected",
+  "Assembly or fitting fault",
+  "Suction or piping conditions different",
+  "Liquid, temperature or viscosity different",
+  "Test bench or instrument difference",
+  REVIEW_REASON_OTHER,
 ];
 
 /** A stored category as one of the three: Quotation Test and EC Based as they are, CFT or any retired
@@ -853,6 +878,45 @@ export interface ActionRegistryEntry {
   assigned_by_name: string | null;
   originally_raised_by: string | null;
   created_at: string;
+}
+
+/** One saved Performance review: two reports of a pump compared, the result, why, and the action points
+ * (GET /api/performance-reviews). The figures are the ones the server worked out when it was saved. */
+export interface PerformanceReview {
+  id: string;
+  model: string;
+  old_report_id: string;
+  old_report_no: string | null;
+  new_report_id: string;
+  new_report_no: string | null;
+  basis: ComparisonBasis;
+  compared_at_head: number | null;
+  figures: ComparisonSnapshot | null;
+  outcome: ReviewOutcome;
+  reason: string | null;
+  remarks: string | null;
+  action_points: string[];
+  recorded_by: string | null;
+  recorded_by_name: string | null;
+  created_at: string;
+}
+
+export interface NewPerformanceReviewInput {
+  old_report_id: string;
+  new_report_id: string;
+  basis: ComparisonBasis;
+  compared_at_head?: number | null;
+  outcome: ReviewOutcome;
+  reason?: string;
+  remarks?: string;
+  action_points?: string[];
+}
+
+export interface PerformanceReviewPage {
+  entries: PerformanceReview[];
+  total: number;
+  page: number;
+  page_size: number;
 }
 
 /** One report on the VE & ME Performance page -- its best physically-possible VE / ME point. */

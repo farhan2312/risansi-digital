@@ -3,6 +3,9 @@ import type { PumpStatFilter } from "@/lib/reportVerdict";
 import type { DataSource } from "@/lib/dataSource";
 import type { RequisitionSortKey, SortDir } from "@/lib/requisitionSort";
 import type {
+  NewPerformanceReviewInput,
+  PerformanceReview,
+  PerformanceReviewPage,
   ActionRegistryEntry,
   ArchiveListResult,
   FlatReportListResult,
@@ -366,6 +369,27 @@ export const submitBugReport = async (input: NewBugReportInput): Promise<BugRepo
 export const getImprovementModels = async (): Promise<ImprovementModelsResult> => {
   const { data } = await apiClient.get<ImprovementModelsResult>("/performance", { params: { view: "improvement-models" } });
   return data;
+};
+
+/** Every Performance review of one pump, newest first (Compare Reports, the pump's page). */
+export const listPerformanceReviews = async (model: string): Promise<PerformanceReview[]> => {
+  const { data } = await apiClient.get<{ entries: PerformanceReview[] }>("/performance-reviews", { params: { model } });
+  return data.entries;
+};
+
+/** Every Performance review, newest first, 25 a page (the Action Registry). */
+export const listAllPerformanceReviews = async (page = 1): Promise<PerformanceReviewPage> => {
+  const { data } = await apiClient.get<PerformanceReviewPage>("/performance-reviews", { params: { page } });
+  return data;
+};
+
+export const createPerformanceReview = async (input: NewPerformanceReviewInput): Promise<PerformanceReview> => {
+  const { data } = await apiClient.post<PerformanceReview>("/performance-reviews", input);
+  return data;
+};
+
+export const deletePerformanceReview = async (id: string): Promise<void> => {
+  await apiClient.delete(`/performance-reviews/${id}`);
 };
 
 /** VE & ME Performance page -- every model, its acceptance criteria and every report in date order. */

@@ -5,14 +5,27 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useParams, useRouter } from "next/navigation";
-import "../requisition-new/NewRequisitionPage.css";
+import { ArrowLeft, ClipboardList, FlaskConical, Gauge, Loader2, Paperclip, Pencil, Save, TriangleAlert } from "lucide-react";
 import { normalizeModelOnChange, normalizeMotorRpm, formatNumber } from "@/lib/formUtils";
 import { capacityToM3hr, headToKgcm2 } from "@/lib/unitConversion";
 import { convertPower, POWER_UNITS, powerFieldsFromInput, powerInputFromRequisition } from "@/lib/requirementCheck";
-import AttachmentsField from "@/components/ui/AttachmentsField";
 import ConfirmModal from "@/components/ui/ConfirmModal";
-import { SkeletonPage } from "@/components/ui/Skeleton";
-import PageHeader from "@/components/ui/PageHeader";
+import NativeSelect from "@/components/ui/NativeSelect";
+import ScreenHeader from "@/components/ui/ScreenHeader";
+import { Button } from "@/components/shadcn/button";
+import { Input } from "@/components/shadcn/input";
+import { MAX_ATTACHMENT_LABEL } from "@/lib/attachmentLimits";
+import {
+  AttachmentDropzone,
+  ConversionChip,
+  ExistingAttachmentList,
+  Field,
+  FormSection,
+  FormSkeleton,
+  GROUP_INPUT,
+  GROUP_SELECT,
+  TEXTAREA,
+} from "../requisition-new/parts";
 import {
   deleteAttachment,
   getRequisition,
@@ -92,6 +105,8 @@ const EditRequisitionPage = () => {
   const [isDeletingAttachment, setIsDeletingAttachment] = useState(false);
   // The Reason for Testing as saved, in case its wording is no longer in the list.
   const [savedReason, setSavedReason] = useState("");
+  // Shown in the title ("Edit Requisition TR-0123"); null for a requisition without a number.
+  const [requisitionNo, setRequisitionNo] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -133,6 +148,7 @@ const EditRequisitionPage = () => {
         setPumpModels(models);
         setExistingAttachments(r.attachments ?? []);
         setSavedReason(r.testing_reason ?? "");
+        setRequisitionNo(r.requisition_no ?? null);
         reset({
           model: r.model,
           model_no: r.model_no ?? "",
@@ -193,20 +209,45 @@ const EditRequisitionPage = () => {
     }
   };
 
-  if (isLoading) return <SkeletonPage />;
+  if (isLoading) {
+    return (
+      <div className="tw-reset flex w-full flex-col gap-5">
+        <ScreenHeader eyebrow="All Requisitions" eyebrowIcon={Pencil} title="Edit Requisition" />
+        <FormSkeleton cards={3} />
+      </div>
+    );
+  }
+
+  const ecHint = ecQuotationFormatHint(category);
+  const backHref = `/requisitions/${requisitionNo ?? id}`;
 
   return (
-    <div className="requisition-form-page">
-      <PageHeader icon="✏️" title="Edit Requisition" subtitle="Correct the intake details for this requisition." />
+    <div className="tw-reset tw-links flex w-full flex-col gap-5">
+      <ScreenHeader
+        eyebrow="All Requisitions"
+        eyebrowIcon={Pencil}
+        title={requisitionNo ? `Edit Requisition ${requisitionNo}` : "Edit Requisition"}
+        subtitle="Correct the intake details for this requisition."
+        actions={
+          <Button type="button" variant="outline" className="bg-card" onClick={() => router.push(backHref)}>
+            <ArrowLeft />
+            Back to requisition
+          </Button>
+        }
+      />
 
-      {submitError && <div className="form-error-banner">{submitError}</div>}
+      {submitError && (
+        <div role="alert" className="flex items-center gap-2 rounded-xl border border-neg/30 bg-neg-soft px-4 py-3 text-sm font-medium text-neg-strong">
+          <TriangleAlert className="size-4 shrink-0" />
+          {submitError}
+        </div>
+      )}
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        <div className="form-grid">
-          <div className="field">
-            <label htmlFor="model">Stator Model *</label>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+        <FormSection icon={ClipboardList} title="Request details" description="What is being tested, for whom, and who picks it up.">
+          <Field label="Stator Model" htmlFor="model" required error={errors.model?.message}>
             {isCustomModel ? (
-              <input
+              <Input
                 id="model"
                 {...modelReg}
                 onChange={(e) => {
@@ -214,12 +255,15 @@ const EditRequisitionPage = () => {
                   modelReg.onChange(e);
                 }}
                 placeholder="Enter new stator model"
+                aria-invalid={!!errors.model}
+                className="bg-card"
                 autoFocus
               />
             ) : (
-              <select
+              <NativeSelect
                 id="model"
                 {...modelReg}
+                aria-invalid={!!errors.model}
                 onChange={(e) => {
                   if (e.target.value === ADD_NEW_MODEL) {
                     setIsCustomModel(true);
@@ -235,12 +279,12 @@ const EditRequisitionPage = () => {
                   </option>
                 ))}
                 <option value={ADD_NEW_MODEL}>+ Add New Stator Model...</option>
-              </select>
+              </NativeSelect>
             )}
             {isCustomModel && (
               <button
                 type="button"
-                className="model-mode-toggle"
+                className="w-fit cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-accent hover:underline"
                 onClick={() => {
                   setIsCustomModel(false);
                   setValue("model", pumpModels[0] ?? "");
@@ -249,28 +293,24 @@ const EditRequisitionPage = () => {
                 Choose from list instead
               </button>
             )}
-            {errors.model && <span className="field-error">{errors.model.message}</span>}
-          </div>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="model_no">Model No.</label>
-            <input id="model_no" {...register("model_no")} />
-          </div>
+          <Field label="Model No." htmlFor="model_no">
+            <Input id="model_no" {...register("model_no")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="category">Category *</label>
-            <select id="category" {...register("category")}>
+          <Field label="Category" htmlFor="category" required>
+            <NativeSelect id="category" {...register("category")}>
               {REQUISITION_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
-            </select>
-          </div>
+            </NativeSelect>
+          </Field>
 
-          <div className="field field-full">
-            <label htmlFor="testing_reason">Reason for Testing</label>
-            <select id="testing_reason" {...register("testing_reason")}>
+          <Field label="Reason for Testing" htmlFor="testing_reason" className="sm:col-span-2">
+            <NativeSelect id="testing_reason" {...register("testing_reason")}>
               <option value="">Select a reason</option>
               {/* A reason saved before a wording changed stays selectable, so editing doesn't lose it. */}
               {savedReason && !TESTING_REASONS.includes(savedReason) && <option value={savedReason}>{savedReason}</option>}
@@ -283,187 +323,182 @@ const EditRequisitionPage = () => {
                   ))}
                 </optgroup>
               ))}
-            </select>
-          </div>
+            </NativeSelect>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="source_team">Source Team *</label>
-            <select id="source_team" {...register("source_team")}>
+          <Field label="Source Team" htmlFor="source_team" required>
+            <NativeSelect id="source_team" {...register("source_team")}>
               {SOURCE_TEAMS.map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
               ))}
-            </select>
-          </div>
+            </NativeSelect>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="ec_quotation_no">{ecQuotationLabel(category)}</label>
-            <input
-              id="ec_quotation_no"
-              {...register("ec_quotation_no")}
-              placeholder={ecQuotationFormatHint(category) ?? "N/A"}
-            />
-            {ecQuotationFormatHint(category) && (
-              <span className="unit-hint">Format: {ecQuotationFormatHint(category)}</span>
-            )}
-          </div>
+          <Field label={ecQuotationLabel(category)} htmlFor="ec_quotation_no" hint={ecHint ? `Format: ${ecHint}` : undefined}>
+            <Input id="ec_quotation_no" {...register("ec_quotation_no")} placeholder={ecHint ?? "N/A"} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="offer_date">Offer Date</label>
-            <input id="offer_date" type="date" {...register("offer_date")} />
-          </div>
+          <Field label="Offer Date" htmlFor="offer_date">
+            <Input id="offer_date" type="date" {...register("offer_date")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="responsible_person">Responsible Person (RES.) *</label>
-            <select id="responsible_person" {...register("responsible_person")}>
+          <Field label="Date of Requisition" htmlFor="date_of_requisition">
+            <Input id="date_of_requisition" type="date" {...register("date_of_requisition")} className="bg-card" />
+          </Field>
+
+          <Field label="Responsible Person (RES.)" htmlFor="responsible_person" required error={errors.responsible_person?.message}>
+            <NativeSelect id="responsible_person" {...register("responsible_person")}>
               {RESPONSIBLE_PERSONS.map((p) => (
                 <option key={p} value={p}>
                   {p}
                 </option>
               ))}
-            </select>
-            {errors.responsible_person && (
-              <span className="field-error">{errors.responsible_person.message}</span>
-            )}
-          </div>
+            </NativeSelect>
+          </Field>
+        </FormSection>
 
-          <div className="field">
-            <label htmlFor="date_of_requisition">Date of Requisition</label>
-            <input id="date_of_requisition" type="date" {...register("date_of_requisition")} />
-          </div>
+        <FormSection
+          icon={Gauge}
+          title="Pump specification"
+          description="Rated duty to test against. Values in other units are converted for you."
+          tint="var(--info)"
+        >
+          <Field label="Test Qty" htmlFor="test_qty" required error={errors.test_qty?.message} hint="Number of pumps to test">
+            <Input id="test_qty" type="number" min={1} step={1} {...register("test_qty")} aria-invalid={!!errors.test_qty} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="test_qty">Test Qty *</label>
-            <input id="test_qty" type="number" min={1} step={1} {...register("test_qty")} />
-            {errors.test_qty && <span className="field-error">{errors.test_qty.message}</span>}
-          </div>
+          <Field label="QTH" htmlFor="qth">
+            <Input id="qth" type="number" step="any" {...register("qth")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="qth">QTH</label>
-            <input id="qth" type="number" step="any" {...register("qth")} />
-          </div>
+          <Field label="Specific Gravity" htmlFor="specific_gravity">
+            <Input id="specific_gravity" type="number" step="any" placeholder="1 (water)" {...register("specific_gravity")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="specific_gravity">Specific Gravity</label>
-            <input
-              id="specific_gravity"
-              type="number"
-              step="any"
-              placeholder="1 (water)"
-              {...register("specific_gravity")}
-            />
-          </div>
+          <Field
+            label="Power"
+            htmlFor="power"
+            hint={
+              powerConverted !== undefined ? (
+                <ConversionChip>
+                  = {formatNumber(powerConverted)} {powerOtherUnit}
+                </ConversionChip>
+              ) : undefined
+            }
+          >
+            <div className="flex">
+              <Input id="power" type="number" step="any" {...register("power")} className={`bg-card ${GROUP_INPUT}`} />
+              <NativeSelect id="power_unit" aria-label="Power unit" {...register("power_unit")} wrapperClassName="w-[132px] shrink-0" className={GROUP_SELECT}>
+                {POWER_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="power">Power</label>
-            <input id="power" type="number" step="any" {...register("power")} />
-            {powerConverted !== undefined && (
-              <span className="unit-hint">
-                = {formatNumber(powerConverted)} {powerOtherUnit}
-              </span>
-            )}
-          </div>
+          <Field
+            label="Head"
+            htmlFor="head_kgcm2"
+            hint={headConverted !== null ? <ConversionChip>= {formatNumber(headConverted)} KG/CM2</ConversionChip> : undefined}
+          >
+            <div className="flex">
+              <Input id="head_kgcm2" type="number" step="any" {...register("head_kgcm2")} className={`bg-card ${GROUP_INPUT}`} />
+              <NativeSelect id="head_unit" aria-label="Head unit" {...register("head_unit")} wrapperClassName="w-[132px] shrink-0" className={GROUP_SELECT}>
+                <option value="">Unit</option>
+                {HEAD_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="power_unit">Power Unit</label>
-            <select id="power_unit" {...register("power_unit")}>
-              {POWER_UNITS.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Field
+            label="Req. Capacity"
+            htmlFor="req_capacity"
+            hint={capacityConverted !== null ? <ConversionChip>= {formatNumber(capacityConverted)} M3/HR</ConversionChip> : undefined}
+          >
+            <div className="flex">
+              <Input id="req_capacity" type="number" step="any" {...register("req_capacity")} className={`bg-card ${GROUP_INPUT}`} />
+              <NativeSelect
+                id="req_capacity_unit"
+                aria-label="Capacity unit"
+                {...register("req_capacity_unit")}
+                wrapperClassName="w-[132px] shrink-0"
+                className={GROUP_SELECT}
+              >
+                <option value="">Unit</option>
+                {CAPACITY_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          </Field>
 
-          <div className="field">
-            <label htmlFor="head_kgcm2">Head</label>
-            <input id="head_kgcm2" type="number" step="any" {...register("head_kgcm2")} />
-            {headConverted !== null && <span className="unit-hint">= {formatNumber(headConverted)} KG/CM2</span>}
-          </div>
+          <Field label="RPM" htmlFor="rpm">
+            <Input id="rpm" type="number" step="any" {...register("rpm")} className="bg-card" />
+          </Field>
 
-          <div className="field">
-            <label htmlFor="head_unit">Head Unit</label>
-            <select id="head_unit" {...register("head_unit")}>
-              <option value="">Select</option>
-              {HEAD_UNITS.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="rpm">RPM</label>
-            <input id="rpm" type="number" step="any" {...register("rpm")} />
-          </div>
-
-          <div className="field">
-            <label htmlFor="motor_rpm">Motor RPM</label>
-            <select id="motor_rpm" {...register("motor_rpm")}>
+          <Field label="Motor RPM" htmlFor="motor_rpm">
+            <NativeSelect id="motor_rpm" {...register("motor_rpm")}>
               <option value="">Select</option>
               {MOTOR_RPM_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>
                   {opt}
                 </option>
               ))}
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="req_capacity">Req. Capacity</label>
-            <input id="req_capacity" type="number" step="any" {...register("req_capacity")} />
-            {capacityConverted !== null && <span className="unit-hint">= {formatNumber(capacityConverted)} M3/HR</span>}
-          </div>
-
-          <div className="field">
-            <label htmlFor="req_capacity_unit">Capacity Unit</label>
-            <select id="req_capacity_unit" {...register("req_capacity_unit")}>
-              <option value="">Select</option>
-              {CAPACITY_UNITS.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <AttachmentsField
-            pendingFiles={pendingFiles}
-            onPendingFilesChange={setPendingFiles}
-            existingAttachments={existingAttachments}
-            onView={(a) => openAttachment(id, a.id)}
-            onDeleteExisting={(a) => setAttachmentPendingDelete(a)}
-            deletingId={isDeletingAttachment ? (attachmentPendingDelete?.id ?? null) : null}
-          />
-        </div>
+            </NativeSelect>
+          </Field>
+        </FormSection>
 
         {category === CFT_CATEGORY && (
-          <div className="rd-trial-section form-grid">
-            <h2 className="field-full">R&amp;D Trial Details</h2>
-            <div className="field">
-              <label htmlFor="media_type">Media Type</label>
-              <input id="media_type" {...register("media_type")} placeholder="e.g. Water, Oil, Slurry..." />
-            </div>
-            <div className="field">
-              <label htmlFor="target_date">Target Date</label>
-              <input id="target_date" type="date" {...register("target_date")} />
-            </div>
-            <div className="field field-full">
-              <label htmlFor="general_remarks">Open Remarks</label>
-              <textarea id="general_remarks" rows={3} {...register("general_remarks")} />
-            </div>
-          </div>
+          <FormSection icon={FlaskConical} title="R&D trial details" description="Only for CFT R&D based testing." tint="var(--pos)">
+            <Field label="Media Type" htmlFor="media_type">
+              <Input id="media_type" {...register("media_type")} placeholder="e.g. Water, Oil, Slurry..." className="bg-card" />
+            </Field>
+            <Field label="Target Date" htmlFor="target_date">
+              <Input id="target_date" type="date" {...register("target_date")} className="bg-card" />
+            </Field>
+            <Field label="Open Remarks" htmlFor="general_remarks" className="col-span-full">
+              <textarea id="general_remarks" rows={3} {...register("general_remarks")} className={TEXTAREA} />
+            </Field>
+          </FormSection>
         )}
 
-        <div className="form-actions">
-          <button type="button" className="secondary" onClick={() => router.push(`/requisitions/${id}`)}>
-            Cancel
-          </button>
-          <button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Saving..." : "Save Changes"}
-          </button>
+        <FormSection icon={Paperclip} title="Attachments" description={`Offer, datasheet or drawing: PDF or image, max ${MAX_ATTACHMENT_LABEL} each.`} tint="var(--warn)">
+          {existingAttachments.length > 0 && (
+            <ExistingAttachmentList
+              attachments={existingAttachments}
+              onView={(a) => openAttachment(id, a.id)}
+              onRemove={(a) => setAttachmentPendingDelete(a)}
+              removingId={isDeletingAttachment ? (attachmentPendingDelete?.id ?? null) : null}
+            />
+          )}
+          <AttachmentDropzone files={pendingFiles} onChange={setPendingFiles} pendingNote="uploads when you save" />
+        </FormSection>
+
+        {/* Stays in view at the bottom of the screen while the form scrolls. */}
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/90 px-4 py-3 shadow-[0_-8px_24px_-16px_rgba(10,22,40,0.35)] backdrop-blur">
+          <span className="text-xs text-muted-foreground">
+            Fields marked <span className="font-semibold text-neg">*</span> are required.
+            {pendingFiles.length > 0 && ` ${pendingFiles.length} file${pendingFiles.length === 1 ? "" : "s"} will upload after saving.`}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" className="bg-card" onClick={() => router.push(backHref)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? <Loader2 className="animate-spin" /> : <Save />}
+              {isSubmitting ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
         </div>
       </form>
 

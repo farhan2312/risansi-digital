@@ -14,6 +14,7 @@ import {
   customType,
   date,
   integer,
+  jsonb,
   numeric,
   pgTable,
   text,
@@ -430,6 +431,35 @@ export const actionRegistry = pgTable("action_registry", {
 // this table is new and entirely this app's own -- ON DELETE SET NULL so removing a user's account
 // never blocks or cascades into deleting their calendar events; createdByName is a name snapshot,
 // same convention as test_requisitions.submitted_by, so the event stays attributable either way.
+// One Performance review: two test reports of the same pump compared on Compare Reports, whether its
+// performance improved or deteriorated, why, and the action points that follow. The figures (jsonb, see
+// ComparisonSnapshot in lib/reportComparison.ts) are what the server worked out from both reports' points
+// when it was saved, so the record still reads the same if a report is edited later. Report numbers are
+// snapshots too; the ids are not foreign keys, so deleting a report leaves its reviews readable.
+// Created by scripts/add-performance-reviews-table.mjs.
+export const performanceReviews = pgTable("performance_reviews", {
+  id: uuid("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  model: varchar("model", { length: 100 }).notNull(),
+  oldReportId: uuid("old_report_id").notNull(),
+  oldReportNo: varchar("old_report_no", { length: 20 }),
+  newReportId: uuid("new_report_id").notNull(),
+  newReportNo: varchar("new_report_no", { length: 20 }),
+  // "best" | "at_head" (lib/reportComparison.ts COMPARISON_BASES)
+  basis: varchar("basis", { length: 20 }).notNull(),
+  comparedAtHead: numeric("compared_at_head", { precision: 10, scale: 2 }),
+  figures: jsonb("figures"),
+  // "Improved" | "Deteriorated" | "No change" (types/testing.ts REVIEW_OUTCOMES)
+  outcome: varchar("outcome", { length: 20 }).notNull(),
+  // One of REVIEW_REASONS, stored as its text.
+  reason: varchar("reason", { length: 100 }),
+  remarks: text("remarks"),
+  // One action point per line, same as action_registry.action_points.
+  actionPoints: text("action_points"),
+  recordedBy: uuid("recorded_by"),
+  recordedByName: varchar("recorded_by_name", { length: 100 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
+});
+
 export const calendarEvents = pgTable("calendar_events", {
   id: uuid("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   title: varchar("title", { length: 200 }).notNull(),
