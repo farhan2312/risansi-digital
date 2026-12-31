@@ -32,6 +32,8 @@ import {
   REQUISITION_CATEGORIES,
   RESPONSIBLE_PERSONS,
   SOURCE_TEAMS,
+  TESTING_REASON_GROUPS,
+  TESTING_REASONS,
   type RequisitionAttachment,
 } from "@/types/testing";
 
@@ -44,6 +46,7 @@ const schema = z.object({
   model: z.string().min(1, "Stator Model is required"),
   model_no: z.string().optional(),
   category: z.string().min(1, "Category is required"),
+  testing_reason: z.string().optional(),
   ec_quotation_no: z.string().optional(),
   offer_date: z.string().optional(),
   responsible_person: z.string().min(1, "Responsible person (RES.) is required"),
@@ -87,6 +90,8 @@ const EditRequisitionPage = () => {
   const [existingAttachments, setExistingAttachments] = useState<RequisitionAttachment[]>([]);
   const [attachmentPendingDelete, setAttachmentPendingDelete] = useState<RequisitionAttachment | null>(null);
   const [isDeletingAttachment, setIsDeletingAttachment] = useState(false);
+  // The Reason for Testing as saved, in case its wording is no longer in the list.
+  const [savedReason, setSavedReason] = useState("");
   const {
     register,
     handleSubmit,
@@ -97,6 +102,10 @@ const EditRequisitionPage = () => {
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
   const category = watch("category");
   const modelReg = register("model");
+  // An old reason's <option> only appears after this render, so select it again once it exists.
+  useEffect(() => {
+    if (savedReason) setValue("testing_reason", savedReason);
+  }, [savedReason, setValue]);
   const headValue = watch("head_kgcm2");
   const headUnit = watch("head_unit");
   const capacityValue = watch("req_capacity");
@@ -123,9 +132,11 @@ const EditRequisitionPage = () => {
       .then(([r, models]) => {
         setPumpModels(models);
         setExistingAttachments(r.attachments ?? []);
+        setSavedReason(r.testing_reason ?? "");
         reset({
           model: r.model,
           model_no: r.model_no ?? "",
+          testing_reason: r.testing_reason ?? "",
           category: normalizeCategory(r.category) ?? CFT_CATEGORY,
           ec_quotation_no: r.ec_quotation_no ?? "",
           offer_date: r.offer_date ?? "",
@@ -253,6 +264,24 @@ const EditRequisitionPage = () => {
                 <option key={c} value={c}>
                   {c}
                 </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field field-full">
+            <label htmlFor="testing_reason">Reason for Testing</label>
+            <select id="testing_reason" {...register("testing_reason")}>
+              <option value="">Select a reason</option>
+              {/* A reason saved before a wording changed stays selectable, so editing doesn't lose it. */}
+              {savedReason && !TESTING_REASONS.includes(savedReason) && <option value={savedReason}>{savedReason}</option>}
+              {TESTING_REASON_GROUPS.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.reasons.map((reason) => (
+                    <option key={reason} value={reason}>
+                      {reason}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>

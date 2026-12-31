@@ -12,7 +12,8 @@ const NativeSelect = ({ className, wrapperClassName, ...props }: ComponentProps<
         "h-9 w-full min-w-0 cursor-pointer appearance-none rounded-md border border-input bg-card dark:bg-input/30 py-1 pr-8 pl-3 text-sm text-foreground shadow-xs transition-[color,box-shadow] outline-none",
         "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
         "disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20",
-        "[&>option]:bg-card [&>option]:text-foreground",
+        // Options inside an <optgroup> too, so a grouped list reads right in dark mode.
+        "[&_option]:bg-card [&_option]:text-foreground [&_optgroup]:bg-card [&_optgroup]:text-muted-foreground",
         className
       )}
       {...props}

@@ -66,6 +66,8 @@ export const testRequisitions = pgTable("test_requisitions", {
   // Free-text Model No., typed beside the model (the form calls that one "Stator Model").
   modelNo: varchar("model_no", { length: 100 }),
   category: varchar("category", { length: 100 }),
+  // Reason for Testing: one of TESTING_REASONS in types/testing.ts, stored as its text.
+  testingReason: varchar("testing_reason", { length: 255 }),
   ecQuotationNo: varchar("ec_quotation_no", { length: 100 }),
   offerDate: date("offer_date"),
   responsiblePerson: varchar("responsible_person", { length: 100 }),
@@ -119,6 +121,18 @@ export const testRequisitions = pgTable("test_requisitions", {
   createdAt: timestamp("created_at", { withTimezone: true }).$defaultFn(() => new Date()),
   updatedAt: timestamp("updated_at", { withTimezone: true }).$defaultFn(() => new Date()),
   closedAt: timestamp("closed_at", { withTimezone: true }),
+
+  // Expected Completion Date, typed into the All Requisitions table by the Testing Team or an admin,
+  // with the name of whoever set it and when (PATCH /api/requisitions/[id]).
+  expectedCompletionDate: date("expected_completion_date"),
+  expectedCompletionBy: varchar("expected_completion_by", { length: 100 }),
+  expectedCompletionAt: timestamp("expected_completion_at", { withTimezone: true }),
+  // Reason for Delay (one of DELAY_REASONS in types/testing.ts) and remarks, set in the same table, with
+  // who set them and when.
+  delayReason: varchar("delay_reason", { length: 100 }),
+  delayRemarks: text("delay_remarks"),
+  delayBy: varchar("delay_by", { length: 100 }),
+  delayAt: timestamp("delay_at", { withTimezone: true }),
 });
 
 export const pumpTestReports = pgTable("pump_test_reports", {

@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarDays, ChartSpline, ClipboardList, FileBarChart2, FileText, Inbox, Loader2, Pencil, Plus, Search, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, ChartSpline, ClipboardList, FileBarChart2, FileText, Inbox, Loader2, Pencil, Plus, Search, Trash2, TriangleAlert, X } from "lucide-react";
 import { formatDate, targetDateFor } from "@/lib/formUtils";
 import { deleteRequisition, getRequisitionFilterOptions, listRequisitions, updateRequisition } from "@/services/testingService";
-import { canDeleteRequisition } from "@/lib/requisitionPermissions";
+import { canDeleteRequisition, canSetTestSchedule } from "@/lib/requisitionPermissions";
+import type { RequisitionSortKey, SortDir } from "@/lib/requisitionSort";
+import DelayReasonCell from "./DelayReasonCell";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { useAuth } from "@/contexts/AuthContext";
 import { SkeletonTableRows } from "@/components/ui/Skeleton";
@@ -34,6 +36,47 @@ import {
 } from "@/types/testing";
 
 const ALL = "All";
+
+/** The table's columns, each sortable on the server (lib/requisitionSort.ts). */
+const COLUMNS: { key: RequisitionSortKey; label: string; title?: string }[] = [
+  { key: "model", label: "Stator Model" },
+  { key: "model_no", label: "Model No." },
+  { key: "category", label: "Category" },
+  { key: "ec_quotation_no", label: "EC / Quotation" },
+  { key: "responsible_person", label: "RES.", title: "Responsible person" },
+  { key: "source_team", label: "Source Team" },
+  { key: "date_of_requisition", label: "Req. Date" },
+  { key: "target", label: "Target" },
+  { key: "expected_completion", label: "Exp. Completion", title: "Expected completion date" },
+  { key: "delay_reason", label: "Reason for Delay" },
+  { key: "retest_needed", label: "Retest" },
+  { key: "submitted_by", label: "Submitted By" },
+  { key: "status", label: "Status" },
+];
+
+/** The Expected Completion Date box: saved when it loses focus (or on Enter), not on every keystroke,
+ * so typing a year digit by digit never saves a half-typed date. */
+const ExpectedCompletionInput = ({ value, label, onSave }: { value: string | null; label: string; onSave: (value: string) => void }) => {
+  const [draft, setDraft] = useState(value ?? "");
+  useEffect(() => setDraft(value ?? ""), [value]);
+  const commit = () => {
+    if (draft !== (value ?? "")) onSave(draft);
+  };
+  return (
+    <Input
+      type="date"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") setDraft(value ?? "");
+      }}
+      aria-label={label}
+      className="h-7 w-[136px] bg-card px-2 text-xs tabular-nums"
+    />
+  );
+};
 
 const STATUS_TABS: { label: string; value: RequisitionStatus | "All" }[] = [
   { label: "All", value: "All" },
@@ -110,6 +153,11 @@ const DashboardPage = () => {
   const { user: loggedInUser, isView360 } = useAuth();
   const { openNewRequisition } = useNewRequisition();
   const canReassign = loggedInUser?.role === "testing";
+  const canSetExpected = canSetTestSchedule(loggedInUser?.role);
+  // Column sort: first click A→Z (oldest first for dates), second Z→A, third back to newest first.
+  const [sort, setSort] = useState<{ key: RequisitionSortKey; dir: SortDir } | null>(null);
+  const toggleSort = (key: RequisitionSortKey) =>
+    setSort((s) => (s?.key !== key ? { key, dir: "asc" } : s.dir === "asc" ? { key, dir: "desc" } : null));
   const canDelete = canDeleteRequisition(loggedInUser?.role);
   // Same rule as PATCH /api/requisitions/[id]: the Source Team edits only what it raised; 360° View edits nothing.
   const canEditRow = (r: TestRequisition) =>
@@ -201,9 +249,31 @@ const DashboardPage = () => {
   const handleReassign = async (id: string, responsiblePerson: string) => {
     try {
       const updated = await updateRequisition(id, { responsible_person: responsiblePerson });
-      setRequisitions((prev) => prev.map((r) => (r.id === id ? updated : r)));
+      // Merged, because the list rows also carry report fields that a single requisition doesn't.
+      setRequisitions((prev) => prev.map((r) => (r.id === id ? { ...r, ...updated } : r)));
     } catch {
       setError("Could not update responsible person. Please try again.");
+    }
+  };
+
+  // Throws the server's message so the pop-over can show it and stay open.
+  const handleDelayReason = async (id: string, reason: string, remarks: string) => {
+    try {
+      const updated = await updateRequisition(id, { delay_reason: reason || null, delay_remarks: remarks.trim() || null });
+      setRequisitions((prev) => prev.map((r) => (r.id === id ? { ...r, ...updated } : r)));
+    } catch (e) {
+      const message = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      throw new Error(message ?? "Could not save the reason for delay. Please try again.");
+    }
+  };
+
+  const handleExpectedDate = async (id: string, date: string) => {
+    try {
+      const updated = await updateRequisition(id, { expected_completion_date: date || null });
+      setRequisitions((prev) => prev.map((r) => (r.id === id ? { ...r, ...updated } : r)));
+    } catch (e) {
+      const message = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setError(message ?? "Could not save the expected completion date. Please try again.");
     }
   };
 
@@ -253,6 +323,7 @@ const DashboardPage = () => {
     dateFrom,
     dateTo,
     reportResultFilter,
+    sort,
   ]);
 
   useEffect(() => {
@@ -279,6 +350,8 @@ const DashboardPage = () => {
       date_to: dateTo || undefined,
       report_result:
         reportResultFilter === "All" ? undefined : reportResultFilter === "Green" ? "green" : "red",
+      sort: sort?.key,
+      dir: sort?.dir,
     })
       .then((result) => {
         if (cancelled) return;
@@ -314,6 +387,7 @@ const DashboardPage = () => {
     dateFrom,
     dateTo,
     reportResultFilter,
+    sort,
   ]);
 
   // Filter-bar dropdown options depend only on the status tab, not the
@@ -369,7 +443,7 @@ const DashboardPage = () => {
     return () => observer.disconnect();
   }, [handleIntersect, requisitions.length]);
 
-  const columns = showActions ? 11 : 10;
+  const columns = COLUMNS.length + (showActions ? 1 : 0);
   const datePreset = DATE_PRESETS.find((p) => {
     const r = p.range();
     return r.from === dateFrom && r.to === dateTo;
@@ -624,14 +698,38 @@ const DashboardPage = () => {
         </Card>
       ) : (
         <Card className="gap-0 overflow-hidden py-0 shadow-[0_1px_2px_rgba(10,22,40,0.04),0_8px_24px_-18px_rgba(10,22,40,0.25)]">
-          <Table className="min-w-[1000px] text-[13px]">
+          <Table className="min-w-[1460px] text-[13px]">
             <TableHeader className="bg-secondary">
               <TableRow className="hover:bg-transparent">
-                {["Model", "Category", "EC / Quotation", "RES.", "Source Team", "Req. Date", "Target", "Retest", "Submitted By", "Status"].map((h) => (
-                  <TableHead key={h} className="h-10 px-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase first:pl-5">
-                    {h}
-                  </TableHead>
-                ))}
+                {COLUMNS.map((c) => {
+                  const dir = sort?.key === c.key ? sort.dir : null;
+                  return (
+                    <TableHead
+                      key={c.key}
+                      aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none"}
+                      className="h-10 px-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase first:pl-5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(c.key)}
+                        title={`Sort by ${c.title ?? c.label}`}
+                        className={cn(
+                          "-mx-1 inline-flex cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-1 py-0.5 text-[11px] font-semibold tracking-wide uppercase hover:text-foreground",
+                          dir ? "text-foreground" : "text-muted-foreground"
+                        )}
+                      >
+                        {c.label}
+                        {dir === "asc" ? (
+                          <ArrowUp className="size-3" aria-hidden="true" />
+                        ) : dir === "desc" ? (
+                          <ArrowDown className="size-3" aria-hidden="true" />
+                        ) : (
+                          <ArrowUpDown className="size-3 opacity-40" aria-hidden="true" />
+                        )}
+                      </button>
+                    </TableHead>
+                  );
+                })}
                 {showActions && (
                   <TableHead className={cn(STICKY_END, "h-10 bg-secondary px-2 pr-4 text-right text-[11px] font-semibold tracking-wide text-muted-foreground uppercase")}>
                     <span className="sr-only">Actions</span>
@@ -654,6 +752,7 @@ const DashboardPage = () => {
                         </Link>
                         {r.requisition_no && <div className="font-mono text-[11px] text-text-faint">{r.requisition_no}</div>}
                       </TableCell>
+                      <TableCell className="px-2.5">{r.model_no ?? <span className="text-text-faint">—</span>}</TableCell>
                       <TableCell className="min-w-[130px] max-w-[190px] px-2.5 leading-snug whitespace-normal">
                         {r.category ?? <span className="text-text-faint">—</span>}
                       </TableCell>
@@ -691,6 +790,35 @@ const DashboardPage = () => {
                         ) : (
                           <span className="text-text-faint">—</span>
                         )}
+                      </TableCell>
+                      <TableCell className="min-w-[150px] px-2.5">
+                        {canSetExpected ? (
+                          <ExpectedCompletionInput
+                            value={r.expected_completion_date}
+                            label={`Expected completion date for ${r.requisition_no ?? r.model}`}
+                            onSave={(date) => handleExpectedDate(r.id, date)}
+                          />
+                        ) : r.expected_completion_date ? (
+                          <span className="tabular-nums">{formatDate(r.expected_completion_date)}</span>
+                        ) : (
+                          <span className="text-text-faint">—</span>
+                        )}
+                        {r.expected_completion_date && r.expected_completion_by && (
+                          <div
+                            className="mt-0.5 max-w-[150px] truncate text-[10px] text-text-faint"
+                            title={`Set by ${r.expected_completion_by}${r.expected_completion_at ? ` on ${new Date(r.expected_completion_at).toLocaleString("en-GB")}` : ""}`}
+                          >
+                            by {r.expected_completion_by}
+                            {r.expected_completion_at && ` · ${formatDate(r.expected_completion_at)}`}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="min-w-[170px] px-2.5 whitespace-normal">
+                        <DelayReasonCell
+                          requisition={r}
+                          canEdit={canSetExpected}
+                          onSave={(reason, remarks) => handleDelayReason(r.id, reason, remarks)}
+                        />
                       </TableCell>
                       <TableCell className="px-2.5">
                         {r.retest_needed === null ? (

@@ -17,11 +17,13 @@ interface LineChartProps {
   height?: number;
   /** Fill a 10% wash under the first series (the headline one). */
   areaFirst?: boolean;
+  /** Makes each month (or day) clickable -- by pointer, or Enter / Space on the focused one. */
+  onSelect?: (index: number) => void;
 }
 
 const M = { top: 12, right: 40, bottom: 28, left: 36 };
 
-const LineChart = ({ months, series, height = 260, areaFirst = true }: LineChartProps) => {
+const LineChart = ({ months, series, height = 260, areaFirst = true, onSelect }: LineChartProps) => {
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
 
@@ -76,6 +78,10 @@ const LineChart = ({ months, series, height = 260, areaFirst = true }: LineChart
             if (e.key === "ArrowRight") setActive((a) => Math.min(n - 1, (a ?? -1) + 1));
             if (e.key === "ArrowLeft") setActive((a) => Math.max(0, (a ?? n) - 1));
             if (e.key === "Escape") setActive(null);
+            if (onSelect && active !== null && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              onSelect(active);
+            }
           }}
           onFocus={() => setActive((a) => a ?? n - 1)}
           onBlur={() => setActive(null)}
@@ -133,6 +139,8 @@ const LineChart = ({ months, series, height = 260, areaFirst = true }: LineChart
             width={plotW + 24}
             height={plotH}
             fill="transparent"
+            style={onSelect ? { cursor: "pointer" } : undefined}
+            onClick={onSelect ? (e) => onSelect(indexFromPointer(e.clientX, e.currentTarget.ownerSVGElement!.getBoundingClientRect())) : undefined}
             onPointerMove={(e) => setActive(indexFromPointer(e.clientX, e.currentTarget.ownerSVGElement!.getBoundingClientRect()))}
             onPointerLeave={() => setActive(null)}
           />
@@ -154,6 +162,7 @@ const LineChart = ({ months, series, height = 260, areaFirst = true }: LineChart
               <span className="text-text-muted">{s.label}</span>
             </div>
           ))}
+          {onSelect && <div className="mt-1.5 border-t border-border pt-1.5 text-[11px] text-text-muted">Click to see the list</div>}
         </div>
       )}
     </div>

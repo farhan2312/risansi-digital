@@ -1,6 +1,7 @@
 import apiClient from "./apiClient";
 import type { PumpStatFilter } from "@/lib/reportVerdict";
 import type { DataSource } from "@/lib/dataSource";
+import type { RequisitionSortKey, SortDir } from "@/lib/requisitionSort";
 import type {
   ActionRegistryEntry,
   ArchiveListResult,
@@ -43,6 +44,9 @@ export interface RequisitionFilters {
   scope?: "open" | "overdue" | "due_soon";
   /** Which kind of account raised the requisition. */
   raised_by?: "source" | "testing" | "other";
+  /** Column to sort by (lib/requisitionSort.ts); newest first when left out. */
+  sort?: RequisitionSortKey;
+  dir?: SortDir;
 }
 
 /** Server-paginated, 25/page, with the All Requisitions filter bar's full
@@ -189,6 +193,43 @@ export const getOverview = async (range?: {
 }): Promise<PortalOverview> => {
   const { data } = await apiClient.get<PortalOverview>("/overview", {
     params: { ...range, mine: range?.mine ? 1 : undefined, source: range?.source && range.source !== "all" ? range.source : undefined },
+  });
+  return data;
+};
+
+/** One report in an activity-chart drill-down (GET /api/overview/activity). */
+export interface ActivityReport {
+  id: string;
+  report_no: string | null;
+  model: string;
+  pump_no: number | null;
+  report_format: string | null;
+  tested_by: string | null;
+  test_date: string | null;
+  created_at: string;
+  legacy: boolean;
+}
+
+export interface OverviewActivity {
+  bucket: string;
+  raised: TestRequisition[];
+  reports: ActivityReport[];
+  closed: TestRequisition[];
+}
+
+/** What was raised, filed and closed in one month (YYYY-MM) or day (YYYY-MM-DD) of the Dashboard's
+ * activity chart, under the same filters as getOverview. */
+export const getOverviewActivity = async (
+  bucket: string,
+  filters?: Parameters<typeof getOverview>[0]
+): Promise<OverviewActivity> => {
+  const { data } = await apiClient.get<OverviewActivity>("/overview/activity", {
+    params: {
+      ...filters,
+      bucket,
+      mine: filters?.mine ? 1 : undefined,
+      source: filters?.source && filters.source !== "all" ? filters.source : undefined,
+    },
   });
   return data;
 };

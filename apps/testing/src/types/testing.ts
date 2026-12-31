@@ -29,6 +29,50 @@ export const LEGACY_CFT_CATEGORIES = [
   "Against Improvement Project",
 ] as const;
 
+/** Why a test was raised: the testing policy, in its two parts. The reason's text is what is stored
+ * (test_requisitions.testing_reason). Changing a wording here leaves older requisitions with the old text. */
+export const TESTING_REASON_GROUPS = [
+  {
+    label: "1. Testing Requirements at Enquiry & Quotation Stage",
+    reasons: [
+      "1.1 When the offered Installed KW is based on a value close to the calculated BKW",
+      "1.2 When the ME/VE of the pump decreases in the selection stamp",
+      "1.3 In cases involving lower RPM with neck-to-neck BKW and lower installed power selection",
+    ],
+  },
+  {
+    label: "2. Mandatory 100% Testing Against EC",
+    reasons: [
+      "2.1 Small dosing pumps with head less than or equal to H-40",
+      "2.2 Non-standard pumps",
+      "2.3 Non-Sugar pumps",
+      "2.4 Export pumps",
+      "2.5 Pumps for which previous testing results did not meet the required performance criteria",
+      "2.6 For all newly introduced pump models (By R&D)",
+    ],
+  },
+] as const;
+
+export const TESTING_REASONS: readonly string[] = TESTING_REASON_GROUPS.flatMap((g) => g.reasons);
+
+/** Reasons a test runs late, picked in the All Requisitions table's Reason for Delay column (stored as the
+ * text). A first suggested list: change it here. "Other" needs remarks. */
+export const DELAY_REASON_OTHER = "Other (see remarks)";
+export const DELAY_REASONS: readonly string[] = [
+  "Pump not received for testing",
+  "Drawing or specification awaited",
+  "Motor or gearbox not available",
+  "Test bench busy with other tests",
+  "Test bench or instrument under maintenance",
+  "Instrument calibration pending",
+  "Rework needed before testing (stator, rotor or die pin)",
+  "Retest needed after a failed result",
+  "Waiting for Source Team or customer input",
+  "Manpower not available",
+  "Power supply problem",
+  DELAY_REASON_OTHER,
+];
+
 /** A stored category as one of the three: Quotation Test and EC Based as they are, CFT or any retired
  * category as CFT. No category stays null. */
 export const normalizeCategory = (category: string | null | undefined): string | null => {
@@ -86,6 +130,8 @@ export interface TestRequisition {
   /** Free-text Model No. typed on the requisition form. */
   model_no: string | null;
   category: string | null;
+  /** One of TESTING_REASONS, or null when none was picked. */
+  testing_reason: string | null;
   ec_quotation_no: string | null;
   offer_date: string | null;
   responsible_person: string | null;
@@ -135,6 +181,15 @@ export interface TestRequisition {
   created_at: string;
   updated_at: string;
   closed_at: string | null;
+  /** Set in the All Requisitions table; who set it (a name) and when. */
+  expected_completion_date: string | null;
+  expected_completion_by: string | null;
+  expected_completion_at: string | null;
+  /** Set in the All Requisitions table: one of DELAY_REASONS, free remarks, and who / when. */
+  delay_reason: string | null;
+  delay_remarks: string | null;
+  delay_by: string | null;
+  delay_at: string | null;
 
   reports?: PumpTestReport[];
   report_id?: string | null;
@@ -202,6 +257,7 @@ export interface NewRequisitionInput {
   model: string;
   model_no?: string;
   category: string;
+  testing_reason?: string;
   ec_quotation_no?: string;
   offer_date?: string;
   responsible_person: string;
