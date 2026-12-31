@@ -486,13 +486,16 @@ export const calendarEvents = pgTable("calendar_events", {
   // Why the event failed -- required by the API when status is 'Failed', cleared otherwise
   // (scripts/add-calendar-events-failure-reason-column.mjs).
   failureReason: text("failure_reason"),
-  // The day the test starts. With startTime, endDate and endTime it is the test's booked slot on its
-  // test bed (lib/testBedSchedule.ts): the API requires all of them, plus testBed, on every new event.
+  // The event's own Date -- the day it sits on in the calendar. Separate from its test bed booking below.
   eventDate: date("event_date").notNull(),
+  // The test bed booking (lib/testBedSchedule.ts): testBed, from bedStartDate + startTime to endDate +
+  // endTime. The API requires all of them on every new event. bedStartDate null = eventDate (an event
+  // saved before the booking had its own start date, scripts/add-calendar-events-bed-start-date-column.mjs).
+  bedStartDate: date("bed_start_date"),
   // "HH:MM", 24-hour (the form's time inputs). Events from before test beds were tracked may have none.
   startTime: varchar("start_time", { length: 20 }),
   endTime: varchar("end_time", { length: 20 }),
-  // The day the test ends; null on an older event means the same day as eventDate
+  // The day the booking ends; null on an older event means the same day it starts
   // (scripts/add-calendar-events-test-bed-columns.mjs).
   endDate: date("end_date"),
   // Which test bed the pump runs on (TEST_BEDS in types/testing.ts). Two tests on one bed can't overlap.

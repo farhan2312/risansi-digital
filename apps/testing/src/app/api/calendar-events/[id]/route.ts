@@ -21,13 +21,15 @@ const FIELD_MAP: Record<string, string> = {
   status: "status",
   event_date: "eventDate",
   test_bed: "testBed",
+  bed_start_date: "bedStartDate",
   start_time: "startTime",
   end_date: "endDate",
   end_time: "endTime",
   notes: "notes",
 };
 
-const BOOKING_KEYS = ["test_bed", "event_date", "start_time", "end_date", "end_time"] as const;
+// event_date is here because a booking saved without its own start date starts on the event's Date.
+const BOOKING_KEYS = ["test_bed", "event_date", "bed_start_date", "start_time", "end_date", "end_time"] as const;
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   let claims;
@@ -117,11 +119,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const finalOf = (key: (typeof BOOKING_KEYS)[number], current: string | null) => (body[key] !== undefined ? text(body[key]) : (current ?? ""));
   const finalEventDate = finalOf("event_date", existing.eventDate);
+  // The booking has its own start date, separate from the event's Date (which it defaults to).
+  const finalStartDate = finalOf("bed_start_date", existing.bedStartDate) || finalEventDate;
   const booking = {
     test_bed: finalOf("test_bed", existing.testBed),
-    event_date: finalEventDate,
+    start_date: finalStartDate,
     start_time: finalOf("start_time", existing.startTime),
-    end_date: finalOf("end_date", existing.endDate) || finalEventDate,
+    end_date: finalOf("end_date", existing.endDate) || finalStartDate,
     end_time: finalOf("end_time", existing.endTime),
   };
   const bookingTouched = BOOKING_KEYS.some((k) => body[k] !== undefined);
@@ -131,6 +135,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (booking.start_time && !isClockTime(booking.start_time)) return error("Enter the start time as HH:MM.", 400);
     if (booking.end_time && !isClockTime(booking.end_time)) return error("Enter the end time as HH:MM.", 400);
     if (body.end_date !== undefined && booking.end_date && !isIsoDay(booking.end_date)) return error("'end_date' must be a YYYY-MM-DD date", 400);
+    if (body.bed_start_date !== undefined && text(body.bed_start_date) && !isIsoDay(text(body.bed_start_date))) {
+      return error("'bed_start_date' must be a YYYY-MM-DD date", 400);
+    }
   } else if (bookingTouched || !existing.testBed) {
     const problem = bookingProblem(booking);
     if (problem) return error(problem, 400);
@@ -150,10 +157,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     // requisition PATCH route -- title/event_date are validated above and never blank here.
     values[camelKey] = typeof v === "string" && v.trim() === "" && snakeKey !== "title" && snakeKey !== "event_date" ? null : typeof v === "string" ? v.trim() : v;
   }
-  // A checked booking is saved whole, so the end date is always stored (it defaults to the start date).
+  // A checked booking is saved whole, so its start and end dates are always stored.
   if (checkedBooking) {
     values.testBed = booking.test_bed;
-    values.eventDate = booking.event_date;
+    values.bedStartDate = booking.start_date;
     values.startTime = booking.start_time;
     values.endDate = booking.end_date;
     values.endTime = booking.end_time;

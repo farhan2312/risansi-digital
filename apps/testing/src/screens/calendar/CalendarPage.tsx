@@ -28,7 +28,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { canCreateCalendarEvent, canManageCalendar } from "@/lib/calendarPermissions";
 import { listCalendarEvents, deleteCalendarEvent } from "@/services/calendarService";
 import { localIsoDay } from "@/lib/dateRangePresets";
-import { BED_HOURS_PER_DAY, bedMinutesOnDay, daysOf, formatDuration, formatSlot, utilisationPct } from "@/lib/testBedSchedule";
+import { BED_HOURS_PER_DAY, bedMinutesOnDay, bookingOf, formatDuration, formatSlot, utilisationPct } from "@/lib/testBedSchedule";
 import { CALENDAR_EVENT_STATUSES, RESPONSIBLE_PERSONS, TEST_BEDS, type CalendarEvent } from "@/types/testing";
 import CalendarEventModal from "./CalendarEventModal";
 
@@ -68,7 +68,8 @@ const weekDays = (date: Date): Date[] => {
   return Array.from({ length: 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
 };
 
-const formatTimeRange = (e: CalendarEvent) => formatSlot(e);
+/** The bed booking's times, with dates when the booking isn't on the event's Date or runs over days. */
+const formatTimeRange = (e: CalendarEvent) => formatSlot(bookingOf(e), e.event_date);
 
 /** Status sets the card's edge colour, its tint and its badge -- never colour alone (the badge always
  * carries the word and an icon too). */
@@ -149,15 +150,17 @@ const CalendarPage = () => {
     };
   }, [rangeFrom, rangeTo, reloadKey]);
 
+  // The events shown: those whose Date is in view. (The API also returns events whose bed booking only
+  // reaches into the range, for the utilisation rows -- those count there, not here.)
   const visibleEvents = useMemo(
-    () => (statusFilter === "All" ? events : events.filter((e) => e.status === statusFilter)),
-    [events, statusFilter]
+    () => events.filter((e) => e.event_date >= rangeFrom && e.event_date <= rangeTo && (statusFilter === "All" || e.status === statusFilter)),
+    [events, statusFilter, rangeFrom, rangeTo]
   );
 
-  // A test that runs over several days shows on each of them.
+  // Each event shows on its Date.
   const eventsByDay = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
-    for (const e of visibleEvents) for (const iso of daysOf(e)) map.set(iso, [...(map.get(iso) ?? []), e]);
+    for (const e of visibleEvents) map.set(e.event_date, [...(map.get(e.event_date) ?? []), e]);
     return map;
   }, [visibleEvents]);
 
@@ -175,7 +178,7 @@ const CalendarPage = () => {
       const key = rowKeyOf(e, rowMode);
       const byDay = key ? map.get(key) : undefined;
       if (!byDay) continue;
-      for (const iso of daysOf(e)) byDay.set(iso, [...(byDay.get(iso) ?? []), e]);
+      byDay.set(e.event_date, [...(byDay.get(e.event_date) ?? []), e]);
     }
     return map;
   }, [visibleEvents, calendarRows, rowMode]);
@@ -559,8 +562,10 @@ const CalendarPage = () => {
                             title={`${e.title}${formatTimeRange(e) ? ` · ${formatTimeRange(e)}` : ""}${e.model ? ` · ${e.model}` : ""} · ${statusLabel(e)}${e.status === "Failed" && e.failure_reason ? ` · Reason: ${e.failure_reason}` : ""}`}
                           >
                             {e.status === "Failed" && <CircleX className="size-3 shrink-0 text-neg-strong" aria-hidden="true" />}
-                            {/* The start time on the day it starts; "cont." on the days a longer test runs on into. */}
-                            {e.start_time && <span className="shrink-0 font-normal text-muted-foreground tabular-nums">{iso === e.event_date ? e.start_time : "cont."}</span>}
+                            {/* The bed's start time, when the booking starts on the event's Date. */}
+                            {e.start_time && bookingOf(e).start_date === e.event_date && (
+                              <span className="shrink-0 font-normal text-muted-foreground tabular-nums">{e.start_time}</span>
+                            )}
                             <span className="truncate">{e.title}</span>
                           </button>
                         );
