@@ -4,6 +4,32 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransiti
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  Boxes,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  CloudUpload,
+  Database,
+  Download,
+  Eye,
+  FileSpreadsheet,
+  FileX,
+  Hammer,
+  Layers,
+  ListChecks,
+  Pause,
+  Play,
+  RotateCcw,
+  Search,
+  TriangleAlert,
+  Undo2,
+  Workflow,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import logo from "@/assets/logo.png";
 import { closest, compute, key, loose, type PlanEc, type PlanInput, type PlanItem, type PlanLine } from "@/lib/shortage/engine";
 import type { ShortageData, Upload } from "@/lib/shortage/data";
@@ -30,6 +56,14 @@ import { AllocButton, BLANK, Grid, Pill, isNum, isPick, tone, type Col } from "@
 type Tab = "shortage" | "run" | "missing" | "upload";
 const TABS: Tab[] = ["shortage", "run", "missing", "upload"];
 const TITLES: Record<Tab, string> = { shortage: "Shortage list", run: "How the plan runs", missing: "BOM missing", upload: "Daily upload" };
+const DESCS: Record<Tab, string> = {
+  shortage: "What each open EC still needs once store stock is given out, oldest EC first",
+  run: "The plan worked through one EC at a time, in FIFO order",
+  missing: "Models on open ECs that have no BOM in the master yet",
+  upload: "The BOM master and current stock from ERP, and the orders read from SO2Dispatch",
+};
+const ICONS: Record<Tab, LucideIcon> = { shortage: ListChecks, run: Workflow, missing: FileX, upload: CloudUpload };
+const ic = (I: LucideIcon, sm?: boolean) => <I className={`i${sm ? " sm" : ""}`} aria-hidden />;
 type Msg = { c: "" | "ok" | "bad" | "warn"; t: ReactNode };
 type AllocMap = Record<string, number>;
 type Drawer =
@@ -107,14 +141,14 @@ function filterRows<T extends PlanLine | PlanItem>(base: T[], cols: Col<T>[], f:
 }
 
 function Chip({ e }: { e: PlanEc }) {
-  if (e.status === "ok") return <span className="chip pos">Covered</span>;
-  if (e.status === "short") return <span className="chip neg">{e.short} of {e.lines.length} items short</span>;
-  if (e.status === "nobom") return <span className="chip">Waiting for BOM</span>;
+  if (e.status === "ok") return <span className="chip good">Covered</span>;
+  if (e.status === "short") return <span className="chip crit">{e.short} of {e.lines.length} items short</span>;
+  if (e.status === "nobom") return <span className="chip serious">Waiting for BOM</span>;
   return <span className="chip">Already ready</span>;
 }
 
 function Table({ heads, children, empty = "Nothing here." }: { heads: string[]; children: ReactNode[]; empty?: string }) {
-  if (!children.length) return <div className="empty">{empty}</div>;
+  if (!children.length) return <div className="empty">{ic(Search)}{empty}</div>;
   return (
     <div className="scroll">
       <table>
@@ -444,6 +478,9 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     const shownMsg = linkText ?? msg.missing;
     return (
       <>
+        <div className="intro">
+          <div className={`badge-ic ${missing.length ? "crit" : "good"}`}>{ic(missing.length ? FileX : CircleCheck)}</div>
+          <div>
         <p className="lead">
           {missing.length ? `${plural(missing.length, "model has", "models have")} no BOM. Create ${missing.length === 1 ? "it" : "them"} in ERP.` : "Every EC has a BOM."}
         </p>
@@ -457,11 +494,13 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
             "Nothing to create in ERP."
           )}
         </p>
+          </div>
+        </div>
         {msgBox(shownMsg, true)}
         {R.linked.length > 0 && (
           <section className="panel">
             <div className="ph">
-              <h2>Using a selected BOM</h2>
+              <h2>{ic(Layers)}Using a selected BOM</h2>
               <span className="meta">When the model&apos;s own BOM is uploaded, it is used instead</span>
             </div>
             <Table heads={["Internal model", "BOM used", "ECs", ">Pumps", ""]}>
@@ -475,10 +514,10 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                     {canEdit && (
                       <>
                         <button type="button" className="btn sm" onClick={() => openDrawer({ t: "bom", id: x.k, q: "", pick: null })}>
-                          Change
+                          {ic(Search, true)}Change
                         </button>{" "}
                         <button type="button" className="btn sm" onClick={() => unlink(x)}>
-                          Remove
+                          {ic(X, true)}Remove
                         </button>
                       </>
                     )}
@@ -490,10 +529,13 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
         )}
         {missing.length > 0 && (
           <>
-            <div className="bar">
+            <section className="panel">
+              <div className="ph">
+                <h2>{ic(FileX)}Models without a BOM</h2>
+                <span className="meta">Soonest to be dispatched first</span>
               <button
                 type="button"
-                className="btn pri"
+                className="btn go"
                 onClick={async () => {
                   const err = await downloadXlsx(
                     "BOM_missing",
@@ -504,10 +546,9 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                   if (err) setMsg("missing", { c: "bad", t: err });
                 }}
               >
-                Download Excel
+                {ic(Download)}Download Excel
               </button>
-            </div>
-            <section className="panel">
+              </div>
               <Table heads={["Internal model", "ECs waiting", ">Pumps", "To be dispatched date", "Message", ""]}>
                 {missing.map((x) => (
                   <tr key={x.k || "blank"}>
@@ -516,13 +557,13 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                     <td className="r num">{n0(x.pumps)}</td>
                     <td className="nw num">{day(x.first)}</td>
                     <td>
-                      <span className="chip info">BOM not found. Create it in ERP</span>
+                      <span className="chip serious">BOM not found. Create it in ERP</span>
                       {x.lost && <div className="small short">Selected BOM {x.lost} is not in the new BOM master</div>}
                     </td>
                     <td className="nw r">
                       {canEdit && x.k && data.current.bom && (
                         <button type="button" className="btn sm" onClick={() => { setMsg("missing", null); setLinkNote(null); openDrawer({ t: "bom", id: x.k, q: "", pick: null }); }}>
-                          Select BOM
+                          {ic(Search, true)}Select BOM
                         </button>
                       )}
                     </td>
@@ -537,7 +578,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
   }
 
   function viewRun() {
-    if (!plan.length) return <div className="empty">No EC with a BOM to plan yet.</div>;
+    if (!plan.length) return <section className="panel"><div className="empty">{ic(Workflow)}No EC with a BOM to plan yet.</div></section>;
     const i = runAt, e = plan[i], done = plan.slice(0, i + 1).flatMap((x) => x.lines), cov = e.lines.length - e.short;
     const stop = () => setPlaying(false);
     return (
@@ -548,10 +589,10 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
         <p className="sub">Stock is given by FIFO: the oldest EC first, then the next one gets what is left.{canEdit ? " Click an Allocated number to change it." : ""}</p>
         <div className="bar">
           <button type="button" className="btn pri" disabled={atEnd} onClick={() => { stop(); setRun(Math.min(plan.length - 1, i + 1)); }}>
-            Next EC
+            Next EC{ic(ChevronRight)}
           </button>
           <button type="button" className="btn" disabled={!i} onClick={() => { stop(); setRun(Math.max(0, i - 1)); }}>
-            Previous
+            {ic(ChevronLeft)}Previous
           </button>
           <button
             type="button"
@@ -563,19 +604,19 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
               setPlaying(true);
             }}
           >
-            {playingNow ? "Pause" : "Run all"}
+            {playingNow ? <>{ic(Pause)}Pause</> : <>{ic(Play)}Run all</>}
           </button>
           <button type="button" className="btn" disabled={!i} onClick={() => { stop(); setRun(0); }}>
-            Start again
+            {ic(RotateCcw)}Start again
           </button>
-          <span className="muted">
+          <span className="muted push">
             So far: {n0(done.filter((l) => l.short <= 0).length)} lines covered, {n0(done.filter((l) => l.short > 0).length)} short
           </span>
         </div>
         <div className="runner">
           <section className="panel queue" aria-label="ECs in FIFO order">
             <div className="ph">
-              <h2>FIFO order, by EC date</h2>
+              <h2>{ic(ListChecks)}FIFO order, by EC date</h2>
             </div>
             <ol ref={queueRef}>
               {plan.map((x, j) => (
@@ -592,7 +633,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
           <div className="now">
             <div className="flow mini">
               <div className="step">
-                <div className="t">1. Order</div>
+                <div className="t"><span className="n">1</span>Order</div>
                 <div className="d">
                   <span className="code">{e.ec}</span>
                   <br />
@@ -600,7 +641,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                 </div>
               </div>
               <div className="step">
-                <div className="t">2. {e.spare ? "Parts list" : e.linked ? "BOM selected" : "BOM found"}</div>
+                <div className="t"><span className="n">2</span>{e.spare ? "Parts list" : e.linked ? "BOM selected" : "BOM found"}</div>
                 <div className="d">
                   <span className="code">{e.bomCode || "From the order"}</span>
                   <br />
@@ -608,11 +649,11 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                 </div>
               </div>
               <div className="step">
-                <div className="t">3. Required</div>
+                <div className="t"><span className="n">3</span>Required</div>
                 <div className="d">{e.spare ? "Quantity on the order" : `Per pump × ${plural(e.todo, "pump")}`}</div>
               </div>
               <div className="step">
-                <div className="t">4. Allocate</div>
+                <div className="t"><span className="n">4</span>Allocate</div>
                 <div className="d">
                   Take what is left in store
                   <br />
@@ -620,7 +661,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                 </div>
               </div>
               <div className={`step ${e.short ? "bad" : ""}`}>
-                <div className="t">5. Shortage</div>
+                <div className="t"><span className="n">5</span>Shortage</div>
                 <div className="d">
                   Required − Allocated
                   <br />
@@ -671,15 +712,76 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     const ecCount = mode === "ec" ? new Set((gridRows as PlanLine[]).map((x) => x.e.id)).size : 0;
     const onFilt = (h: string, v: string) => setFilt((x) => ({ ...x, [mode]: { ...x[mode], [h]: v } }));
     const resetKey = `${mode}|${show}|${JSON.stringify(f)}`;
+    const tones = { cov: 0, part: 0, none: 0 };
+    for (const l of R.lines) tones[tone(l)]++;
+    const all = R.lines.length || 1;
+    const nbEcs = R.noBom.reduce((s, g) => s + g.ecs.length, 0);
     return (
       <>
+        <div className="kpis">
+          <div className="kpi">
+            <div className="label">
+              <span className="ic">{ic(ListChecks)}</span>ECs planned
+            </div>
+            <div className="value">
+              {n0(R.n.plan)}
+              <small>of {n0(R.n.live)} open</small>
+            </div>
+            <div className="note2">{R.n.short ? `${plural(R.n.short, "EC")} short of items` : "Every planned EC is covered"}</div>
+          </div>
+          <div className="kpi">
+            <div className="label">
+              <span className="ic good">{ic(CircleCheck)}</span>Item lines covered
+            </div>
+            <div className="value">
+              {Math.round((tones.cov / all) * 100)}%<small>{n0(tones.cov)} of {n0(R.lines.length)}</small>
+            </div>
+            <div className="segbar" role="img" aria-label={`${n0(tones.cov)} covered, ${n0(tones.part)} part covered, ${n0(tones.none)} not in store`}>
+              {tones.cov > 0 && <span className="good" style={{ flex: tones.cov }} />}
+              {tones.part > 0 && <span className="warn" style={{ flex: tones.part }} />}
+              {tones.none > 0 && <span className="crit" style={{ flex: tones.none }} />}
+            </div>
+            <div className="legend">
+              <span><i className="dot good" />Covered</span>
+              <span><i className="dot warn" />Part</span>
+              <span><i className="dot crit" />None in store</span>
+            </div>
+          </div>
+          <div className="kpi">
+            <div className="label">
+              <span className="ic crit">{ic(TriangleAlert)}</span>Items short
+            </div>
+            <div className="value">
+              {n0(R.n.shortItems)}
+              <small>of {n0(R.n.items)} items</small>
+            </div>
+            <div className="note2">{n0(R.items.reduce((s, p) => s + Math.max(0, p.short), 0))} units to buy or make</div>
+          </div>
+          <div className="kpi">
+            <div className="label">
+              <span className="ic">{ic(Hammer)}</span>Pumps to build
+            </div>
+            <div className="value">{n0(R.n.pumps)}</div>
+            <div className="note2">Still to build on open ECs</div>
+          </div>
+          <a className="kpi" href="#missing">
+            <div className="label">
+              <span className={`ic ${R.noBom.length ? "serious" : "good"}`}>{ic(FileX)}</span>BOM missing
+            </div>
+            <div className="value">
+              {n0(R.noBom.length)}
+              <small>{R.noBom.length === 1 ? "model" : "models"}</small>
+            </div>
+            <div className="note2">{nbEcs ? `${plural(nbEcs, "EC")} waiting, not planned` : "Every EC has a BOM"}</div>
+          </a>
+        </div>
         <div className="bar">
           <div className="seg" role="group" aria-label="View">
             <button type="button" aria-pressed={mode === "ec"} onClick={() => setMode("ec")}>
-              EC-wise
+              {ic(Layers, true)}EC-wise
             </button>
             <button type="button" aria-pressed={mode === "item"} onClick={() => setMode("item")}>
-              Item-wise total
+              {ic(Boxes, true)}Item-wise total
             </button>
           </div>
           <div className="seg" role="group" aria-label="Show">
@@ -687,7 +789,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
               .filter(([k]) => k !== "fixed" || R.n.fixed || show === k)
               .map(([k, [t, fn]]) => (
                 <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>
-                  {t} {n0((gridBase as (PlanLine | PlanItem)[]).filter(fn).length)}
+                  {t} <span className="n">{n0((gridBase as (PlanLine | PlanItem)[]).filter(fn).length)}</span>
                 </button>
               ))}
           </div>
@@ -695,7 +797,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
             {mode === "ec" ? `${plural(gridRows.length, "row")} in ${plural(ecCount, "EC")}` : plural(gridRows.length, "item")}
           </span>
           <button type="button" className="btn" onClick={() => { setFilt((x) => ({ ...x, [mode]: {} })); setShow("all"); }}>
-            Clear filters
+            {ic(X)}Clear filters
           </button>
           <button
             type="button"
@@ -718,7 +820,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
               if (err) setMsg("page", { c: "bad", t: err });
             }}
           >
-            Download Excel
+            {ic(Download)}Download Excel
           </button>
         </div>
         <p className="hint">
@@ -761,8 +863,9 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     return (
       <section className="panel">
         <div className="ph">
-          <h2>{kind === "bom" ? "BOM master" : "Current stock"}</h2>
+          <h2>{ic(kind === "bom" ? FileSpreadsheet : Boxes)}{kind === "bom" ? "BOM master" : "Current stock"}</h2>
           <span className="meta">Excel from ERP, every day</span>
+          <span className={`chip go ${u ? "good" : "crit"}`}>{u ? "In use" : "Not uploaded"}</span>
         </div>
         <div className="body">
           <dl className="facts">
@@ -811,10 +914,11 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                   ev.target.value = "";
                 }}
               />
+              <span className="up">{ic(CloudUpload)}</span>
               <label className="btn pri" htmlFor={`sh-f-${kind}`}>
                 {kind === "bom" ? "Choose BOM file" : "Choose stock file"}
               </label>
-              <span className="muted">or drop the file here</span>
+              <span className="muted">or drop the .xlsx file here</span>
             </div>
           ) : (
             <p className="ro">Planning, Central Visibility or Admin upload this file.</p>
@@ -846,7 +950,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
         {uploadCard("stock")}
         <section className="panel" style={{ gridColumn: "1/-1" }}>
           <div className="ph">
-            <h2>Orders from SO2Dispatch</h2>
+            <h2>{ic(Database)}Orders from SO2Dispatch</h2>
             <span className="meta">Read live, every time this page opens</span>
           </div>
           <div className="body">
@@ -873,7 +977,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
         {data.history.length > 0 && (
           <section className="panel" style={{ gridColumn: "1/-1" }}>
             <div className="ph">
-              <h2>Files uploaded</h2>
+              <h2>{ic(FileSpreadsheet)}Files uploaded</h2>
               <span className="meta">The newest of each is the one in use</span>
             </div>
             <Table heads={["File", "Kind", "Date", ">Contains", "Uploaded", "By"]}>
@@ -895,7 +999,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
   }
 
   // ── The side panel ───────────────────────────────────────────────
-  function panel(): { title: string; sub: ReactNode; body: ReactNode } | null {
+  function panel(): { kind: string; title: string; sub: ReactNode; body: ReactNode } | null {
     const d = drawer;
     if (!d) return null;
     if (d.t === "bom") {
@@ -904,9 +1008,10 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
       const sub = <span className="muted">{plural(g.ecs.length, "EC")}, {plural(g.pumps, "pump")} to build</span>;
       if (d.pick) {
         const b = bomView;
-        if (b === "loading" || b === null) return { title: g.internal || BLANK, sub, body: <p className="busy">Reading the BOM of {d.pick}…</p> };
-        if (b === "none") return { title: g.internal || BLANK, sub, body: <div className="note bad">{d.pick} is not in the BOM master any more.</div> };
+        if (b === "loading" || b === null) return { kind: "Select a BOM for", title: g.internal || BLANK, sub, body: <p className="busy">Reading the BOM of {d.pick}…</p> };
+        if (b === "none") return { kind: "Select a BOM for", title: g.internal || BLANK, sub, body: <div className="note bad">{d.pick} is not in the BOM master any more.</div> };
         return {
+          kind: "Select a BOM for",
           title: g.internal || BLANK,
           sub,
           body: (
@@ -919,10 +1024,10 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
               </p>
               <div className="bar">
                 <button type="button" className="btn pri" onClick={() => applyBom(g, b.code)}>
-                  Use this BOM
+                  {ic(CircleCheck)}Use this BOM
                 </button>
                 <button type="button" className="btn" onClick={() => { setDrawer({ ...d, pick: null }); setBomView(null); }}>
-                  Back to the list
+                  {ic(ArrowLeft)}Back to the list
                 </button>
               </div>
               <section className="panel">
@@ -949,6 +1054,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
       const counts = new Map(data.bomIndex);
       const list = lq ? hit.map(([c]) => c).sort((a, b) => a.localeCompare(b)).slice(0, 50) : closest(g.internal || "", data.bomIndex.map(([c]) => c), 10);
       return {
+        kind: "Select a BOM for",
         title: g.internal || BLANK,
         sub,
         body: (
@@ -970,7 +1076,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                     <td className="r num">{n0(counts.get(c) ?? 0)}</td>
                     <td className="r">
                       <button type="button" className="btn sm" onClick={(ev) => { ev.stopPropagation(); pickBom(c); }}>
-                        View parts
+                        {ic(Eye, true)}View parts
                       </button>
                     </td>
                   </tr>
@@ -985,6 +1091,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
       const e = R.ecs.find((x) => x.id === d.id);
       if (!e) return null;
       return {
+        kind: e.spare ? "Spare EC" : "Engineering confirmation",
         title: e.ec,
         sub: <Chip e={e} />,
         body: (
@@ -1068,6 +1175,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     );
     const m = amsg;
     return {
+      kind: "Item",
       title: p.code,
       sub: <span className="muted">{p.desc}</span>,
       body: (
@@ -1112,7 +1220,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                   )}
                   <br />
                   <button type="button" className="btn sm" onClick={() => { const old = m.old; reAlloc(m.item, () => old ?? null); setAmsg(null); }}>
-                    Undo
+                    {ic(Undo2, true)}Undo
                   </button>
                 </>
               )}
@@ -1171,7 +1279,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                           })
                         }
                       >
-                        Back to FIFO
+                        {ic(RotateCcw, true)}Back to FIFO
                       </button>
                     )}
                   </td>
@@ -1181,7 +1289,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
           </section>
           {p.fixed && canEdit && (
             <button type="button" className="btn" onClick={() => reAlloc(p.k, () => null)}>
-              Put all ECs of this item back to FIFO
+              {ic(RotateCcw)}Put all ECs of this item back to FIFO
             </button>
           )}
         </>
@@ -1196,57 +1304,83 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     ["missing", "BOM missing", R.noBom.length],
     ["upload", "Daily upload"],
   ];
-  const fresh = (t: string, d: string | null | undefined) => (
-    <a href="#upload">
-      {t}: {day(d)}
-    </a>
-  );
+  // How old a file is, against when this page read the orders.
+  const age = (d: string | null | undefined) => (d ? Math.floor((Date.parse(data.loadedAt) - Date.parse(d + "T00:00:00+05:30")) / 864e5) : null);
+  const fresh = (t: string, u: Upload | null, warnAfter: number) => {
+    const n = age(u?.as_on);
+    const c = !u ? "crit" : n != null && n > warnAfter ? "warn" : "good";
+    return (
+      <a href="#upload" title={!u ? `No ${t} file yet` : n != null && n > warnAfter ? `${t} file is ${plural(n, "day")} old` : `${t} file is current`}>
+        <i className={`dot ${c}`} />
+        {t} <b>{u ? day(u.as_on) : "not uploaded"}</b>
+      </a>
+    );
+  };
   const noFiles = !data.current.bom || !data.current.stock;
+  const initials = userName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 
   return (
     <div className="app">
       <aside className="side">
         <div className="brand">
-          <Image src={logo} alt="Risansi" width={132} height={94} style={{ width: 132, height: "auto" }} priority />
+          <div className="logo">
+            <Image src={logo} alt="Risansi" width={132} height={94} style={{ width: 132, height: "auto" }} priority />
+          </div>
+          <div className="mod">Shortage planning</div>
         </div>
         <nav aria-label="Main">
           {nav.map(([k, t, c]) => (
             <a key={k} href={`#${k}`} aria-current={tab === k ? "page" : undefined} onClick={() => setDrawer(null)}>
+              {ic(ICONS[k])}
               {t}
               {c ? <span className="cnt">{n0(c)}</span> : null}
             </a>
           ))}
         </nav>
         <div className="foot">
-          <span className="who">{userName}</span>
-          <br />
-          Shortage planning, a temporary page beside SO2Dispatch.
-          <br />
-          <Link href="/risansi/dashboard">Back to SO2Dispatch</Link>
+          <div className="me">
+            <span className="avatar" aria-hidden>
+              {initials}
+            </span>
+            <div>
+              <div className="who">{userName}</div>
+              <div className="role">{canEdit ? "Can upload and allocate" : "View only"}</div>
+            </div>
+          </div>
+          <Link className="back" href="/risansi/dashboard">
+            {ic(ArrowLeft)}Back to SO2Dispatch
+          </Link>
+          <p className="note-temp">A temporary page beside SO2Dispatch.</p>
         </div>
       </aside>
-      <div>
+      <div className="col">
         <header className="top">
-          <h1>{TITLES[tab]}</h1>
+          <div className="ttl">
+            <h1>{TITLES[tab]}</h1>
+            <div className="desc">{DESCS[tab]}</div>
+          </div>
           <div className="fresh">
-            <a href="#upload" className="live">
-              Orders: live
+            <a href="#upload" title="Read live from SO2Dispatch">
+              <i className="dot good" />
+              Orders <b>live</b>
             </a>
-            {fresh("BOM", data.current.bom?.as_on)}
-            {fresh("Stock", data.current.stock?.as_on)}
+            {fresh("BOM", data.current.bom, 7)}
+            {fresh("Stock", data.current.stock, 2)}
           </div>
         </header>
         <main className={tab}>
           {msg.page && (
             <div className={`msg ${msg.page.c} gap`} role="status">
-              {msg.page.t}{" "}
-              <button type="button" className="btn sm" onClick={() => setMsg("page", null)}>
-                Close
+              {ic(CircleAlert)}
+              {msg.page.t}
+              <button type="button" className="btn sm push" onClick={() => setMsg("page", null)}>
+                {ic(X, true)}Close
               </button>
             </div>
           )}
           {noFiles && tab !== "upload" && (
             <div className="note">
+              {ic(TriangleAlert)}
               {!data.current.bom && !data.current.stock ? "No BOM master or stock file yet." : !data.current.bom ? "No BOM master yet." : "No stock file yet."}{" "}
               {canEdit ? <a href="#upload">Upload them in Daily upload.</a> : "Planning uploads them every day."}
             </div>
@@ -1260,11 +1394,12 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
           <aside className="drawer" role="dialog" aria-modal="true" aria-label={x.title}>
             <div className="dh">
               <div>
+                <div className="kind">{x.kind}</div>
                 <h2 className="code">{x.title}</h2>
                 {x.sub}
               </div>
               <button type="button" className="btn sm" onClick={() => setDrawer(null)} autoFocus={drawer?.t !== "bom" && !(drawer?.t === "part" && drawer.focus)}>
-                Close
+                {ic(X, true)}Close
               </button>
             </div>
             <div className="db">{x.body}</div>

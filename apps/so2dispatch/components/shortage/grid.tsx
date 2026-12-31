@@ -20,7 +20,7 @@ const isLine = (x: Row): x is PlanLine => "e" in x;
 const itemOf = (x: Row): PlanItem => (isLine(x) ? x.p : x);
 
 export const tone = (x: Row) => (x.short <= 0 ? "cov" : x.got > 0 || itemOf(x).store > 0 ? "part" : "none");
-const PILL: Record<string, string> = { cov: "pos", part: "warn", none: "info" };
+const PILL: Record<string, string> = { cov: "good", part: "warn", none: "crit" };
 export const Pill = ({ x }: { x: Row }) => <span className={`chip ${PILL[tone(x)]}`}>{x.status}</span>;
 
 /** The allocated quantity: opens the allocation panel, as long as the store has any of the item. */
