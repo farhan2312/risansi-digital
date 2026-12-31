@@ -42,7 +42,7 @@ export async function startUploadAction(input: {
   chunks: number;
 }): Promise<{ ok: true; id: string; chunkSize: number } | Fail> {
   const user = await editor();
-  if (!user) return fail("Only Planning, Central Visibility or Admin can upload the files.");
+  if (!user) return fail("Only Planning or Admin can upload the files.");
   const { kind, fileName, size, chunks } = input;
   if (kind !== "bom" && kind !== "stock") return fail("Unknown file.");
   const name = String(fileName ?? "").trim().slice(0, 200);
@@ -62,7 +62,7 @@ export async function startUploadAction(input: {
 
 export async function uploadChunkAction(id: string, n: number, form: FormData): Promise<{ ok: true } | Fail> {
   const user = await editor();
-  if (!user) return fail("Only Planning, Central Visibility or Admin can upload the files.");
+  if (!user) return fail("Only Planning or Admin can upload the files.");
   if (!UUID.test(String(id)) || !Number.isInteger(n) || n < 0) return fail("Unknown upload.");
   const part = form.get("chunk");
   if (!(part instanceof Blob) || part.size === 0 || part.size > CHUNK) return fail("A piece of the file did not arrive. Try again.");
@@ -133,7 +133,7 @@ type FinishWarn = { ok: false; warn: string; id: string };
  */
 export async function finishUploadAction(id: string, force = false): Promise<FinishOk | FinishWarn | Fail> {
   const user = await editor();
-  if (!user) return fail("Only Planning, Central Visibility or Admin can upload the files.");
+  if (!user) return fail("Only Planning or Admin can upload the files.");
   if (!UUID.test(String(id))) return fail("Unknown upload.");
   const up = await query<{ kind: "bom" | "stock"; file_name: string; file_size: number; chunk_count: number }>(
     `SELECT kind, file_name, file_size, chunk_count FROM shortage.uploads WHERE id = $1 AND status = 'receiving'`,
@@ -258,7 +258,7 @@ async function writeAllocations(c: { query: (t: string, p?: unknown[]) => Promis
 /** An item's fixed quantities, all of them at once (none: back to FIFO). */
 export async function setItemAllocationsAction(itemKey: string, map: AllocMap | null): Promise<{ ok: true } | Fail> {
   const user = await editor();
-  if (!user) return fail("Only Planning, Central Visibility or Admin can change allocations.");
+  if (!user) return fail("Only Planning or Admin can change allocations.");
   const clean = cleanMap(map);
   if (!okItemKey(itemKey) || !clean) return fail("That allocation could not be read.");
   await withTransaction(async (c) => {
@@ -271,7 +271,7 @@ export async function setItemAllocationsAction(itemKey: string, map: AllocMap | 
 /** Every item's fixed quantities: {} puts everything back to FIFO; the old ones undo it. */
 export async function replaceAllAllocationsAction(all: Record<string, AllocMap>): Promise<{ ok: true } | Fail> {
   const user = await editor();
-  if (!user) return fail("Only Planning, Central Visibility or Admin can change allocations.");
+  if (!user) return fail("Only Planning or Admin can change allocations.");
   if (!all || typeof all !== "object") return fail("Those allocations could not be read.");
   const entries: [string, AllocMap][] = [];
   let n = 0;
@@ -299,7 +299,7 @@ export async function bomPartsAction(code: string) {
 
 export async function setBomLinkAction(model: string, bomCode: string): Promise<{ ok: true } | Fail> {
   const user = await editor();
-  if (!user) return fail("Only Planning, Central Visibility or Admin can select a BOM.");
+  if (!user) return fail("Only Planning or Admin can select a BOM.");
   const m = String(model ?? "").trim(), mk = key(m);
   if (!mk || mk.length > 200 || typeof bomCode !== "string" || bomCode.length > 200) return fail("Unknown model.");
   const current = await currentUploads();
@@ -321,7 +321,7 @@ export async function setBomLinkAction(model: string, bomCode: string): Promise<
 
 export async function removeBomLinkAction(modelKey: string): Promise<{ ok: true } | Fail> {
   const user = await editor();
-  if (!user) return fail("Only Planning, Central Visibility or Admin can change this.");
+  if (!user) return fail("Only Planning or Admin can change this.");
   if (typeof modelKey !== "string" || !modelKey || modelKey.length > 200) return fail("Unknown model.");
   await query(`DELETE FROM shortage.bom_links WHERE model_key = $1`, [modelKey]);
   return { ok: true };

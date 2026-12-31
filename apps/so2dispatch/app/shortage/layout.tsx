@@ -26,7 +26,7 @@ export default async function ShortageLayout({ children }: { children: React.Rea
     return (
       <div className={`sh ${sans.variable} ${mono.variable}`} data-plain-head>
         <div className="denied">
-          <p className="lead">Shortage planning is for Planning, Purchase and Central Visibility.</p>
+          <p className="lead">Shortage planning is for Admin, Planning, Central Visibility, 360° View, Purchase and Assembly.</p>
           <p className="sub">Your role does not open it.</p>
           <Link className="btn" href="/risansi/dashboard">Back to SO2Dispatch</Link>
         </div>

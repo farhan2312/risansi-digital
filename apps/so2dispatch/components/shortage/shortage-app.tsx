@@ -921,7 +921,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
               <span className="muted">or drop the .xlsx file here</span>
             </div>
           ) : (
-            <p className="ro">Planning, Central Visibility or Admin upload this file.</p>
+            <p className="ro">Planning or Admin upload this file.</p>
           )}
           {p && (
             <div className="msg warn" role="status">

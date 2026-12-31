@@ -2,9 +2,9 @@
 // Plain module: the SO2Dispatch sidebar reads it for its one link here.
 
 /** Open the shortage pages. */
-const VIEW = new Set(["admin", "central_visibility", "planning", "purchase", "view_360"]);
+const VIEW = new Set(["admin", "planning", "central_visibility", "view_360", "purchase", "assembly"]);
 /** Upload the daily files, change allocations, select a BOM for a model. */
-const EDIT = new Set(["admin", "central_visibility", "planning"]);
+const EDIT = new Set(["admin", "planning"]);
 
 export const canSeeShortage = (role: string) => VIEW.has(role);
 export const canEditShortage = (role: string) => EDIT.has(role);
