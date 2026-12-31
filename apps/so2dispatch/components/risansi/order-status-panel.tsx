@@ -176,7 +176,7 @@ export function DispatchStatusControl({
   override: string | null;
   fromInvoices: string | null;
   canSet: boolean;
-  /** Dispatch: Automatic or Hold only. */
+  /** The Dispatch department's list: Automatic or Hold only. */
   holdOnly?: boolean;
   /** Why it was set by hand — shown under Hold. */
   reason?: string | null;
