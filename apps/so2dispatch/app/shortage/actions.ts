@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/session";
 import { canEditShortage, canSeeShortage } from "@/lib/shortage/access";
 import { key, parseBom, parseStock, type Cell, type ParsedBom, type ParsedStock } from "@/lib/shortage/engine";
 import { readSheets } from "@/lib/shortage/excel";
-import { bomParts, currentUploads, searchParts } from "@/lib/shortage/data";
+import { bomParts, currentUploads, partIndex, partUses, searchParts } from "@/lib/shortage/data";
 
 // Shortage planning (temporary module): every write goes to the module's own
 // schema (shortage.*). SO2Dispatch's tables are never written.
@@ -333,6 +333,19 @@ export async function removeBomLinkAction(modelKey: string): Promise<{ ok: true 
   await query(`DELETE FROM shortage.bom_links WHERE model_key = $1`, [modelKey]);
   await query(`DELETE FROM shortage.edited_boms WHERE model_key = $1`, [modelKey]);
   return { ok: true };
+}
+
+// ── BOM master and Part master ─────────────────────────────────────
+
+export async function partIndexAction() {
+  if (!(await viewer())) return null;
+  return partIndex();
+}
+
+export async function partUsesAction(code: string) {
+  if (!(await viewer())) return null;
+  if (typeof code !== "string" || !code.trim() || code.length > 200) return null;
+  return partUses(code);
 }
 
 // ── A copy of an existing BOM, changed for a model that has none ────

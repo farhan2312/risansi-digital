@@ -153,3 +153,29 @@ export async function searchParts(q: string): Promise<[string, string, string, n
   );
   return rows.map((r) => [r.k, r.code, r.descr, Number(r.in_store ?? 0)]);
 }
+
+/** Every part of the current BOM master: key, code, description, how many BOMs have it, in store (null: no stock file). */
+export async function partIndex(): Promise<[string, string, string, number, number | null][]> {
+  const current = await currentUploads();
+  if (!current.bom) return [];
+  const { rows } = await query<{ k: string; code: string; descr: string; boms: number; in_store: string | null }>(
+    `SELECT p.k, p.code, p.descr, p.boms, s.in_store::text
+       FROM (SELECT part_key AS k, min(part_code) AS code, min(part_desc) AS descr, count(DISTINCT product_key)::int AS boms
+               FROM shortage.bom_lines WHERE upload_id = $1 GROUP BY part_key) p
+       LEFT JOIN shortage.stock_items s ON s.upload_id = $2 AND s.item_key = p.k
+      ORDER BY p.code`,
+    [current.bom.id, current.stock?.id ?? null]
+  );
+  return rows.map((r) => [r.k, r.code, r.descr, r.boms, current.stock ? Number(r.in_store ?? 0) : null]);
+}
+
+/** The BOMs of the current master that have a part, and how many of it per pump. */
+export async function partUses(code: string): Promise<[string, number][]> {
+  const current = await currentUploads();
+  if (!current.bom) return [];
+  const { rows } = await query<{ product_code: string; qty: string }>(
+    `SELECT product_code, qty::text FROM shortage.bom_lines WHERE upload_id = $1 AND part_key = $2 ORDER BY product_code`,
+    [current.bom.id, key(code)]
+  );
+  return rows.map((r) => [r.product_code, Number(r.qty)]);
+}
