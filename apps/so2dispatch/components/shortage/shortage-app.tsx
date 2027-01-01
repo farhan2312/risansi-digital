@@ -36,13 +36,15 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import logo from "@/assets/logo.png";
-import { closest, compute, key, loose, type PlanEc, type PlanInput, type PlanItem, type PlanLine } from "@/lib/shortage/engine";
-import type { ShortageData, Upload } from "@/lib/shortage/data";
+import { SEARCH_MIN, SHORTAGE_PAGE, compute, key, type PlanEc, type PlanInput, type PlanItem, type PlanLine } from "@/lib/shortage/engine";
+import type { Paged, PartRow, ShortageData, Upload } from "@/lib/shortage/data";
 import {
+  bomPageAction,
   bomPartsAction,
   cancelUploadAction,
+  closestBomsAction,
   finishUploadAction,
-  partIndexAction,
+  partPageAction,
   partUsesAction,
   removeBomLinkAction,
   replaceAllAllocationsAction,
@@ -92,17 +94,72 @@ type Drawer =
   /** A BOM of the master, from BOM master or Part master. */
   | { t: "bomv"; code: string }
   /** A part of the master, from Part master or a BOM. */
-  | { t: "pm"; k: string; code: string; desc: string };
+  | { t: "pm"; k: string; code: string; desc: string; store: number | null };
 /** A part of a BOM being edited: qty as typed; was: the original part it replaces. */
 type ERow = { k: string; code: string; desc: string; qty: string; store: number; was?: string };
 /** The BOM a copy was made from, by part key: code, description, per pump, in store. */
 type Orig = Record<string, [string, string, number, number]>;
 type Editor = { from: string; rows: ERow[]; orig: Orig | null; loading: boolean; replacing: string | null; q: string; err: string | null; saving: boolean };
 type Hit = [string, string, string, number];
-/** Part master row: key, code, description, BOMs it is in, in store (null: no stock file). */
-type PartRow = [string, string, string, number, number | null];
-/** Rows of Part master shown at a time; a search narrows them. */
-const MAX_ROWS = 200;
+/** Search text to send: 2 letters or more, a moment after typing stops (none, at once, below 2). */
+function useSearch(q: string, ms = 300): string {
+  const want = q.trim().length >= SEARCH_MIN ? q.trim() : "";
+  const [sent, setSent] = useState(want);
+  useEffect(() => {
+    const t = setTimeout(() => setSent(want), want ? ms : 0);
+    return () => clearTimeout(t);
+  }, [want, ms]);
+  return sent;
+}
+
+/**
+ * A page read from the server for a request (req: its key; null: none
+ * wanted). The last page read stays while the next comes; fresh tells them apart.
+ */
+function usePaged<T>(req: string | null, load: () => Promise<Paged<T> | null>) {
+  const [got, setGot] = useState<{ req: string; res: Paged<T> | null } | null>(null);
+  const loadRef = useRef(load);
+  useEffect(() => {
+    loadRef.current = load;
+  });
+  useEffect(() => {
+    if (!req) return;
+    let live = true;
+    loadRef.current().then(
+      (res) => live && setGot({ req, res }),
+      () => live && setGot({ req, res: null })
+    );
+    return () => {
+      live = false;
+    };
+  }, [req]);
+  return { res: got?.res, fresh: !!req && got?.req === req };
+}
+
+const typeMore = (q: string) => (q.trim() && q.trim().length < SEARCH_MIN ? `Type ${SEARCH_MIN} letters or more to search` : "");
+
+/** Previous and next page, under a list read a page at a time. */
+function Pager({ page, total, onPage, busy }: { page: number; total: number; onPage: (p: number) => void; busy?: boolean }) {
+  const pages = Math.max(1, Math.ceil(total / SHORTAGE_PAGE));
+  if (pages <= 1 && page <= 1) return null;
+  return (
+    <div className="pager">
+      <span className="muted">
+        {n0(Math.min(total, (page - 1) * SHORTAGE_PAGE + 1))}–{n0(Math.min(total, page * SHORTAGE_PAGE))} of {n0(total)}
+        {busy ? " · reading…" : ""}
+      </span>
+      <button type="button" className="btn sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        {ic(ChevronLeft, true)}Previous
+      </button>
+      <span className="num">
+        Page {n0(page)} of {n0(pages)}
+      </span>
+      <button type="button" className="btn sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+        Next{ic(ChevronRight, true)}
+      </button>
+    </div>
+  );
+}
 type BomView = { code: string; lines: [string, string, number, number][] } | "loading" | "none" | null;
 type Snapshot = { plan: number; shortItems: number; noBom: string[]; fixedGot: Record<string, number> };
 type UploadNote = { kind: "bom" | "stock"; id: string; fileName: string; own: number; gone: number; before: Snapshot };
@@ -257,26 +314,18 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
   const [note, setNote] = useState<UploadNote | null>(null);
   const [busy, setBusy] = useState<"bom" | "stock" | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  // BOM master and Part master: searches, the part list (read when Part master opens) and a part's BOMs.
+  // BOM master, Part master, a part's BOMs and the BOM picker: read from the
+  // server a page at a time; a search goes from 2 letters, once typing stops.
   const [bq, setBq] = useState("");
   const [bomsUsed, setBomsUsed] = useState(false);
+  const [bomsPg, setBomsPg] = useState(1);
   const [pq, setPq] = useState("");
   const [partsUsed, setPartsUsed] = useState(false);
-  const [pidx, setPidx] = useState<{ id: string; rows: PartRow[] | null } | null>(null);
-  const [puses, setPuses] = useState<{ k: string; list: [string, number][] | null } | null>(null);
+  const [partsPg, setPartsPg] = useState(1);
+  const [usesPg, setUsesPg] = useState(1);
+  const [pickPg, setPickPg] = useState(1);
+  const [partsXls, setPartsXls] = useState(false);
   const bomId = data.current.bom?.id ?? "";
-  const partRows = pidx?.id === bomId ? pidx.rows : undefined;
-  useEffect(() => {
-    if (tab !== "parts" || !bomId || pidx?.id === bomId) return;
-    let live = true;
-    partIndexAction().then(
-      (r) => live && setPidx({ id: bomId, rows: r ?? null }),
-      () => live && setPidx({ id: bomId, rows: null })
-    );
-    return () => {
-      live = false;
-    };
-  }, [tab, bomId, pidx?.id]);
   // The open ECs (still to build) on each BOM, by its key.
   const byBom = useMemo(() => {
     const m = new Map<string, PlanEc[]>();
@@ -284,6 +333,31 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     return m;
   }, [R]);
   const itemByKey = useMemo(() => new Map(R.items.map((p) => [p.k, p])), [R]);
+  const bomKeys = useMemo(() => [...byBom.keys()].sort(), [byBom]);
+  const partKeys = useMemo(() => [...itemByKey.keys()].sort(), [itemByKey]);
+  const bomsQ = useSearch(bq);
+  const boms = usePaged<[string, number]>(
+    tab === "boms" && bomId ? JSON.stringify(["boms", bomId, bomsQ, bomsUsed && bomKeys.join("|"), bomsPg]) : null,
+    () => bomPageAction({ q: bomsQ, only: bomsUsed ? bomKeys : null, page: bomsPg })
+  );
+  const partsQ = useSearch(pq);
+  const parts = usePaged<PartRow>(
+    tab === "parts" && bomId ? JSON.stringify(["parts", bomId, partsQ, partsUsed && partKeys.join("|"), partsPg]) : null,
+    () => partPageAction({ q: partsQ, only: partsUsed ? partKeys : null, page: partsPg })
+  );
+  const pmCode = drawer?.t === "pm" ? drawer.code : "";
+  const uses = usePaged<[string, number]>(pmCode && bomId ? JSON.stringify(["uses", bomId, pmCode, usesPg]) : null, () => partUsesAction(pmCode, usesPg));
+  const picking = drawer?.t === "bom" && !drawer.pick ? drawer : null;
+  const pickQ = useSearch(picking?.q ?? "");
+  const pickModel = picking ? ([...R.noBom, ...R.linked].find((x) => x.k === picking.id)?.internal ?? "") : "";
+  const picks = usePaged<[string, number]>(
+    picking && bomId && pickQ ? JSON.stringify(["pick", bomId, pickQ, pickPg]) : null,
+    () => bomPageAction({ q: pickQ, only: null, page: pickPg })
+  );
+  const near = usePaged<[string, number]>(picking && bomId && !pickQ ? JSON.stringify(["near", bomId, pickModel]) : null, async () => {
+    const r = await closestBomsAction(pickModel);
+    return r ? { rows: r, total: r.length } : null;
+  });
   const queueRef = useRef<HTMLOListElement>(null);
 
   const plan = R.plan;
@@ -311,14 +385,14 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
   }, [drawer]);
 
   // Part search for the BOM editor, a moment after typing stops.
-  const edQ = (ed?.q ?? "").trim();
+  const edQ = (ed?.q ?? "").trim().length >= SEARCH_MIN ? (ed?.q ?? "").trim() : "";
   useEffect(() => {
     if (!edQ) return;
     let live = true;
     const t = setTimeout(async () => {
       const r = await searchPartsAction(edQ).catch(() => null);
       if (live) setHits({ q: edQ, list: r ?? [] });
-    }, 250);
+    }, 300);
     return () => {
       live = false;
       clearTimeout(t);
@@ -328,6 +402,8 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
   const openDrawer = (d: Drawer) => {
     setAmsg(null);
     setBomView(null);
+    setUsesPg(1);
+    setPickPg(1);
     setDrawer(d);
   };
   const onEc = (id: string) => openDrawer({ t: "ec", id });
@@ -338,12 +414,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     const r = await bomPartsAction(code).catch(() => null);
     setBomView(r ?? "none");
   }
-  async function viewPart(k: string, code: string, desc: string) {
-    openDrawer({ t: "pm", k, code, desc });
-    setPuses({ k, list: null });
-    const r = await partUsesAction(code).catch(() => null);
-    setPuses((x) => (x?.k === k ? { k, list: r ?? [] } : x));
-  }
+  const viewPart = (k: string, code: string, desc: string, store: number | null) => openDrawer({ t: "pm", k, code, desc, store });
 
   // ── Allocation ───────────────────────────────────────────────────
   const saveFailed = (error: string, back: Record<string, AllocMap>) => {
@@ -748,48 +819,66 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
 
   function viewBoms() {
     if (!data.current.bom) return noMaster(Layers);
-    const lq = loose(bq);
-    const list = data.bomIndex.filter(([c]) => (!lq || loose(c).includes(lq)) && (!bomsUsed || byBom.has(key(c))));
+    const r = boms.res;
     return (
       <>
         <div className="bar">
-          <input type="search" placeholder="Search BOM code" aria-label="Search BOM code" autoComplete="off" value={bq} onChange={(ev) => setBq(ev.target.value)} />
+          <input
+            type="search"
+            placeholder="Search BOM code"
+            aria-label="Search BOM code"
+            autoComplete="off"
+            value={bq}
+            onChange={(ev) => {
+              setBq(ev.target.value);
+              setBomsPg(1);
+            }}
+          />
           <div className="seg" role="group" aria-label="Show">
-            <button type="button" aria-pressed={!bomsUsed} onClick={() => setBomsUsed(false)}>
-              All BOMs <span className="n">{n0(data.bomIndex.length)}</span>
+            <button type="button" aria-pressed={!bomsUsed} onClick={() => { setBomsUsed(false); setBomsPg(1); }}>
+              All BOMs <span className="n">{n0(Number(data.current.bom.facts?.models ?? 0))}</span>
             </button>
-            <button type="button" aria-pressed={bomsUsed} onClick={() => setBomsUsed(true)}>
+            <button type="button" aria-pressed={bomsUsed} onClick={() => { setBomsUsed(true); setBomsPg(1); }}>
               On open ECs <span className="n">{n0(byBom.size)}</span>
             </button>
           </div>
           <span className="muted push">{masterMeta}</span>
         </div>
-        <section className="panel">
+        <section className={`panel${boms.fresh ? "" : " stale"}`}>
           <div className="ph">
             <h2>
               {ic(Layers)}
-              {plural(list.length, "BOM")}
+              {r ? plural(r.total, "BOM") : "BOMs"}
             </h2>
-            {list.length > MAX_ROWS && <span className="meta">First {MAX_ROWS} shown, type more to narrow down</span>}
+            <span className="meta">{typeMore(bq)}</span>
           </div>
-          <Table heads={["BOM (model)", ">Parts", ">Open ECs", ">Pumps to build", ""]} empty="No BOM has this code.">
-            {list.slice(0, MAX_ROWS).map(([c, n]) => {
-              const u = byBom.get(key(c)) ?? [];
-              return (
-                <tr key={c} className="click" onClick={() => viewBom(c)}>
-                  <td className="code">{c}</td>
-                  <td className="r num">{n0(n)}</td>
-                  <td className="r num">{u.length ? n0(u.length) : ""}</td>
-                  <td className="r num">{u.length ? n0(u.reduce((s, e) => s + e.todo, 0)) : ""}</td>
-                  <td className="r">
-                    <button type="button" className="btn sm" onClick={(ev) => { ev.stopPropagation(); viewBom(c); }}>
-                      {ic(Eye, true)}View parts
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </Table>
+          {r === undefined ? (
+            <p className="busy body">Reading the BOM master…</p>
+          ) : r === null ? (
+            <div className="note bad">{ic(CircleAlert)}The BOMs could not be read. Try again.</div>
+          ) : (
+            <>
+              <Table heads={["BOM (model)", ">Parts", ">Open ECs", ">Pumps to build", ""]} empty="No BOM has this code.">
+                {r.rows.map(([c, n]) => {
+                  const u = byBom.get(key(c)) ?? [];
+                  return (
+                    <tr key={c} className="click" onClick={() => viewBom(c)}>
+                      <td className="code">{c}</td>
+                      <td className="r num">{n0(n)}</td>
+                      <td className="r num">{u.length ? n0(u.length) : ""}</td>
+                      <td className="r num">{u.length ? n0(u.reduce((s, e) => s + e.todo, 0)) : ""}</td>
+                      <td className="r">
+                        <button type="button" className="btn sm" onClick={(ev) => { ev.stopPropagation(); viewBom(c); }}>
+                          {ic(Eye, true)}View parts
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </Table>
+              <Pager page={bomsPg} total={r.total} onPage={setBomsPg} busy={!boms.fresh} />
+            </>
+          )}
         </section>
       </>
     );
@@ -797,72 +886,91 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
 
   function viewParts() {
     if (!data.current.bom) return noMaster(Boxes);
-    if (partRows === undefined) return <section className="panel"><p className="busy body">Reading the parts of the BOM master…</p></section>;
-    if (partRows === null) return <div className="note bad">{ic(CircleAlert)}The parts could not be read. Reload the page.</div>;
-    const lq = loose(pq), dq = pq.trim().toLowerCase();
+    const r = parts.res;
     const stockIn = !!data.current.stock;
-    const list = partRows.filter(
-      ([k, c, d]) => (!pq.trim() || (lq && loose(c).includes(lq)) || d.toLowerCase().includes(dq)) && (!partsUsed || itemByKey.has(k))
-    );
-    const onOpen = partRows.filter(([k]) => itemByKey.has(k)).length;
     return (
       <>
         <div className="bar">
-          <input type="search" placeholder="Search part code or description" aria-label="Search part code or description" autoComplete="off" value={pq} onChange={(ev) => setPq(ev.target.value)} />
+          <input
+            type="search"
+            placeholder="Search part code or description"
+            aria-label="Search part code or description"
+            autoComplete="off"
+            value={pq}
+            onChange={(ev) => {
+              setPq(ev.target.value);
+              setPartsPg(1);
+            }}
+          />
           <div className="seg" role="group" aria-label="Show">
-            <button type="button" aria-pressed={!partsUsed} onClick={() => setPartsUsed(false)}>
-              All parts <span className="n">{n0(partRows.length)}</span>
+            <button type="button" aria-pressed={!partsUsed} onClick={() => { setPartsUsed(false); setPartsPg(1); }}>
+              All parts <span className="n">{n0(Number(data.current.bom.facts?.parts ?? 0))}</span>
             </button>
-            <button type="button" aria-pressed={partsUsed} onClick={() => setPartsUsed(true)}>
-              On open ECs <span className="n">{n0(onOpen)}</span>
+            <button type="button" aria-pressed={partsUsed} onClick={() => { setPartsUsed(true); setPartsPg(1); }}>
+              On open ECs <span className="n">{n0(itemByKey.size)}</span>
             </button>
           </div>
           <span className="muted push">{masterMeta}</span>
           <button
             type="button"
             className="btn"
-            disabled={!list.length}
+            disabled={!r?.total || partsXls}
             onClick={async () => {
-              const err = await downloadXlsx(
-                "Part_master",
-                ["Part code", "Description", "In BOMs", ...(stockIn ? ["In store"] : []), "Needed by open ECs", "Shortage"],
-                list.map(([k, c, d, n, s]) => {
-                  const p = itemByKey.get(k);
-                  return [c, d, n, ...(stockIn ? [s] : []), p ? p.need : null, p ? p.short : null];
-                }),
-                [22, 44, 9, ...(stockIn ? [10] : []), 12, 10]
-              );
+              setPartsXls(true);
+              const all = await partPageAction({ q: partsQ, only: partsUsed ? partKeys : null, page: 1, all: true }).catch(() => null);
+              const err = !all
+                ? "The parts could not be read. Try again."
+                : await downloadXlsx(
+                    "Part_master",
+                    ["Part code", "Description", "In BOMs", ...(stockIn ? ["In store"] : []), "Needed by open ECs", "Shortage"],
+                    all.rows.map(([k, c, d, n, s]) => {
+                      const p = itemByKey.get(k);
+                      return [c, d, n, ...(stockIn ? [s] : []), p ? p.need : null, p ? p.short : null];
+                    }),
+                    [22, 44, 9, ...(stockIn ? [10] : []), 12, 10]
+                  );
+              setPartsXls(false);
               if (err) setMsg("page", { c: "bad", t: err });
             }}
           >
-            {ic(Download)}Download Excel
+            {ic(Download)}
+            {partsXls ? "Preparing…" : "Download Excel"}
           </button>
         </div>
-        <section className="panel">
+        <section className={`panel${parts.fresh ? "" : " stale"}`}>
           <div className="ph">
             <h2>
               {ic(Boxes)}
-              {plural(list.length, "part")}
+              {r ? plural(r.total, "part") : "Parts"}
             </h2>
-            {list.length > MAX_ROWS && <span className="meta">First {MAX_ROWS} shown, type more to narrow down</span>}
+            <span className="meta">{typeMore(pq)}</span>
           </div>
-          <Table heads={["Part", ">In BOMs", ...(stockIn ? [">In store"] : []), ">Needed by open ECs", ">Shortage"]} empty="No part has this code or description.">
-            {list.slice(0, MAX_ROWS).map(([k, c, d, n, s]) => {
-              const p = itemByKey.get(k);
-              return (
-                <tr key={k} className="click" onClick={() => viewPart(k, c, d)}>
-                  <td className="code">
-                    {c}
-                    <div className="small muted sans">{d}</div>
-                  </td>
-                  <td className="r num">{n0(n)}</td>
-                  {stockIn && <td className="r num">{n0(s ?? 0)}</td>}
-                  <td className="r num">{p ? n0(p.need) : ""}</td>
-                  {p ? <ShortCell v={p.short} /> : <td />}
-                </tr>
-              );
-            })}
-          </Table>
+          {r === undefined ? (
+            <p className="busy body">Reading the parts of the BOM master…</p>
+          ) : r === null ? (
+            <div className="note bad">{ic(CircleAlert)}The parts could not be read. Try again.</div>
+          ) : (
+            <>
+              <Table heads={["Part", ">In BOMs", ...(stockIn ? [">In store"] : []), ">Needed by open ECs", ">Shortage"]} empty="No part has this code or description.">
+                {r.rows.map(([k, c, d, n, s]) => {
+                  const p = itemByKey.get(k);
+                  return (
+                    <tr key={k} className="click" onClick={() => viewPart(k, c, d, s)}>
+                      <td className="code">
+                        {c}
+                        <div className="small muted sans">{d}</div>
+                      </td>
+                      <td className="r num">{n0(n)}</td>
+                      {stockIn && <td className="r num">{n0(s ?? 0)}</td>}
+                      <td className="r num">{p ? n0(p.need) : ""}</td>
+                      {p ? <ShortCell v={p.short} /> : <td />}
+                    </tr>
+                  );
+                })}
+              </Table>
+              <Pager page={partsPg} total={r.total} onPage={setPartsPg} busy={!parts.fresh} />
+            </>
+          )}
         </section>
       </>
     );
@@ -1398,6 +1506,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                   value={x.q}
                   onChange={(ev) => setEd((y) => y && { ...y, q: ev.target.value, err: null })}
                 />
+                {typeMore(x.q) && <p className="muted small">{typeMore(x.q)}</p>}
               </div>
               {edQ &&
                 (!list ? (
@@ -1513,10 +1622,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
           ),
         };
       }
-      const lq = loose(d.q);
-      const hit = lq ? data.bomIndex.filter(([c]) => loose(c).includes(lq)) : [];
-      const counts = new Map(data.bomIndex);
-      const list = lq ? hit.map(([c]) => c).sort((a, b) => a.localeCompare(b)).slice(0, 50) : closest(g.internal || "", data.bomIndex.map(([c]) => c), 10);
+      const r = pickQ ? picks.res : near.fresh ? near.res : undefined;
       return {
         kind: "Select a BOM for",
         title: g.internal || BLANK,
@@ -1526,26 +1632,47 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
             <h3 className="top">Select an existing BOM</h3>
             <p className="muted tight">Search by model code, or take one of the closest codes. You see its parts before you confirm.</p>
             <div className="bar">
-              <input id="bomq" type="search" placeholder="Search BOM code" aria-label="Search BOM code" autoComplete="off" autoFocus value={d.q} onChange={(ev) => setDrawer({ ...d, q: ev.target.value })} />
+              <input
+                id="bomq"
+                type="search"
+                placeholder="Search BOM code"
+                aria-label="Search BOM code"
+                autoComplete="off"
+                autoFocus
+                value={d.q}
+                onChange={(ev) => {
+                  setDrawer({ ...d, q: ev.target.value });
+                  setPickPg(1);
+                }}
+              />
             </div>
-            <section className="panel">
+            <section className={`panel${(pickQ ? picks.fresh : near.fresh) ? "" : " stale"}`}>
               <div className="ph">
-                <h2>{lq ? `${plural(hit.length, "BOM")} found` : "Closest codes"}</h2>
-                {hit.length > 50 && <span className="meta">First 50 shown, type more to narrow down</span>}
+                <h2>{pickQ ? (r ? `${plural(r.total, "BOM")} found` : "Searching…") : "Closest codes"}</h2>
+                <span className="meta">{typeMore(d.q)}</span>
               </div>
-              <Table heads={["BOM", ">Parts", ""]} empty="No BOM has this code.">
-                {list.map((c) => (
-                  <tr key={c} className="click" onClick={() => pickBom(c)}>
-                    <td className="code">{c}</td>
-                    <td className="r num">{n0(counts.get(c) ?? 0)}</td>
-                    <td className="r">
-                      <button type="button" className="btn sm" onClick={(ev) => { ev.stopPropagation(); pickBom(c); }}>
-                        {ic(Eye, true)}View parts
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </Table>
+              {r === undefined ? (
+                <p className="busy body">{pickQ ? "Searching…" : "Finding the closest codes…"}</p>
+              ) : r === null ? (
+                <div className="note bad">The BOMs could not be read. Try again.</div>
+              ) : (
+                <>
+                  <Table heads={["BOM", ">Parts", ""]} empty="No BOM has this code.">
+                    {r.rows.map(([c, n]) => (
+                      <tr key={c} className="click" onClick={() => pickBom(c)}>
+                        <td className="code">{c}</td>
+                        <td className="r num">{n0(n)}</td>
+                        <td className="r">
+                          <button type="button" className="btn sm" onClick={(ev) => { ev.stopPropagation(); pickBom(c); }}>
+                            {ic(Eye, true)}View parts
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </Table>
+                  {pickQ && <Pager page={pickPg} total={r.total} onPage={setPickPg} busy={!picks.fresh} />}
+                </>
+              )}
             </section>
           </>
         ),
@@ -1584,7 +1711,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
             <section className="panel">
               <Table heads={["Item", ">Per pump", ...(pumps ? [`>For ${plural(pumps, "pump")}`] : []), ">In store"]}>
                 {b.lines.map(([c, ds, q, fin]) => (
-                  <tr key={c} className="click" title="See the BOMs this part is in" onClick={() => viewPart(key(c), c, ds)}>
+                  <tr key={c} className="click" title="See the BOMs this part is in" onClick={() => viewPart(key(c), c, ds, data.current.stock ? fin : null)}>
                     <td className="code">
                       {c}
                       <div className="small muted sans">{ds}</div>
@@ -1619,9 +1746,8 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
       };
     }
     if (d.t === "pm") {
-      const row = partRows?.find((r) => r[0] === d.k);
       const p = itemByKey.get(d.k);
-      const list = puses?.k === d.k ? puses.list : null;
+      const r = uses.fresh ? uses.res : undefined;
       return {
         kind: "Part",
         title: d.code,
@@ -1632,11 +1758,11 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
               {data.current.stock && (
                 <>
                   <dt>In store</dt>
-                  <dd className="num">{n0(p ? p.store : (row?.[4] ?? 0))}</dd>
+                  <dd className="num">{n0(p ? p.store : (d.store ?? 0))}</dd>
                 </>
               )}
               <dt>In BOMs</dt>
-              <dd className="num">{list ? n0(list.length) : row ? n0(row[3]) : "…"}</dd>
+              <dd className="num">{r ? n0(r.total) : "…"}</dd>
               <dt>Open ECs</dt>
               <dd>{p ? `${n0(p.need)} needed by ${plural(p.uses.length, "EC")}${p.short > 0 ? `, ${n0(p.short)} short` : ""}` : "Not needed by any open EC"}</dd>
             </dl>
@@ -1648,12 +1774,14 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
               </div>
             )}
             <h3>BOMs with this part</h3>
-            {!list ? (
+            {r === undefined ? (
               <p className="busy">Reading the BOMs…</p>
+            ) : r === null ? (
+              <div className="note bad">The BOMs could not be read. Try again.</div>
             ) : (
               <section className="panel">
                 <Table heads={["BOM (model)", ">Per pump", ">Open ECs", ""]} empty="This part is in no BOM of the master.">
-                  {list.map(([c, q]) => {
+                  {r.rows.map(([c, q]) => {
                     const u = byBom.get(key(c)) ?? [];
                     return (
                       <tr key={c} className="click" onClick={() => viewBom(c)}>
@@ -1669,6 +1797,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
                     );
                   })}
                 </Table>
+                <Pager page={usesPg} total={r.total} onPage={setUsesPg} />
               </section>
             )}
           </>
@@ -1890,7 +2019,7 @@ export function ShortageApp({ data, canEdit, userName }: { data: ShortageData; c
     ["shortage", "Shortage list"],
     ["run", "How the plan runs"],
     ["missing", "BOM missing", R.noBom.length],
-    ["boms", "BOM master", data.bomIndex.length],
+    ["boms", "BOM master", Number(data.current.bom?.facts?.models ?? 0)],
     ["parts", "Part master", Number(data.current.bom?.facts?.parts ?? 0)],
     ["upload", "BOM and stock upload"],
   ];

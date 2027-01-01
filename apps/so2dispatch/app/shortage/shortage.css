@@ -505,3 +505,8 @@
   .sh .boot .side nav, .sh .boot header.top .fresh { display: none; }
   .sh .loader { top: 40px; }
 }
+
+/* Lists read from the server a page at a time */
+.sh .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.sh .pager .muted { margin-right: auto; }
+.sh .panel.stale table { opacity: 0.55; transition: opacity 0.15s; }

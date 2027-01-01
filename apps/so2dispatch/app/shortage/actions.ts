@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/session";
 import { canEditShortage, canSeeShortage } from "@/lib/shortage/access";
 import { key, parseBom, parseStock, type Cell, type ParsedBom, type ParsedStock } from "@/lib/shortage/engine";
 import { readSheets } from "@/lib/shortage/excel";
-import { bomParts, currentUploads, partIndex, partUses, searchParts } from "@/lib/shortage/data";
+import { bomPage, bomParts, closestBoms, currentUploads, partPage, partUsesPage, searchParts } from "@/lib/shortage/data";
 
 // Shortage planning (temporary module): every write goes to the module's own
 // schema (shortage.*). SO2Dispatch's tables are never written.
@@ -337,15 +337,36 @@ export async function removeBomLinkAction(modelKey: string): Promise<{ ok: true 
 
 // ── BOM master and Part master ─────────────────────────────────────
 
-export async function partIndexAction() {
+const okPage = (p: unknown) => Number.isInteger(p) && (p as number) >= 1 && (p as number) <= 100000;
+const okQ = (q: unknown) => typeof q === "string" && q.length <= 80;
+/** Keys to keep to (the BOMs or parts of the open ECs), or null for all. */
+const okOnly = (o: unknown) => o === null || (Array.isArray(o) && o.length <= 20000 && o.every((k) => typeof k === "string" && k.length <= 200));
+
+export async function bomPageAction(input: { q: string; only: string[] | null; page: number }) {
   if (!(await viewer())) return null;
-  return partIndex();
+  const { q, only, page } = input ?? {};
+  if (!okQ(q) || !okOnly(only) || !okPage(page)) return null;
+  return bomPage(q, only, page);
 }
 
-export async function partUsesAction(code: string) {
+export async function closestBomsAction(model: string) {
   if (!(await viewer())) return null;
-  if (typeof code !== "string" || !code.trim() || code.length > 200) return null;
-  return partUses(code);
+  if (typeof model !== "string" || model.length > 200) return null;
+  return closestBoms(model);
+}
+
+/** A page of Part master; all: every row at once, for its Excel. */
+export async function partPageAction(input: { q: string; only: string[] | null; page: number; all?: boolean }) {
+  if (!(await viewer())) return null;
+  const { q, only, page, all } = input ?? {};
+  if (!okQ(q) || !okOnly(only) || !okPage(page)) return null;
+  return partPage(q, only, page, all === true);
+}
+
+export async function partUsesAction(code: string, page: number) {
+  if (!(await viewer())) return null;
+  if (typeof code !== "string" || !code.trim() || code.length > 200 || !okPage(page)) return null;
+  return partUsesPage(code, page);
 }
 
 // ── A copy of an existing BOM, changed for a model that has none ────

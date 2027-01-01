@@ -9,6 +9,11 @@
 //   edited   a copy of an existing BOM the planner changed for such a model
 //            the model's own BOM always wins
 
+/** Rows a page of BOM master, Part master and the like holds; the server reads one page at a time. */
+export const SHORTAGE_PAGE = 50;
+/** Letters a search needs before it is sent. */
+export const SEARCH_MIN = 2;
+
 export const key = (s: unknown) => String(s ?? "").toUpperCase().replace(/\s+/g, "");
 export const loose = (s: unknown) => key(s).replace(/[^A-Z0-9]/g, "");
 const num = (v: unknown) => (typeof v === "number" ? v : v == null || v === "" ? NaN : Number(String(v).replace(/,/g, "")));
